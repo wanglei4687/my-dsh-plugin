@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenRouter MCP",
+    "description": "Connects OpenRouter's hosted MCP server (https://mcp.openrouter.ai/mcp) to look up live models, pricing, endpoints, credits, benchmarks, daily rankings, providers, and docs, and to send test messages or generate images. Open Plugins > OpenRouter MCP and click Connect OpenRouter to authorize via OAuth with dynamic client registration; OpenRouter issues a dedicated MCP key with a 7-day expiry and a $10 default spend cap. Billable tools (send-message, generate-image) spend your OpenRouter credits; disabling the plugin disconnects the server and removes its tools.",
+    "detail": "docs/DETAIL.md"
+  }
+}

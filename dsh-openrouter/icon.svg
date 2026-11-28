@@ -1,0 +1,16 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="36" height="36" rx="9" fill="url(#dsh_openrouter_mcp_badge)" />
+  <circle cx="11" cy="12.5" r="2.6" fill="#FFFFFF" />
+  <circle cx="25" cy="12.5" r="2.6" fill="#FFFFFF" fill-opacity="0.92" />
+  <circle cx="18" cy="24.5" r="2.6" fill="#FFFFFF" fill-opacity="0.85" />
+  <path d="M13.6 12.5H22.4" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="0.92" />
+  <path d="M9.6 14.8C10.9 18.3 14.2 20.6 16.9 22.3" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="0.85" />
+  <path d="M26.4 14.8C25.1 18.3 21.8 20.6 19.1 22.3" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="0.85" />
+  <defs>
+    <linearGradient id="dsh_openrouter_mcp_badge" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7C3AED" />
+      <stop offset="0.55" stop-color="#4F46E5" />
+      <stop offset="1" stop-color="#2563EB" />
+    </linearGradient>
+  </defs>
+</svg>
