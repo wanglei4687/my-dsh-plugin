@@ -1,10 +1,10 @@
 {
   "name": "@local/dsh-openrouter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
     "test": "node --test index.test.js"
   },
-  "description": "Connect OpenRouter's hosted MCP server to look up live models, pricing, endpoints, credits, benchmarks, and rankings, search the docs, and send test messages or generate images.",
+  "description": "Connect OpenRouter's hosted MCP server and native account tools to look up live models, pricing, endpoints, credits, benchmarks, rankings, and docs, and send test messages or generate images.",
   "private": true,
   "type": "module",
   "icon": "./icon.svg",
@@ -20,6 +20,7 @@
   },
   "files": [
     "index.js",
+    "tools.js",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",

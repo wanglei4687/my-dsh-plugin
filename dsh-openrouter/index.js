@@ -1,3 +1,5 @@
+import { registerResourceTools } from './tools.js'
+
 const OPENROUTER_MCP_URL = 'https://mcp.openrouter.ai/mcp'
 const PACKAGE_NAME = '@local/dsh-openrouter'
 const SERVER_NAME = 'openrouter'
@@ -70,6 +72,8 @@ const CONNECTED_GUIDANCE = [
   '- **Key lifetime**: The OpenRouter MCP key expires within 7 days (or the account\'s maximum API key lifetime, whichever is shorter) and starts with a $10 spend cap. If tool calls fail with an auth error, ask the user to reconnect on the **Plugins** page.',
 ].join('\n')
 
+const NATIVE_TOOLS_GUIDANCE = '- **Native account tools**: `openrouter_check_credits`, `openrouter_check_key`, `openrouter_list_models`, `openrouter_get_model`, and `openrouter_get_model_endpoints` read account resources through the OpenRouter API key and work even without the MCP connection.'
+
 function normalizeConfig(raw = {}) {
   const input = raw && typeof raw === 'object' ? raw : {}
   const url = typeof input.url === 'string' && input.url.trim() !== ''
@@ -82,7 +86,11 @@ function normalizeConfig(raw = {}) {
   const scope = typeof input.scope === 'string' && input.scope.trim() !== ''
     ? input.scope.trim()
     : undefined
-  return { url, toolLoading, clientId, scope }
+  const tools = input.tools !== false
+  const modelsCap = Number.isInteger(input.modelsCap) && input.modelsCap >= 1 && input.modelsCap <= 500
+    ? input.modelsCap
+    : 100
+  return { url, toolLoading, clientId, scope, tools, modelsCap }
 }
 
 export const name = 'openrouter'
@@ -113,6 +121,12 @@ export function apply(ctx, rawConfig) {
     )
   })
 
+  if (config.tools) {
+    ctx.inject(['tools'], (scope) => {
+      registerResourceTools(scope, config)
+    })
+  }
+
   ctx.effect(
     () => ctx.systemPrompt.section({
       name: 'openrouter:guidance',
@@ -123,14 +137,18 @@ export function apply(ctx, rawConfig) {
         if (entry === undefined) return ''
         const state = entry.status.state
         if (state === 'waiting-authorization') {
-          return [
+          const lines = [
             '# OpenRouter MCP status',
             'The OpenRouter MCP plugin (`@local/dsh-openrouter`) is installed, but the OpenRouter account is not authorized yet.',
             'When the user asks for live OpenRouter data (models, prices, credits, rankings) or to send a test message, ask them to open **Plugins** → **OpenRouter MCP** and click **Connect OpenRouter** to complete OAuth authorization in their browser.',
-          ].join('\n')
+          ]
+          if (config.tools) {
+            lines.push('While disconnected, the plugin\'s native tools (`openrouter_check_credits`, `openrouter_check_key`, `openrouter_list_models`, `openrouter_get_model`, `openrouter_get_model_endpoints`) still read account resources through the configured OpenRouter API key.')
+          }
+          return lines.join('\n')
         }
         if (state === 'connected') {
-          return CONNECTED_GUIDANCE
+          return config.tools ? `${CONNECTED_GUIDANCE}\n${NATIVE_TOOLS_GUIDANCE}` : CONNECTED_GUIDANCE
         }
         return ''
       },
