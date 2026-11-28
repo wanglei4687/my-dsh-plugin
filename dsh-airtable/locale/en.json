@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Airtable MCP",
+    "description": "Connects Airtable's hosted MCP server (https://mcp.airtable.com/mcp) to search, analyze, create, and update Airtable bases, tables, records, interfaces, forms, and draft automations. Open Plugins > Airtable MCP and click Connect Airtable to authorize via OAuth (with dynamic client registration), or set tokenCredential in config to use an Airtable Personal Access Token. Sends tool requests to Airtable subject to your Airtable permissions and API rate limits (record creation is capped at 10 records per batch); disabling the plugin disconnects the server and removes its tools.",
+    "detail": "docs/DETAIL.md"
+  }
+}

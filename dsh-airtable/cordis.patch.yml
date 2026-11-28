@@ -1,0 +1,7 @@
+- insert:
+    - id: airtable
+      name: '@local/dsh-airtable'
+      config:
+        url: https://mcp.airtable.com/mcp
+        toolLoading: on-demand
+        tokenCredential: AIRTABLE_PAT

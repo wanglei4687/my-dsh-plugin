@@ -1,0 +1,23 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="7" y="7" width="22" height="6" rx="2" fill="url(#dsh_airtable_mcp_top)" />
+  <rect x="7" y="15" width="9.5" height="6" rx="1.8" fill="url(#dsh_airtable_mcp_left)" />
+  <rect x="18.5" y="15" width="10.5" height="6" rx="1.8" fill="url(#dsh_airtable_mcp_right)" />
+  <rect x="7" y="23" width="9.5" height="6" rx="1.8" fill="url(#dsh_airtable_mcp_left)" fill-opacity="0.78" />
+  <rect x="18.5" y="23" width="10.5" height="6" rx="1.8" fill="url(#dsh_airtable_mcp_right)" fill-opacity="0.78" />
+  <circle cx="10.2" cy="10" r="1.2" fill="#FFFFFF" fill-opacity="0.92" />
+  <path d="M13.5 10H24.5" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.92" />
+  <defs>
+    <linearGradient id="dsh_airtable_mcp_top" x1="7" y1="7" x2="29" y2="13" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F6B73C" />
+      <stop offset="1" stop-color="#E08E1B" />
+    </linearGradient>
+    <linearGradient id="dsh_airtable_mcp_left" x1="7" y1="15" x2="16.5" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#58B9F7" />
+      <stop offset="1" stop-color="#2B78D4" />
+    </linearGradient>
+    <linearGradient id="dsh_airtable_mcp_right" x1="18.5" y1="15" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#43D39E" />
+      <stop offset="1" stop-color="#179B71" />
+    </linearGradient>
+  </defs>
+</svg>
