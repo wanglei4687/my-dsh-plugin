@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memory",
+    "description": "Local SQLite memory with sqlite-vec, FTS5 hybrid search, Ollama embeddings and archiving."
+  }
+}

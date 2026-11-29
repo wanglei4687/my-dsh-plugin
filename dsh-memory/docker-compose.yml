@@ -1,0 +1,24 @@
+# docker-compose.yml
+services:
+  ollama:
+    image: ollama/ollama
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: ["ollama:/root/.ollama"]
+    healthcheck:                        # service is healthy once it responds
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ollama-pull:                          # one-shot init: pull the model then exit
+    image: ollama/ollama
+    depends_on:
+      ollama:
+        condition: service_healthy      # run only after ollama is ready
+    environment:
+      OLLAMA_HOST: http://ollama:11434  # point the CLI at the in-network service
+    command: pull qwen3-embedding:0.6b  # override the default serve
+    restart: "no"
+
+volumes:
+  ollama:

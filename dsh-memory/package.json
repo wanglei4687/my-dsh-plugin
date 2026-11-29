@@ -1,0 +1,39 @@
+{
+  "name": "@local/dsh-plugin-memory",
+  "version": "0.1.0",
+  "description": "Local SQLite memory with sqlite-vec, FTS5 hybrid search, Ollama embeddings and archiving.",
+  "private": true,
+  "type": "module",
+  "icon": "./icon.svg",
+  "engines": {
+    "dsh": "^0.2.3-alpha.2"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "storage-sqlite.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "dependencies": {
+    "sqlite-vec": "0.1.9"
+  }
+}
