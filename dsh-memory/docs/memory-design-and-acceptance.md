@@ -1,42 +1,42 @@
-# DSH Memory 插件设计与验收
+# DSH Memory Plugin Design and Acceptance
 
-## 当前实现
+## Current Implementation
 
-插件为 DSH 的跨会话记忆提供全局和项目两种作用域。记忆保存在本机 SQLite 文件，Ollama 负责生成向量。仓库中的 Compose 配置只启动 Ollama 并拉取模型。
+The plugin provides global and project scopes for cross-session memory in DSH. Memories are stored in a local SQLite file, with Ollama generating vectors. The Compose configuration in the repository starts only Ollama and pulls the model.
 
-| 组件 | 行为 |
+| Component | Behavior |
 | --- | --- |
-| 存储与初始化 | 启用插件时创建数据库目录、SQLite 表和 FTS5 索引，加载 sqlite-vec。默认文件为 `~/Library/Application Support/dsh-memory/memory.sqlite3`。空库即可显示连接状态。 |
-| 向量模型 | 默认连接 `http://127.0.0.1:11434/v1`，模型为 `qwen3-embedding:0.6b`，维度为 1024。首次成功生成向量时绑定模型、修订版本和维度。 |
-| 检索 | 默认使用混合检索，按 RRF 合并 FTS5 BM25 和向量余弦排名。显式指定 `minScore` 且省略 `mode` 时使用语义检索。`keyword` 模式无需调用 Ollama。 |
-| 工具与生命周期 | `memory_save`、`memory_search`、`memory_update`、`memory_delete` 管理记忆。`memory_archive`、`memory_restore` 管理归档。默认搜索活跃记录，`archived: true` 检索已归档或 TTL 已到期的记录。 |
-| 状态与观测 | Memory Status 展示数据库、扩展、模型绑定和最近的向量调用状态。会话中的 Memory 标签展示该会话的记忆活动。新库在首次生成向量前可同时显示 SQLite Connected、Model metadata missing 和 No calls recorded。 |
+| Storage & Initialization | Creates database directory, SQLite tables, and FTS5 indexes when the plugin is enabled; loads sqlite-vec. Default file is `~/Library/Application Support/dsh-memory/memory.sqlite3`. An empty database shows connection status. |
+| Vector Model | Defaults to `http://127.0.0.1:11434/v1`, model `qwen3-embedding:0.6b`, dimensions 1024. The model, revision, and dimensions are bound on first successful vector generation. |
+| Retrieval | Defaults to hybrid search, merging FTS5 BM25 and vector cosine ranking via RRF. Semantic retrieval is used when explicitly specifying `minScore` and omitting `mode`. The `keyword` mode does not require calling Ollama. |
+| Tools & Lifecycle | `memory_save`, `memory_search`, `memory_update`, `memory_delete` manage memories. `memory_archive` and `memory_restore` manage archiving. By default, searches active records; `archived: true` retrieves archived or TTL-expired records. |
+| Status & Observations | Memory Status displays database, extension, model binding, and recent vector call status. The Memory tab in sessions shows that session's memory activity. A new database can simultaneously show SQLite Connected, Model metadata missing, and No calls recorded before the first vector generation. |
 
-实现与配置可参阅[插件入口](../index.js)、[存储实现](../storage-sqlite.js)、[客户端](../client.js)、[默认配置](../cordis.patch.yml)和 [Compose 配置](../docker-compose.yml)。
+Implementation and configuration reference [plugin entry](../index.js), [storage implementation](../storage-sqlite.js), [client](../client.js), [default config](../cordis.patch.yml), and [Compose config](../docker-compose.yml).
 
-## 当前版本验收
+## Current Version Acceptance
 
-下表列出预期结果。本次文档整理未执行验收，仓库原有结果记录见[附录 C](#legacy-acceptance)。
+The table below lists expected results. This documentation整理 did not execute acceptance; existing results in the repository are recorded in [Appendix C](#legacy-acceptance).
 
-| 场景 | 操作与通过条件 |
+| Scenario | Operation & Pass Criteria |
 | --- | --- |
-| 首次启用 | 指向新的测试库，启用插件。在没有向量调用时打开状态页，应显示 SQLite 已连接、sqlite-vec 版本和零条记忆。 |
-| 工具读写 | 本地 Ollama 模型就绪后，在项目目录执行 `node test-e2e.mjs`。脚本使用临时 SQLite 文件，覆盖保存、搜索、更新冲突和删除等路径。通过条件为退出码 0。见[测试脚本](../test-e2e.mjs)。 |
-| 检索与归档 | 在测试库保存带唯一词的记录，分别以 keyword、semantic 和 hybrid 搜索并核对 ID。归档后应只能通过归档搜索找回，恢复后应重新出现在活跃结果。对已到期记录重复检查。 |
-| 项目与会话 | 在项目 A 保存全局和项目记忆。新开 A 的会话应能找回两者，项目 B 应只能找回其中的全局记忆。核对返回 ID 和工具轨迹。 |
-| 状态页与会话标签 | 保存记录后核对状态页计数和最近的向量调用结果。切换会话，确认活动记录按会话区分。 |
+| First Enable | Point to a new test database, enable the plugin. Opening the status page without vector calls should show SQLite connected, sqlite-vec version, and zero memories. |
+| Tool Read/Write | After local Ollama model is ready, run `node test-e2e.mjs` in the project directory. The script uses temporary SQLite files covering save, search, update conflicts, delete, and other paths. Pass criteria: exit code 0. See [test script](../test-e2e.mjs). |
+| Retrieval & Archiving | Save records with unique words in the test database, search with keyword, semantic, and hybrid modes respectively, and verify IDs. After archiving, records should only be recoverable via archived search; after restoration, they should reappear in active results. Repeat checks on expired records. |
+| Project & Session | Save global and project memories in project A. New sessions in A should retrieve both; project B should only retrieve global memories. Verify returned IDs and tool traces. |
+| Status Page & Session Tab | After saving records, verify status page counts and recent vector call results. Switch sessions to confirm activity records are distinguished by session. |
 
-## 历史设计与验收材料
+## Historical Design and Acceptance Materials
 
-以下附录保留原文细节，供追溯工具契约、界面行为、项目身份验证场景及当时的验收记录。附录中的 PostgreSQL、pgvector、旧配置和部署命令属于前期方案。当前运行配置及验收入口见上文。
+The following appendices preserve original details for tracing tool contracts, interface behavior, project identity verification scenarios, and当时的 acceptance records. Appendices containing PostgreSQL, pgvector, old configurations, and deployment commands belong to earlier proposals. Current running configuration and acceptance entry points are as described above.
 
-- [原 PostgreSQL 插件设计](#legacy-design)
-- [原状态页设计草案](#legacy-ui)
-- [原验收矩阵与结果记录](#legacy-acceptance)
+- [Original PostgreSQL Plugin Design](#legacy-design)
+- [Original Status Page Design Draft](#legacy-ui)
+- [Original Acceptance Matrix and Results Log](#legacy-acceptance)
 
 <a id="legacy-design"></a>
 
-## 附录 A · 原 PostgreSQL 插件设计
+## Appendix A · Original PostgreSQL Plugin Design
 
 > Goal: provide a long-term memory plugin for personal use in DSH (DeepSeek Harness).
 > Agents can store information worth keeping long-term into a local PostgreSQL (Ollama generates the vectors, pgvector handles storage and retrieval),
@@ -429,7 +429,7 @@ See the [plugin acceptance document](#legacy-acceptance) for the operational ste
 
 <a id="legacy-ui"></a>
 
-## 附录 B · 原状态页设计草案
+## Appendix B · Original Status Page Design Draft
 
 **First release · Design draft**
 
@@ -500,12 +500,12 @@ The readiness line reuses the status page's summary codes, so a degraded databas
 |---|---|
 | Total memories | Count the current rows in `dsh_memories`. DSH profiles connected to the same database see the same totals. |
 | Global memories / Project memories | Count rows where `project_key IS NULL` and `project_key IS NOT NULL`, respectively, in one aggregate query. The two counts add up to the total. The project count covers every project in the database. Identical content saved in two projects counts twice. |
-| Last content update | Use `MAX(updated_at)` over the current rows. The initial save counts as an update. Saving identical content again in the same scope preserves the original timestamp. Deleting the most recently updated row can move the displayed time backward. An empty database shows “No records.” |
+| Last content update | Use `MAX(updated_at)` over the current rows. The initial save counts as an update. Saving identical content again in the same scope preserves the original timestamp. Deleting the most recently updated row can move the displayed time backward. An empty database shows "No records." |
 | PostgreSQL / pgvector | Report whether the current read-only query reached PostgreSQL. Separately, read the installed version of the `vector` extension from `pg_extension`. This lets the maintainer distinguish a connection failure from a missing extension. |
-| Model configuration | Compare the plugin configuration with the single metadata row in `dsh_memory_model` and the actual dimensions of the embedding column. For Ollama, use the digest read during the latest initialization in this process. For an OpenAI-compatible service, use `embedding.revision`. Show “Unverified” when a value needed for comparison is unavailable. |
-| Embedding generation | Add an in-memory record of the most recent embedding call. Record its timestamp, outcome, and source (initialization probe or tool call). After a process restart, show “No calls recorded” until the next call. Keep the call's own timestamp visible so the maintainer can judge its age. |
+| Model configuration | Compare the plugin configuration with the single metadata row in `dsh_memory_model` and the actual dimensions of the embedding column. For Ollama, use the digest read during the latest initialization in this process. For an OpenAI-compatible service, use `embedding.revision`. Show "Unverified" when a value needed for comparison is unavailable. |
+| Embedding generation | Add an in-memory record of the most recent embedding call. Record its timestamp, outcome, and source (initialization probe or tool call). After a process restart, show "No calls recorded" until the next call. Keep the call's own timestamp visible so the maintainer can judge its age. |
 | Memories saved here | Count the current rows of `dsh_memories` whose `session_id` equals the requesting session's ID. The count persists across process restarts; rows deleted later no longer count. |
-| Memory tool calls / Recent activity | An in-memory, per-session event log; see Runtime observations in §4. Each event records the time, tool name, outcome category, and the returned memory ID (save, update) or hit count (search). Events never carry memory text, tags, or query text. After a process restart the log is empty: the tab shows “No activity recorded since restart.” while Memories saved here still reflects the database. |
+| Memory tool calls / Recent activity | An in-memory, per-session event log; see Runtime observations in §4. Each event records the time, tool name, outcome category, and the returned memory ID (save, update) or hit count (search). Events never carry memory text, tags, or query text. After a process restart the log is empty: the tab shows "No activity recorded since restart." while Memories saved here still reflects the database. |
 | Readiness line | The same summary computation as the status page, returned with the session activity so the tab never requires database-wide authorization. |
 
 The surfaces are intended for local maintainers. The status page is restricted to users authorized to view database-wide statistics and returns counts, timestamps, model identifiers, and check results. The conversation tab is scoped to a session the caller can already access: the client supplies that session's own ID and the Host validates the caller's access to it before reading. Raw session IDs are never listed on either surface. Memory text, tags, vectors, project identifiers, and connection credentials stay on the Host. The status page provides two controls, **Refresh** and **Model details**; the conversation tab provides **Refresh** and, for authorized users, **Open Memory Status**.
@@ -516,16 +516,16 @@ Use the first matching row to select the summary. Report each check independentl
 
 | Condition | Summary | Page behavior |
 |---|---|---|
-| The database connection fails or times out. | Cannot connect to the memory database | Show “Check that PostgreSQL is running and review the plugin's connection settings.” On the first read, show “—” for counts. If a previous snapshot exists, label it “Last successful read at …” and retain its timestamp. |
-| Both plugin tables are absent and this process has never initialized successfully. | Awaiting initialization | Show “The plugin creates its tables the first time a memory tool runs.” Display “—” for counts. If initialization has already failed, also show the observed reason. The first initialization can install pgvector if it is missing. |
+| The database connection fails or times out. | Cannot connect to the memory database | Show "Check that PostgreSQL is running and review the plugin's connection settings." On the first read, show "—" for counts. If a previous snapshot exists, label it "Last successful read at …" and retain its timestamp. |
+| Both plugin tables are absent and this process has never initialized successfully. | Awaiting initialization | Show "The plugin creates its tables the first time a memory tool runs." Display "—" for counts. If initialization has already failed, also show the observed reason. The first initialization can install pgvector if it is missing. |
 | An expected database object or metadata row is missing, or the model name, revision, or dimensions differ. | Check storage schema / Model configuration mismatch | Identify the missing object or differing field. Show counts whenever the records table is readable. For a configuration mismatch, direct the maintainer to check the model revision and dimensions. |
 | The most recent embedding call failed. | Last embedding call failed | Keep readable counts visible. Show the call time and a short reason, such as a service timeout. A subsequent successful embedding call clears the warning. |
 | The database is readable, but a model comparison lacks evidence or an individual check times out. | Some checks are unverified | Identify the missing observation or timestamp for each affected check. Display counts when available. |
-| The plugin tables are readable and the dependency and model checks pass. | Memory database is readable | For an initialized, empty database, show three zeros and “No memories yet.” The embedding row continues to show the outcome and time of its most recent call. |
+| The plugin tables are readable and the dependency and model checks pass. | Memory database is readable | For an initialized, empty database, show three zeros and "No memories yet." The embedding row continues to show the outcome and time of its most recent call. |
 
 The conversation tab shows the same summary as its readiness line, and adds three session-scoped states. With no recorded activity, the counters read zero and the activity list shows the empty-state message. When the caller's access to the session is revoked or the session is closed, the tab clears its data immediately. When the session activity read fails, the tab keeps its previous data labeled with its original sample time, matching the status page's behavior during an outage.
 
-Both surfaces take a snapshot when they open. Subsequent reads are manual; neither surface polls. During a refresh, keep the layout in place and change the button label to “Refreshing…”. If the client loses contact with the Host, show “Cannot reach DSH.” Clear the snapshot immediately when switching Hosts or when access is revoked so data from the previous instance cannot carry over.
+Both surfaces take a snapshot when they open. Subsequent reads are manual; neither surface polls. During a refresh, keep the layout in place and change the button label to "Refreshing…". If the client loses contact with the Host, show "Cannot reach DSH." Clear the snapshot immediately when switching Hosts or when access is revoked so data from the previous instance cannot carry over.
 
 ### 4. Plugin integration
 
@@ -541,12 +541,12 @@ Both surfaces take a snapshot when they open. Subsequent reads are manual; neith
 
 | Action | Expected result |
 |---|---|
-| Open the page against a fresh database and refresh repeatedly. | The summary reads “Awaiting initialization.” The plugin tables remain absent and the embedding call count stays the same. |
+| Open the page against a fresh database and refresh repeatedly. | The summary reads "Awaiting initialization." The plugin tables remain absent and the embedding call count stays the same. |
 | Start with an initialized, empty test database. Save one global memory, two memories in project A, and one in project B. | The initial counts are all zero. After the saves, both project sessions show 4 total, 1 global, and 3 project memories. |
 | Save the same content again in project A, then update its text. | The duplicate save preserves the total and the last content update time. Editing the text advances that time and preserves the count. |
 | Let an embedding call time out while the database remains readable. | Counts remain visible alongside the failure time. Refreshing the page makes no embedding calls. After the next successful call, the page shows its success time. |
-| Start against an existing database with a different revision or dimension setting. | The affected fields are highlighted and existing rows can still be counted. If the Ollama digest is unavailable, the revision comparison shows “Unverified.” |
-| Disconnect the database before the first load. In a separate run, disconnect after a successful read, then reconnect and refresh. | The first run shows “—” for counts. The second retains the previous data with its original timestamp during the outage. A successful refresh after recovery shows a new sample time. |
+| Start against an existing database with a different revision or dimension setting. | The affected fields are highlighted and existing rows can still be counted. If the Ollama digest is unavailable, the revision comparison shows "Unverified." |
+| Disconnect the database before the first load. In a separate run, disconnect after a successful read, then reconnect and refresh. | The first run shows "—" for counts. The second retains the previous data with its original timestamp during the outage. A successful refresh after recovery shows a new sample time. |
 | Call the Remote directly from an unauthorized client, or revoke access while the page is open. | The Host denies access to statistics and the client clears its previous snapshot. Success and error responses both exclude memory text and connection credentials. |
 | Open the DSH web GUI and select Memory Status in the sidebar. | The page renders in the main panel with the host theme. Switching the GUI locale between English and Chinese switches the sidebar label and all page strings without reloading. |
 | In a conversation, have the agent save a memory and run a search, then open the Memory tab. | The tab labels itself next to Chat and Trajectory. The activity list shows both calls with times and outcomes — the save with its memory ID, the search with its hit count — and no memory text or query text. |
@@ -559,7 +559,7 @@ Both surfaces take a snapshot when they open. Subsequent reads are manual; neith
 
 <a id="legacy-acceptance"></a>
 
-## 附录 C · 原验收矩阵与结果记录
+## Appendix C · Original Acceptance Matrix and Results Log
 
 **Current status: pending.** The repository currently provides the design and the Compose config. The design document has already recorded connectivity checks for the database and Ollama. The project-identity fields DSH provides, the stability of that identity, and the plugin's end-to-end behavior all await live testing. [Design and tool contract](#legacy-design)
 

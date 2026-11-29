@@ -1,1 +1,191 @@
 # My DSH Plugin
+
+A collection of local plugins for DeepSeek Harness (DSH), providing extended functionality and tool integrations.
+
+## Installed Plugins
+
+### 1. @local/dsh-airtable
+
+**Description**: Airtable MCP server connector that allows agents to read and manipulate Airtable data through the `mcp__airtable__*` tool namespace.
+
+**Capabilities**:
+- Search and analyze data across bases, tables, and views
+- Create and update records (batch create up to 10 records per request)
+- List workspaces and create bases (`list_workspaces`, `create_base`)
+- Read Airtable Interfaces (including interface-only permission page layouts)
+- Create and edit interfaces, interface pages, record detail pages, custom elements, and forms; submit forms
+- Handle automations: inspect automations, create/update draft automations, delete inactive automations
+
+**Usage**:
+1. Open **Plugins** → **Airtable MCP**
+2. Click **Connect Airtable** to start the browser OAuth flow
+3. Select workspaces, bases, or interfaces to grant access
+
+**Configuration Options**:
+| Field | Default | Description |
+|---|---|---|
+| `url` | `"https://mcp.airtable.com/mcp"` | Streamable HTTP endpoint for Airtable MCP server |
+| `toolLoading` | `"on-demand"` | `"on-demand"` (load tools via `mcp__airtable__load_tools`) or `"eager"` (pre-register all tools) |
+| `tokenCredential` | `undefined` | Optional credential name for `Authorization: Bearer ${credential:<name>}` |
+| `clientId` | `undefined` | Optional pre-registered OAuth client ID; omit to use Airtable Dynamic Client Registration (DCR) |
+| `scope` | `undefined` | Optional OAuth scope override |
+
+---
+
+### 2. @local/dsh-openrouter
+
+**Description**: OpenRouter MCP server connector, plus native read-only account tools using OpenRouter API key.
+
+**Capabilities**:
+
+#### MCP Tools (`mcp__openrouter__*` namespace):
+- **Models and Pricing**: Search live catalog (`list-models`), read full details of single models (`get-model`), see which providers serve a model with price/latency/throughput (`list-model-endpoints`), browse image models, list routing providers
+- **Account Info**: Remaining credits (`get-credits`) and cost/token count/provider for specific generations (`get-generation`)
+- **Rankings and Benchmarks**: Daily model rankings by token volume (`list-daily-model-rankings`), app traffic rankings (`list-app-rankings`), third-party quality scores (`list-benchmarks`), task classifications (`list-task-classifications`)
+- **Documentation Search** (`search-docs`) and connection health check (`ping`)
+- **Test Messages and Images**: `send-message` (supports `:online` / `:nitro` / `:floor` / `free` suffixes) and `generate-image` (**billable operation**)
+
+#### Native Account Tools:
+| Tool | Endpoint | Returns |
+|---|---|---|
+| `openrouter_check_credits` | `GET /credits` | Total credits purchased, total usage, remaining balance |
+| `openrouter_check_key` | `GET /key` | Key label, usage, spend limit and remaining, free-tier and disabled flags |
+| `openrouter_list_models` | `GET /models` | Up to 100 models: id, name, context length, prompt/completion prices, top provider |
+| `openrouter_get_model` | `GET /models/{author}/{slug}` | Single model description, context, architecture, pricing, first 20 endpoints |
+| `openrouter_get_model_endpoints` | `GET /models/{author}/{slug}/endpoints` | Up to 100 endpoints: provider, status, pricing, quantization, supported parameters |
+
+**Usage**:
+1. Open **Plugins** → **OpenRouter MCP**
+2. Click **Connect OpenRouter** to start the browser OAuth flow
+3. Approve the consent page
+
+**Configuration Options**:
+| Field | Default | Description |
+|---|---|---|
+| `url` | `"https://mcp.openrouter.ai/mcp"` | Streamable HTTP endpoint for OpenRouter MCP server |
+| `toolLoading` | `"on-demand"` | `"on-demand"` or `"eager"` |
+| `tools` | `true` | Register native account tools; set to `false` to disable them |
+| `modelsCap` | `100` | Maximum number of models returned by `openrouter_list_models` (1–500) |
+| `clientId` | `undefined` | Optional pre-registered OAuth client ID |
+| `scope` | `undefined` | Optional OAuth scope override |
+
+---
+
+### 3. @local/dsh-plugin-memory
+
+**Description**: Local memory system based on SQLite + sqlite-vec, supporting FTS5 hybrid search, Ollama embedding vectors, and archiving capabilities.
+
+**Features**:
+- **Global and Project Scopes**: Personal preferences saved in `global`, repository conventions and project decisions saved in `project`
+- **Hybrid Retrieval**: By default uses RRF to merge FTS5 BM25 and vector cosine ranking
+- **Tools**:
+  - `memory_save`: Save durable facts (user preferences, personal info, project conventions, etc.)
+  - `memory_search`: Find memories using hybrid/semantic/keyword retrieval
+  - `memory_update`: Correct existing memory content
+  - `memory_delete`: Delete memories
+  - `memory_archive` / `memory_restore`: Manage archiving and restoration
+- **Status Monitoring**: Memory Status displays database, extension, model binding, and recent vector call status
+
+**Usage**:
+- In sessions, agents automatically call these tools to remember important information and retrieve historical memories
+- When manually saving memories, ensure content is self-contained and meaningful (1-512 characters)
+- Add up to 8 tags per memory (each 1-32 characters)
+
+**Configuration Options**:
+| Field | Default | Description |
+|---|---|---|
+| `databasePath` | `"~/Library/Application Support/dsh-memory/memory.sqlite3"` | SQLite database file path |
+| `embedding.baseUrl` | `http://127.0.0.1:11434/v1` | Ollama-compatible embedding service endpoint |
+| `embedding.model` | `qwen3-embedding:0.6b` | Embedding model name to use |
+| `embedding.dimensions` | `1024` | Vector dimensions |
+
+**Required Services**:
+- Running Ollama service (default `http://127.0.0.1:11434`)
+- `qwen3-embedding:0.6b` model installed
+
+---
+
+### 4. billion-context
+
+**Description**: Context compression plugin supporting small context windows (100K sufficient), 5x token reduction, single sessions lasting months (billions of tokens), and high-quality compression.
+
+**Features**:
+- Automatically compress consumed conversation ranges
+- Preserve key decisions, technical details, and user intent
+- Support on-demand decompression of original content
+- Provide context status queries and compression suggestions
+
+**Usage**:
+- Runs automatically without manual intervention
+- Check context usage via `acp_status` tool
+- Manually compress consumed conversation ranges via `compress` tool
+- Restore compressed content via `decompress` tool
+
+---
+
+## Official Experimental Plugins
+
+The following plugins can be enabled from the **Plugins** page:
+
+| Plugin Name | Description |
+|---|---|
+| Developer tools | Troubleshooting tools: view Session log, Statistics tab, and Chrome DevTools |
+| Voice input | Local voice input (SenseVoice transcription) |
+| Auto authorization review | Automatic authorization review: model checks before each tool call |
+| Machine translation of reasoning | Reasoning translation: translate expanded thinking lines into selected language |
+| DSH badge skill | Let agents add "powered by dsh" badges in documentation |
+| Ralph loops | Automatically loop execution until objective completes or encounters blockage |
+| Conversation-following titles | Update session title based on all user messages |
+| Persistent terminals | Long-running processes running in sidebar tabs |
+| LiveShare Session Sharing | Share current session to colleagues, who can drive it in browser |
+| Session search | Search early sessions to answer historical questions |
+| Git worktrees | Create independent Git worktrees for new branches |
+| Computer use | Allow agents to directly control your computer applications |
+| Timeline | Task tree and real-time progress tracking in long sessions |
+| Custom plugin indexes | Custom plugin indexes: Discover tab to browse and install plugins |
+| Change requests & worktrees | Change request management for GitHub PRs and GitLab MRs |
+| DeepSeek chat import | Import DeepSeek website chat export ZIP files |
+
+## Plugin Management
+
+Use the `plugin_manager` tool to manage plugins:
+
+```javascript
+// List all plugins
+plugin_manager({ action: "list_plugins" })
+
+// List all bundles
+plugin_manager({ action: "list_bundles" })
+
+// Enable/disable plugin
+plugin_manager({ 
+  action: "set_plugin", 
+  target: "<plugin-entry-id>", 
+  enabled: true/false 
+})
+
+// Install bundle
+plugin_manager({ 
+  action: "install_bundle", 
+  target: "<bundle-spec>" 
+})
+
+// Remove bundle
+plugin_manager({ 
+  action: "remove_bundle", 
+  target: "<bundle-name>" 
+})
+```
+
+## Development Notes
+
+- All local plugins follow the DSH 0.2.3-alpha.2 plugin protocol
+- Plugins are installed and configured via `cordis.patch.yml` configuration files
+- Each plugin has its own `package.json` and source code structure
+- Run local regression test suite with `npm test`
+
+## Reference Documentation
+
+- [Airtable Plugin Details](./dsh-airtable/README.md)
+- [OpenRouter Plugin Details](./dsh-openrouter/README.md)
+- [Memory Plugin Design Document](./dsh-memory/docs/memory-design-and-acceptance.md)
