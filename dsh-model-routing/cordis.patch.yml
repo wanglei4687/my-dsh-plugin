@@ -1,0 +1,10 @@
+- insert:
+    - id: model-routing
+      name: '@local/dsh-model-routing'
+      config:
+        enabled: true
+        databasePath: "~/.dsh/model-routing/routing.sqlite"
+        shadow: true
+        localOnly: false
+        jev: false
+        routes: []

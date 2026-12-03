@@ -16,13 +16,14 @@ const CONFIG = {
 const registered = []
 const disposers = []
 const ctx = {
+  inject() {},
   tools: { register(def) { registered.push(def); return () => {} } },
   systemPrompt: { section() { return () => {} } },
   effect(fn) { const d = fn(); if (typeof d === 'function') disposers.push(d); return d },
   logger: { warn: (m) => console.log('  [warn]', m) },
 }
 const exec = {
-  agent: { session: { id: 'e2e-test-session', header: { cwd: '/Users/lei/my-dsh-plugin' } } },
+  agent: { session: { id: 'e2e-test-session', header: { cwd: directory } } },
   signal: new AbortController().signal,
 }
 
@@ -34,7 +35,7 @@ function ok(name, cond, extra = '') {
 
 apply(ctx, CONFIG)
 const t = Object.fromEntries(registered.map(d => [d.name, d]))
-ok('4 tools registered', ['memory_save','memory_search','memory_update','memory_delete'].every(n => t[n]))
+ok('6 tools registered', ['memory_save','memory_search','memory_update','memory_delete','memory_archive','memory_restore'].every(n => t[n]))
 
 async function main() {
   // --- save (global + project) ---

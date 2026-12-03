@@ -1,0 +1,302 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { apply } from '../index.js'
+import { estimateRequestTokens, pickRoute, shadowRequirements, validateConfig } from '../policy.js'
+
+const small = { provider: 'local', model: 'a', tier: 'cheap', local: true, contextWindow: 16000 }
+const strong = { provider: 'cloud', model: 'b', tier: 'frontier', tools: true, contextWindow: 32000 }
+const stop = { type: 'finish', reason: { kind: 'stop' } }
+const failure = { type: 'finish', reason: { kind: 'error', failure: { status: 429 } } }
+const args = { task: 'review', summary: 'Review deployment', tokens: 9000, tools: true, localOnly: false, images: false }
+async function fixture(t, config = {}, stream = () => [stop]) {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-routing-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const logFile = join(dir, 'audit.jsonl')
+  const calls = []
+  let listener, tool, allowed = [small, strong]
+  const effects = []
+  t.after(async () => { for (const off of effects) await off() })
+  let stateRoute, eventListener
+  const root = { id: 'root', header: {}, isOwnSeq: () => true }
+  const sessions = new Map([[root.id, root]])
+  const ctx = { on: (event, cb) => {
+      if (event === 'llm/stream') listener = cb
+      else if (event === 'session/event') eventListener = cb
+    }, effect: cb => { const off = cb(); if (typeof off === 'function') effects.push(off) }, inject: (_, callback) => callback({
+      webServer: { register: route => { stateRoute = route } },
+    }),
+    sessions, sessionProjections: { snapshot: session => ({ values: { subagent: session.identity } }) },
+    get: () => ({ allowedRoutes: () => allowed }),
+    llm: { resolveModelInfo: async () => ({}), stream: o => listener(o, () => { calls.push(o); return stream(o) }) },
+    tokenMeter: { estimateMessage: () => 4 },
+    tools: { register: definition => { tool = definition } }, systemPrompt: { section() {} } }
+  apply(ctx, { routes: [small, strong], logFile, ...config })
+  async function records() {
+    let payload
+    await stateRoute.handler({ url: '/model-routing/state?limit=1000' }, {
+      writeHead: status => assert.equal(status, 200), end: body => { payload = JSON.parse(body) },
+    }, { principal: { kind: 'owner' } })
+    return payload.rows.reverse()
+  }
+  return { ctx, calls, root, sessions, tool, logFile, stateRoute, event: (session, event) => eventListener(session, event), run: o => Array.fromAsync(ctx.llm.stream(Object.freeze(o))),
+    authorize: list => { allowed = list }, records }
+}
+
+test('databasePath supports absolute and home-relative SQLite files with spaces', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-routing-path-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = join(dir, 'Application Support', 'routing.sqlite')
+  const writer = await fixture(t, { databasePath: '~/' + relative(homedir(), file) })
+  await writer.run({ provider: 'test', model: 'model' })
+  assert.ok((await stat(file)).isFile())
+  const reader = await fixture(t, { databasePath: file })
+  assert.equal((await reader.records())[0].kind, 'shadow')
+})
+
+test('databasePath rejects ambiguous relative paths and invalid values', () => {
+  for (const databasePath of ['db/routing.sqlite', '   ', 3]) {
+    assert.throws(() => apply({}, { databasePath }), /databasePath/)
+  }
+})
+
+test('shadow forwards original options and chunk identities, records separate concurrent calls', async t => {
+  const f = await fixture(t)
+  const o = { provider: 'original', model: 'x', messages: [{ content: 'secret message' }] }
+  const outputs = await Promise.all([f.run(o), f.run(o)])
+  for (const out of outputs) assert.equal(out[0], stop)
+  for (const call of f.calls) assert.equal(call, o)
+  const rows = await f.records()
+  assert.equal(new Set(rows.map(r => r.id)).size, 2)
+  assert.ok(!JSON.stringify(rows).includes('secret message'))
+})
+
+test('native delegation honors live authorization, context, capabilities and task quality floor', async t => {
+  const f = await fixture(t)
+  const select = overrides => f.tool.execute({ ...args, ...overrides }, { agent: { session: f.root } })
+  assert.deepEqual((await select({})).route, { provider: 'cloud', model: 'b' })
+  for (const constraints of [{ tokens: 40000 }, { images: true }, { localOnly: true }]) {
+    assert.equal((await select(constraints)).route, null)
+  }
+  f.authorize([small])
+  assert.equal((await select({})).route, null)
+  assert.equal((await select({ task: 'summary', tools: false })).route.model, 'a')
+  f.ctx.llm.resolveModelInfo = async () => ({ context: { contextWindow: 100 } })
+  assert.equal((await select({ task: 'summary', tools: false })).route, null)
+})
+
+test('auxiliary retries once before output, preserves purpose, correlates attempts', async t => {
+  const f = await fixture(t, { routeAuxiliary: true }, o => o.model === 'a' ? [failure] : [stop])
+  assert.deepEqual(await f.run({ sessionId: 'root', purpose: 'session-title', messages: [] }), [stop])
+  assert.deepEqual(f.calls.map(o => [o.model, o.purpose]), [['a', 'session-title'], ['b', 'session-title']])
+  const rows = await f.records()
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].logicalId, rows[1].logicalId)
+})
+
+test('no fallback after first tool delta or on cancellation', async t => {
+  for (const chunks of [[{ type: 'tool-call-delta' }, failure], [{ type: 'finish', reason: { kind: 'aborted' } }]]) {
+    const f = await fixture(t, { routeAuxiliary: true }, () => chunks)
+    assert.deepEqual(await f.run({ purpose: 'compaction', messages: [] }), chunks)
+    assert.equal(f.calls.length, 1)
+  }
+})
+
+test('local-only exhaustion never dispatches to original or cloud', async t => {
+  const f = await fixture(t, { routes: [strong], routeAuxiliary: true, localOnly: true })
+  const result = await f.run({ provider: 'cloud', model: 'b', purpose: 'session-title', messages: [] })
+  assert.equal(result[0].reason.failure.code, 'NO_ELIGIBLE_ROUTE')
+  assert.equal(f.calls.length, 0)
+})
+
+test('image token budget stays unknown, invalid privacy config rejected', () => {
+  assert.equal(shadowRequirements({ messages: [{ content: [{ type: 'image' }] }] }).tokens, null)
+  assert.throws(() => validateConfig({ localOnly: 'true', routes: [] }))
+  assert.throws(() => validateConfig({ routes: [small, small] }))
+})
+
+test('image-bearing auxiliary request passes through instead of failing', async t => {
+  const f = await fixture(t, { routeAuxiliary: true })
+  const o = { sessionId: 'root', purpose: 'session-title', messages: [{ content: [{ type: 'image' }] }] }
+  assert.deepEqual(await f.run(o), [stop])
+  assert.equal(f.calls[0], o) // original request object and chunks forwarded untouched
+  const [row] = await f.records()
+  assert.equal(row.kind, 'shadow')
+  assert.equal(row.proposalReason, 'no-eligible-route')
+  assert.equal(row.proposed, null)
+  assert.deepEqual(row.proposals, { cheap: null, mid: null, frontier: null })
+})
+
+test('image passthrough still enforces pinned child locality', async t => {
+  const local = { ...strong, provider: 'local', local: true }
+  const f = await fixture(t, { routeAuxiliary: true, routes: [strong, local] })
+  f.authorize([strong, local])
+  const selected = await f.tool.execute({ ...args, localOnly: true }, { agent: { session: f.root } })
+  const child = { id: 'child', header: { origin: 'subagent', parentSession: 'WRONG' }, isOwnSeq: () => true,
+    identity: { label: selected.descriptionPrefix + ' x', seq: 1 } }
+  f.sessions.set(child.id, child)
+  const [finish] = await f.run({ provider: 'remote', model: 'z', sessionId: 'child', purpose: 'compaction',
+    messages: [{ content: [{ type: 'image' }] }] })
+  assert.equal(finish.reason.failure.code, 'LOCAL_ROUTE_REQUIRED')
+  assert.equal(f.calls.length, 0)
+})
+
+test('shadow records a hypothetical choice per tier floor', async t => {
+  const f = await fixture(t)
+  await f.run({ sessionId: 'root', provider: 'original', model: 'x', messages: [{ content: 'hello' }] })
+  const [row] = await f.records()
+  assert.deepEqual(row.proposals, {
+    cheap: { provider: 'local', model: 'a' },
+    mid: { provider: 'cloud', model: 'b' },
+    frontier: { provider: 'cloud', model: 'b' },
+  })
+  assert.deepEqual(row.proposed, { provider: 'cloud', model: 'b' }) // operative floor stays frontier
+})
+
+test('token estimate prices characters (chars/4), not UTF-8 bytes', () => {
+  const cjk = '汉'.repeat(60) // 60 chars = 180 UTF-8 bytes
+  const meter = { estimateMessage: m => m.content[0].text.length / 4 }
+  assert.equal(estimateRequestTokens({ messages: [{ role: 'user', content: [{ type: 'text', text: cjk }] }] }, meter), 15)
+  // The old byte heuristic would report >= 45 here (180 bytes / 4), over-rejecting CJK requests.
+})
+
+test('authorization review stays pinned while timeline routes at the configured floor', async t => {
+  const f = await fixture(t, { routeAuxiliary: true, auxiliaryTiers: { 'timeline-report': 'frontier' } })
+  const review = { provider: 'pinned', model: 'reviewer', sessionId: 'root', purpose: 'auto-review', messages: [] }
+  await f.run(review)
+  assert.equal(f.calls[0], review)
+  await f.run({ ...review, purpose: 'timeline-report' })
+  assert.equal(f.calls[1].model, 'b')
+  assert.throws(() => validateConfig({ routes: [], auxiliaryTiers: { 'auto-review': 'cheap' } }))
+})
+
+test('delegation degrades to no route when the model-selection setting throws', async t => {
+  const f = await fixture(t)
+  f.ctx.get = key => key === 'subagentModelSelection'
+    ? { allowedRoutes: () => { throw Error('INVALID_MODEL_SELECTION_SETTINGS') } }
+    : { allowedRoutes: () => [] }
+  assert.equal((await f.tool.execute(args, {})).route, null)
+})
+
+test('Jev receives bounded choices, handles uncertainty, and skips private tasks', async () => {
+  const other = { ...strong, model: 'c' }
+  let count = 0
+  const decide = (overrides, choice, confidence) => pickRoute([strong, other], { ...args, ...overrides }, true, async () => 'test', undefined,
+    async (_, init) => {
+      count++
+      const body = JSON.parse(init.body)
+      assert.deepEqual(Object.keys(body.questions.route.criteria), ['candidate_0', 'candidate_1'])
+      return Response.json({ answers: { route: { type: 'choice', choice, confidence } } })
+    })
+  assert.equal((await decide({}, 'candidate_1', 0.9)).route, other)
+  assert.equal((await decide({}, 'candidate_3', 1)).route, strong)
+  assert.equal((await decide({}, 'candidate_1', 0.4)).route, strong)
+  await decide({ localOnly: true }, 'candidate_1', 1)
+  assert.equal(count, 3)
+})
+
+test('shadow and active resolve the same runtime-only capacities and floor', async t => {
+  for (const active of [false, true]) {
+    const f = await fixture(t, { routes: [{ ...strong, contextWindow: undefined }], routeAuxiliary: active })
+    f.ctx.llm.resolveModelInfo = async () => ({ context: { contextWindow: 16000 } })
+    await f.run({ provider: 'original', model: 'x', purpose: 'session-title', sessionId: 'root' })
+    const [row] = await f.records()
+    assert.deepEqual(active ? row.dispatched : row.proposed, { provider: 'cloud', model: 'b' })
+  }
+})
+
+test('private child inherits policy on resume, links its attempts and turn, and protects nested delegation', async t => {
+  const local = { ...strong, provider: 'local', local: true }
+  const cloud = { ...small, provider: 'remote', local: false }
+  const f = await fixture(t, { routeAuxiliary: true, routes: [cloud, local] })
+  f.authorize([cloud, local])
+  const selected = await f.tool.execute({ ...args, localOnly: true }, { agent: { session: f.root } })
+  const child = { id: 'child', header: { origin: 'subagent', parentSession: 'root' }, isOwnSeq: seq => seq >= 2,
+    identity: { label: selected.descriptionPrefix + ' review database', seq: 2 } }
+  f.sessions.set(child.id, child)
+  await f.event(child, { seq: 2, type: 'subagent/descriptor', data: { agentProvider: 'local', agentModel: 'b' } })
+  await f.run({ provider: 'remote', model: 'a', sessionId: child.id, purpose: 'compaction' })
+  const [blocked] = await f.run({ provider: 'remote', model: 'a', sessionId: child.id, purpose: 'auto-review' })
+  assert.equal(blocked.reason.failure.code, 'LOCAL_ROUTE_REQUIRED')
+  const nested = await f.tool.execute({ ...args, task: 'summary', tools: false }, { agent: { session: child } })
+  assert.ok(nested.route.provider === 'local')
+  await f.event(child, { seq: 3, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  await f.run({ provider: 'local', model: 'b', sessionId: child.id })
+  const rows = await f.records()
+  const linked = rows.filter(r => r.recommendationId === rows[0].recommendationId)
+  assert.deepEqual(linked.map(r => r.kind), ['delegation-recommendation', 'delegation-start', 'auxiliary', 'privacy-block', 'delegation-turn', 'shadow'])
+  assert.equal(linked[4].outcome, 'completed')
+  assert.ok(f.calls.every(o => o.provider === 'local'))
+})
+
+test('unidentified auxiliary calls restrict candidates to local routes', async t => {
+  const f = await fixture(t, { routeAuxiliary: true, routes: [strong] })
+  const [finish] = await f.run({ purpose: 'session-title', messages: [] })
+  assert.equal(finish.reason.failure.code, 'NO_ELIGIBLE_ROUTE')
+  assert.equal(f.calls.length, 0)
+})
+
+test('context estimate reserves headroom, tool history and output', () => {
+  const req = { messages: [{ content: [{ type: 'text', text: '汉'.repeat(60) }] }],
+    toolHistory: { tools: [{ name: 'lookup' }], updates: [] }, maxTokens: 128 }
+  const input = estimateRequestTokens(req, { estimateMessage: () => 15 })
+  assert.ok(input > 15)
+  assert.equal(shadowRequirements(req, false, () => input).tokens, Math.ceil(input * 1.25) + 128)
+})
+
+test('fresh plugin instance restores parent-bound recommendations and rejects cross-parent tags', async t => {
+  const writer = await fixture(t)
+  const privateResult = await writer.tool.execute({ ...args, task: 'summary', tools: false, localOnly: true },
+    { agent: { session: writer.root } })
+  const sharedResult = await writer.tool.execute(args, { agent: { session: writer.root } })
+  const reader = await fixture(t, { logFile: writer.logFile, routeAuxiliary: true, auxiliaryTiers: { compaction: 'frontier' } })
+  const child = { id: 'restored', header: { delegationDepth: 1, parentSession: 'root' }, isOwnSeq: () => true }
+  reader.sessions.set(child.id, child)
+  for (const [result, parent, blocked] of [[privateResult, 'root', true], [sharedResult, 'root', false], [sharedResult, 'other', true]]) {
+    child.identity = { label: result.descriptionPrefix, seq: 1 }
+    child.header.parentSession = parent
+    const [finish] = await reader.run({ sessionId: child.id, purpose: 'compaction', messages: [] })
+    assert.equal(finish.reason.kind, blocked ? 'error' : 'stop')
+  }
+  assert.deepEqual(reader.calls.map(c => c.model), ['b'])
+})
+
+test('boundary at estimated combined capacity includes Chinese input and output headroom', async t => {
+  const opts = { sessionId: 'root', purpose: 'session-title', maxTokens: 100,
+    messages: [{ role: 'user', content: [{ type: 'text', text: '汉'.repeat(1000) }] }] }
+  const f = await fixture(t, { routeAuxiliary: true, routes: [small] })
+  f.ctx.tokenMeter.estimateMessage = () => 254
+  const required = Math.ceil(254 * 1.25) + 100
+  for (const window of [required - 1, required]) {
+    f.ctx.llm.resolveModelInfo = async () => ({ context: { contextWindow: window } })
+    const [finish] = await f.run(opts)
+    assert.equal(finish.reason.kind, window === required ? 'stop' : 'error')
+  }
+})
+
+test('shadow records why candidate evaluation was skipped', async t => {
+  const options = { sessionId: 'root', provider: 'p', model: 'm' }
+  const empty = await fixture(t, { routes: [] })
+  await empty.run(options)
+  assert.equal((await empty.records())[0].proposalReason, 'no-routes')
+  const f = await fixture(t)
+  await f.run({ ...options, purpose: 'auto-review' })
+  await f.run({ ...options, signal: AbortSignal.abort() })
+  assert.deepEqual((await f.records()).map(r => r.proposalReason), ['purpose-skipped', 'aborted'])
+})
+
+test('state endpoint filters within the session before the row cap and summarizes all stored history', async t => {
+  const f = await fixture(t)
+  const rows = [{ sessionId: 'other', kind: 'privacy-block' }, { sessionId: 'root', kind: 'privacy-block' },
+    ...Array.from({ length: 201 }, () => ({ sessionId: 'root', kind: 'shadow' }))]
+  await writeFile(f.logFile, rows.map(row => JSON.stringify(row)).join('\n'))
+  let payload
+  await f.stateRoute.handler({ url: '/model-routing/state?sessionId=root&kind=privacy-block' }, {
+    writeHead: status => assert.equal(status, 200), end: body => { payload = JSON.parse(body) },
+  }, { principal: { kind: 'owner' } })
+  assert.deepEqual(payload.rows, [rows[1]])
+  assert.equal(payload.summary.total, 202)
+  assert.equal(payload.truncated, false)
+})

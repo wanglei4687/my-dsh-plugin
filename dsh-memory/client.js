@@ -18,7 +18,33 @@ window.__ModuleLoader__.load({
       tab_label: 'Memory',
       refresh: 'Refresh',
       refreshing: 'Refreshing…',
-      open_web_ui: 'Open Web UI',
+      open_dashboard: 'Open dashboard',
+      close_dashboard: 'Close dashboard',
+      filter: 'Filter memories',
+      project: 'Project',
+      content: 'Content',
+      tags: 'Tags',
+      session: 'Session',
+      created: 'Created',
+      updated: 'Updated',
+      expiry: 'Expiry / archive',
+      source_message: 'Source message ID',
+      by_project: 'By project',
+      by_session: 'By session',
+      time: 'Time',
+      id: 'ID',
+      operation: 'Operation',
+      outcome: 'Outcome',
+      mode: 'Retrieval mode',
+      calls: 'Calls',
+      p95: 'P95 (ms)',
+      raw_json: 'Raw JSON',
+      search_hits: 'Successful searches with hits',
+      enabled: 'Memory',
+      autoSave: 'Automatic writes',
+      autoRecall: 'Automatic recall',
+      on: 'on',
+      off: 'off',
       cannot_reach: 'Cannot reach DSH',
       sampled_at: 'Sampled at {time}',
       current_database: 'Current database',
@@ -93,86 +119,6 @@ window.__ModuleLoader__.load({
       last_successful_read: 'Last successful read at {time}',
     }
 
-    const zh = {
-      panel_title: '记忆状态',
-      tab_label: '记忆',
-      refresh: '刷新',
-      refreshing: '刷新中…',
-      open_web_ui: '打开 Web 界面',
-      cannot_reach: '无法连接到 DSH',
-      sampled_at: '采样时间 {time}',
-      current_database: '当前数据库',
-      all_projects: '所有项目',
-      total_memories: '记忆总数',
-      active_memories: '有效记忆',
-      archived_memories: '已归档',
-      global_memories: '全局记忆',
-      project_memories: '项目记忆',
-      last_content_update: '上次内容更新',
-      no_records: '无记录。',
-      no_memories: '暂无记忆。',
-      runtime_checks: '运行检查',
-      check_sqlite: 'SQLite',
-      check_sqlite_vec: 'sqlite-vec',
-      check_model: '模型配置',
-      check_embedding: '嵌入生成',
-      model_details: '模型详情',
-      provider: '提供方',
-      model: '模型',
-      configured_dimensions: '配置维度',
-      stored_dimensions: '存储维度',
-      stored_revision: '存储版本',
-      observed_revision: '观测版本',
-      provider_ollama: 'Ollama',
-      provider_openai: 'OpenAI 兼容',
-      summary_cannot_connect: '无法连接到记忆数据库',
-      summary_awaiting_init: '等待初始化',
-      summary_schema_mismatch: '检查存储结构 / 模型配置',
-      summary_embedding_failed: '上次嵌入调用失败',
-      summary_unverified: '部分检查未验证',
-      summary_readable: '记忆数据库可读取',
-      detail_connected: '已连接',
-      detail_installed: '已安装 · {version}',
-      detail_matches: '与存储元数据一致',
-      detail_last_ok: '上次调用成功',
-      reason_connect_failed: '连接失败',
-      reason_read_failed: '读取失败',
-      reason_no_connection: '无连接，无法获取',
-      reason_sqlite_vec_missing: '未安装 sqlite-vec 扩展',
-      reason_metadata_missing: '缺少模型元数据',
-      reason_config_mismatch: '配置与存储值不一致',
-      reason_revision_unverified: '版本无法比较',
-      reason_no_calls: '未记录调用',
-      reason_timeout: '超时',
-      reason_upstream_error: '上游错误',
-      reason_request_rejected: '请求被拒绝',
-      reason_dimension_mismatch: '维度不匹配',
-      reason_request_failed: '请求失败',
-      field_model: '模型',
-      field_dimensions: '维度',
-      field_revision: '版本',
-      this_conversation: '本会话',
-      memories_saved_here: '此处保存的记忆',
-      memory_tool_calls: '记忆工具调用',
-      last_activity: '上次活动',
-      recent_activity: '最近活动',
-      no_activity: '本会话暂无记忆活动。',
-      saved_id: '已保存 · ID {id}',
-      updated_id: '已更新 · ID {id}',
-      deleted: '已删除',
-      hits: '{count} 条命中',
-      outcome_ok: '成功',
-      event_reason_embedding_failed: '嵌入失败',
-      event_reason_not_found: '未找到',
-      event_reason_conflict: '已存在',
-      event_reason_project_unresolved: '项目未解析',
-      event_reason_invalid_args: '参数无效',
-      event_reason_unknown: '错误',
-      hint_cannot_connect: '请检查数据库路径和文件访问权限。',
-      hint_awaiting_init: '插件启用时会初始化数据库。',
-      last_successful_read: '上次成功读取 {time}',
-    }
-
     const OK = 'var(--dsw-alias-success, #30a46c)'
     const FAIL = 'var(--dsw-alias-danger, #e5484d)'
     const WARN = 'var(--dsw-alias-warning, #f5a623)'
@@ -207,19 +153,29 @@ window.__ModuleLoader__.load({
       return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
     }
 
-    async function fetchJson(url) {
-      const res = await fetch(url)
+    async function fetchJson(url, options) {
+      const res = await fetch(url, options)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       return res.json()
     }
 
-    function openWebUi(origin) {
-      if (!origin || typeof window.open !== 'function') return
-      window.open(origin + '/memory-status/web', '_blank', 'noopener,noreferrer')
-    }
-
     function apply(ctx) {
-      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'memory: locale')
+      ctx.effect(() => {
+        const controller = new AbortController()
+        const unregister = ctx.locale.register(NS, 'en', en)
+        let unregisterChinese
+        fetch('/memory-status/locale/zh', { signal: controller.signal })
+          .then(response => response.ok ? response.json() : null)
+          .then(labels => {
+            if (labels && !controller.signal.aborted) unregisterChinese = ctx.locale.register(NS, 'zh', labels)
+          })
+          .catch(() => {})
+        return () => {
+          controller.abort()
+          unregisterChinese?.()
+          unregister?.()
+        }
+      }, 'memory: locale')
       const t = ctx.locale.bind(NS)
 
       function useLocaleTick() {
@@ -338,7 +294,7 @@ window.__ModuleLoader__.load({
           return h('span', { style: { color: FAIL } }, '✗ ' + t(reason))
         }
         let text
-        if (ev.tool === 'memory_save') text = interp(t('saved_id'), { id: ev.memoryId ?? '?' })
+        if (ev.tool === 'memory_save') text = `${ev.action ?? 'saved'} · ID ${ev.memoryId ?? '?'}`
         else if (ev.tool === 'memory_update') text = interp(t('updated_id'), { id: ev.memoryId ?? '?' })
         else if (ev.tool === 'memory_search') text = interp(t('hits'), { count: ev.hitCount ?? 0 })
         else if (ev.tool === 'memory_delete') text = t('deleted')
@@ -425,6 +381,16 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function Dashboard({ webOrigin }) {
+        const openPage = () => {
+          if (typeof window.open !== 'function' || !webOrigin) return
+          window.open(webOrigin + '/memory-status/dashboard', '_blank', 'noopener,noreferrer')
+        }
+        return h('section', null,
+          h('button', { type: 'button', style: btnStyle, disabled: !webOrigin, onClick: openPage },
+            t('open_dashboard')))
+      }
+
       // ---- StatusPage (main panel, reached from the sidebar) ----
 
       function StatusPage() {
@@ -440,6 +406,7 @@ window.__ModuleLoader__.load({
             setSnap(await fetchJson('/memory-status/snapshot'))
             setError(null)
           } catch (err) {
+            setSnap(null)
             setError(String(err?.message ?? err))
           } finally {
             setLoading(false)
@@ -457,16 +424,11 @@ window.__ModuleLoader__.load({
               ),
             ),
             h('div', { style: { display: 'flex', gap: '8px' } },
-              h('button', {
-                type: 'button',
-                onClick: () => openWebUi(snap?.webOrigin),
-                disabled: !snap?.webOrigin,
-                style: btnStyle,
-              }, t('open_web_ui')),
               h('button', { type: 'button', onClick: load, disabled: loading, style: btnStyle }, loading ? t('refreshing') : t('refresh')),
             ),
           ),
 
+          h(Dashboard, { webOrigin: snap?.webOrigin }),
           h(StatusBody, { snap, error, expanded, setExpanded }),
         )
       }
@@ -495,8 +457,8 @@ window.__ModuleLoader__.load({
           const snapRes = results[1]
           setError(actRes.status === 'fulfilled' ? null : String(actRes.reason?.message ?? actRes.reason))
           setSnapError(snapRes.status === 'fulfilled' ? null : String(snapRes.reason?.message ?? snapRes.reason))
-          if (actRes.status === 'fulfilled') setAct(actRes.value)
-          if (snapRes.status === 'fulfilled') setSnap(snapRes.value)
+          setAct(actRes.status === 'fulfilled' ? actRes.value : null)
+          setSnap(snapRes.status === 'fulfilled' ? snapRes.value : null)
           setLoading(false)
         }, [sessionId])
 
@@ -510,16 +472,11 @@ window.__ModuleLoader__.load({
             code ? h('span', { style: { color: sg.c, fontWeight: 600 } }, sg.g) : null,
             code ? h('span', { style: { fontSize: '14px', fontWeight: 600 } }, t('summary_' + code)) : null,
             h('span', { style: { marginLeft: 'auto', display: 'flex', gap: '8px' } },
-              h('button', {
-                type: 'button',
-                onClick: () => openWebUi(act?.webOrigin),
-                disabled: !act?.webOrigin,
-                style: btnStyle,
-              }, t('open_web_ui')),
               h('button', { type: 'button', onClick: load, disabled: loading, style: btnStyle }, loading ? t('refreshing') : t('refresh')),
             ),
           ),
 
+          h(Dashboard, { webOrigin: act?.webOrigin }),
           error ? h('div', { style: { fontSize: '13px', color: FAIL } }, t('cannot_reach') + ' · ' + error) : null,
 
           h('div', { style: { fontWeight: 600, fontSize: '13px' } }, t('this_conversation')),

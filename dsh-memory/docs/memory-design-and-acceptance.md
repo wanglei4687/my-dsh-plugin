@@ -14,12 +14,19 @@ The plugin provides global and project scopes for cross-session memory in DSH. M
 
 Implementation and configuration reference [plugin entry](../index.js), [storage implementation](../storage-sqlite.js), [client](../client.js), [default config](../cordis.patch.yml), and [Compose config](../docker-compose.yml).
 
+## Conversational controls
+
+The default configuration enables on-demand recall and requires an explicit request to mutate memory. Set `autoSave: true` to allow agent-initiated saves, corrections, deletions, archives and restores. Set `autoRecall: false` to restrict search to direct requests, or `enabled: false` to disable all conversational memory operations. The native React dashboard reads owner-only JSON. The separate authenticated locale resource contains static UI labels. The embedding endpoint receives saved content and vector queries. The active chat model receives recalled facts.
+
+A save returns an ID and a write outcome. Use `supersedesId` on a replacement save to retain the prior decision in the archive. Use `memory_update` for an in-place correction. See the [implementation notes](memory-agent-improvement-proposal.md#implementation-delivered) for provenance, settings, retrieval fallback and the v1-to-v2 schema migration.
+
 ## Current Version Acceptance
 
-The table below lists expected results. This documentation整理 did not execute acceptance; existing results in the repository are recorded in [Appendix C](#legacy-acceptance).
+The table below lists expected results. Historical results are recorded in [Appendix C](#legacy-acceptance).
 
 | Scenario | Operation & Pass Criteria |
 | --- | --- |
+| Policy regression | Run `node --test test-memory-policy.mjs` for owner access, cross-project isolation, migration, write outcomes, lifecycle, controls and fallback. The test uses isolated storage and deterministic embeddings. |
 | First Enable | Point to a new test database, enable the plugin. Opening the status page without vector calls should show SQLite connected, sqlite-vec version, and zero memories. |
 | Tool Read/Write | After local Ollama model is ready, run `node test-e2e.mjs` in the project directory. The script uses temporary SQLite files covering save, search, update conflicts, delete, and other paths. Pass criteria: exit code 0. See [test script](../test-e2e.mjs). |
 | Retrieval & Archiving | Save records with unique words in the test database, search with keyword, semantic, and hybrid modes respectively, and verify IDs. After archiving, records should only be recoverable via archived search; after restoration, they should reappear in active results. Repeat checks on expired records. |
@@ -28,7 +35,7 @@ The table below lists expected results. This documentation整理 did not execute
 
 ## Historical Design and Acceptance Materials
 
-The following appendices preserve original details for tracing tool contracts, interface behavior, project identity verification scenarios, and当时的 acceptance records. Appendices containing PostgreSQL, pgvector, old configurations, and deployment commands belong to earlier proposals. Current running configuration and acceptance entry points are as described above.
+The following appendices preserve original details for tracing tool contracts, interface behavior, project identity verification scenarios, and historical acceptance records. Appendices containing PostgreSQL, pgvector, old configurations, and deployment commands belong to earlier proposals. Current running configuration and acceptance entry points are as described above.
 
 - [Original PostgreSQL Plugin Design](#legacy-design)
 - [Original Status Page Design Draft](#legacy-ui)

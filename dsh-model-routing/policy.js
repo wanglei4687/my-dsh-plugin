@@ -1,0 +1,124 @@
+export const taskTiers = new Map([
+  ['retrieval', 'cheap'], ['format', 'cheap'], ['summary', 'cheap'],
+  ['edit', 'mid'], ['plan', 'frontier'], ['review', 'frontier'], ['unknown', 'frontier'],
+])
+
+export const tiers = ['cheap', 'mid', 'frontier']
+export const defaultAuxiliaryTiers = { 'session-title': 'cheap', compaction: 'cheap', 'timeline-report': 'cheap' }
+
+export function validateConfig(config) {
+  for (const key of ['enabled', 'shadow', 'localOnly', 'jev', 'routeAuxiliary']) {
+    if (config[key] !== undefined && typeof config[key] !== 'boolean') throw Error('Invalid ' + key)
+  }
+  if (config.auxiliaryTiers !== undefined) {
+    const rules = config.auxiliaryTiers
+    if (!rules || typeof rules !== 'object' || Array.isArray(rules)) throw Error('Invalid auxiliaryTiers')
+    for (const [purpose, tier] of Object.entries(rules)) {
+      if (!Object.hasOwn(defaultAuxiliaryTiers, purpose) || !tiers.includes(tier)) throw Error('Invalid auxiliary purpose or tier: ' + purpose)
+    }
+  }
+  const keys = new Set()
+  if (!Array.isArray(config.routes)) throw Error('routes must be an array')
+  for (const r of config.routes) {
+    if (!r || ![r.provider, r.model].every(s => typeof s === 'string' && s.trim() === s && s.length)
+        || r.provider === 'routing' || !['cheap', 'mid', 'frontier'].includes(r.tier)) throw Error('Invalid router candidate')
+    const key = JSON.stringify([r.provider, r.model])
+    if (keys.has(key)) throw Error('Duplicate route ' + key)
+    keys.add(key)
+    for (const capability of ['tools', 'local', 'images']) {
+      if (r[capability] !== undefined && typeof r[capability] !== 'boolean') throw Error('Invalid ' + capability)
+    }
+    if (r.description !== undefined && typeof r.description !== 'string') throw Error('Invalid route description')
+    if (r.contextWindow !== undefined && !(Number.isSafeInteger(r.contextWindow) && r.contextWindow > 0)) throw Error('Invalid contextWindow')
+  }
+}
+
+export function eligible(routes, req, authorized) {
+  return routes.filter(r =>
+    authorized.some(a => a.provider === r.provider && a.model === r.model)
+    && (!req.localOnly || r.local === true)
+    && (!req.tools || r.tools === true)
+    && (!req.images || r.images === true)
+    && Number.isSafeInteger(req.tokens) && req.tokens > 0 && r.contextWindow >= req.tokens)
+}
+
+export function choose(pool, task) {
+  const floor = tiers.indexOf(taskTiers.get(task) ?? 'frontier')
+  for (const tier of tiers.slice(floor)) {
+    const match = pool.find(r => r.tier === tier)
+    if (match) return match
+  }
+}
+
+// Fixed text density shared with @deepseek-ai/dsh-token-meter/estimate (CHARS_PER_TOKEN).
+const CHARS_PER_TOKEN = 4
+// Role/block framing overhead shared with dsh-token-meter (ROLE_OVERHEAD / BLOCK_OVERHEAD).
+const FRAMING_OVERHEAD = 4
+
+// Fallback input-token proxy: character density over the request's model-visible
+// text, matching the service heuristic (chars, not UTF-8 bytes). Callers with a
+// tokenMeter pass a more accurate per-message estimate instead (estimateRequestTokens).
+function fallbackInputTokens(options) {
+  const input = JSON.stringify([options.system, options.messages ?? [], options.tools, options.toolHistory])
+  return Math.ceil(input.length / CHARS_PER_TOKEN)
+}
+
+// Input-token estimate using the running tokenMeter's fixed heuristic for each
+// message (role framing + per-block overhead), plus chars/4 for the plain-string
+// system prompt and the tool schemas, which estimateMessage does not cover.
+export function estimateRequestTokens(options, meter) {
+  let tokens = 0
+  if (options.system) tokens += Math.ceil(options.system.length / CHARS_PER_TOKEN) + FRAMING_OVERHEAD
+  for (const message of options.messages ?? []) tokens += meter.estimateMessage(message)
+  if (options.tools?.length) tokens += Math.ceil(JSON.stringify(options.tools).length / CHARS_PER_TOKEN) + FRAMING_OVERHEAD
+  if (options.toolHistory) tokens += Math.ceil(JSON.stringify(options.toolHistory).length / CHARS_PER_TOKEN)
+  return tokens
+}
+
+// Whether any message carries image content. Image encoding and provider overhead
+// are unknown, so such requests get no token budget (fail-closed on capacity).
+export function hasImageContent(options) {
+  return (options.messages ?? []).some(m => Array.isArray(m.content) && m.content.some(b => b.type === 'image'))
+}
+
+export function shadowRequirements(options, localOnly, estimateInput) {
+  const images = hasImageContent(options)
+  const input = (estimateInput ?? fallbackInputTokens)(options)
+  // Image encoding and provider overhead are unknown: treat as budget-unknown (fail-closed).
+  return { tokens: images ? null : Math.ceil(input * 1.25) + (options.maxTokens ?? 4096),
+    images, localOnly, tools: Boolean(options.tools?.length) }
+}
+
+export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch) {
+  signal?.throwIfAborted()
+  const rule = choose(pool, args.task)
+  if (!rule) return { reason: 'no-eligible-route', route: null }
+  const candidates = pool.filter(r => r.tier === rule.tier)
+  if (!useJev || args.localOnly || candidates.length < 2) return { reason: 'tier-rule', route: rule }
+  try {
+    const key = await getKey()
+    if (!key) return { reason: 'jev-key-unavailable', route: rule }
+    const criteria = Object.fromEntries(candidates.map((r, i) =>
+      ['candidate_' + i, r.description || r.provider + '/' + r.model]))
+    const timeout = AbortSignal.timeout(5000)
+    const response = await send('https://openrouter.ai/api/alpha/decisions', {
+      method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'typesafe/jev-1.14', state: args.summary, questions: {
+        route: { type: 'choice', instructions: 'Choose the model best suited to completing this task.', criteria },
+      } }),
+    })
+    if (!response.ok) throw Error('decision unavailable')
+    const body = await response.json()
+    const answer = body.answers?.route
+    const selected = candidates.find((_, i) => answer?.choice === 'candidate_' + i)
+    signal?.throwIfAborted()
+    const confident = selected && answer.type === 'choice' && Number.isFinite(answer.confidence)
+      && answer.confidence >= 0.7 && answer.confidence <= 1
+    return { reason: confident ? 'jev' : 'jev-uncertain', route: confident ? selected : rule,
+      decisionCostUsd: body.usage?.cost ?? null }
+  } catch {
+    signal?.throwIfAborted()
+    return { reason: 'jev-unavailable', route: rule }
+  }
+}

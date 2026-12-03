@@ -16,7 +16,8 @@ function tokens(text) {
 
 const active = 'archived_at IS NULL AND (expires_at IS NULL OR expires_at > ?)'
 const fields = `CAST(m.id AS TEXT) AS id, CASE WHEN project_key IS NULL THEN 'global' ELSE 'project' END AS scope,
-  content, tags, created_at AS createdAt`
+  content, tags, created_at AS createdAt, updated_at AS updatedAt, source_type AS sourceType,
+  source_message_id AS sourceMessageId, CAST(supersedes_id AS TEXT) AS supersedesId`
 const timestamp = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 
 export function openStore(path) {
@@ -39,9 +40,9 @@ export function openStore(path) {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL')
     transaction(() => {
       const version = db.prepare('PRAGMA user_version').get().user_version
-      if (version === 1) return
-      if (version !== 0) throw new Error('Unsupported memory schema version ' + version)
-      db.exec(`
+      if (version === 2) return
+      if (version !== 0 && version !== 1) throw new Error('Unsupported memory schema version ' + version)
+      if (version === 0) db.exec(`
         CREATE TABLE dsh_memory_model(singleton INTEGER PRIMARY KEY CHECK(singleton=1), model TEXT NOT NULL, revision TEXT NOT NULL, dimensions INTEGER NOT NULL);
         CREATE TABLE dsh_memory_projects(project_key TEXT PRIMARY KEY, path TEXT NOT NULL);
         CREATE TABLE dsh_memories(
@@ -61,6 +62,10 @@ export function openStore(path) {
         CREATE TRIGGER fts_delete AFTER DELETE ON dsh_memories BEGIN
           DELETE FROM memory_fts WHERE rowid=old.id; END;
         PRAGMA user_version=1;`)
+      db.exec(`ALTER TABLE dsh_memories ADD COLUMN source_type TEXT;
+        ALTER TABLE dsh_memories ADD COLUMN source_message_id TEXT;
+        ALTER TABLE dsh_memories ADD COLUMN supersedes_id INTEGER;
+        PRAGMA user_version=2;`)
     })
   } catch (error) {
     db.close()
@@ -77,20 +82,28 @@ export function openStore(path) {
           throw new Error('Stored embedding model, revision or dimensions differ from configuration')
       })
     },
-    save(content, tags, embedding, project, sessionId, expiresAt) {
+    save(content, tags, embedding, project, sessionId, expiresAt, { sourceType = null, messageId = null, supersedesId = null } = {}) {
       const key = project?.key ?? null
       return transaction(() => {
-        const existing = db.prepare(`SELECT CAST(id AS TEXT) AS id, archived_at, expires_at FROM dsh_memories
+        const existing = db.prepare(`SELECT CAST(id AS TEXT) AS id, archived_at, expires_at, CAST(supersedes_id AS TEXT) AS supersedesId FROM dsh_memories
           WHERE project_key IS ? AND content=?`).get(key, content)
         if (existing) {
           if (existing.archived_at || (existing.expires_at && existing.expires_at <= new Date().toISOString()))
             throw new Error('Memory #' + existing.id + ' is archived. Use memory_restore.')
-          return { id: existing.id }
+          if (supersedesId && supersedesId !== existing.supersedesId)
+            throw new Error('same content already exists in this scope')
+          return { id: existing.id, action: 'reused' }
+        }
+        if (supersedesId) {
+          const retired = db.prepare(`UPDATE dsh_memories SET archived_at=${timestamp}, updated_at=${timestamp}
+            WHERE id=? AND project_key IS ? AND ${active}`).run(supersedesId, key, new Date().toISOString())
+          if (!retired.changes) throw new Error('active memory not found in this scope')
         }
         if (project) db.prepare('INSERT INTO dsh_memory_projects VALUES (?,?) ON CONFLICT(project_key) DO UPDATE SET path=excluded.path').run(key, project.path)
-        return db.prepare(`INSERT INTO dsh_memories(content,tags,words,tag_words,embedding,project_key,session_id,expires_at)
-          VALUES(?,?,?,?,?,?,?,?) RETURNING CAST(id AS TEXT) AS id`).get(content, JSON.stringify(tags), tokens(content).join(' '),
-            tokens(tags.join(' ')).join(' '), embedding, key, sessionId, expiresAt)
+        const row = db.prepare(`INSERT INTO dsh_memories(content,tags,words,tag_words,embedding,project_key,session_id,expires_at,source_type,source_message_id,supersedes_id)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING CAST(id AS TEXT) AS id`).get(content, JSON.stringify(tags), tokens(content).join(' '),
+            tokens(tags.join(' ')).join(' '), embedding, key, sessionId, expiresAt, sourceType, messageId, supersedesId)
+        return { id: row.id, action: supersedesId ? 'superseded' : 'created' }
       })
     },
     update(id, key, content, embedding) {
