@@ -207,6 +207,7 @@ export function apply(ctx, raw = {}) {
               ...state, databasePath, logFile: databasePath, truncated: false,
               routesConfigured: config.routes.length,
               policyId,
+              respectHostAuthorization: config.respectHostAuthorization !== false,
               routes: config.routes.map(r => ({ provider: r.provider, model: r.model, tier: r.tier,
                 tools: r.tools === true, images: r.images === true, local: r.local === true,
                 contextWindow: r.contextWindow ?? null, description: r.description ?? null })),
@@ -238,8 +239,16 @@ export function apply(ctx, raw = {}) {
           !['localOnly', 'tools', 'images'].every(k => typeof args[k] === 'boolean')) throw Error('Invalid delegation requirements')
       const parentPolicy = await delegationContext(ctx, exec.agent?.session, lookup)
       const req = { ...args, localOnly: config.localOnly === true || args.localOnly || parentPolicy.localOnly }
-      let authorized = []
-      try { authorized = ctx.get('subagentModelSelection')?.allowedRoutes() ?? [] } catch { authorized = [] }
+      // respectHostAuthorization:false selects single-point mode: the configured
+      // routes are the authorization list and the host subagent-model selection
+      // setting is not consulted, so models are maintained in one place (here).
+      let authorized
+      if (config.respectHostAuthorization === false) {
+        authorized = config.routes.map(r => ({ provider: r.provider, model: r.model }))
+      } else {
+        authorized = []
+        try { authorized = ctx.get('subagentModelSelection')?.allowedRoutes() ?? [] } catch { authorized = [] }
+      }
       const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal)
       const decision = await pickRoute(pool, req, config.jev === true, async () => {
         const credentials = ctx.get('credentials')

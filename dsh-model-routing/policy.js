@@ -7,7 +7,7 @@ export const tiers = ['cheap', 'mid', 'frontier']
 export const defaultAuxiliaryTiers = { 'session-title': 'cheap', compaction: 'cheap', 'timeline-report': 'cheap' }
 
 export function validateConfig(config) {
-  for (const key of ['enabled', 'shadow', 'localOnly', 'jev', 'routeAuxiliary']) {
+  for (const key of ['enabled', 'shadow', 'localOnly', 'jev', 'routeAuxiliary', 'respectHostAuthorization']) {
     if (config[key] !== undefined && typeof config[key] !== 'boolean') throw Error('Invalid ' + key)
   }
   if (config.auxiliaryTiers !== undefined) {

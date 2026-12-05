@@ -35,6 +35,7 @@ window.__ModuleLoader__.load({
       host_selection: 'Host subagent models', host_unavailable: 'Host subagent model selection service unavailable.',
       host_disabled: 'Host subagent model selection is disabled (default). Enable it in Settings → Sub-agents → Sub-agent model selection and select models to allow active delegation.',
       host_empty: 'Host subagent model selection is enabled but has no allowed models.',
+      host_bypassed: 'bypassed (respectHostAuthorization: false) — selection uses the configured routes only; current host state:',
       stale_policy: 'Recorded under a previous policy',
     }
 
@@ -59,6 +60,7 @@ window.__ModuleLoader__.load({
       host_selection: '宿主子代理模型', host_unavailable: '宿主未提供子代理模型选择服务。',
       host_disabled: '宿主子代理模型选择未开启（默认关闭）。请在 设置 → 子代理 → 子代理模型选择 中开启并勾选模型，以允许主动委派。',
       host_empty: '宿主子代理模型选择已开启，但未配置任何允许的模型。',
+      host_bypassed: '已旁路（respectHostAuthorization: false）——选择器只使用上方路由候选；当前宿主状态：',
       stale_policy: '该记录来自旧策略',
     }
 
@@ -205,7 +207,10 @@ window.__ModuleLoader__.load({
             h('span', { style: { opacity: .7 } }, t('routes_loaded') + ' '),
             routes.length ? routeChips(routes) : h('span', null, t('routes_none'))),
           hostDetail && h('div', { style: { fontSize: '12px' } },
-            h('span', { style: { opacity: .7 } }, t('host_selection') + ' '), hostDetail))
+            h('span', { style: { opacity: .7 } }, t('host_selection') + ' '),
+            data.respectHostAuthorization === false &&
+              h('span', { style: { opacity: .7 } }, t('host_bypassed') + ' '),
+            hostDetail))
       }
 
       function eventCells(row) {

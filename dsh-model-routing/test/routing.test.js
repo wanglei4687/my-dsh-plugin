@@ -180,6 +180,20 @@ test('delegation degrades to no route when the model-selection setting throws', 
   assert.equal((await f.tool.execute(args, {})).route, null)
 })
 
+test('respectHostAuthorization:false makes the configured routes the authorization list', async t => {
+  const f = await fixture(t, { respectHostAuthorization: false })
+  f.authorize([]) // host gate rejects everything; bypass mode must ignore it
+  assert.deepEqual((await f.tool.execute({ ...args }, { agent: { session: f.root } })).route,
+    { provider: 'cloud', model: 'b' })
+})
+
+test('respectHostAuthorization validates as boolean and the default keeps the host gate', async t => {
+  assert.throws(() => validateConfig({ routes: [], respectHostAuthorization: 'no' }), /respectHostAuthorization/)
+  const f = await fixture(t)
+  f.authorize([])
+  assert.equal((await f.tool.execute(args, { agent: { session: f.root } })).route, null)
+})
+
 test('Jev receives bounded choices, handles uncertainty, and skips private tasks', async () => {
   const other = { ...strong, model: 'c' }
   let count = 0

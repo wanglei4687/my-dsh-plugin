@@ -141,7 +141,7 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 - **Shadow mode** (`shadow: true`): records the recommendation that *would* have been made without switching models — the safe first step
 - **Task-tier mapping**: `retrieval`/`format`/`summary` → `cheap`, `edit` → `mid`, `plan`/`review`/`unknown` → `frontier`
 - **Delegation trace**: `delegation-recommendation → delegation-start → delegation-turn` rows link the suggested model to the child session's actual model
-- **Routing page**: shows the current `policyId`, loaded candidates, and host subagent-model authorization status
+- **Routing page**: shows the current `policyId`, loaded candidates, and host subagent-model authorization status (marked as bypassed when `respectHostAuthorization: false`)
 
 **Configuration Options**:
 | Field | Default | Description |
@@ -150,6 +150,7 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 | `shadow` | `true` | Record-only mode (no model switching) |
 | `localOnly` | `false` | Only route to local models |
 | `jev` | `false` | Judgment-of-efficiency-based variance (currently unused) |
+| `respectHostAuthorization` | `true` | `false` = selector uses only the configured routes (single-point configuration); `true` = intersect with the host subagent-model allow-list |
 | `databasePath` | `~/.dsh/dsh-model-routing/routing.sqlite3` | SQLite routing-event log |
 
 ---

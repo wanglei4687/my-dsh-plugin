@@ -4,7 +4,7 @@ A local DSH Desktop plugin for baseline 0.2.3-alpha.2. The lead agent can select
 
 ## Install and configure
 
-Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundled Cordis patch starts observation with an empty model list. For child selection, enable the Host setting `subagentModelSelection`, populate `allowedModels` with exact provider/model pairs, and enable `modelSelection` on the native subagent tool instance. Configure the LLM providers themselves in DSH.
+Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundled Cordis patch starts observation with an empty model list. For child selection, the default mode (`respectHostAuthorization: true`) intersects the configured routes with the Host `subagentModelSelection` authorization list: enable that setting, populate `allowedModels` with exact provider/model pairs, and enable `modelSelection` on the native subagent tool instance. With `respectHostAuthorization: false` the selector consults only the configured routes — a single point of configuration — and the host setting can stay disabled. Configure the LLM providers themselves in DSH.
 
 Edit the routing entry's config in the bundle patch before installation, or in the installed entry. Example configuration follows. Replace the illustrative model names, provider IDs and capability declarations with those of your own installations.
 
@@ -19,6 +19,9 @@ auxiliaryTiers:
   timeline-report: cheap
 localOnly: false
 jev: false
+# false: the selector uses only the routes below (single-point configuration).
+# true (default): intersect with the host subagent-model selection allow-list.
+respectHostAuthorization: false
 routes:
   - provider: ollama
     model: your-local-model
@@ -42,7 +45,7 @@ routes:
 
 With configured routes, the plugin registers `select_subagent_model` and adds guidance for the lead agent to call it before the native subagent tool. The input includes a short summary, task class, combined token budget, and explicit tool, image and privacy requirements. Pass the returned provider and model to DSH and prepend the returned `descriptionPrefix` to the native subagent description. The child retains this marker in its durable descriptor. The router checks the recommendation ID against its own audit record and the child's parent session, including after a plugin restart. A null route means stop delegation. The host validates the selected pair again when starting the child. This guidance depends on the lead agent calling the selector. It cannot enforce policy on independently issued DSH calls.
 
-Retrieval, formatting and summary tasks start at the cheap tier, edits at mid, and planning, review and unknown tasks at frontier. Selection can move up to the first eligible higher tier. Configuration order breaks ties. Only host-authorized routes qualify for delegation. Runtime context capacity and configured limits are intersected. Unknown required capabilities disqualify a route. Declare tool support and local endpoint ownership explicitly. Runtime image modality declarations take precedence over a configured positive claim.
+Retrieval, formatting and summary tasks start at the cheap tier, edits at mid, and planning, review and unknown tasks at frontier. Selection can move up to the first eligible higher tier. Configuration order breaks ties. With the default `respectHostAuthorization: true`, only host-authorized routes qualify for delegation; with `false`, every configured route qualifies (subject to capability and context checks). Runtime context capacity and configured limits are intersected. Unknown required capabilities disqualify a route. Declare tool support and local endpoint ownership explicitly. Runtime image modality declarations take precedence over a configured positive claim.
 
 Set `jev: true` to use the OpenRouter Decisions API when multiple eligible candidates share the chosen tier. Supply the `OPENROUTER_API_KEY` Desktop credential. A process environment key is used only if the credentials service is absent. The request contains the task summary and candidate descriptions. The fixed Jev 1.14 decision model may choose an eligible candidate within five seconds. A missing key, error, invalid choice, or confidence below 0.7 falls back to configuration order. This threshold is an initial policy choice. Local-only tasks skip remote decisions. [Decisions API example](https://openrouter.ai/blog/insights/what-is-jev/)
 
