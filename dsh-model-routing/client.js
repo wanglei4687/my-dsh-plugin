@@ -31,6 +31,11 @@ window.__ModuleLoader__.load({
       reason_unknown: 'Reason unavailable', reason_no_routes: 'No routes configured', reason_skipped: 'Purpose excluded from evaluation',
       reason_aborted: 'Call aborted before evaluation', showing: 'Showing {count} of {total} matching events',
       newer: 'Newer events', older: 'Older events', database: 'Database',
+      policy: 'Current policy', routes_loaded: 'Loaded routes', routes_none: 'No routes loaded',
+      host_selection: 'Host subagent models', host_unavailable: 'Host subagent model selection service unavailable.',
+      host_disabled: 'Host subagent model selection is disabled (default). Enable it in Settings → Sub-agents → Sub-agent model selection and select models to allow active delegation.',
+      host_empty: 'Host subagent model selection is enabled but has no allowed models.',
+      stale_policy: 'Recorded under a previous policy',
     }
 
     const zh = {
@@ -50,6 +55,11 @@ window.__ModuleLoader__.load({
       reason_unknown: '原因未记录', reason_no_routes: '未配置路由', reason_skipped: '该用途不参与评估',
       reason_aborted: '调用在评估前取消', showing: '符合条件的 {total} 条事件中显示 {count} 条',
       newer: '较新事件', older: '较早事件', database: '数据库',
+      policy: '当前策略', routes_loaded: '已加载候选', routes_none: '未加载候选模型',
+      host_selection: '宿主子代理模型', host_unavailable: '宿主未提供子代理模型选择服务。',
+      host_disabled: '宿主子代理模型选择未开启（默认关闭）。请在 设置 → 子代理 → 子代理模型选择 中开启并勾选模型，以允许主动委派。',
+      host_empty: '宿主子代理模型选择已开启，但未配置任何允许的模型。',
+      stale_policy: '该记录来自旧策略',
     }
 
     const KIND_KEYS = {
@@ -114,6 +124,27 @@ window.__ModuleLoader__.load({
       return value + 'ms'
     }
 
+    function fmtCtx(n) {
+      if (!Number.isFinite(n)) return null
+      if (n >= 1e6) return (n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 1) + 'M'
+      if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k'
+      return String(n)
+    }
+
+    function routeChips(routes) {
+      if (!Array.isArray(routes) || !routes.length) return null
+      return routes.map((r, i) => {
+        const flags = [r.tier, r.tools ? 'tools' : null, r.images ? 'vision' : null,
+          r.local ? 'local' : null, fmtCtx(r.contextWindow) ? fmtCtx(r.contextWindow) + ' ctx' : null]
+          .filter(Boolean).join(', ')
+        return h('span', { key: i, title: r.description ?? '',
+          style: { display: 'inline-block', padding: '2px 8px', margin: '2px 4px 2px 0',
+            borderRadius: '10px', border: '1px solid rgba(128,128,128,.35)',
+            fontSize: '12px', fontFamily: 'monospace' } },
+          fmtPair(r) + (flags ? ' (' + flags + ')' : ''))
+      })
+    }
+
     function apply(ctx) {
       ctx.effect(() => {
         const offEn = ctx.locale.register(NS, 'en', en)
@@ -138,6 +169,30 @@ window.__ModuleLoader__.load({
       function disclosure(label, detail) {
         return h('details', null, h('summary', { style: { cursor: 'pointer' } }, label),
           h('div', { style: { marginTop: '4px', fontSize: '12px', overflowWrap: 'anywhere', whiteSpace: 'normal' } }, detail))
+      }
+
+      function policyStatus(data) {
+        if (!data) return null
+        const routes = data.routes ?? []
+        const host = data.hostSelection
+        let hostDetail
+        if (!host) hostDetail = null
+        else if (!host.available) hostDetail = t('host_unavailable')
+        else if (host.error) hostDetail = h('span', { style: { color: FAIL } }, t('host_empty') + ' · ' + host.error)
+        else if (!host.enabled) hostDetail = t('host_disabled')
+        else if (!host.allowedRoutes.length) hostDetail = h('span', { style: { color: FAIL } }, t('host_empty'))
+        else hostDetail = host.allowedRoutes.map((m, i) => h('span', { key: i,
+          style: { fontFamily: 'monospace' } }, fmtPair(m) + (i < host.allowedRoutes.length - 1 ? ' · ' : '')))
+        return h('div', { style: { display: 'grid', gap: '4px', padding: '10px',
+          border: divider, borderRadius: '8px', background: 'rgba(128,128,128,.05)' } },
+          h('div', { style: { fontSize: '12px' } },
+            h('span', { style: { opacity: .7 } }, t('policy') + ' · '),
+            h('span', { style: { fontFamily: 'monospace' } }, data.policyId ?? '—')),
+          h('div', { style: { fontSize: '12px' } },
+            h('span', { style: { opacity: .7 } }, t('routes_loaded') + ' '),
+            routes.length ? routeChips(routes) : h('span', null, t('routes_none'))),
+          hostDetail && h('div', { style: { fontSize: '12px' } },
+            h('span', { style: { opacity: .7 } }, t('host_selection') + ' '), hostDetail))
       }
 
       function eventCells(row) {
@@ -179,12 +234,13 @@ window.__ModuleLoader__.load({
         return { event, action, model: fmtPair(model) }
       }
 
-      function eventTable(rows, allSessions) {
+      function eventTable(rows, allSessions, currentPolicyId) {
         const columns = ['col_time', 'col_event', 'col_model', 'col_action', 'col_outcome', 'col_tokens', 'col_elapsed']
         if (allSessions) columns.splice(1, 0, 'col_session')
         let previousDay
         const body = []
         for (const [i, row] of rows.entries()) {
+          const stale = currentPolicyId != null && row.policyId != null && row.policyId !== currentPolicyId
           const day = formatDate(row.time, 'day')
           if (day !== previousDay) {
             body.push(h('tr', { key: 'day-' + i }, h('td', { colSpan: columns.length,
@@ -194,7 +250,9 @@ window.__ModuleLoader__.load({
           const { event, action, model } = eventCells(row)
           const failed = failureOutcomes.has(row.outcome)
           body.push(h('tr', { key: row.id ?? 'row-' + i, style: { borderBottom: divider } },
-            h('td', { style: cellStyle, title: formatDate(row.time) }, formatDate(row.time, 'time')),
+            h('td', { style: cellStyle, title: (stale ? t('stale_policy') + ' · ' + row.policyId + ' — ' : '') + formatDate(row.time) },
+              h('span', null, stale && h('span', { title: t('stale_policy') + ' · ' + row.policyId,
+                style: { marginRight: '5px', opacity: .55, fontSize: '11px' } }, '◌'), formatDate(row.time, 'time'))),
             allSessions && h('td', { style: cellStyle }, h('span', { title: row.sessionId,
               style: { display: 'block', maxWidth: '16ch', overflow: 'hidden', textOverflow: 'ellipsis' } }, row.sessionId ?? '—')),
             h('td', { style: cellStyle }, event),
@@ -280,6 +338,7 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', disabled: loading, onClick: () => { setCursors([]); setRevision(n => n + 1) },
               style: { ...btnStyle, marginLeft: 'auto' } }, t(loading ? 'refreshing' : 'refresh'))),
           current && result.error && h('div', { role: 'alert', style: { color: FAIL } }, t('cannot_reach') + ' · ' + result.error),
+          data && policyStatus(data),
           summary && h('div', { style: { ...toolbar, gap: '24px' } },
             countBlock(t('total'), summary.total),
             byKind.shadow > 0 && countBlock(t('observed'), byKind.shadow),
@@ -291,7 +350,7 @@ window.__ModuleLoader__.load({
           (kinds.length > 1 || selected.length > 0) && h('div', { style: toolbar },
             toggle(t('all'), !selected.length, () => { setSelected([]); setCursors([]) }),
             kinds.map(kind => toggle(kindLabel(kind) + ' ' + (byKind[kind] ?? 0), selected.includes(kind), () => toggleKind(kind), kind))),
-          rows && (rows.length ? eventTable(rows, !sessionId) : h('div', null,
+          rows && (rows.length ? eventTable(rows, !sessionId, data?.policyId) : h('div', null,
             t(selected.length ? 'no_matches' : 'no_records'),
             !selected.length && data.routesConfigured === 0 && h('div', null, t('no_routes_hint')))),
           rows && h('small', null, interp(t('showing'), { count: rows.length, total: matches })),

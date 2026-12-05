@@ -48,7 +48,7 @@ async function fixture(t, config = {}, stream = () => [stop]) {
 test('databasePath supports absolute and home-relative SQLite files with spaces', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-routing-path-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
-  const file = join(dir, 'Application Support', 'routing.sqlite')
+  const file = join(dir, 'Application Support', 'routing.sqlite3')
   const writer = await fixture(t, { databasePath: '~/' + relative(homedir(), file) })
   await writer.run({ provider: 'test', model: 'model' })
   assert.ok((await stat(file)).isFile())
@@ -57,7 +57,7 @@ test('databasePath supports absolute and home-relative SQLite files with spaces'
 })
 
 test('databasePath rejects ambiguous relative paths and invalid values', () => {
-  for (const databasePath of ['db/routing.sqlite', '   ', 3]) {
+  for (const databasePath of ['db/routing.sqlite3', '   ', 3]) {
     assert.throws(() => apply({}, { databasePath }), /databasePath/)
   }
 })

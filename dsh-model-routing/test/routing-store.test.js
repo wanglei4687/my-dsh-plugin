@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile, readFile, appendFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { openRoutingStore } from '../routing-store.js'
+import { openRoutingStore, routingStoragePaths } from '../routing-store.js'
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-routing-store-'))
-  const file = join(dir, 'routing.sqlite'), legacy = join(dir, 'decisions.jsonl')
+  const file = join(dir, 'routing.sqlite3'), legacy = join(dir, 'decisions.jsonl')
   const connections = []
   t.after(async () => {
     for (const store of connections) store.close()
@@ -64,4 +64,52 @@ test('imports valid historical events once across concurrent opens and changed J
   await appendFile(f.legacy, JSON.stringify({ kind: 'privacy-block', id: 'new' }) + '\n')
   const changed = await f.open()
   assert.deepEqual(changed.state().summary.byKind, { 'delegation-recommendation': 1, shadow: 2, 'privacy-block': 1 })
+})
+
+test('default filename upgrade includes committed WAL records and keeps the new database on reopen', async t => {
+  const f = await fixture(t)
+  const oldPath = f.file.replace(/\.sqlite3$/, '.sqlite')
+  const old = await openRoutingStore(oldPath, f.legacy)
+  try {
+    old.insert({ kind: 'shadow', id: 'old' })
+    assert.ok((await stat(oldPath + '-wal')).size > 0)
+    const upgraded = await openRoutingStore(f.file, f.legacy, oldPath)
+    try {
+      assert.deepEqual(upgraded.state().rows.map(row => row.id), ['old'])
+      upgraded.insert({ kind: 'shadow', id: 'new' })
+    } finally {
+      upgraded.close()
+    }
+    const reopened = await openRoutingStore(f.file, f.legacy, oldPath)
+    try {
+      assert.deepEqual(reopened.state().rows.map(row => row.id), ['new', 'old'])
+      assert.equal(old.state().summary.total, 1)
+    } finally {
+      reopened.close()
+    }
+  } finally {
+    old.close()
+  }
+})
+
+test('bundled path and implicit default recover a database in the renamed directory', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'routing-home-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const paths = { databasePath: '~/.dsh/dsh-model-routing/routing.sqlite3' }
+  const directory = join(home, '.dsh', 'dsh-model-routing')
+  const file = join(directory, 'routing.sqlite')
+  const log = join(directory, 'decisions.jsonl')
+  const old = await openRoutingStore(file, log)
+  try {
+    await writeFile(log, JSON.stringify({ id: 'jsonl', kind: 'shadow' }))
+    old.insert({ id: 'wal', kind: 'shadow' })
+    const location = routingStoragePaths(paths, home)
+    assert.deepEqual(location, routingStoragePaths({}, home))
+    assert.equal(location.previousPath, file)
+    assert.equal(location.legacyPath, log)
+    const upgraded = await openRoutingStore(location.databasePath, location.legacyPath, location.previousPath)
+    try {
+      assert.deepEqual(upgraded.state().rows.map(row => row.id), ['jsonl', 'wal'])
+    } finally { upgraded.close() }
+  } finally { old.close() }
 })

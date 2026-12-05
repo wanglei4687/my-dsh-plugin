@@ -1,0 +1,166 @@
+// Only objects constructed here may cross the writer boundary.
+import { randomUUID } from 'node:crypto'
+
+export function identifier(value, model = false) {
+  if (typeof value !== 'string' || value.length > 180) return undefined
+  const pattern = model ? /^[\w.@:+-]+(?:\/[\w.@:+-]+)*$/ : /^[\w.@:+-]+$/
+  return pattern.test(value) && !value.split('/').some(part => part === '..') ? value : undefined
+}
+const count = n => Number.isSafeInteger(n) && n >= 0 ? n : undefined
+const routeTag = /^\[route-([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})\](?:\s|$)/i
+const turnStates = new Set(['completed', 'aborted', 'interrupted', 'error', 'max-tokens', 'blocked', 'forked'])
+const knownFailures = new Set(['UNKNOWN', 'RATE_LIMIT', 'RATE_LIMITED', 'TIMEOUT', 'AUTHENTICATION',
+  'NETWORK', 'INVALID_REQUEST', 'CONTEXT_LENGTH_EXCEEDED', 'SERVER_ERROR', 'TOOL_ACTIVATION_FAILED'])
+function failure(facts) {
+  const code = knownFailures.has(facts?.code) ? facts.code : 'other'
+  const status = count(facts?.status)
+  return { code, httpStatus: status >= 400 && status <= 599 ? status : undefined }
+}
+function pair(value) {
+  return { provider: identifier(value?.provider), model: identifier(value?.model, true) }
+}
+function usageOf(raw) {
+  if (count(raw?.inputTokens) === undefined || count(raw?.outputTokens) === undefined) return undefined
+  const usage = {}
+  for (const k of ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens']) {
+    if (count(raw[k]) !== undefined) usage[k] = raw[k]
+  }
+  usage.totalTokens ??= usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+  return usage
+}
+function settle(data, type, live, requested) {
+  let usage = usageOf(data.usage), finish, failureInfo
+  const stream = Array.isArray(data.stream) ? data.stream : []
+  for (let i = stream.length - 1; i >= 0 && (!usage || !finish); --i) {
+    const chunk = stream[i].chunk
+    if (!usage && chunk?.type === 'usage') usage = usageOf(chunk.usage)
+    if (!finish && chunk?.type === 'finish') {
+      finish = chunk.reason?.kind
+      if (finish === 'error') failureInfo = failure(chunk.reason?.failure)
+    }
+  }
+  const firstChunkAt = count(stream[0]?.time ?? stream[0]?.time0)
+  const started = live?.start
+  const reported = type === 'assistant/message' ? pair(data.message?.source) : {}
+  let status = type === 'assistant/attempt' ? 'unsettled' : 'completed'
+  if (finish === 'error') status = 'error'
+  if (data.interrupted || finish === 'aborted') status = 'aborted'
+  // The host has no standardized monetary field. Accept only an explicitly
+  // denominated charge when a provider supplies the extension on usage.
+  const charge = data.usage?.cost
+  const cost = Number.isFinite(charge?.amount) && charge.amount >= 0 && /^[A-Z]{3}$/.test(charge.currency ?? '')
+    ? { amount: charge.amount, currency: charge.currency, source: 'provider' } : undefined
+  return { status, start: started, firstChunkMs: started != null && firstChunkAt >= started ? firstChunkAt - started : undefined,
+    requested, reported, usage, cost, failure: failureInfo }
+}
+
+export function createCapture(emit, counters) {
+  const states = new WeakMap()
+  function state(session) {
+    let value = states.get(session)
+    if (!value) { value = {}; states.set(session, value) }
+    return value
+  }
+  function send(session, fields) {
+    const sid = identifier(session?.id), version = count(session?.header?.version)
+    if (!sid || version == null || count(fields.time) == null) { counters.invalid++; return }
+    emit({ sid, version, parent: identifier(session.header.parentSession), child: session.header.origin === 'subagent',
+      depth: count(session.header.delegationDepth), ...fields })
+  }
+  function event(session, e) {
+    if (!session.isOwnSeq(e.seq)) return
+    if (count(e.seq) == null) { counters.invalid++; return }
+    const s = state(session), d = e.data
+    let turn = count(d?.turn), step = count(d?.step), kind, id, patch
+    switch (e.type) {
+      case 'request/context':
+      case 'request/header':
+        s.requested = pair(e.type === 'request/header' ? d.header?.config : d)
+        return
+      case 'turn/start':
+      case 'turn/end':
+        kind = 'turn'
+        id = String(turn)
+        if (e.type === 'turn/start') {
+          s.turn = turn; s.step = undefined
+          patch = { start: e.time }
+        } else {
+          const reason = d.reason?.kind
+          patch = { end: e.time, status: turnStates.has(reason) ? reason : 'unknown' }
+          s.turn = s.step = s.live = undefined
+        }
+        break
+      case 'step/start':
+      case 'step/end':
+        kind = 'step'
+        id = [turn, step].join(':')
+        if (e.type === 'step/start') {
+          s.turn = turn; s.step = step
+          patch = { start: e.time }
+        } else {
+          s.step = undefined
+          patch = { end: e.time, status: 'closed' }
+        }
+        break
+      case 'assistant/message':
+      case 'assistant/attempt':
+        kind = 'model'
+        id = String(e.seq)
+        patch = settle(d, e.type, s.live?.turn === turn && s.live?.step === step ? s.live : undefined, s.requested)
+        patch.end = e.time
+        s.live = undefined
+        break
+      case 'tool/call':
+      case 'tool/result': {
+        const call = identifier(e.type === 'tool/call' ? d.callId : d.message?.toolCallId)
+        if (!call) { counters.invalid++; return }
+        kind = 'tool'; id = [turn, step, call].join(':')
+        patch = e.type === 'tool/call' ? { start: e.time, tool: identifier(d.name), call }
+          : { end: e.time, call, status: d.message?.isError ? 'error' : 'completed' }
+        break
+      }
+      case 'subagent/descriptor':
+        kind = 'delegation'; id = String(e.seq); turn = s.turn
+        patch = { recommendation: routeTag.exec(d.label ?? '')?.[1],
+          requested: pair({ provider: d.agentProvider, model: d.agentModel }) }
+        break
+      default:
+        // Known host events that carry no diagnostics need no projection.
+        if (!/^(user|system|developer|session|approval|permission|workspace|model|goal|todo|agent|plan|team|compaction|feedback|llm|command|image|sandbox|subagent|working-directory|workspace-root|action-cards|agent-preset|schedule|job|tool|session-log-deepseek)\//.test(e.type)) counters.unknown++
+        return
+    }
+    if (kind !== 'delegation' && (turn == null || (kind !== 'turn' && step == null))) { counters.invalid++; return }
+    send(session, { source: 'session', seq: String(e.seq), time: e.time, turn, step, kind, id, patch })
+  }
+  function stream({ agent, frame }) {
+    if (frame.type === 'chunk') return
+    const s = state(agent.session)
+    if (frame.type === 'start') s.live = { start: Date.now(), turn: frame.turn, step: frame.step, attempt: frame.attemptId }
+    else if (s.live?.attempt === frame.attemptId) s.live = undefined
+  }
+  function note({ agent, turn, step, provider, failure: facts, error }, source) {
+    const id = randomUUID()
+    send(agent.session, { source, seq: id, time: Date.now(), kind: 'error', id, turn: count(turn), step: count(step),
+      patch: { status: 'error', provider: identifier(provider), failure: failure(facts ?? error), source } })
+  }
+  function tool(exec, result) {
+    const session = exec.agent?.session
+    if (!session || !['memory_search', 'select_subagent_model'].includes(exec.name) || result.isError) return
+    const call = identifier(exec.callId)
+    if (!call) return
+    const v = result.value, s = state(session)
+    const patch = { call, tool: exec.name }
+    if (exec.name === 'memory_search') {
+      patch.hits = Array.isArray(v?.memories) ? v.memories.length : undefined
+      patch.mode = ['semantic','hybrid','keyword'].includes(v?.mode) ? v.mode : undefined
+      patch.fallback = typeof v?.fallback === 'boolean' ? v.fallback : undefined
+    } else {
+      patch.recommended = pair(v?.route)
+      patch.recommendation = routeTag.exec(v?.descriptionPrefix ?? '')?.[1]
+    }
+    const id = [s.turn, s.step, call].join(':')
+    send(session, { source: 'tools/result', seq: id, time: Date.now(), turn: s.turn, step: s.step,
+      kind: 'tool', id, patch })
+  }
+  return { event, stream, note, tool }
+}

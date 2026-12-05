@@ -1,0 +1,7 @@
+- insert:
+    - id: local-observability
+      name: '@local/dsh-observability'
+      config:
+        enabled: true
+        retentionDays: 30
+        databasePath: '~/.dsh/dsh-observability/observability.sqlite3'

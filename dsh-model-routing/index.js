@@ -1,9 +1,8 @@
 import { randomUUID, createHash } from 'node:crypto'
-import { isAbsolute, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { defaultAuxiliaryTiers, hasImageContent, pickRoute, taskTiers, tiers, validateConfig } from './policy.js'
 import { auxiliary, resolvePool, streamPool } from './auxiliary.js'
-import { openRoutingStore } from './routing-store.js'
+import { openRoutingStore, routingStoragePaths } from './routing-store.js'
 
 export const name = 'model-routing'
 export const inject = ['tools', 'systemPrompt', 'llm', 'tokenMeter', 'sessions', 'sessionProjections']
@@ -28,19 +27,12 @@ export function apply(ctx, raw = {}) {
   validateConfig(config)
   if (config.enabled === false) return
   const policyId = createHash('sha256').update(JSON.stringify(config)).digest('hex').slice(0, 16)
-  const directory = join(homedir(), '.dsh', 'model-routing')
-  const legacyPath = resolve(config.logFile ?? join(directory, 'decisions.jsonl'))
-  const defaultPath = legacyPath === join(directory, 'decisions.jsonl')
-    ? join(directory, 'routing.sqlite') : legacyPath + '.sqlite'
-  const path = config.databasePath ?? defaultPath
-  if (typeof path !== 'string' || !path.trim()) throw Error('model-routing: databasePath must be a file path')
-  if (!isAbsolute(path) && !path.startsWith('~/')) throw Error('model-routing: databasePath must be absolute or start with ~/')
-  const databasePath = path.startsWith('~/') ? join(homedir(), path.slice(2)) : resolve(path)
+  const { databasePath, legacyPath, previousPath } = routingStoragePaths(config, homedir())
   let opening
   let disposed = false
   function store() {
     if (disposed) throw Error('Model routing storage is closed')
-    opening ??= openRoutingStore(databasePath, legacyPath).catch(error => {
+    opening ??= openRoutingStore(databasePath, legacyPath, previousPath).catch(error => {
       opening = undefined
       throw error
     })
@@ -168,9 +160,33 @@ export function apply(ctx, raw = {}) {
             const before = cursor === null ? null : Number(cursor)
             if (cursor !== null && !(Number.isSafeInteger(before) && before > 0)) return json(res, 400, { error: 'Invalid cursor' })
             const state = (await store()).state({ sessionId, kinds, limit, before })
+            let hostSelection = { available: false, enabled: false, allowedRoutes: [], error: null }
+            try {
+              const service = ctx.get('subagentModelSelection')
+              if (!service || typeof service.allowedRoutes !== 'function') {
+                hostSelection = { available: false, enabled: false, allowedRoutes: [], error: null }
+              } else {
+                hostSelection.available = true
+                try {
+                  const allowed = service.allowedRoutes()
+                  hostSelection.enabled = Array.isArray(allowed)
+                  hostSelection.allowedRoutes = Array.isArray(allowed)
+                    ? allowed.map(r => ({ provider: r.provider, model: r.model })) : []
+                } catch (error) {
+                  hostSelection = { available: true, enabled: null, allowedRoutes: [], error: String(error?.message ?? error) }
+                }
+              }
+            } catch {
+              hostSelection = { available: false, enabled: false, allowedRoutes: [], error: null }
+            }
             json(res, 200, {
               ...state, databasePath, logFile: databasePath, truncated: false,
               routesConfigured: config.routes.length,
+              policyId,
+              routes: config.routes.map(r => ({ provider: r.provider, model: r.model, tier: r.tier,
+                tools: r.tools === true, images: r.images === true, local: r.local === true,
+                contextWindow: r.contextWindow ?? null, description: r.description ?? null })),
+              hostSelection,
             })
           } catch (error) {
             json(res, 500, { error: String(error?.message ?? error) })

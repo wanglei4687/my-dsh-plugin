@@ -3,8 +3,22 @@
       name: '@local/dsh-model-routing'
       config:
         enabled: true
-        databasePath: "~/.dsh/model-routing/routing.sqlite"
+        databasePath: "~/.dsh/dsh-model-routing/routing.sqlite3"
         shadow: true
         localOnly: false
         jev: false
-        routes: []
+        routes:
+          - provider: deepseek-official
+            model: deepseek-v4-pro
+            tier: frontier
+            tools: true
+            images: false
+            contextWindow: 1000000
+            description: "DeepSeek V4 Pro flagship MoE reasoning, 1M-token context, text-only"
+          - provider: moonshotai
+            model: kimi-k3
+            tier: frontier
+            tools: true
+            images: true
+            contextWindow: 1000000
+            description: "Kimi K3 flagship thinking model, 1M-token context, native vision"

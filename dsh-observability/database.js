@@ -1,0 +1,190 @@
+import { DatabaseSync } from 'node:sqlite'
+import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { dirname } from 'node:path'
+
+function transaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = fn()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+function estimate(patch, at, prices) {
+  if (patch.cost || !patch.usage) return
+  const { model, provider } = patch.reported?.model ? patch.reported : patch.requested ?? {}
+  const rate = prices.find(r => r.model === model && r.provider === provider && r.since <= at)
+  if (!rate) return
+  const u = patch.usage
+  const amount = (u.inputTokens * rate.input + u.outputTokens * rate.output +
+    (u.cacheReadTokens ?? 0) * rate.cacheRead + (u.cacheWriteTokens ?? 0) * rate.cacheWrite) / 1e6
+  patch.cost = { amount, currency: rate.currency, source: 'estimate', since: rate.since }
+}
+
+export function openDatabase({ databasePath, profile, retentionDays, pricing }, run) {
+  mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 })
+  closeSync(openSync(databasePath, 'a', 0o600))
+  const db = new DatabaseSync(databasePath)
+  try {
+    db.exec('PRAGMA busy_timeout=500; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON')
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS sessions(
+        profile TEXT NOT NULL, sid TEXT NOT NULL, version INTEGER NOT NULL,
+        first_ms INTEGER NOT NULL,last_ms INTEGER NOT NULL,parent TEXT,child INTEGER,depth INTEGER,
+        PRIMARY KEY(profile,sid,version)
+      );
+      CREATE TABLE IF NOT EXISTS spans(
+        pk INTEGER PRIMARY KEY,profile TEXT NOT NULL,sid TEXT NOT NULL,version INTEGER NOT NULL,
+        kind TEXT NOT NULL,id TEXT NOT NULL,turn INTEGER,step INTEGER,
+        first_ms INTEGER NOT NULL,last_ms INTEGER NOT NULL,writer TEXT NOT NULL,data TEXT NOT NULL,
+        UNIQUE(profile,sid,version,kind,id),
+        FOREIGN KEY(profile,sid,version) REFERENCES sessions ON DELETE CASCADE
+      );
+      CREATE TABLE IF NOT EXISTS events(
+        profile TEXT NOT NULL,sid TEXT NOT NULL,version INTEGER NOT NULL,source TEXT NOT NULL,
+        seq TEXT NOT NULL,span INTEGER NOT NULL REFERENCES spans ON DELETE CASCADE,
+        PRIMARY KEY(profile,sid,version,source,seq)
+      );
+      CREATE TABLE IF NOT EXISTS links(
+        span INTEGER NOT NULL REFERENCES spans ON DELETE CASCADE,
+        relation TEXT NOT NULL,evidence TEXT NOT NULL, PRIMARY KEY(span,relation)
+      );
+      CREATE INDEX IF NOT EXISTS links_evidence ON links(evidence,relation);
+      CREATE INDEX IF NOT EXISTS spans_session ON spans(profile,sid,version,turn,first_ms);
+      CREATE INDEX IF NOT EXISTS spans_time ON spans(profile,kind,last_ms);
+      CREATE INDEX IF NOT EXISTS spans_status ON spans(profile,json_extract(data,'$.status'),last_ms);
+      CREATE INDEX IF NOT EXISTS events_span ON events(span);
+      CREATE INDEX IF NOT EXISTS session_parent ON sessions(profile,parent);
+    `)
+    const session = db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(profile,sid,version)
+      DO UPDATE SET last_ms=max(last_ms,excluded.last_ms),first_ms=min(first_ms,excluded.first_ms)`)
+    const seen = db.prepare('SELECT 1 FROM events WHERE profile=? AND sid=? AND version=? AND source=? AND seq=?')
+    const mark = db.prepare('INSERT INTO events VALUES(?,?,?,?,?,?)')
+    const span = db.prepare(`INSERT INTO spans(profile,sid,version,kind,id,turn,step,first_ms,last_ms,writer,data)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(profile,sid,version,kind,id) DO UPDATE SET
+      first_ms=min(first_ms,excluded.first_ms),last_ms=max(last_ms,excluded.last_ms),
+      writer=excluded.writer,data=json_patch(data,excluded.data) RETURNING pk`)
+    const link = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?)')
+    function write(rows) {
+      return transaction(db, () => {
+        for (const row of rows) {
+          const {sid, version, source, seq, time, kind, id, patch} = row
+          const key = [profile, sid, version]
+          if (seen.get(...key, source, seq)) continue
+          if (kind === 'model') estimate(patch, time, pricing)
+          session.run(...key, time, time, row.parent ?? null, Number(row.child), row.depth ?? null)
+          const {pk} = span.get(...key, kind, id, row.turn ?? null, row.step ?? null, time, time, run, JSON.stringify(patch))
+          mark.run(...key, source, seq, pk)
+          if (patch.recommendation) link.run(pk, kind === 'delegation' ? 'child' : 'recommendation', patch.recommendation)
+        }
+      })
+    }
+
+    // Expire complete turns as a group. Foreign keys retire their events and evidence.
+    function prune(now = Date.now()) {
+      const before = now - retentionDays * 86400000
+      return transaction(db, () => {
+        const removed = db.prepare(`DELETE FROM spans WHERE pk IN (
+          SELECT s.pk FROM spans s WHERE s.profile=? AND s.last_ms < ? AND NOT EXISTS (
+            SELECT 1 FROM spans t WHERE t.profile=s.profile AND t.sid=s.sid AND t.version=s.version
+            AND t.turn=s.turn AND t.last_ms>=?) LIMIT 2048)`).run(profile, before, before).changes
+        db.prepare(`DELETE FROM sessions WHERE profile=? AND last_ms < ? AND NOT EXISTS (
+          SELECT 1 FROM spans s WHERE s.profile=sessions.profile AND s.sid=sessions.sid AND s.version=sessions.version)`).run(profile,before)
+        return removed
+      })
+    }
+    // A migrated format can recycle seq. Prefer the newer format only inside
+    // its observed interval; archived versions remain individually selectable.
+    const canonical = `NOT EXISTS (SELECT 1 FROM sessions n WHERE n.profile=s.profile AND n.sid=s.sid
+      AND n.version>s.version AND s.last_ms BETWEEN n.first_ms AND n.last_ms)`
+    const modelExpr = "coalesce(json_extract(s.data,'$.reported.model'),json_extract(s.data,'$.requested.model'))"
+    const duration = d => d.start != null && d.end >= d.start ? d.end - d.start : null
+    function overview({from, to, model}) {
+      const where = 's.profile=? AND s.last_ms BETWEEN ? AND ? AND ' + canonical
+      const params = [profile,from,to]
+      const turns = { completed: 0, error: 0, aborted: 0, incomplete: 0, other: 0 }
+      const models = new Set(), costs = new Map(), latencies = []
+      let attempts = 0, usageKnown = 0, costKnown = 0, tokens = 0
+      const matchTurn = model ? ` AND EXISTS(SELECT 1 FROM spans m WHERE m.profile=s.profile AND m.sid=s.sid
+        AND m.version=s.version AND m.turn=s.turn AND m.kind='model'
+        AND coalesce(json_extract(m.data,'$.reported.model'),json_extract(m.data,'$.requested.model'))=?)` : ''
+      for (const r of db.prepare("SELECT s.data FROM spans s WHERE s.kind='turn' AND "+where+matchTurn).iterate(...params,...(model?[model]:[]))) {
+        const d = JSON.parse(r.data)
+        if (d.start == null || d.end == null || ['interrupted','forked','unknown'].includes(d.status)) turns.incomplete++
+        else if (Object.hasOwn(turns,d.status)) turns[d.status]++
+        else turns.other++
+        if (d.status === 'completed' && duration(d) !== null) latencies.push(duration(d))
+      }
+      for (const r of db.prepare("SELECT s.data,"+modelExpr+" AS model FROM spans s WHERE s.kind='model' AND "+where).iterate(...params)) {
+        if (r.model) models.add(r.model)
+        if (model && model !== r.model) continue
+        attempts++
+        const d = JSON.parse(r.data)
+        if (d.usage) { usageKnown++; tokens += d.usage.totalTokens }
+        if (d.cost) {
+          costKnown++
+          const key = d.cost.currency + ' ' + d.cost.source
+          costs.set(key,(costs.get(key) ?? 0) + d.cost.amount)
+        }
+      }
+      latencies.sort((a,b) => a-b)
+      const percentile = p => latencies[Math.ceil(latencies.length * p)-1] ?? null
+      const denominator = turns.completed + turns.error
+      return { turns, attempts, usageKnown, costKnown, tokens, costs: Object.fromEntries(costs),
+        errorRate: denominator ? turns.error / denominator : null, samples: latencies.length,
+        p50: percentile(.5), p95: percentile(.95), models: [...models].sort() }
+    }
+    function rows(query) {
+      const {sid,version,from,to,model,offset} = query
+      const args = [profile,from,to]
+      const where = ['s.profile=?', 's.last_ms BETWEEN ? AND ?']
+      if (sid) { where.push('s.sid=?'); args.push(sid) }
+      if (version != null) { where.push('s.version=?'); args.push(version) }
+      else where.push(canonical)
+      if (model) {
+        where.push(`EXISTS (SELECT 1 FROM spans m WHERE m.profile=s.profile AND m.sid=s.sid AND m.version=s.version
+          AND m.turn=s.turn AND m.kind='model' AND coalesce(json_extract(m.data,'$.reported.model'),json_extract(m.data,'$.requested.model'))=?)`)
+        args.push(model)
+      }
+      const page = db.prepare(`SELECT s.*,l.parent,l.child FROM spans s JOIN sessions l USING(profile,sid,version)
+        WHERE ${where.join(' AND ')} ORDER BY s.last_ms DESC,s.pk DESC LIMIT 101 OFFSET ?`).all(...args,offset)
+      const more = page.length > 100
+      if (more) page.pop()
+      const lookup = db.prepare(`SELECT t.sid,t.version,t.turn,t.step,t.data FROM links mine JOIN links other
+        ON other.evidence=mine.evidence AND other.relation!=mine.relation JOIN spans t ON t.pk=other.span
+        JOIN sessions sess ON sess.profile=t.profile AND sess.sid=t.sid AND sess.version=t.version
+        WHERE mine.span=? AND t.profile=? AND
+        ((mine.relation='child' AND t.sid=?) OR (mine.relation='recommendation' AND sess.parent=? AND sess.child=1))
+        ORDER BY t.version DESC LIMIT 2`)
+      const results = page.map(r => {
+        const d = JSON.parse(r.data)
+        let related
+        if (d.recommendation) {
+          const matches = lookup.all(r.pk,profile,r.child ? r.parent : null,r.sid)
+          if (matches.length === 1) {
+            const m = matches[0], details = JSON.parse(m.data)
+            related = { sid:m.sid,version:m.version,turn:m.turn,step:m.step,recommended:details.recommended }
+          }
+        }
+        return { sid:r.sid,version:r.version,turn:r.turn,step:r.step,kind:r.kind,id:r.id,time:r.first_ms,
+          parent:r.parent, related, ...d, durationMs:duration(d),
+          status:d.status ?? (d.start != null && r.writer === run ? 'open' : 'incomplete') }
+      })
+      const versions = sid ? db.prepare('SELECT version,first_ms AS since FROM sessions WHERE profile=? AND sid=? ORDER BY version DESC').all(profile,sid) : []
+      const children = sid ? db.prepare('SELECT sid,version FROM sessions WHERE profile=? AND parent=? AND child=1 ORDER BY last_ms DESC LIMIT 100').all(profile,sid) : []
+      return { rows:results, more, versions, children }
+    }
+    const coverage = db.prepare('SELECT min(first_ms) AS since,max(last_ms) AS through FROM sessions WHERE profile=?')
+    function query(options) {
+      db.exec('BEGIN')
+      try {
+        const data = options.view === 'overview' ? overview(options) : rows(options)
+        return { ...data, coverage:coverage.get(profile) }
+      } finally { db.exec('COMMIT') }
+    }
+    return { write, prune, query, close:() => db.close() }
+  } catch (error) { db.close(); throw error }
+}

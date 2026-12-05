@@ -1,0 +1,21 @@
+{
+  "name": "@local/dsh-observability",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local session diagnostics for DeepSeek Harness Desktop",
+  "engines": { "dsh": "^0.2.3-alpha.2" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": ["*.js", "cordis.patch.yml", "README.md", "locale/*.json"],
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "immediately": true }
+  }
+}

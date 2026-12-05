@@ -10,7 +10,7 @@ Edit the routing entry's config in the bundle patch before installation, or in t
 
 ```yaml
 enabled: true
-databasePath: "~/.dsh/model-routing/routing.sqlite"
+databasePath: "~/.dsh/dsh-model-routing/routing.sqlite3"
 shadow: true
 routeAuxiliary: false
 auxiliaryTiers:
@@ -58,9 +58,11 @@ Local-only recommendations restrict their linked child's calls and nested select
 
 ## Audit and verification
 
-Routing uses SQLite through the DSH runtime's built-in `node:sqlite` module. Set `databasePath` in the model-routing plugin configuration to an absolute filename or a filename beginning with `~/`. The default is `~/.dsh/model-routing/routing.sqlite`. For example, on macOS you can use `~/Library/Application Support/dsh-model-routing/routing.sqlite`. Missing parent directories are created on first access. Changing the path opens the database at the new location. With a custom `logFile` and no explicit `databasePath`, the database uses that legacy filename plus `.sqlite`.
+Routing uses SQLite through the DSH runtime's built-in `node:sqlite` module. Set `databasePath` in the model-routing plugin configuration to an absolute filename or a filename beginning with `~/`. The default is `~/.dsh/dsh-model-routing/routing.sqlite3`. For example, on macOS you can use `~/Library/Application Support/dsh-model-routing/routing.sqlite3`. Missing parent directories are created on first access. Changing the path opens the database at the new location. With a custom `logFile` and no explicit `databasePath`, the database uses that legacy filename plus `.sqlite3`.
 
-On the first storage access, the plugin imports events from the configured `logFile` or the default `~/.dsh/model-routing/decisions.jsonl`. It preserves the source file. New events go directly to SQLite. Subsequent opens skip an unchanged source and rescan a changed source. Event IDs deduplicate repeated imports. Older records without IDs use a deterministic key derived from the source path, line number and content. Blank or malformed JSONL records are skipped. The Routing tab aggregates all saved events in scope and pages through older records.
+When the new default file is missing and the previous default `.sqlite` database exists, the plugin initializes the `.sqlite3` file from a consistent SQLite snapshot, including committed WAL entries. Explicit database paths continue to take precedence.
+
+On the first storage access, the plugin imports events from the configured `logFile` or `decisions.jsonl` in the default storage directory, falling back to the earlier `~/.dsh/model-routing/decisions.jsonl`. It preserves the source file. New events go directly to SQLite. Subsequent opens skip an unchanged source and rescan a changed source. Event IDs deduplicate repeated imports. Older records without IDs use a deterministic key derived from the source path, line number and content. Blank or malformed JSONL records are skipped. The Routing tab aggregates all saved events in scope and pages through older records.
 
 Each row has a unique ID and policy fingerprint. Shadow records capture the requested and hypothetical routes. Active auxiliary attempts share a logical ID and identify the actual adapter dispatch, outcome, elapsed time and available usage. Use `recommendationId` to join the selector decision, child start (including parent/child session IDs and initial route), model calls and turn outcomes. Use the session ID to distinguish multiple activations. DSH turn completion records operational status. Quality acceptance, external-provider activations, and actual billed costs require separate evidence. Keep the database available at the configured path when resuming linked sessions. A gateway may route an adapter request onward. Raw prompts, summaries and credentials are excluded.
 

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Local observability",
+    "description": "Records session diagnostics locally in SQLite and serves a read-only overview, timeline, and capture status page for the owner."
+  }
+}

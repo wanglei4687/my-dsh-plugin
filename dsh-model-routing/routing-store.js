@@ -1,8 +1,37 @@
 import { createHash } from 'node:crypto'
-import { mkdir, open } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { statSync } from 'node:fs'
+import { chmod, link, mkdir, mkdtemp, open, rm } from 'node:fs/promises'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { DatabaseSync } from 'node:sqlite'
+import { backup, DatabaseSync } from 'node:sqlite'
+
+export function routingStoragePaths(config, home) {
+  const directory = join(home, '.dsh', 'dsh-model-routing')
+  const oldDirectory = join(home, '.dsh', 'model-routing')
+  const localLog = join(directory, 'decisions.jsonl')
+  const oldLog = join(oldDirectory, 'decisions.jsonl')
+  const legacyPath = config.logFile == null
+    ? (statSync(localLog, { throwIfNoEntry: false }) ? localLog : oldLog)
+    : resolve(config.logFile)
+  const defaultBase = [localLog, oldLog].includes(legacyPath) ? join(directory, 'routing') : legacyPath
+  const defaultPath = defaultBase + '.sqlite3'
+  const path = config.databasePath ?? defaultPath
+  if (typeof path !== 'string' || !path.trim()) throw Error('model-routing: databasePath must be a file path')
+  if (!isAbsolute(path) && !path.startsWith('~/')) throw Error('model-routing: databasePath must be absolute or start with ~/')
+  const databasePath = path.startsWith('~/') ? join(home, path.slice(2)) : resolve(path)
+
+  let sources = []
+  if (databasePath === defaultPath) {
+    sources = [defaultBase + '.sqlite']
+    if (defaultBase === join(directory, 'routing')) {
+      sources.push(join(oldDirectory, 'routing.sqlite3'), join(oldDirectory, 'routing.sqlite'))
+    }
+  } else if (databasePath === join(oldDirectory, 'routing.sqlite3')) {
+    sources = [join(oldDirectory, 'routing.sqlite')]
+  }
+  const previousPath = sources.find(source => statSync(source, { throwIfNoEntry: false }))
+  return { databasePath, legacyPath, previousPath }
+}
 
 function transaction(db, action) {
   db.exec('BEGIN')
@@ -71,11 +100,35 @@ async function importLegacy(db, file, insert) {
   }
 }
 
-export async function openRoutingStore(databasePath, legacyPath) {
+// Publish a complete snapshot only if another opener has not already initialized the target.
+async function upgradeDatabase(previous, file) {
+  if (statSync(file, { throwIfNoEntry: false }) || !statSync(previous, { throwIfNoEntry: false })) return
+  const staging = await mkdtemp(join(dirname(file), '.routing-upgrade-'))
+  try {
+    const snapshot = join(staging, 'snapshot.sqlite3')
+    const source = new DatabaseSync(previous, { readOnly: true })
+    try {
+      await backup(source, snapshot)
+    } finally {
+      source.close()
+    }
+    await chmod(snapshot, 0o600)
+    try {
+      await link(snapshot, file)
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+  } finally {
+    await rm(staging, { recursive: true, force: true })
+  }
+}
+
+export async function openRoutingStore(databasePath, legacyPath, previousPath) {
   const file = resolve(databasePath)
   const legacy = resolve(legacyPath)
   if ([file, file + '-wal', file + '-shm', file + '-journal'].includes(legacy)) throw Error('databasePath overlaps logFile')
   await mkdir(dirname(file), { recursive: true, mode: 0o700 })
+  if (previousPath) await upgradeDatabase(previousPath, file)
   // SQLite inherits the database permissions for its WAL and shared-memory files.
   const handle = await open(file, 'a', 0o600)
   await handle.close()
