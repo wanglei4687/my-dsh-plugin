@@ -99,6 +99,7 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 - In sessions, agents automatically call these tools to remember important information and retrieve historical memories
 - When manually saving memories, ensure content is self-contained and meaningful (1-512 characters)
 - Add up to 8 tags per memory (each 1-32 characters)
+- Write tools (`memory_save`, `memory_update`, `memory_delete`, `memory_archive`, `memory_restore`) require an explicit `trigger` (`explicit` for a direct user request, `automatic` for agent-initiated capture); omitting it fails the call instead of writing silently, so memories are only saved on a clear request
 
 **Configuration Options**:
 | Field | Default | Description |
@@ -107,6 +108,9 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 | `embedding.baseUrl` | `http://127.0.0.1:11434/v1` | Ollama-compatible embedding service endpoint |
 | `embedding.model` | `qwen3-embedding:0.6b` | Embedding model name to use |
 | `embedding.dimensions` | `1024` | Vector dimensions |
+| `enabled` | `true` | Enable the memory plugin tools |
+| `autoSave` | `false` | Allow `automatic` writes (agent-initiated, without an explicit user request) |
+| `autoRecall` | `true` | Allow `automatic` searches |
 
 **Required Services**:
 - Running Ollama service (default `http://127.0.0.1:11434`)

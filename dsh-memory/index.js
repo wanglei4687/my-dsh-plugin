@@ -550,16 +550,18 @@ export function apply(ctx, rawConfig) {
 
   function instrumentTool(tool) {
     const original = tool.execute
+    const isWrite = tool.name !== 'memory_search'
     tool.execute = async function (args, exec) {
       const sessionId = exec?.agent?.session?.id != null ? String(exec.agent.session.id) : null
       const started = performance.now()
-      const trigger = args?.trigger ?? 'explicit'
+      const trigger = args?.trigger
       const details = {
-        trigger: ['explicit', 'automatic'].includes(trigger) ? trigger : 'unknown',
+        trigger: trigger == null ? null : (['explicit', 'automatic'].includes(trigger) ? trigger : 'unknown'),
         scope: ['global', 'project'].includes(args?.scope) ? args.scope : 'visible',
       }
       try {
         if (!cfg.enabled) throw new Error('Conversational memory is disabled')
+        if (isWrite && trigger == null) throw new Error('trigger is required for memory writes: pass "explicit" for a direct user request or "automatic" for an agent-initiated operation')
         if (details.trigger === 'unknown') throw new Error('trigger must be explicit or automatic')
         if (trigger === 'automatic' && !(tool.name === 'memory_search' ? cfg.autoRecall : cfg.autoSave))
           throw new Error('Automatic memory operation is disabled')
@@ -624,7 +626,7 @@ export function apply(ctx, rawConfig) {
     for (const agent of agentListeners.keys()) detachAgent(agent)
   }, 'memory: release agent listeners')
   const triggerSchema = { type: 'string', enum: ['explicit', 'automatic'],
-    description: 'Use explicit for a direct user request and automatic for an agent-initiated operation.' }
+    description: 'Required for memory writes. Use explicit for a direct user request and automatic for an agent-initiated operation.' }
   const tools = [
     {
       name: 'memory_save',
@@ -844,6 +846,7 @@ export function apply(ctx, rawConfig) {
 
   for (const tool of tools) {
     tool.parameters.properties.trigger = triggerSchema
+    if (tool.name !== 'memory_search') (tool.parameters.required ??= []).push('trigger')
     instrumentTool(tool)
   }
 

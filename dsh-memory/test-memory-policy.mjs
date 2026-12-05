@@ -42,7 +42,7 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   }
   const a = session('a'), b = session('b'), none = { agent: { session: { id: 'none', header: {} } } }
   const call = (tool, args, ctx = a) => h.tools['memory_' + tool].execute(args, ctx)
-  const save = (content, scope, more = {}, ctx = a) => call('save', { content, scope, ...more }, ctx)
+  const save = (content, scope, more = {}, ctx = a) => call('save', { content, scope, trigger: 'explicit', ...more }, ctx)
   const search = (args, ctx = a) => call('search', { query: 'shared', ...args }, ctx)
 
   const global = await save('shared global', 'global')
@@ -76,7 +76,7 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   bBus.emit('agent/turn-stopping', { agent: b.agent })
   const afterStop = await save('after stopping', 'project', {}, b)
   assert.equal((await search({ query: 'stopping', mode: 'keyword' }, b)).memories[0].sourceMessageId, null)
-  await call('delete', { id: afterStop.id }, b)
+  await call('delete', { id: afterStop.id, trigger: 'explicit' }, b)
   for (const mode of ['keyword', 'hybrid', 'semantic']) {
     for (const [ctx, ids] of [[a, [global.id, first.id]], [b, [global.id, foreign.id]], [none, [global.id]]]) {
       const result = await search({ mode }, ctx)
@@ -84,7 +84,7 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
     }
   }
   for (const name of ['update', 'delete', 'archive', 'restore'])
-    await assert.rejects(call(name, { id: foreign.id, content: 'correction' }), /not found/)
+    await assert.rejects(call(name, { id: foreign.id, content: 'correction', trigger: 'explicit' }), /not found/)
   await assert.rejects(save('ambiguous', 'project', {}, none), /current project/)
   await assert.rejects(save('denied', 'global', { trigger: 'automatic' }), /disabled/)
   await assert.rejects(save('shared invalid', 'project', { supersedesId: foreign.id }), /not found/)
@@ -139,15 +139,26 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   assert.ok(page.events.some(e => e.hitCount === 0 && e.outcome === 'ok'))
 
   offline = false
-  await call('archive', { id: replaced.id })
-  await call('restore', { id: replaced.id, ttlDays: 1 })
+  await call('archive', { id: replaced.id, trigger: 'explicit' })
+  await call('restore', { id: replaced.id, ttlDays: 1, trigger: 'explicit' })
   const db = new DatabaseSync(databasePath)
   db.prepare("UPDATE dsh_memories SET expires_at='2000-01-01' WHERE id=?").run(replaced.id)
   db.close()
   assert.equal((await search({ scope: 'project' })).memories.length, 0)
-  await call('restore', { id: replaced.id })
-  await call('delete', { id: replaced.id })
+  await call('restore', { id: replaced.id, trigger: 'explicit' })
+  await call('delete', { id: replaced.id, trigger: 'explicit' })
   for (const mode of ['semantic', 'keyword']) assert.equal((await search({ mode, scope: 'project' })).memories.length, 0)
+  // Regression: a write with no explicit trigger fails closed (nothing saved),
+  // while an explicitly requested write succeeds.
+  await assert.rejects(call('save', { content: 'triggerless write', scope: 'global' }), /trigger is required/)
+  await assert.rejects(call('update', { id: global.id, content: 'x' }), /trigger is required/)
+  await assert.rejects(call('delete', { id: global.id }), /trigger is required/)
+  await assert.rejects(call('archive', { id: global.id }), /trigger is required/)
+  await assert.rejects(call('restore', { id: global.id }), /trigger is required/)
+  assert.equal((await search({ mode: 'keyword', query: 'triggerless' })).memories.length, 0)
+  const explicitWrite = await call('save', { content: 'explicit write', scope: 'global', trigger: 'explicit' })
+  assert.equal(explicitWrite.action, 'created')
+  await call('delete', { id: explicitWrite.id, trigger: 'explicit' })
   h.close()
   assert.equal(aBus.listenerCount('agent/inbox/claimed'), 0)
   h = host({ autoRecall: false, autoSave: true })

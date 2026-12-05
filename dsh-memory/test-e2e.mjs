@@ -41,18 +41,18 @@ async function main() {
   // --- save (global + project) ---
   let gid, pid
   try {
-    const r = await t.memory_save.execute({ content: 'E2E test memory: user likes Americano coffee (global)', scope: 'global', tags: ['e2e', 'preference'] }, exec)
+    const r = await t.memory_save.execute({ content: 'E2E test memory: user likes Americano coffee (global)', scope: 'global', tags: ['e2e', 'preference'], trigger: 'explicit' }, exec)
     gid = r.id; ok('memory_save global', /^[0-9]+$/.test(gid), `id=${gid}`)
   } catch (e) { ok('memory_save global', false, e.message) }
 
   try {
-    const r = await t.memory_save.execute({ content: 'E2E test memory: this project uses pnpm (project)', scope: 'project', tags: ['e2e', 'convention'] }, exec)
+    const r = await t.memory_save.execute({ content: 'E2E test memory: this project uses pnpm (project)', scope: 'project', tags: ['e2e', 'convention'], trigger: 'explicit' }, exec)
     pid = r.id; ok('memory_save project', /^[0-9]+$/.test(pid), `id=${pid}`)
   } catch (e) { ok('memory_save project', false, e.message) }
 
   // --- save idempotency (same content, same scope → same id) ---
   try {
-    const r = await t.memory_save.execute({ content: 'E2E test memory: user likes Americano coffee (global)', scope: 'global' }, exec)
+    const r = await t.memory_save.execute({ content: 'E2E test memory: user likes Americano coffee (global)', scope: 'global', trigger: 'explicit' }, exec)
     ok('memory_save dedup same id', r.id === gid, `${r.id} vs ${gid}`)
   } catch (e) { ok('memory_save dedup same id', false, e.message) }
 
@@ -71,14 +71,14 @@ async function main() {
 
   // --- update ---
   try {
-    const r = await t.memory_update.execute({ id: gid, content: 'E2E test memory (updated): user likes iced Americano' }, exec)
+    const r = await t.memory_update.execute({ id: gid, content: 'E2E test memory (updated): user likes iced Americano', trigger: 'explicit' }, exec)
     ok('memory_update returns same id', r.id === gid, `${r.id} vs ${gid}`)
   } catch (e) { ok('memory_update', false, e.message) }
 
   // --- update conflict (update a second global memory to collide with gid's updated content) ---
   try {
-    const r2 = await t.memory_save.execute({ content: 'E2E temp: global memory for conflict update', scope: 'global' }, exec)
-    await t.memory_update.execute({ id: r2.id, content: 'E2E test memory (updated): user likes iced Americano' }, exec)
+    const r2 = await t.memory_save.execute({ content: 'E2E temp: global memory for conflict update', scope: 'global', trigger: 'explicit' }, exec)
+    await t.memory_update.execute({ id: r2.id, content: 'E2E test memory (updated): user likes iced Americano', trigger: 'explicit' }, exec)
     ok('memory_update conflict', false, 'expected 23505 conflict')
   } catch (e) {
     ok('memory_update conflict → "same content already exists in this scope"', e.message.includes('same content already exists in this scope'), e.message)
@@ -86,33 +86,33 @@ async function main() {
 
   // --- update nonexistent ---
   try {
-    await t.memory_update.execute({ id: '999999999', content: 'x'.repeat(10) }, exec)
+    await t.memory_update.execute({ id: '999999999', content: 'x'.repeat(10), trigger: 'explicit' }, exec)
     ok('memory_update missing', false, 'expected memory not found')
   } catch (e) { ok('memory_update missing → memory not found', e.message.includes('memory not found'), e.message) }
 
   // --- delete ---
   try {
-    const r = await t.memory_delete.execute({ id: gid }, exec)
+    const r = await t.memory_delete.execute({ id: gid, trigger: 'explicit' }, exec)
     ok('memory_delete returns deleted:true', r.deleted === true)
   } catch (e) { ok('memory_delete', false, e.message) }
 
   try {
-    await t.memory_delete.execute({ id: gid }, exec)
+    await t.memory_delete.execute({ id: gid, trigger: 'explicit' }, exec)
     ok('memory_delete twice', false, 'expected not found')
   } catch (e) { ok('memory_delete twice → not found', e.message.includes('not found'), e.message) }
 
   // --- clean up remaining test rows ---
   for (const id of [pid, gid]) {
-    try { await t.memory_delete.execute({ id }, exec) } catch {}
+    try { await t.memory_delete.execute({ id, trigger: 'explicit' }, exec) } catch {}
   }
   // delete any leftover e2e memories
   try {
     const r = await t.memory_search.execute({ query: 'E2E', scope: 'global', limit: 20, minScore: -1 }, exec)
-    for (const m of r.memories) { try { await t.memory_delete.execute({ id: m.id }, exec) } catch {} }
+    for (const m of r.memories) { try { await t.memory_delete.execute({ id: m.id, trigger: 'explicit' }, exec) } catch {} }
   } catch {}
   try {
     const r = await t.memory_search.execute({ query: 'E2E', scope: 'project', limit: 20, minScore: -1 }, exec)
-    for (const m of r.memories) { try { await t.memory_delete.execute({ id: m.id }, exec) } catch {} }
+    for (const m of r.memories) { try { await t.memory_delete.execute({ id: m.id, trigger: 'explicit' }, exec) } catch {} }
   } catch {}
 
   console.log(`\n${fail === 0 ? 'ALL PASS' : 'HAS FAILURES'}: ${pass} passed, ${fail} failed`)
