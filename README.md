@@ -4,6 +4,15 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 
 ## Installed Plugins
 
+| Plugin | Package | Version | Install source |
+|---|---|---|---|
+| Airtable MCP | `@local/dsh-airtable` | 1.0.1 | local `link:` |
+| OpenRouter | `@local/dsh-openrouter` | 1.1.0 | local `link:` |
+| Memory | `@local/dsh-plugin-memory` | 0.1.0 | local `link:` |
+| Model Routing | `@local/dsh-model-routing` | 0.1.0 | local `link:` |
+| Observability | `@local/dsh-observability` | 0.1.0 | local `link:` |
+| billion-context | `billion-context` | 0.1.218 | published package (source: `dsh-context/` submodule) |
+
 ### 1. @local/dsh-airtable
 
 **Description**: Airtable MCP server connector that allows agents to read and manipulate Airtable data through the `mcp__airtable__*` tool namespace.
@@ -123,6 +132,46 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 
 ---
 
+### 5. @local/dsh-model-routing
+
+**Description**: Policy-based subagent model selection with routing telemetry. Records every delegation recommendation and the model actually used, so the candidate table can be tuned against real outcomes.
+
+**Features**:
+- **Candidate table** (`routes`): declarative `provider`/`model`/`tier`/capability entries
+- **Shadow mode** (`shadow: true`): records the recommendation that *would* have been made without switching models — the safe first step
+- **Task-tier mapping**: `retrieval`/`format`/`summary` → `cheap`, `edit` → `mid`, `plan`/`review`/`unknown` → `frontier`
+- **Delegation trace**: `delegation-recommendation → delegation-start → delegation-turn` rows link the suggested model to the child session's actual model
+- **Routing page**: shows the current `policyId`, loaded candidates, and host subagent-model authorization status
+
+**Configuration Options**:
+| Field | Default | Description |
+|---|---|---|
+| `routes` | `[]` | Candidate models: `{ provider, model, tier, tools?, images?, local?, contextWindow?, description? }` |
+| `shadow` | `true` | Record-only mode (no model switching) |
+| `localOnly` | `false` | Only route to local models |
+| `jev` | `false` | Judgment-of-efficiency-based variance (currently unused) |
+| `databasePath` | `~/.dsh/dsh-model-routing/routing.sqlite3` | SQLite routing-event log |
+
+---
+
+### 6. @local/dsh-observability
+
+**Description**: Local session diagnostics. Observes the durable session event feed and records a whitelisted scalar subset of turn/step/model/tool/error/subagent telemetry into a local SQLite database (WAL mode, `node:sqlite`).
+
+**Features**:
+- Owner-only HTTP routes: `GET /observability/overview` (turn/attempt/token/cost/latency stats), `GET /observability/timeline` (per-session span timeline with cross-span links), `GET /observability/status` (writer queue/drop/retention)
+- Cost estimation from configured `pricing` rates when the provider reports no explicit charge
+
+**Configuration Options**:
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Disable the whole plugin with `false` |
+| `databasePath` | `~/.dsh/dsh-observability/observability.sqlite3` | SQLite path |
+| `retentionDays` | `30` | Completed-turn retention |
+| `pricing` | `[]` | Per-1M-token rates: `{ provider, model, currency, effectiveFrom, input, output, cacheRead?, cacheWrite? }` |
+
+---
+
 ## Official Experimental Plugins
 
 The following plugins can be enabled from the **Plugins** page:
@@ -188,4 +237,6 @@ plugin_manager({
 
 - [Airtable Plugin Details](./dsh-airtable/README.md)
 - [OpenRouter Plugin Details](./dsh-openrouter/README.md)
-- [Memory Plugin Design Document](./dsh-memory/docs/memory-design-and-acceptance.md)
+- [Memory Plugin Architecture](./dsh-memory/docs/architecture.md)
+- [Model Routing Details](./dsh-model-routing/README.md)
+- [Observability Details](./dsh-observability/README.md)
