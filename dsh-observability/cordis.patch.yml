@@ -5,3 +5,18 @@
         enabled: true
         retentionDays: 30
         databasePath: '~/.dsh/dsh-observability/observability.sqlite3'
+        pricing:
+          - provider: deepseek-official
+            model: deepseek-v4-pro
+            currency: USD
+            effectiveFrom: '2026-12-06'
+            input: 1.32
+            cacheRead: 0.044
+            output: 3.96
+          - provider: moonshotai
+            model: kimi-k3
+            currency: USD
+            effectiveFrom: '2026-12-06'
+            input: 3.00
+            cacheRead: 0.30
+            output: 15.00

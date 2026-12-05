@@ -173,7 +173,9 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 | `enabled` | `true` | Disable the whole plugin with `false` |
 | `databasePath` | `~/.dsh/dsh-observability/observability.sqlite3` | SQLite path |
 | `retentionDays` | `30` | Completed-turn retention |
-| `pricing` | `[]` | Per-1M-token rates: `{ provider, model, currency, effectiveFrom, input, output, cacheRead?, cacheWrite? }` |
+| `pricing` | pre-filled (see below) | Per-1M-token rates: `{ provider, model, currency, effectiveFrom, input, output, cacheRead?, cacheWrite? }` |
+
+The bundled patch ships `pricing` for the two models in use, effective `2026-12-06` (USD per 1M tokens): `deepseek-official/deepseek-v4-pro` (input `1.32`, cache read `0.044`, output `3.96`) and `moonshotai/kimi-k3` (input `3.00`, cache read `0.30`, output `15.00`). Rates are peak/upper-bound where the provider bills peak-vs-off-peak or TTL cache writes. See [Observability details](./dsh-observability/README.md#configured-pricing).
 
 ---
 
