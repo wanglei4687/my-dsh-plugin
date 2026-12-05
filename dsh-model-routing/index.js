@@ -10,6 +10,27 @@ export const inject = ['tools', 'systemPrompt', 'llm', 'tokenMeter', 'sessions',
 // DSH persists the delegation description in the child's own descriptor before its first request.
 const tagPattern = /^\[route-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\](?:\s|$)/
 
+// Resolve session titles through the optional host sessionQuery service.
+// Sessions without metadata stay identified by ID only.
+export async function resolveSessionTitles(ctx, ids) {
+  const titles = Object.create(null)
+  if (!ids.length) return titles
+  let sq
+  try { sq = ctx.get('sessionQuery') } catch { /* optional service */ }
+  if (typeof sq?.readTitleSnapshots !== 'function') return titles
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      const results = await sq.readTitleSnapshots(ids.slice(i, i + 100))
+      for (const r of results ?? []) {
+        if (r?.status !== 'fulfilled') continue
+        const title = r.value?.title?.title
+        if (typeof title === 'string' && title.trim()) titles[r.sessionId] = title
+      }
+    } catch { /* Missing titles leave sessions identified by ID only. */ }
+  }
+  return titles
+}
+
 async function delegationContext(ctx, session, lookup) {
   if (!session) return { localOnly: true }
   if (session.header.origin !== 'subagent' && !session.header.delegationDepth) return { localOnly: false }
@@ -160,6 +181,9 @@ export function apply(ctx, raw = {}) {
             const before = cursor === null ? null : Number(cursor)
             if (cursor !== null && !(Number.isSafeInteger(before) && before > 0)) return json(res, 400, { error: 'Invalid cursor' })
             const state = (await store()).state({ sessionId, kinds, limit, before })
+            const sessionIds = [...new Set((state.rows ?? [])
+              .map(r => r.sessionId).filter(id => typeof id === 'string' && id))]
+            const sessionTitles = await resolveSessionTitles(ctx, sessionIds)
             let hostSelection = { available: false, enabled: false, allowedRoutes: [], error: null }
             try {
               const service = ctx.get('subagentModelSelection')
@@ -187,6 +211,7 @@ export function apply(ctx, raw = {}) {
                 tools: r.tools === true, images: r.images === true, local: r.local === true,
                 contextWindow: r.contextWindow ?? null, description: r.description ?? null })),
               hostSelection,
+              sessionTitles,
             })
           } catch (error) {
             json(res, 500, { error: String(error?.message ?? error) })

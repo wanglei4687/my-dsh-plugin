@@ -342,6 +342,9 @@ window.__MEMORY_DATA__ = ${payload};
     if (ev.tool === 'memory_delete') return '✓ Deleted'
     return '✓ OK'
   }
+  function sessionCell(title, id) {
+    return { __session: true, title: title || null, id: id || '' }
+  }
   function table(title, columns, rows) {
     var section = document.createElement('section')
     var h = document.createElement('h3')
@@ -371,7 +374,23 @@ window.__MEMORY_DATA__ = ${payload};
       var tr = document.createElement('tr')
       cells.forEach(function (cell) {
         var td = document.createElement('td')
-        td.textContent = cell == null || cell === '' ? '—' : String(cell)
+        if (cell && cell.__session) {
+          // Two-line session cell: title on top, truncated monospace ID below,
+          // full ID on hover. Shared shape with the routing/observability views.
+          td.title = cell.id
+          var line1 = document.createElement('div')
+          line1.textContent = cell.title || '—'
+          if (!cell.title) line1.style.opacity = '.55'
+          td.appendChild(line1)
+          if (cell.id) {
+            var line2 = document.createElement('div')
+            line2.textContent = cell.id
+            line2.style.cssText = 'font-family:monospace;font-size:11px;opacity:.55;max-width:26ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
+            td.appendChild(line2)
+          }
+        } else {
+          td.textContent = cell == null || cell === '' ? '—' : String(cell)
+        }
         tr.appendChild(td)
       })
       tbody.appendChild(tr)
@@ -450,7 +469,7 @@ window.__MEMORY_DATA__ = ${payload};
     }).map(function (m) {
       var archived = m.archivedAt || (m.expiresAt && m.expiresAt <= data.sampledAt)
       return [m.id, m.projectKey ? (paths[m.projectKey] || m.projectKey) : 'Global',
-        m.content, (m.tags || []).join(', '), titles[m.sessionId] || m.sessionId || '—',
+        m.content, (m.tags || []).join(', '), sessionCell(titles[m.sessionId], m.sessionId),
         m.sourceMessageId || '—', fmtDate(m.createdAt), fmtDate(m.updatedAt),
         archived ? 'archived' : fmtDate(m.expiresAt)]
     })
@@ -462,10 +481,10 @@ window.__MEMORY_DATA__ = ${payload};
 
   app.appendChild(table('By project', ['project', 'id', 'total', 'last activity'],
     byProject.map(function (p) { return [p.path || p.projectKey || 'Global', p.projectKey, p.count, fmtDate(p.lastUpdatedAt)] })))
-  app.appendChild(table('By session', ['session', 'id', 'total', 'last activity'],
-    bySession.map(function (s) { return [titles[s.sessionId] || '—', s.sessionId, s.count, fmtDate(s.lastUpdatedAt)] })))
+  app.appendChild(table('By session', ['session', 'total', 'last activity'],
+    bySession.map(function (s) { return [sessionCell(titles[s.sessionId], s.sessionId), s.count, fmtDate(s.lastUpdatedAt)] })))
   app.appendChild(table('Recent activity', ['time', 'session', 'operation', 'outcome'],
-    events.map(function (e) { return [fmtDate(e.at), titles[e.sessionId] || e.sessionId || '—', e.tool, eventOutcome(e)] })))
+    events.map(function (e) { return [fmtDate(e.at), sessionCell(titles[e.sessionId], e.sessionId), e.tool, eventOutcome(e)] })))
 
   var det = document.createElement('details')
   var sum = document.createElement('summary')

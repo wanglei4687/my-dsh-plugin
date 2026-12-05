@@ -91,6 +91,26 @@ export function apply(ctx, raw = {}) {
     } catch { /* The SQL history remains available without a host projection. */ }
     return { mode:'history' }
   }
+  // Resolve session titles through the optional host sessionQuery service.
+  // Sessions without metadata stay identified by ID only.
+  async function sessionTitles(ids) {
+    const titles = Object.create(null)
+    if (!ids.length) return titles
+    let sq
+    try { sq = ctx.get('sessionQuery') } catch { /* optional service */ }
+    if (typeof sq?.readTitleSnapshots !== 'function') return titles
+    for (let i = 0; i < ids.length; i += 100) {
+      try {
+        const results = await sq.readTitleSnapshots(ids.slice(i, i + 100))
+        for (const r of results ?? []) {
+          if (r?.status !== 'fulfilled') continue
+          const title = r.value?.title?.title
+          if (typeof title === 'string' && title.trim()) titles[r.sessionId] = title
+        }
+      } catch { /* Missing titles leave sessions identified by ID only. */ }
+    }
+    return titles
+  }
 
   const hostVersion = version()
   ctx.inject(['webServer'], sub => {
@@ -111,7 +131,17 @@ export function apply(ctx, raw = {}) {
           catch { return reply(400,{error:'Invalid filters'}) }
           try {
             const result = await writer.query(options)
-            if (view === 'timeline' && options.sid) result.host = await summary(options.sid)
+            if (view === 'timeline') {
+              if (options.sid) result.host = await summary(options.sid)
+              const ids = new Set()
+              for (const r of result.rows ?? []) {
+                if (r.sid) ids.add(r.sid)
+                if (r.parent) ids.add(r.parent)
+                if (r.related?.sid) ids.add(r.related.sid)
+              }
+              for (const c of result.children ?? []) if (c.sid) ids.add(c.sid)
+              result.sessionTitles = await sessionTitles([...ids])
+            }
             return reply(200,result)
           } catch { return reply(503,{error:'History temporarily unavailable'}) }
         },

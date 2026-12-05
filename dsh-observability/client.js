@@ -8,6 +8,7 @@ window.__ModuleLoader__.load({
     const ms = n => Number.isFinite(n) ? (n >= 1000 ? (n/1000).toFixed(2)+' s' : fmt(n)+' ms') : '—'
     const date = n => n != null ? new Date(n).toLocaleString() : '—'
     const pair = r => r?.model ? [r.provider,r.model].filter(Boolean).join(' / ') : '—'
+    const shortId = id => typeof id === 'string' && id.length > 26 ? id.slice(0,25)+'…' : id
     const stack = {display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}
     const bar = {display:'flex',gap:'12px',alignItems:'center',flexWrap:'wrap'}
     const line = {borderBottom:'1px solid rgba(128,128,128,.28)',padding:'8px 0'}
@@ -56,10 +57,14 @@ window.__ModuleLoader__.load({
       }
       return [...groups.entries()].map(([key,rows]) => {
         const r = rows[0], turn = rows.find(e => e.kind === 'turn')
+        const sidTitle = data.sessionTitles?.[r.sid]
         rows.sort((a,b) => a.time-b.time)
-        return h('details',{key,style:line},h('summary',{style:{cursor:'pointer'}},
-          r.sid+' · v'+r.version+' · '+(r.turn == null ? 'session activity' : 'turn '+r.turn)+
-          (turn ? ' · '+(states[turn.status] ?? turn.status)+' · '+ms(turn.durationMs) : '')),
+        return h('details',{key,style:line},h('summary',{style:{cursor:'pointer'},title:r.sid},
+          h('span',{style:{fontWeight: sidTitle ? 600 : 400}}, sidTitle ?? r.sid),
+          ' · v'+r.version+' · '+(r.turn == null ? 'session activity' : 'turn '+r.turn)+
+          (turn ? ' · '+(states[turn.status] ?? turn.status)+' · '+ms(turn.durationMs) : ''),
+          sidTitle && h('div',{style:{fontFamily:'monospace',fontSize:'11px',opacity:.55,
+            overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:'34ch'}},r.sid)),
           h('div',{style:bar},control('Open this session',() => open(r.sid,r.version)),
             r.parent && control('Open parent',() => open(r.parent,null))),
           rows.map(item => h('div',{key:item.kind+':'+item.id,style:line},
@@ -140,7 +145,9 @@ window.__ModuleLoader__.load({
         data && view === 'timeline' && h(React.Fragment,null,
           data.host && h('p',null,data.host.mode === 'history' ? 'Showing SQLite history' :
             'Host summary · '+(data.host.mode === 'live' ? 'live' : 'checkpoint')+' · '+fmt(data.host.turns)+' turns / '+fmt(data.host.steps)+' steps · model '+ms(data.host.llmMs)+' · tool '+ms(data.host.toolMs)),
-          data.children?.length > 0 && h('div',{style:bar},'Child sessions',data.children.map(r=>h('button',{key:r.sid+':'+r.version,onClick:()=>open(r.sid,r.version)},r.sid))),
+          data.children?.length > 0 && h('div',{style:bar},'Child sessions',data.children.map(r =>
+            h('button',{key:r.sid+':'+r.version,title:r.sid,onClick:()=>open(r.sid,r.version)},
+              data.sessionTitles?.[r.sid] ?? shortId(r.sid)))),
           timeline(data,open),
           (offset > 0 || data.more) && h('div',{style:bar},control('Previous',()=>setOffset(offset-100),!offset),
             control('Next',()=>setOffset(offset+100),!data.more)),

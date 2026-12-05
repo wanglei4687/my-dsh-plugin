@@ -145,6 +145,19 @@ window.__ModuleLoader__.load({
       })
     }
 
+    // Two-line session cell: title on top, truncated monospace ID below,
+    // full ID on hover. Shared shape with the memory and observability views.
+    function sessionCell(id, titles) {
+      if (!id) return '—'
+      const title = titles?.[id]
+      return h('span', { title: id, style: { display: 'block', maxWidth: '26ch', overflow: 'hidden' } },
+        h('span', { style: { display: 'block', whiteSpace: 'nowrap', overflow: 'hidden',
+          textOverflow: 'ellipsis', fontWeight: title ? 500 : 400, opacity: title ? 1 : .55 } },
+          title ?? '—'),
+        h('span', { style: { display: 'block', fontFamily: 'monospace', fontSize: '11px', opacity: .55,
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, id))
+    }
+
     function apply(ctx) {
       ctx.effect(() => {
         const offEn = ctx.locale.register(NS, 'en', en)
@@ -234,7 +247,7 @@ window.__ModuleLoader__.load({
         return { event, action, model: fmtPair(model) }
       }
 
-      function eventTable(rows, allSessions, currentPolicyId) {
+      function eventTable(rows, allSessions, currentPolicyId, sessionTitles) {
         const columns = ['col_time', 'col_event', 'col_model', 'col_action', 'col_outcome', 'col_tokens', 'col_elapsed']
         if (allSessions) columns.splice(1, 0, 'col_session')
         let previousDay
@@ -253,8 +266,7 @@ window.__ModuleLoader__.load({
             h('td', { style: cellStyle, title: (stale ? t('stale_policy') + ' · ' + row.policyId + ' — ' : '') + formatDate(row.time) },
               h('span', null, stale && h('span', { title: t('stale_policy') + ' · ' + row.policyId,
                 style: { marginRight: '5px', opacity: .55, fontSize: '11px' } }, '◌'), formatDate(row.time, 'time'))),
-            allSessions && h('td', { style: cellStyle }, h('span', { title: row.sessionId,
-              style: { display: 'block', maxWidth: '16ch', overflow: 'hidden', textOverflow: 'ellipsis' } }, row.sessionId ?? '—')),
+            allSessions && h('td', { style: cellStyle }, sessionCell(row.sessionId, sessionTitles)),
             h('td', { style: cellStyle }, event),
             h('td', { style: { ...cellStyle, width: '100%', minWidth: '16ch', whiteSpace: 'normal', overflowWrap: 'anywhere', fontFamily: 'monospace' } }, model),
             h('td', { style: { ...cellStyle, color: row.kind === 'privacy-block' ? FAIL : undefined } }, action),
@@ -350,7 +362,7 @@ window.__ModuleLoader__.load({
           (kinds.length > 1 || selected.length > 0) && h('div', { style: toolbar },
             toggle(t('all'), !selected.length, () => { setSelected([]); setCursors([]) }),
             kinds.map(kind => toggle(kindLabel(kind) + ' ' + (byKind[kind] ?? 0), selected.includes(kind), () => toggleKind(kind), kind))),
-          rows && (rows.length ? eventTable(rows, !sessionId, data?.policyId) : h('div', null,
+          rows && (rows.length ? eventTable(rows, !sessionId, data?.policyId, data?.sessionTitles) : h('div', null,
             t(selected.length ? 'no_matches' : 'no_records'),
             !selected.length && data.routesConfigured === 0 && h('div', null, t('no_routes_hint')))),
           rows && h('small', null, interp(t('showing'), { count: rows.length, total: matches })),
