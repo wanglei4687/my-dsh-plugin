@@ -211,6 +211,28 @@ test('Jev receives bounded choices, handles uncertainty, and skips private tasks
   assert.equal(count, 3)
 })
 
+test('taskModel pin resolves a task to its model regardless of tier', async () => {
+  const other = { ...strong, model: 'c', tier: 'cheap' }
+  const decide = () => pickRoute([strong, other], { ...args, task: 'plan', taskModel: { plan: 'cloud/c' } },
+    false, async () => 'test', undefined)
+  assert.deepEqual(await decide(), { reason: 'task-rule', route: other })
+})
+
+test('taskModel pin falls back to the tier rule when the pinned model is absent', async () => {
+  const decide = () => pickRoute([strong], { ...args, task: 'plan', taskModel: { plan: 'cloud/missing' } },
+    false, async () => 'test', undefined)
+  assert.deepEqual(await decide(), { reason: 'tier-rule', route: strong })
+})
+
+test('taskModel validates task names, target shapes and map type', () => {
+  assert.throws(() => validateConfig({ routes: [], taskModel: [] }), /taskModel/)
+  assert.throws(() => validateConfig({ routes: [], taskModel: { code: 'a/b' } }), /taskModel/)
+  assert.throws(() => validateConfig({ routes: [], taskModel: { plan: 'a' } }), /taskModel/)
+  assert.throws(() => validateConfig({ routes: [], taskModel: { plan: 'a/b/c' } }), /taskModel/)
+  assert.throws(() => validateConfig({ routes: [], taskModel: { plan: { provider: 'a' } } }), /taskModel/)
+  validateConfig({ routes: [], taskModel: { plan: 'a/b', edit: { provider: 'c', model: 'd' } } })
+})
+
 test('shadow and active resolve the same runtime-only capacities and floor', async t => {
   for (const active of [false, true]) {
     const f = await fixture(t, { routes: [{ ...strong, contextWindow: undefined }], routeAuxiliary: active })

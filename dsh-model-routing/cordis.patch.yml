@@ -11,6 +11,14 @@
         shadow: true
         localOnly: false
         jev: false
+        # Explicit task→model pins (string shorthand 'provider/model' or { provider, model }).
+        # A pinned model still must satisfy the request (authorized, tools/images, context).
+        # Unpinned tasks fall back to the tier rule (frontier candidates in config order).
+        taskModel:
+          plan: moonshotai/kimi-k3
+          review: moonshotai/kimi-k3
+          edit: deepseek-official/deepseek-v4-pro
+          unknown: deepseek-official/deepseek-v4-pro
         routes:
           - provider: deepseek-official
             model: deepseek-v4-pro

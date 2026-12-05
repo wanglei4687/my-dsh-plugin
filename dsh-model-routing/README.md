@@ -22,6 +22,13 @@ jev: false
 # false: the selector uses only the routes below (single-point configuration).
 # true (default): intersect with the host subagent-model selection allow-list.
 respectHostAuthorization: false
+# Pin a task class to one concrete model, independent of tier. Accepts the
+# 'provider/model' shorthand (or { provider, model }). The pinned model must
+# still satisfy the request; unpinned tasks fall back to the tier rule.
+taskModel:
+  plan: kimi/your-long-context-model
+  review: kimi/your-long-context-model
+  edit: deepseek/your-reasoning-model
 routes:
   - provider: ollama
     model: your-local-model
@@ -45,7 +52,7 @@ routes:
 
 With configured routes, the plugin registers `select_subagent_model` and adds guidance for the lead agent to call it before the native subagent tool. The input includes a short summary, task class, combined token budget, and explicit tool, image and privacy requirements. Pass the returned provider and model to DSH and prepend the returned `descriptionPrefix` to the native subagent description. The child retains this marker in its durable descriptor. The router checks the recommendation ID against its own audit record and the child's parent session, including after a plugin restart. A null route means stop delegation. The host validates the selected pair again when starting the child. This guidance depends on the lead agent calling the selector. It cannot enforce policy on independently issued DSH calls.
 
-Retrieval, formatting and summary tasks start at the cheap tier, edits at mid, and planning, review and unknown tasks at frontier. Selection can move up to the first eligible higher tier. Configuration order breaks ties. With the default `respectHostAuthorization: true`, only host-authorized routes qualify for delegation; with `false`, every configured route qualifies (subject to capability and context checks). Runtime context capacity and configured limits are intersected. Unknown required capabilities disqualify a route. Declare tool support and local endpoint ownership explicitly. Runtime image modality declarations take precedence over a configured positive claim.
+Retrieval, formatting and summary tasks start at the cheap tier, edits at mid, and planning, review and unknown tasks at frontier. Selection can move up to the first eligible higher tier. Configuration order breaks ties. An explicit `taskModel` pin overrides the tier rule entirely: a task mapped to a specific model resolves to that model whenever it remains eligible (authorized, capable, within context), and falls back to the tier rule when it is not. With the default `respectHostAuthorization: true`, only host-authorized routes qualify for delegation; with `false`, every configured route qualifies (subject to capability and context checks). Runtime context capacity and configured limits are intersected. Unknown required capabilities disqualify a route. Declare tool support and local endpoint ownership explicitly. Runtime image modality declarations take precedence over a configured positive claim.
 
 Set `jev: true` to use the OpenRouter Decisions API when multiple eligible candidates share the chosen tier. Supply the `OPENROUTER_API_KEY` Desktop credential. A process environment key is used only if the credentials service is absent. The request contains the task summary and candidate descriptions. The fixed Jev 1.14 decision model may choose an eligible candidate within five seconds. A missing key, error, invalid choice, or confidence below 0.7 falls back to configuration order. This threshold is an initial policy choice. Local-only tasks skip remote decisions. [Decisions API example](https://openrouter.ai/blog/insights/what-is-jev/)
 

@@ -211,6 +211,8 @@ export function apply(ctx, raw = {}) {
               routes: config.routes.map(r => ({ provider: r.provider, model: r.model, tier: r.tier,
                 tools: r.tools === true, images: r.images === true, local: r.local === true,
                 contextWindow: r.contextWindow ?? null, description: r.description ?? null })),
+              taskModel: Object.fromEntries(Object.entries(config.taskModel ?? {}).map(([task, t]) =>
+                [task, typeof t === 'string' ? t : `${t.provider}/${t.model}`])),
               hostSelection,
               sessionTitles,
             })
@@ -238,7 +240,8 @@ export function apply(ctx, raw = {}) {
           typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > 2000 ||
           !['localOnly', 'tools', 'images'].every(k => typeof args[k] === 'boolean')) throw Error('Invalid delegation requirements')
       const parentPolicy = await delegationContext(ctx, exec.agent?.session, lookup)
-      const req = { ...args, localOnly: config.localOnly === true || args.localOnly || parentPolicy.localOnly }
+      const req = { ...args, localOnly: config.localOnly === true || args.localOnly || parentPolicy.localOnly,
+        taskModel: config.taskModel }
       // respectHostAuthorization:false selects single-point mode: the configured
       // routes are the authorization list and the host subagent-model selection
       // setting is not consulted, so models are maintained in one place (here).

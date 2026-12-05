@@ -17,6 +17,15 @@ export function validateConfig(config) {
       if (!Object.hasOwn(defaultAuxiliaryTiers, purpose) || !tiers.includes(tier)) throw Error('Invalid auxiliary purpose or tier: ' + purpose)
     }
   }
+  if (config.taskModel !== undefined) {
+    const map = config.taskModel
+    if (!map || typeof map !== 'object' || Array.isArray(map)) throw Error('Invalid taskModel')
+    for (const [task, target] of Object.entries(map)) {
+      if (!taskTiers.has(task)) throw Error('Invalid taskModel task: ' + task)
+      const pair = typeof target === 'string' ? target.split('/') : [target?.provider, target?.model]
+      if (pair.length !== 2 || !pair[0] || !pair[1]) throw Error('Invalid taskModel target for ' + task)
+    }
+  }
   const keys = new Set()
   if (!Array.isArray(config.routes)) throw Error('routes must be an array')
   for (const r of config.routes) {
@@ -48,6 +57,18 @@ export function choose(pool, task) {
     const match = pool.find(r => r.tier === tier)
     if (match) return match
   }
+}
+
+// A task→model pin routes one task to one concrete model regardless of tier.
+// Accepts 'provider/model' strings or { provider, model } objects. The pinned
+// model must still satisfy the request (it must be in the already-eligible
+// pool); otherwise the caller falls back to the tier rule.
+export function taskPin(pool, task, taskModel) {
+  const target = taskModel?.[task]
+  if (!target) return undefined
+  const pair = typeof target === 'string' ? target.split('/') : [target?.provider, target?.model]
+  if (pair.length !== 2 || !pair[0] || !pair[1]) return undefined
+  return pool.find(r => r.provider === pair[0] && r.model === pair[1])
 }
 
 // Fixed text density shared with @deepseek-ai/dsh-token-meter/estimate (CHARS_PER_TOKEN).
@@ -91,6 +112,8 @@ export function shadowRequirements(options, localOnly, estimateInput) {
 
 export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch) {
   signal?.throwIfAborted()
+  const pinned = taskPin(pool, args.task, args.taskModel)
+  if (pinned) return { reason: 'task-rule', route: pinned }
   const rule = choose(pool, args.task)
   if (!rule) return { reason: 'no-eligible-route', route: null }
   const candidates = pool.filter(r => r.tier === rule.tier)

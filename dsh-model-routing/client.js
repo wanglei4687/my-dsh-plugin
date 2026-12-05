@@ -32,6 +32,7 @@ window.__ModuleLoader__.load({
       reason_aborted: 'Call aborted before evaluation', showing: 'Showing {count} of {total} matching events',
       newer: 'Newer events', older: 'Older events', database: 'Database',
       policy: 'Current policy', routes_loaded: 'Loaded routes', routes_none: 'No routes loaded',
+      task_model: 'Task → model',
       host_selection: 'Host subagent models', host_unavailable: 'Host subagent model selection service unavailable.',
       host_disabled: 'Host subagent model selection is disabled (default). Enable it in Settings → Sub-agents → Sub-agent model selection and select models to allow active delegation.',
       host_empty: 'Host subagent model selection is enabled but has no allowed models.',
@@ -57,6 +58,7 @@ window.__ModuleLoader__.load({
       reason_aborted: '调用在评估前取消', showing: '符合条件的 {total} 条事件中显示 {count} 条',
       newer: '较新事件', older: '较早事件', database: '数据库',
       policy: '当前策略', routes_loaded: '已加载候选', routes_none: '未加载候选模型',
+      task_model: '任务 → 模型',
       host_selection: '宿主子代理模型', host_unavailable: '宿主未提供子代理模型选择服务。',
       host_disabled: '宿主子代理模型选择未开启（默认关闭）。请在 设置 → 子代理 → 子代理模型选择 中开启并勾选模型，以允许主动委派。',
       host_empty: '宿主子代理模型选择已开启，但未配置任何允许的模型。',
@@ -190,6 +192,7 @@ window.__ModuleLoader__.load({
         if (!data) return null
         const routes = data.routes ?? []
         const host = data.hostSelection
+        const pins = Object.entries(data.taskModel ?? {})
         let hostDetail
         if (!host) hostDetail = null
         else if (!host.available) hostDetail = t('host_unavailable')
@@ -206,6 +209,10 @@ window.__ModuleLoader__.load({
           h('div', { style: { fontSize: '12px' } },
             h('span', { style: { opacity: .7 } }, t('routes_loaded') + ' '),
             routes.length ? routeChips(routes) : h('span', null, t('routes_none'))),
+          pins.length > 0 && h('div', { style: { fontSize: '12px' } },
+            h('span', { style: { opacity: .7 } }, t('task_model') + ' '),
+            pins.map(([task, model], i) => h('span', { key: task, style: { fontFamily: 'monospace' } },
+              task + ' → ' + model + (i < pins.length - 1 ? ' · ' : '')))),
           hostDetail && h('div', { style: { fontSize: '12px' } },
             h('span', { style: { opacity: .7 } }, t('host_selection') + ' '),
             data.respectHostAuthorization === false &&
