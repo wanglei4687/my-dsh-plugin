@@ -38,6 +38,8 @@ window.__ModuleLoader__.load({
       host_empty: 'Host subagent model selection is enabled but has no allowed models.',
       host_bypassed: 'bypassed (respectHostAuthorization: false) — selection uses the configured routes only; current host state:',
       stale_policy: 'Recorded under a previous policy',
+      delegation_panel: 'Delegations', delegation_recommended: 'Recommended, no start recorded yet',
+      delegation_started: 'Started', delegation_completed: 'Completed', delegation_turns: '{n} turns',
     }
 
     const zh = {
@@ -64,6 +66,8 @@ window.__ModuleLoader__.load({
       host_empty: '宿主子代理模型选择已开启，但未配置任何允许的模型。',
       host_bypassed: '已旁路（respectHostAuthorization: false）——选择器只使用上方路由候选；当前宿主状态：',
       stale_policy: '该记录来自旧策略',
+      delegation_panel: '委派', delegation_recommended: '已推荐，尚未收到启动记录',
+      delegation_started: '已启动', delegation_completed: '已完成', delegation_turns: '{n} 轮',
     }
 
     const KIND_KEYS = {
@@ -186,6 +190,35 @@ window.__ModuleLoader__.load({
       function disclosure(label, detail) {
         return h('details', null, h('summary', { style: { cursor: 'pointer' } }, label),
           h('div', { style: { marginTop: '4px', fontSize: '12px', overflowWrap: 'anywhere', whiteSpace: 'normal' } }, detail))
+      }
+
+      function delegationStatus(status) {
+        if (status === 'recommended') return t('delegation_recommended')
+        if (status === 'started') return t('delegation_started')
+        if (status === 'completed') return t('delegation_completed')
+        return status
+      }
+
+      function delegationRow(item, titles) {
+        const label = item.summary ?? item.task ?? '—'
+        const failed = item.status != null && !['recommended', 'started', 'completed'].includes(item.status)
+        const head = h('span', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'baseline' } },
+          h('span', null, label),
+          h('span', { style: { fontFamily: 'monospace', fontSize: '12px', opacity: .7 } }, fmtPair(item.route)),
+          h('span', { style: { color: failed ? FAIL : undefined } }, delegationStatus(item.status)))
+        const detail = h('div', { style: { display: 'grid', gap: '4px' } },
+          h('div', null, sessionCell(item.childSessionId, titles)),
+          h('div', null, t('requested') + ' · ' + fmtPair(item.requestedModel)),
+          h('div', null, interp(t('delegation_turns'), { n: item.turnCount })),
+          item.lastOutcome != null && h('div', null, t('col_outcome') + ' · ' + item.lastOutcome))
+        return disclosure(head, detail)
+      }
+
+      function delegationPanel(items, titles) {
+        return h('div', { style: { display: 'grid', gap: '6px', padding: '10px',
+          border: divider, borderRadius: '8px', background: 'rgba(128,128,128,.05)' } },
+          h('div', { style: { fontSize: '12px', fontWeight: 600, opacity: .8 } }, t('delegation_panel')),
+          items.map((item, i) => h('div', { key: item.recommendationId ?? i }, delegationRow(item, titles))))
       }
 
       function policyStatus(data) {
@@ -371,6 +404,7 @@ window.__ModuleLoader__.load({
             byKind['privacy-block'] > 0 && countBlock(t('blocks'), byKind['privacy-block']),
             countBlock(t('tokens'), fmtTokens(summary.totalTokens), t('usage_hint')),
             summary.lastActivityAt && countBlock(t('last_activity'), formatDate(summary.lastActivityAt))),
+          data?.delegations?.length > 0 && delegationPanel(data.delegations, data?.sessionTitles),
           (kinds.length > 1 || selected.length > 0) && h('div', { style: toolbar },
             toggle(t('all'), !selected.length, () => { setSelected([]); setCursors([]) }),
             kinds.map(kind => toggle(kindLabel(kind) + ' ' + (byKind[kind] ?? 0), selected.includes(kind), () => toggleKind(kind), kind))),

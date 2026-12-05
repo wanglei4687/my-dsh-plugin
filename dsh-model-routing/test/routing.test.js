@@ -4,6 +4,8 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { apply } from '../index.js'
+import { openRoutingStore } from '../routing-store.js'
+import { DatabaseSync } from 'node:sqlite'
 import { estimateRequestTokens, pickRoute, shadowRequirements, validateConfig } from '../policy.js'
 
 const small = { provider: 'local', model: 'a', tier: 'cheap', local: true, contextWindow: 16000 }
@@ -335,4 +337,84 @@ test('state endpoint filters within the session before the row cap and summarize
   assert.deepEqual(payload.rows, [rows[1]])
   assert.equal(payload.summary.total, 202)
   assert.equal(payload.truncated, false)
+})
+
+async function storeFixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-routing-store-'))
+  const store = await openRoutingStore(join(dir, 'routing.sqlite3'), join(dir, 'legacy.jsonl'), undefined)
+  t.after(() => { store.close(); return rm(dir, { recursive: true, force: true }) })
+  return store
+}
+
+test('delegation correlation links recommendation, start and turns in parent scope', async t => {
+  const store = await storeFixture(t)
+  store.insert({ id: 'rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-1', task: 'review', summary: 'Review the deployment', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, policyId: 'pol' })
+  store.insert({ id: 'start', time: '2026-01-01T00:00:01.000Z', sessionId: 'child', kind: 'delegation-start',
+    recommendationId: 'rid-1', parentSessionId: 'parent', requested: { provider: 'cloud', model: 'b' } })
+  store.insert({ id: 'turn-1', time: '2026-01-01T00:00:02.000Z', sessionId: 'child', kind: 'delegation-turn',
+    recommendationId: 'rid-1', turn: 1, outcome: 'completed' })
+  store.insert({ id: 'turn-2', time: '2026-01-01T00:00:03.000Z', sessionId: 'child', kind: 'delegation-turn',
+    recommendationId: 'rid-1', turn: 2, outcome: 'error' })
+  const [d] = store.state({ sessionId: 'parent' }).delegations
+  assert.equal(d.status, 'error')
+  assert.equal(d.lastOutcome, 'error')
+  assert.equal(d.turnCount, 2)
+  assert.equal(d.childSessionId, 'child')
+  assert.deepEqual(d.requestedModel, { provider: 'cloud', model: 'b' })
+  assert.equal(d.recommendationId, 'rid-1')
+  assert.equal(d.summary, 'Review the deployment')
+})
+
+test('delegation correlation reports recommended before any start', async t => {
+  const store = await storeFixture(t)
+  store.insert({ id: 'rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-2', task: 'summary', summary: 'Summarize', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, policyId: 'pol' })
+  const [d] = store.state({ sessionId: 'parent' }).delegations
+  assert.equal(d.status, 'recommended')
+  assert.equal(d.turnCount, 0)
+  assert.equal(d.childSessionId, null)
+  assert.equal(d.lastOutcome, null)
+})
+
+test('delegation correlation reports started after a start row', async t => {
+  const store = await storeFixture(t)
+  store.insert({ id: 'rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-3', task: 'edit', summary: 'Edit file', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, policyId: 'pol' })
+  store.insert({ id: 'start', time: '2026-01-01T00:00:01.000Z', sessionId: 'child', kind: 'delegation-start',
+    recommendationId: 'rid-3', parentSessionId: 'parent', requested: { provider: 'cloud', model: 'b' } })
+  const [d] = store.state({ sessionId: 'parent' }).delegations
+  assert.equal(d.status, 'started')
+  assert.equal(d.turnCount, 0)
+  assert.equal(d.childSessionId, 'child')
+  assert.equal(d.lastOutcome, null)
+})
+
+test('delegation correlation stays empty in the child scope', async t => {
+  const store = await storeFixture(t)
+  store.insert({ id: 'rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-4', task: 'review', summary: 'Review', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, policyId: 'pol' })
+  store.insert({ id: 'start', time: '2026-01-01T00:00:01.000Z', sessionId: 'child', kind: 'delegation-start',
+    recommendationId: 'rid-4', parentSessionId: 'parent', requested: { provider: 'cloud', model: 'b' } })
+  assert.deepEqual(store.state({ sessionId: 'child' }).delegations, [])
+})
+
+test('recommendation persists a summary truncated to 120 characters', async t => {
+  const f = await fixture(t)
+  const longSummary = 'x'.repeat(200)
+  await f.tool.execute({ ...args, summary: longSummary }, { agent: { session: f.root } })
+  const db = new DatabaseSync(f.logFile + '.sqlite3', { readOnly: true })
+  try {
+    const row = db.prepare("SELECT payload FROM routing_events WHERE kind = 'delegation-recommendation'").get()
+    assert.ok(row, 'recommendation row should exist')
+    const parsed = JSON.parse(row.payload)
+    assert.equal(parsed.summary.length, 120)
+    assert.equal(parsed.summary, longSummary.slice(0, 120))
+  } finally {
+    db.close()
+  }
 })

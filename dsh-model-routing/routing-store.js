@@ -56,6 +56,52 @@ function routeKey(row) {
   return null
 }
 
+// Correlate parent-scope recommendations with the child start/turn rows that
+// share their recommendationId. Newest recommendation first; each item reports
+// the child lifecycle status derived from the start and latest turn rows.
+function delegations(db, sessionId) {
+  const scope = sessionId ? ' AND session_id = ?' : ''
+  const args = sessionId ? [sessionId] : []
+  const recommendations = db.prepare('SELECT recommendation_id AS recommendationId, time, payload FROM routing_events' +
+    " WHERE kind = 'delegation-recommendation' AND recommendation_id IS NOT NULL" + scope +
+    ' ORDER BY seq DESC LIMIT 50').all(...args)
+  if (!recommendations.length) return []
+  const marks = recommendations.map(() => '?').join(',')
+  const children = db.prepare('SELECT recommendation_id AS recommendationId, kind, payload FROM routing_events' +
+    " WHERE recommendation_id IN (" + marks + ") AND kind IN ('delegation-start', 'delegation-turn')" +
+    ' ORDER BY seq ASC').all(...recommendations.map(r => r.recommendationId))
+  const byId = new Map()
+  for (const child of children) {
+    let bucket = byId.get(child.recommendationId)
+    if (!bucket) byId.set(child.recommendationId, bucket = { starts: [], turns: [] })
+    const row = JSON.parse(child.payload)
+    if (child.kind === 'delegation-start') bucket.starts.push(row)
+    else bucket.turns.push(row)
+  }
+  return recommendations.map(rec => {
+    const recommendation = JSON.parse(rec.payload)
+    const bucket = byId.get(rec.recommendationId) ?? { starts: [], turns: [] }
+    const start = bucket.starts.at(-1) ?? null
+    const lastTurn = bucket.turns.at(-1) ?? null
+    const status = lastTurn ? lastTurn.outcome : (start ? 'started' : 'recommended')
+    return {
+      recommendationId: rec.recommendationId,
+      task: recommendation.task ?? null,
+      summary: recommendation.summary ?? null,
+      reason: recommendation.reason ?? null,
+      route: recommendation.route ?? null,
+      time: rec.time ?? recommendation.time ?? null,
+      policyId: recommendation.policyId ?? null,
+      status,
+      childSessionId: start?.sessionId ?? lastTurn?.sessionId ?? null,
+      requestedModel: start?.requested ?? null,
+      turnCount: bucket.turns.length,
+      lastOutcome: lastTurn?.outcome ?? null,
+      lastTurnTime: lastTurn?.time ?? null,
+    }
+  })
+}
+
 async function importLegacy(db, file, insert) {
   let source
   try {
@@ -146,6 +192,8 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
       CREATE INDEX IF NOT EXISTS events_kind ON routing_events(kind, seq);
       CREATE INDEX IF NOT EXISTS events_recommendation ON routing_events(recommendation_id)
         WHERE kind = 'delegation-recommendation';
+      CREATE INDEX IF NOT EXISTS events_recommendation_all ON routing_events(recommendation_id)
+        WHERE recommendation_id IS NOT NULL;
       CREATE TABLE IF NOT EXISTS legacy_imports (path TEXT PRIMARY KEY, stamp TEXT NOT NULL);
     `)
     const statement = db.prepare(`INSERT INTO routing_events
@@ -187,7 +235,8 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
           const page = db.prepare('SELECT seq, payload FROM routing_events' + where() + ' ORDER BY seq DESC LIMIT ?').all(...params, limit + 1)
           const hasMore = page.length > limit
           if (hasMore) page.pop()
-          return { summary, rows: page.map(r => JSON.parse(r.payload)), nextCursor: hasMore ? page.at(-1).seq : null }
+          return { summary, rows: page.map(r => JSON.parse(r.payload)), nextCursor: hasMore ? page.at(-1).seq : null,
+            delegations: delegations(db, sessionId) }
         })
       },
     }

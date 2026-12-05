@@ -181,8 +181,9 @@ export function apply(ctx, raw = {}) {
             const before = cursor === null ? null : Number(cursor)
             if (cursor !== null && !(Number.isSafeInteger(before) && before > 0)) return json(res, 400, { error: 'Invalid cursor' })
             const state = (await store()).state({ sessionId, kinds, limit, before })
-            const sessionIds = [...new Set((state.rows ?? [])
-              .map(r => r.sessionId).filter(id => typeof id === 'string' && id))]
+            const sessionIds = [...new Set([...(state.rows ?? []).map(r => r.sessionId),
+              ...(state.delegations ?? []).map(d => d.childSessionId)]
+              .filter(id => typeof id === 'string' && id))]
             const sessionTitles = await resolveSessionTitles(ctx, sessionIds)
             let hostSelection = { available: false, enabled: false, allowedRoutes: [], error: null }
             try {
@@ -263,7 +264,8 @@ export function apply(ctx, raw = {}) {
       if (recommendationId) {
         output.descriptionPrefix = '[route-' + recommendationId + ']'
       }
-      await persist({ recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation', task: args.task, ...output,
+      await persist({ recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation', task: args.task,
+        summary: args.summary.slice(0, 120), ...output,
         toolCallId: exec.callId ?? null, sessionId: exec.agent?.session?.id ?? null, decisionCostUsd: decision.decisionCostUsd ?? null })
       return output
     },
