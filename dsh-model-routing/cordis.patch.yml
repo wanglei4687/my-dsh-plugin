@@ -2,10 +2,10 @@
     - id: model-routing
       name: '@local/dsh-model-routing'
       config:
-  # false = single-point mode: the routes below are the selection pool and the
-  # host subagent-model selection setting is not consulted (it may be disabled).
-  # true (default) = plugin ∩ host allowed list.
-  respectHostAuthorization: false
+        # false = single-point mode: the routes below are the selection pool and
+        # the host subagent-model selection setting is not consulted (it may be
+        # disabled). true (default) = intersect with the host allowed list.
+        respectHostAuthorization: false
         enabled: true
         databasePath: "~/.dsh/dsh-model-routing/routing.sqlite3"
         shadow: true
