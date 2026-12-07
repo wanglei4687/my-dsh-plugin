@@ -22,13 +22,36 @@ window.__ModuleLoader__.load({
       closed:'closed',unsettled:'no final message',blocked:'blocked','max-tokens':'token limit reached',forked:'forked',unknown:'unknown'}
     function overview(data) {
       const t = data.turns
+      const bySource = new Map()
+      for (const [key,value] of Object.entries(data.costs ?? {})) {
+        const sep = key.lastIndexOf(' ')
+        const source = sep >= 0 ? key.slice(sep+1) : key
+        const currency = sep >= 0 ? key.slice(0,sep) : ''
+        if (!bySource.has(source)) bySource.set(source, new Map())
+        const byCurrency = bySource.get(source)
+        byCurrency.set(currency,(byCurrency.get(currency) ?? 0)+value)
+      }
+      const parts = []
+      for (const [source,byCurrency] of bySource) for (const [currency,amount] of byCurrency)
+        parts.push(source+' '+amount.toLocaleString(undefined,{maximumFractionDigits:8})+(currency ? ' '+currency : ''))
+      const unknown = data.attempts - data.costKnown
+      const costLine = parts.length ? 'Cost · '+parts.join(' · ')+(unknown > 0 ? ' · unknown '+unknown+' calls' : '')
+        : (data.attempts ? 'Cost · unknown for all '+data.attempts+' calls' : '—')
+      const token = (known, value) => known ? fmt(value) : '—'
       return h('section',null,
         h('div',{style:bar},metric('Completed turns',fmt(t.completed)),metric('Errors',fmt(t.error)),metric('Aborted',fmt(t.aborted)),
           metric('Incomplete',fmt(t.incomplete)),metric('Other finals',fmt(t.other)),metric('Error rate',data.errorRate == null ? '—' : (data.errorRate*100).toFixed(1)+'%')),
-        h('hr'),h('div',{style:bar},metric('P50',ms(data.p50)),metric('P95',ms(data.p95)),metric('Samples',fmt(data.samples)),
-          metric('Known tokens',data.usageKnown ? fmt(data.tokens) : '—'),metric('Usage coverage',data.usageKnown+' / '+data.attempts)),
-        h('p',null,'Cost coverage '+data.costKnown+' / '+data.attempts),
-        Object.entries(data.costs).map(([key,value]) => h('div',{key},key+' · '+value.toLocaleString(undefined,{maximumFractionDigits:8}))))
+        h('hr'),h('div',{style:bar},
+          metric('Turn P50',ms(data.turnP50)),metric('Turn P95',ms(data.turnP95)),metric('Turn samples',fmt(data.turnSamples))),
+        h('div',{style:bar},
+          metric('Model call P50',ms(data.modelCalls?.p50)),metric('Model call P95',ms(data.modelCalls?.p95)),metric('Model call samples',fmt(data.modelCalls?.samples)),
+          metric('First chunk P50',ms(data.firstChunk?.p50)),metric('First chunk P95',ms(data.firstChunk?.p95)),metric('First chunk samples',fmt(data.firstChunk?.samples))),
+        h('div',{style:bar},
+          metric('Known input',token(data.inputKnown,data.tokens.input)),
+          metric('Known output',token(data.outputKnown,data.tokens.output)),
+          metric('Known total',data.totalKnown ? fmt(data.tokens.total) : 'unknown'),
+          metric('Total coverage',data.totalKnown+' / '+data.attempts)),
+        h('p',null,costLine))
     }
     function describe(r) {
       if (r.kind === 'model') {

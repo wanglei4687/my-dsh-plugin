@@ -2,5 +2,21 @@
   "meta": {
     "title": "Local observability",
     "description": "Records session diagnostics locally in SQLite and serves a read-only overview, timeline, and capture status page for the owner."
+  },
+  "ui": {
+    "turnP50": "Turn P50",
+    "turnP95": "Turn P95",
+    "turnSamples": "Turn samples",
+    "modelCallP50": "Model call P50",
+    "modelCallP95": "Model call P95",
+    "modelCallSamples": "Model call samples",
+    "firstChunkP50": "First chunk P50",
+    "firstChunkP95": "First chunk P95",
+    "firstChunkSamples": "First chunk samples",
+    "knownInput": "Known input",
+    "knownOutput": "Known output",
+    "knownTotal": "Known total",
+    "totalUnknown": "unknown",
+    "totalCoverage": "Total coverage"
   }
 }

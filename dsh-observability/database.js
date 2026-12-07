@@ -15,10 +15,11 @@ function transaction(db, fn) {
 }
 function estimate(patch, at, prices) {
   if (patch.cost || !patch.usage) return
+  const u = patch.usage
+  if (!Number.isFinite(u.inputTokens) || !Number.isFinite(u.outputTokens)) return
   const { model, provider } = patch.reported?.model ? patch.reported : patch.requested ?? {}
   const rate = prices.find(r => r.model === model && r.provider === provider && r.since <= at)
   if (!rate) return
-  const u = patch.usage
   const amount = (u.inputTokens * rate.input + u.outputTokens * rate.output +
     (u.cacheReadTokens ?? 0) * rate.cacheRead + (u.cacheWriteTokens ?? 0) * rate.cacheWrite) / 1e6
   patch.cost = { amount, currency: rate.currency, source: 'estimate', since: rate.since }
@@ -106,8 +107,10 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
       const where = 's.profile=? AND s.last_ms BETWEEN ? AND ? AND ' + canonical
       const params = [profile,from,to]
       const turns = { completed: 0, error: 0, aborted: 0, incomplete: 0, other: 0 }
-      const models = new Set(), costs = new Map(), latencies = []
-      let attempts = 0, usageKnown = 0, costKnown = 0, tokens = 0
+      const models = new Set(), costs = new Map()
+      const turnLatencies = [], modelLatencies = [], firstChunkLatencies = []
+      const tokens = { input: 0, output: 0, total: 0 }
+      let attempts = 0, usageKnown = 0, costKnown = 0, inputKnown = 0, outputKnown = 0, totalKnown = 0
       const matchTurn = model ? ` AND EXISTS(SELECT 1 FROM spans m WHERE m.profile=s.profile AND m.sid=s.sid
         AND m.version=s.version AND m.turn=s.turn AND m.kind='model'
         AND coalesce(json_extract(m.data,'$.reported.model'),json_extract(m.data,'$.requested.model'))=?)` : ''
@@ -116,26 +119,39 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
         if (d.start == null || d.end == null || ['interrupted','forked','unknown'].includes(d.status)) turns.incomplete++
         else if (Object.hasOwn(turns,d.status)) turns[d.status]++
         else turns.other++
-        if (d.status === 'completed' && duration(d) !== null) latencies.push(duration(d))
+        if (d.status === 'completed' && duration(d) !== null) turnLatencies.push(duration(d))
       }
       for (const r of db.prepare("SELECT s.data,"+modelExpr+" AS model FROM spans s WHERE s.kind='model' AND "+where).iterate(...params)) {
         if (r.model) models.add(r.model)
         if (model && model !== r.model) continue
         attempts++
         const d = JSON.parse(r.data)
-        if (d.usage) { usageKnown++; tokens += d.usage.totalTokens }
+        if (d.usage) {
+          usageKnown++
+          if (Number.isFinite(d.usage.inputTokens)) { inputKnown++; tokens.input += d.usage.inputTokens }
+          if (Number.isFinite(d.usage.outputTokens)) { outputKnown++; tokens.output += d.usage.outputTokens }
+          if (Number.isFinite(d.usage.totalTokens)) { totalKnown++; tokens.total += d.usage.totalTokens }
+        }
         if (d.cost) {
           costKnown++
           const key = d.cost.currency + ' ' + d.cost.source
           costs.set(key,(costs.get(key) ?? 0) + d.cost.amount)
         }
+        const callMs = duration(d)
+        if (callMs !== null) modelLatencies.push(callMs)
+        if (Number.isFinite(d.firstChunkMs)) firstChunkLatencies.push(d.firstChunkMs)
       }
-      latencies.sort((a,b) => a-b)
-      const percentile = p => latencies[Math.ceil(latencies.length * p)-1] ?? null
+      const stats = values => {
+        values.sort((a,b) => a-b)
+        return { samples: values.length, p50: values[Math.ceil(values.length * .5)-1] ?? null,
+          p95: values[Math.ceil(values.length * .95)-1] ?? null }
+      }
       const denominator = turns.completed + turns.error
-      return { turns, attempts, usageKnown, costKnown, tokens, costs: Object.fromEntries(costs),
-        errorRate: denominator ? turns.error / denominator : null, samples: latencies.length,
-        p50: percentile(.5), p95: percentile(.95), models: [...models].sort() }
+      const turnStats = stats(turnLatencies)
+      return { turns, attempts, usageKnown, costKnown, tokens, inputKnown, outputKnown, totalKnown,
+        costs: Object.fromEntries(costs), errorRate: denominator ? turns.error / denominator : null,
+        turnSamples: turnStats.samples, turnP50: turnStats.p50, turnP95: turnStats.p95,
+        modelCalls: stats(modelLatencies), firstChunk: stats(firstChunkLatencies), models: [...models].sort() }
     }
     function rows(query) {
       const {sid,version,from,to,model,offset} = query

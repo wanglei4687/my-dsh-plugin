@@ -20,20 +20,32 @@ function pair(value) {
   return { provider: identifier(value?.provider), model: identifier(value?.model, true) }
 }
 function usageOf(raw) {
-  if (count(raw?.inputTokens) === undefined || count(raw?.outputTokens) === undefined) return undefined
+  if (raw == null) return undefined
   const usage = {}
   for (const k of ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens']) {
     if (count(raw[k]) !== undefined) usage[k] = raw[k]
   }
-  usage.totalTokens ??= usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+  if (usage.inputTokens === undefined && usage.outputTokens === undefined && usage.totalTokens === undefined) return undefined
+  if (usage.totalTokens === undefined && usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
+    usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+  }
   return usage
 }
+// The host has no standardized monetary field. Accept only an explicitly
+// denominated charge when a provider supplies the extension on usage.
+function chargeOf(rawCost) {
+  return Number.isFinite(rawCost?.amount) && rawCost.amount >= 0 && /^[A-Z]{3}$/.test(rawCost.currency ?? '')
+    ? { amount: rawCost.amount, currency: rawCost.currency, source: 'provider' } : undefined
+}
 function settle(data, type, live, requested) {
-  let usage = usageOf(data.usage), finish, failureInfo
+  let usage = usageOf(data.usage), cost = chargeOf(data.usage?.cost), finish, failureInfo
   const stream = Array.isArray(data.stream) ? data.stream : []
-  for (let i = stream.length - 1; i >= 0 && (!usage || !finish); --i) {
+  for (let i = stream.length - 1; i >= 0 && (!usage || !finish || cost === undefined); --i) {
     const chunk = stream[i].chunk
-    if (!usage && chunk?.type === 'usage') usage = usageOf(chunk.usage)
+    if (chunk?.type === 'usage') {
+      if (!usage) usage = usageOf(chunk.usage)
+      if (cost === undefined) cost = chargeOf(chunk.usage?.cost)
+    }
     if (!finish && chunk?.type === 'finish') {
       finish = chunk.reason?.kind
       if (finish === 'error') failureInfo = failure(chunk.reason?.failure)
@@ -45,11 +57,6 @@ function settle(data, type, live, requested) {
   let status = type === 'assistant/attempt' ? 'unsettled' : 'completed'
   if (finish === 'error') status = 'error'
   if (data.interrupted || finish === 'aborted') status = 'aborted'
-  // The host has no standardized monetary field. Accept only an explicitly
-  // denominated charge when a provider supplies the extension on usage.
-  const charge = data.usage?.cost
-  const cost = Number.isFinite(charge?.amount) && charge.amount >= 0 && /^[A-Z]{3}$/.test(charge.currency ?? '')
-    ? { amount: charge.amount, currency: charge.currency, source: 'provider' } : undefined
   return { status, start: started, firstChunkMs: started != null && firstChunkAt >= started ? firstChunkAt - started : undefined,
     requested, reported, usage, cost, failure: failureInfo }
 }
