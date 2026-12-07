@@ -95,6 +95,11 @@ function expiration(days) {
 
 const ttlSchema = { type: 'integer', minimum: 1, maximum: 36500, description: 'Days until archive. Omit for permanent memory.' }
 
+function previewOf(content) {
+  const chars = [...(typeof content === 'string' ? content : '')]
+  return chars.length <= 60 ? chars.join('') : chars.slice(0, 59).join('') + '…'
+}
+
 function normalizeContent(content) {
   if (typeof content !== 'string') throw new Error('content must be a string')
   const s = content.normalize('NFC').trim()
@@ -520,6 +525,9 @@ export function apply(ctx, rawConfig) {
   // Per-session event log: sessionId -> events[] (newest first, capped).
   const SESSION_EVENT_LIMIT = 50
   const sessionLog = new Map()
+  // Most recent memory_search event per session (same shape as an events[] element).
+  // Kept separate from sessionLog so it survives the SESSION_EVENT_LIMIT window.
+  const sessionLastSearch = new Map()
   // Cross-session feed for the standalone web page (newest first, capped).
   const RECENT_LIMIT = 200
   const recentEvents = []
@@ -528,6 +536,7 @@ export function apply(ctx, rawConfig) {
     const key = String(sessionId)
     const at = new Date().toISOString()
     const ev = { at, tool, outcome, ...extra }
+    if (tool === 'memory_search') sessionLastSearch.set(key, ev)
     let events = sessionLog.get(key)
     if (!events) {
       events = []
@@ -542,7 +551,26 @@ export function apply(ctx, rawConfig) {
     if (tool === 'memory_save' || tool === 'memory_update') {
       recordEvent(sessionId, tool, 'ok', { ...details, memoryId: result.id, action: result.action ?? 'updated' })
     } else if (tool === 'memory_search') {
-      recordEvent(sessionId, tool, 'ok', { ...details, hitCount: result.memories.length, mode: result.mode, fallback: result.fallback })
+      const memories = Array.isArray(result.memories) ? result.memories : []
+      const globalHits = memories.filter(m => m?.scope === 'global').length
+      const projectHits = memories.filter(m => m?.scope === 'project').length
+      const topHits = memories.slice(0, 3).map(m => ({
+        id: m.id,
+        scope: m.scope,
+        preview: previewOf(m.content),
+        matchedBy: Array.isArray(m.matchedBy) ? m.matchedBy : [],
+        score: m.score ?? null,
+        sourceMessageId: m.sourceMessageId ?? null,
+      }))
+      recordEvent(sessionId, tool, 'ok', {
+        ...details,
+        hitCount: memories.length,
+        mode: result.mode,
+        fallback: result.fallback,
+        globalHits,
+        projectHits,
+        topHits,
+      })
     } else {
       recordEvent(sessionId, tool, 'ok', details)
     }
@@ -830,18 +858,80 @@ export function apply(ctx, rawConfig) {
         return ensureReady().update(id, projectKey, content, vec)
       },
     },
-    ...['archive', 'restore'].map(action => ({
-      name: 'memory_' + action,
-      description: action === 'archive' ? 'Archive a visible memory by ID.' : 'Restore a visible archived or expired memory by ID. Omit ttlDays to keep it permanently.',
-      parameters: { type: 'object', properties: { id: { type: 'string' }, ...(action === 'restore' ? { ttlDays: ttlSchema } : {}) }, required: ['id'] },
-      output: { schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-        render(_args, value) { return [{ type: 'text', text: (action === 'archive' ? 'Archived' : 'Restored') + ' memory #' + value.id }] } },
-      async execute(args, exec) {
-        const id = normalizeId(args?.id)
-        const key = (await resolveProjectInfo(exec))?.key ?? null
-        return action === 'archive' ? ensureReady().archive(id, key) : ensureReady().restore(id, key, expiration(args.ttlDays))
-      },
-    })),
+    ...['archive', 'restore'].map(action => {
+      const isRestore = action === 'restore'
+      return {
+        name: 'memory_' + action,
+        description: isRestore
+          ? 'Restore an archived or expired memory by ID. Omit ttlDays to keep it permanently. ' +
+            'If this memory was superseded by a newer decision in the same scope, restore returns a conflict ' +
+            'naming the active successor without changing data — retry with rollback: true to archive that ' +
+            'successor and restore this memory in the same transaction.'
+          : 'Archive a visible memory by ID.',
+        parameters: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            ...(isRestore ? {
+              ttlDays: ttlSchema,
+              rollback: {
+                type: 'boolean',
+                default: false,
+                description: 'When true, archive the active successor(s) on the supersedes chain (same scope) and restore this memory atomically.',
+              },
+            } : {}),
+          },
+          required: ['id'],
+        },
+        output: isRestore ? {
+          schema: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              restored: { type: 'boolean' },
+              rolledBack: { type: 'boolean' },
+              superseded: { type: 'array', items: { type: 'string' } },
+              conflict: {
+                type: 'object',
+                properties: {
+                  current: {
+                    type: 'array',
+                    items: { type: 'object', properties: { id: { type: 'string' }, content: { type: 'string' } }, required: ['id', 'content'] },
+                  },
+                  requested: { type: 'object', properties: { id: { type: 'string' }, content: { type: 'string' } }, required: ['id', 'content'] },
+                },
+                required: ['current', 'requested'],
+              },
+            },
+          },
+          render(_args, value) {
+            if (value?.restored === false) {
+              const lines = ['Restore conflict: this memory was superseded by an active decision.']
+              for (const c of (Array.isArray(value.conflict?.current) ? value.conflict.current : []))
+                lines.push(`  current: #${c.id} ${c.content}`)
+              if (value.conflict?.requested) lines.push(`  requested: #${value.conflict.requested.id} ${value.conflict.requested.content}`)
+              lines.push('To roll back, retry with rollback: true.')
+              return [{ type: 'text', text: lines.join('\n') }]
+            }
+            if (value?.rolledBack === true) {
+              const ids = (value.superseded ?? []).map(x => '#' + x).join(', ')
+              return [{ type: 'text', text: `Restored memory #${value.id} and archived successor(s) ${ids}` }]
+            }
+            return [{ type: 'text', text: 'Restored memory #' + value.id }]
+          },
+        } : {
+          schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+          render(_args, value) { return [{ type: 'text', text: 'Archived memory #' + value.id }] },
+        },
+        async execute(args, exec) {
+          const id = normalizeId(args?.id)
+          const key = (await resolveProjectInfo(exec))?.key ?? null
+          return isRestore
+            ? ensureReady().restore(id, key, expiration(args.ttlDays), { rollback: args.rollback === true })
+            : ensureReady().archive(id, key)
+        },
+      }
+    }),
   ]
 
   for (const tool of tools) {
@@ -993,17 +1083,34 @@ export function apply(ctx, rawConfig) {
     }
   }
 
+  function lastSearchFrom(events) {
+    const ev = events.find(e => e?.tool === 'memory_search')
+    if (!ev) return null
+    return {
+      at: ev.at,
+      outcome: ev.outcome,
+      hitCount: ev.hitCount,
+      mode: ev.mode,
+      fallback: ev.fallback,
+      globalHits: ev.globalHits,
+      projectHits: ev.projectHits,
+      topHits: Array.isArray(ev.topHits) ? ev.topHits : [],
+      reasonCode: ev.reasonCode,
+    }
+  }
+
   async function collectSessionActivity(sessionId) {
     const sampledAt = new Date().toISOString()
     const events = (sessionLog.get(sessionId) ?? []).slice()
     const callCount = events.length
     const lastActivityAt = events[0]?.at ?? null
+    const lastSearch = sessionLastSearch.get(sessionId) ?? lastSearchFrom(events) ?? null
 
     let client
     try {
       client = openReadonly()
     } catch {
-      return { sampledAt, readiness: 'cannot_connect', savedCount: null, callCount, lastActivityAt, events }
+      return { sampledAt, readiness: 'cannot_connect', savedCount: null, callCount, lastActivityAt, lastSearch, events }
     }
     try {
       const findings = gatherFindings(client)
@@ -1017,9 +1124,9 @@ export function apply(ctx, rawConfig) {
       }
       const modelCheck = buildModelCheck(findings, sampledAt)
       const readiness = computeSummary(findings, modelCheck)
-      return { sampledAt, readiness, savedCount, callCount, lastActivityAt, events }
+      return { sampledAt, readiness, savedCount, callCount, lastActivityAt, lastSearch, events }
     } catch {
-      return { sampledAt, readiness: 'cannot_connect', savedCount: null, callCount, lastActivityAt, events }
+      return { sampledAt, readiness: 'cannot_connect', savedCount: null, callCount, lastActivityAt, lastSearch, events }
     } finally {
       if (client) {
         client.close()

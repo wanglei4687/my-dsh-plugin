@@ -99,14 +99,29 @@ window.__ModuleLoader__.load({
       field_revision: 'revision',
       this_conversation: 'This conversation',
       memories_saved_here: 'Memories saved here',
-      memory_tool_calls: 'Memory tool calls',
+      memory_tool_calls: 'Recent tool calls (capped at 50)',
       last_activity: 'Last activity',
+      last_search: 'Last search',
+      no_searches_yet: 'No searches yet this conversation',
+      last_search_summary: 'Last search: {mode} · {n} hits (project {p} · global {g}) · {time}',
+      top_hits: 'Top hits',
+      scope_global: 'Global',
+      scope_project: 'Project',
+      matchedBy_keyword: 'keyword',
+      matchedBy_semantic: 'semantic',
+      matchedBy_both: 'keyword + semantic',
+      hit_score: 'score',
+      hit_source: 'source',
       recent_activity: 'Recent activity',
       no_activity: 'No memory activity in this conversation yet.',
       saved_id: 'Saved · ID {id}',
       updated_id: 'Updated · ID {id}',
       deleted: 'Deleted',
       hits: '{count} hits',
+      mode_hybrid: 'hybrid',
+      mode_semantic: 'semantic',
+      mode_keyword: 'keyword',
+      fell_back: '(embedding unavailable, fell back)',
       outcome_ok: 'OK',
       event_reason_embedding_failed: 'Embedding failed',
       event_reason_not_found: 'Not found',
@@ -288,18 +303,103 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function modeLabel(mode) {
+        if (mode === 'hybrid' || mode === 'semantic' || mode === 'keyword') return t('mode_' + mode)
+        return mode ?? null
+      }
+
       function eventOutcome(ev) {
         if (ev.outcome === 'failed') {
           const reason = 'event_reason_' + (ev.reasonCode ?? 'unknown')
           return h('span', { style: { color: FAIL } }, '✗ ' + t(reason))
         }
+        if (ev.tool === 'memory_search') {
+          const mode = modeLabel(ev.mode)
+          const suffix = mode
+            ? ' · ' + mode + (ev.fallback === true ? ' ' + t('fell_back') : '')
+            : ''
+          return h('span', null,
+            h('span', { style: { color: OK } }, '✓ '),
+            interp(t('hits'), { count: ev.hitCount ?? 0 }),
+            suffix
+              ? h('span', { style: { opacity: .6, fontSize: '11px' } }, suffix)
+              : null,
+          )
+        }
         let text
         if (ev.tool === 'memory_save') text = `${ev.action ?? 'saved'} · ID ${ev.memoryId ?? '?'}`
         else if (ev.tool === 'memory_update') text = interp(t('updated_id'), { id: ev.memoryId ?? '?' })
-        else if (ev.tool === 'memory_search') text = interp(t('hits'), { count: ev.hitCount ?? 0 })
         else if (ev.tool === 'memory_delete') text = t('deleted')
         else text = t('outcome_ok')
         return h('span', null, h('span', { style: { color: OK } }, '✓ '), text)
+      }
+
+      function scopeLabel(scope) {
+        if (scope === 'project') return t('scope_project')
+        if (scope === 'global') return t('scope_global')
+        return scope ?? ''
+      }
+
+      function matchedByLabel(matchedBy) {
+        const m = Array.isArray(matchedBy) ? matchedBy : []
+        const hasKeyword = m.includes('keyword')
+        const hasVector = m.includes('vector')
+        if (hasKeyword && hasVector) return t('matchedBy_both')
+        if (hasVector) return t('matchedBy_semantic')
+        if (hasKeyword) return t('matchedBy_keyword')
+        return ''
+      }
+
+      function hitScoreLabel(score) {
+        return Number.isFinite(score) ? Number(score).toFixed(4) : 'n/a'
+      }
+
+      function LastSearch({ ls }) {
+        const [expanded, setExpanded] = useState(false)
+        if (!ls) {
+          return h('div', { style: { fontSize: '13px', opacity: .55, padding: '2px 0' } }, t('no_searches_yet'))
+        }
+        if (ls.outcome !== 'ok') {
+          const reason = t('event_reason_' + (ls.reasonCode ?? 'unknown'))
+          return h('div', { style: { fontSize: '13px' } },
+            h('span', { style: { color: FAIL, fontWeight: 600 } }, '✗ '),
+            t('last_search') + ' · ' + reason,
+          )
+        }
+        const text = interp(t('last_search_summary'), {
+          mode: modeLabel(ls.mode) ?? '—',
+          n: ls.hitCount ?? 0,
+          p: ls.projectHits ?? 0,
+          g: ls.globalHits ?? 0,
+          time: fmtTime(ls.at),
+        })
+        const topHits = Array.isArray(ls.topHits) ? ls.topHits : []
+        const rows = topHits.map(th => {
+          const line = [scopeLabel(th.scope), th.preview, matchedByLabel(th.matchedBy)].filter(Boolean).join(' · ')
+          return h('div', {
+            key: th.id,
+            style: { fontSize: '12px', opacity: .8, padding: '2px 0 2px 10px', borderLeft: '2px solid rgba(128,128,128,.3)' },
+          },
+            h('div', null, line),
+            expanded
+              ? h('div', { style: { fontSize: '11px', opacity: .6, fontFamily: 'monospace', marginTop: '1px' } },
+                  `${t('id')} ${th.id} · ${t('hit_score')} ${hitScoreLabel(th.score)} · ${t('hit_source')} ${th.sourceMessageId ?? '—'}`)
+              : null,
+          )
+        })
+        return h('div', { style: { fontSize: '13px' } },
+          h('div', null,
+            text + (ls.fallback === true ? ' ' + t('fell_back') : ''),
+            topHits.length
+              ? h('button', {
+                  type: 'button',
+                  onClick: () => setExpanded(e => !e),
+                  style: { ...btnStyle, border: 'none', padding: '0 6px', marginLeft: '6px', fontSize: '11px' },
+                }, (expanded ? '▾ ' : '▸ ') + t('top_hits'))
+              : null,
+          ),
+          rows,
+        )
       }
 
       function renderEvents(events) {
@@ -488,6 +588,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontSize: '15px', fontWeight: 600 } }, act?.lastActivityAt ? fmtTime(act.lastActivityAt) : '—'),
             ),
           ),
+          h(LastSearch, { ls: act?.lastSearch }),
 
           h('div', { style: { fontWeight: 600, fontSize: '13px', marginTop: '6px' } }, t('recent_activity')),
           renderEvents(act?.events),

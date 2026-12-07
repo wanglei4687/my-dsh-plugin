@@ -20,6 +20,11 @@ const fields = `CAST(m.id AS TEXT) AS id, CASE WHEN project_key IS NULL THEN 'gl
   source_message_id AS sourceMessageId, CAST(supersedes_id AS TEXT) AS supersedesId`
 const timestamp = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 
+function truncateContent(s, max = 80) {
+  const chars = [...String(s ?? '')]
+  return chars.length <= max ? chars.join('') : chars.slice(0, max).join('') + '…'
+}
+
 export function openStore(path) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(path, { allowExtension: true })
@@ -127,11 +132,46 @@ export function openStore(path) {
         WHERE id=? AND ${visible}`).run(id,key).changes) throw new Error('memory not found')
       return { id }
     },
-    restore(id, key, expiresAt) {
-      if (!db.prepare(`UPDATE dsh_memories SET archived_at=NULL, expires_at=?, updated_at=${timestamp}
-        WHERE id=? AND ${visible} AND (archived_at IS NOT NULL OR expires_at<=${timestamp})`).run(expiresAt,id,key).changes)
-        throw new Error('archived memory not found')
-      return { id }
+    restore(id, key, expiresAt, { rollback = false } = {}) {
+      return transaction(() => {
+        const target = db.prepare(`SELECT CAST(id AS TEXT) AS id, content, project_key FROM dsh_memories
+          WHERE id=? AND ${visible} AND (archived_at IS NOT NULL OR expires_at<=${timestamp})`).get(id, key)
+        if (!target) throw new Error('archived memory not found')
+        const now = new Date().toISOString()
+        // Walk down the supersedes_id chain from the target to find every active
+        // successor in the same scope. `UNION` (not UNION ALL) dedups rows so a
+        // cyclic chain terminates instead of recursing forever.
+        const successors = db.prepare(`WITH RECURSIVE chain(id, project_key) AS (
+            SELECT id, project_key FROM dsh_memories WHERE id=? AND (project_key IS NULL OR project_key=?)
+            UNION
+            SELECT m.id, m.project_key FROM dsh_memories m JOIN chain c ON m.supersedes_id=c.id
+              WHERE m.project_key IS c.project_key
+          )
+          SELECT CAST(m.id AS TEXT) AS id, m.content FROM dsh_memories m JOIN chain c ON m.id=c.id
+          WHERE m.id!=? AND m.archived_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>?)
+          ORDER BY m.id`).all(id, key, id, now)
+        if (successors.length === 0) {
+          db.prepare(`UPDATE dsh_memories SET archived_at=NULL, expires_at=?, updated_at=${timestamp}
+            WHERE id=?`).run(expiresAt, id)
+          return { id }
+        }
+        if (!rollback) {
+          return {
+            restored: false,
+            conflict: {
+              current: successors.map(s => ({ id: s.id, content: truncateContent(s.content) })),
+              requested: { id: target.id, content: truncateContent(target.content) },
+            },
+          }
+        }
+        const superseded = []
+        for (const s of successors) {
+          db.prepare(`UPDATE dsh_memories SET archived_at=${timestamp}, updated_at=${timestamp} WHERE id=?`).run(s.id)
+          superseded.push(s.id)
+        }
+        db.prepare(`UPDATE dsh_memories SET archived_at=NULL, expires_at=?, updated_at=${timestamp} WHERE id=?`).run(expiresAt, id)
+        return { id, restored: true, rolledBack: true, superseded }
+      })
     },
     search({ query, scope, key, mode, limit, minScore, vector, archived }) {
       const scopeSql = scope === 'global' ? 'project_key IS NULL' : scope === 'project' ? 'project_key=?' : visible
