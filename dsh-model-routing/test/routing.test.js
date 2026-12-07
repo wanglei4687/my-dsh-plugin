@@ -5,6 +5,7 @@ import { join, relative } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { apply } from '../index.js'
 import { openRoutingStore } from '../routing-store.js'
+import { resolvePool } from '../auxiliary.js'
 import { DatabaseSync } from 'node:sqlite'
 import { estimateRequestTokens, pickRoute, shadowRequirements, validateConfig } from '../policy.js'
 
@@ -21,14 +22,17 @@ async function fixture(t, config = {}, stream = () => [stop]) {
   let listener, tool, allowed = [small, strong]
   const effects = []
   t.after(async () => { for (const off of effects) await off() })
-  let stateRoute, eventListener
+  let stateRoute, outcomeRoute, eventListener
   const root = { id: 'root', header: {}, isOwnSeq: () => true }
   const sessions = new Map([[root.id, root]])
   const ctx = { on: (event, cb) => {
       if (event === 'llm/stream') listener = cb
       else if (event === 'session/event') eventListener = cb
     }, effect: cb => { const off = cb(); if (typeof off === 'function') effects.push(off) }, inject: (_, callback) => callback({
-      webServer: { register: route => { stateRoute = route } },
+      webServer: { register: route => {
+        if (route.path === '/model-routing/state') stateRoute = route
+        else if (route.path === '/model-routing/outcome') outcomeRoute = route
+      } },
     }),
     sessions, sessionProjections: { snapshot: session => ({ values: { subagent: session.identity } }) },
     get: () => ({ allowedRoutes: () => allowed }),
@@ -43,8 +47,18 @@ async function fixture(t, config = {}, stream = () => [stop]) {
     }, { principal: { kind: 'owner' } })
     return payload.rows.reverse()
   }
-  return { ctx, calls, root, sessions, tool, logFile, stateRoute, event: (session, event) => eventListener(session, event), run: o => Array.fromAsync(ctx.llm.stream(Object.freeze(o))),
-    authorize: list => { allowed = list }, records }
+  async function postOutcome(body, method = 'POST') {
+    let status, payload
+    const req = { method, url: '/model-routing/outcome', [Symbol.asyncIterator]: async function* () {
+      yield JSON.stringify(body)
+    } }
+    await outcomeRoute.handler(req, {
+      writeHead: s => { status = s }, end: b => { payload = b ? JSON.parse(b) : null },
+    }, { principal: { kind: 'owner' } })
+    return { status, payload }
+  }
+  return { ctx, calls, root, sessions, tool, logFile, stateRoute, outcomeRoute, event: (session, event) => eventListener(session, event), run: o => Array.fromAsync(ctx.llm.stream(Object.freeze(o))),
+    authorize: list => { allowed = list }, records, postOutcome }
 }
 
 test('databasePath supports absolute and home-relative SQLite files with spaces', async t => {
@@ -362,7 +376,8 @@ test('delegation correlation links recommendation, start and turns in parent sco
   assert.equal(d.lastOutcome, 'error')
   assert.equal(d.turnCount, 2)
   assert.equal(d.childSessionId, 'child')
-  assert.deepEqual(d.requestedModel, { provider: 'cloud', model: 'b' })
+  assert.deepEqual(d.childRequestedModel, { provider: 'cloud', model: 'b' })
+  assert.equal(d.requestedModel, null)
   assert.equal(d.recommendationId, 'rid-1')
   assert.equal(d.summary, 'Review the deployment')
 })
@@ -417,4 +432,92 @@ test('recommendation persists a summary truncated to 120 characters', async t =>
   } finally {
     db.close()
   }
+})
+
+test('failed selection records per-candidate rejection reasons', async t => {
+  const f = await fixture(t)
+  const result = await f.tool.execute({ ...args, images: true }, { agent: { session: f.root } })
+  assert.equal(result.route, null)
+  const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
+  assert.ok(rec, 'delegation-recommendation row should exist')
+  assert.equal(rec.reason, 'no-eligible-route')
+  assert.ok(Array.isArray(rec.rejected), 'rejected should be an array')
+  const textModel = rec.rejected.find(r => r.provider === 'cloud' && r.model === 'b')
+  assert.ok(textModel, 'the text-only frontier model should be reported as rejected')
+  assert.equal(textModel.reason, 'images-required')
+  assert.equal(rec.requestedModel, null)
+})
+
+test('successful fallback records the specified model and its rejection reason', async t => {
+  const vision = { provider: 'cloud', model: 'vision', tier: 'frontier', tools: true, images: true, contextWindow: 32000 }
+  const f = await fixture(t, { routes: [small, strong, vision], taskModel: { review: 'cloud/b' } })
+  f.authorize([small, strong, vision])
+  const result = await f.tool.execute({ ...args, images: true }, { agent: { session: f.root } })
+  assert.deepEqual(result.route, { provider: 'cloud', model: 'vision' })
+  assert.equal(result.reason, 'tier-rule')
+  const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
+  assert.deepEqual(rec.requestedModel, { provider: 'cloud', model: 'b' })
+  const pinned = rec.rejected.find(r => r.provider === 'cloud' && r.model === 'b')
+  assert.equal(pinned.reason, 'images-required')
+  assert.deepEqual(rec.route, { provider: 'cloud', model: 'vision' })
+})
+
+test('specified model passing records task-rule with an empty rejection list', async t => {
+  const f = await fixture(t, { taskModel: { review: 'cloud/b' } })
+  f.authorize([small, strong])
+  const result = await f.tool.execute({ ...args, tools: false }, { agent: { session: f.root } })
+  assert.deepEqual(result.route, { provider: 'cloud', model: 'b' })
+  assert.equal(result.reason, 'task-rule')
+  const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
+  assert.deepEqual(rec.rejected, [])
+  assert.deepEqual(rec.requestedModel, { provider: 'cloud', model: 'b' })
+})
+
+test('resolvePool keeps vision candidates with unverified context only for image requests', async t => {
+  const vision = { provider: 'cloud', model: 'vision', tier: 'frontier', tools: true, images: true, contextWindow: 32000 }
+  const ctx = { llm: { resolveModelInfo: async () => ({}) } }
+  const authorized = [strong, vision].map(r => ({ provider: r.provider, model: r.model }))
+  const imagePool = await resolvePool(ctx, [strong, vision],
+    { tokens: null, images: true, tools: false, localOnly: false }, authorized)
+  assert.deepEqual(imagePool.map(r => r.model), ['vision'])
+  assert.equal(imagePool[0].contextVerified, false)
+  const textPool = await resolvePool(ctx, [strong, vision],
+    { tokens: 9000, images: false, tools: false, localOnly: false }, authorized)
+  assert.ok(textPool.every(r => r.contextVerified !== false))
+})
+
+test('shadow marks image-bearing candidates with unverified context capacity', async t => {
+  const vision = { provider: 'cloud', model: 'vision', tier: 'frontier', tools: true, images: true, contextWindow: 32000 }
+  const f = await fixture(t, { routes: [small, vision] })
+  await f.run({ sessionId: 'root', provider: 'original', model: 'x',
+    messages: [{ content: [{ type: 'image' }] }] })
+  const [row] = await f.records()
+  assert.equal(row.proposed.model, 'vision')
+  assert.equal(row.proposed.contextVerified, false)
+  assert.equal(row.proposals.frontier.contextVerified, false)
+})
+
+test('outcome endpoint records a verdict and updates the per-task summary', async t => {
+  const f = await fixture(t)
+  await f.tool.execute(args, { agent: { session: f.root } })
+  const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
+  const ok = await f.postOutcome({ recommendationId: rec.recommendationId, verdict: 'accepted' })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.payload.verdict, 'accepted')
+  const outcomeRow = (await f.records()).find(r => r.kind === 'delegation-outcome')
+  assert.equal(outcomeRow.verdict, 'accepted')
+  assert.equal(outcomeRow.recommendationId, rec.recommendationId)
+  let state
+  await f.stateRoute.handler({ url: '/model-routing/state' }, {
+    writeHead: () => {}, end: body => { state = JSON.parse(body) },
+  }, { principal: { kind: 'owner' } })
+  assert.deepEqual(state.taskOutcomes[args.task], { samples: 1, accepted: 1, acceptRate: 1 })
+})
+
+test('outcome endpoint rejects invalid verdicts and unknown recommendation ids', async t => {
+  const f = await fixture(t)
+  const invalid = await f.postOutcome({ recommendationId: 'rid', verdict: 'bogus' })
+  assert.equal(invalid.status, 400)
+  const unknown = await f.postOutcome({ recommendationId: 'missing', verdict: 'accepted' })
+  assert.equal(unknown.status, 404)
 })

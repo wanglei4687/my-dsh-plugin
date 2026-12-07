@@ -113,3 +113,61 @@ test('bundled path and implicit default recover a database in the renamed direct
     } finally { upgraded.close() }
   } finally { old.close() }
 })
+
+test('delegations returns failed selections as not-delegated with rejection reasons', async t => {
+  const f = await fixture(t)
+  const store = await f.open()
+  store.insert({ id: 'fail-rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: null, task: 'review', summary: 'Review images', reason: 'no-eligible-route', route: null,
+    rejected: [{ provider: 'cloud', model: 'b', reason: 'images-required' }], policyId: 'pol' })
+  store.insert({ id: 'ok-rec', time: '2026-01-01T00:00:01.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-ok', task: 'edit', summary: 'Edit file', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, policyId: 'pol' })
+  store.insert({ id: 'ok-start', time: '2026-01-01T00:00:02.000Z', sessionId: 'child', kind: 'delegation-start',
+    recommendationId: 'rid-ok', parentSessionId: 'parent', requested: { provider: 'cloud', model: 'b' } })
+  store.insert({ id: 'ok-turn', time: '2026-01-01T00:00:03.000Z', sessionId: 'child', kind: 'delegation-turn',
+    recommendationId: 'rid-ok', turn: 1, outcome: 'completed' })
+  const delegations = store.state({ sessionId: 'parent' }).delegations
+  const failed = delegations.find(d => d.recommendationId === null)
+  const ok = delegations.find(d => d.recommendationId === 'rid-ok')
+  assert.ok(failed, 'failed recommendation should be returned')
+  assert.equal(failed.status, 'not-delegated')
+  assert.equal(failed.eventId, 'fail-rec')
+  assert.equal(failed.reason, 'no-eligible-route')
+  assert.equal(failed.route, null)
+  assert.deepEqual(failed.rejected, [{ provider: 'cloud', model: 'b', reason: 'images-required' }])
+  assert.equal(ok.status, 'completed')
+  assert.equal(ok.turnCount, 1)
+  assert.equal(ok.childSessionId, 'child')
+})
+
+test('delegations returns the specified model and the latest outcome verdict', async t => {
+  const f = await fixture(t)
+  const store = await f.open()
+  store.insert({ id: 'rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-v', task: 'review', summary: 'Review', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, requestedModel: { provider: 'cloud', model: 'pinned' }, policyId: 'pol' })
+  store.insert({ id: 'o1', time: '2026-01-01T00:00:01.000Z', sessionId: 'parent', kind: 'delegation-outcome',
+    recommendationId: 'rid-v', verdict: 'accepted', at: '2026-01-01T00:00:01.000Z' })
+  store.insert({ id: 'o2', time: '2026-01-01T00:00:02.000Z', sessionId: 'parent', kind: 'delegation-outcome',
+    recommendationId: 'rid-v', verdict: 'rework', at: '2026-01-01T00:00:02.000Z' })
+  const [d] = store.state({ sessionId: 'parent' }).delegations
+  assert.equal(d.verdict, 'rework')
+  assert.equal(d.verdictAt, '2026-01-01T00:00:02.000Z')
+  assert.deepEqual(d.requestedModel, { provider: 'cloud', model: 'pinned' })
+  assert.deepEqual(d.rejected, [])
+  assert.deepEqual(store.state({ sessionId: 'parent' }).taskOutcomes.review, { samples: 1, accepted: 0, acceptRate: 0 })
+})
+
+test('outcome supersedes an earlier verdict for the same recommendation', async t => {
+  const f = await fixture(t)
+  const store = await f.open()
+  store.insert({ id: 'rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-w', task: 'edit', summary: 'Edit', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, policyId: 'pol' })
+  store.insert({ id: 'o1', time: '2026-01-01T00:00:01.000Z', sessionId: 'parent', kind: 'delegation-outcome',
+    recommendationId: 'rid-w', verdict: 'rework', at: '2026-01-01T00:00:01.000Z' })
+  store.insert({ id: 'o2', time: '2026-01-01T00:00:02.000Z', sessionId: 'parent', kind: 'delegation-outcome',
+    recommendationId: 'rid-w', verdict: 'accepted', at: '2026-01-01T00:00:02.000Z' })
+  assert.deepEqual(store.state({ sessionId: 'parent' }).taskOutcomes.edit, { samples: 1, accepted: 1, acceptRate: 1 })
+})

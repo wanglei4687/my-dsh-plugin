@@ -16,8 +16,8 @@
         # Unpinned tasks fall back to the tier rule (frontier candidates in config order).
         taskModel:
           plan: moonshotai/kimi-k3
-          review: moonshotai/kimi-k3
-          edit: deepseek-official/deepseek-v4-pro
+          review: deepseek-official/deepseek-v4-pro
+          edit: deepseek-official/deepseek-v4.1-flash
           unknown: deepseek-official/deepseek-v4-pro
         routes:
           - provider: deepseek-official

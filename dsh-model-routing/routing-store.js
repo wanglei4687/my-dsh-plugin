@@ -62,44 +62,80 @@ function routeKey(row) {
 function delegations(db, sessionId) {
   const scope = sessionId ? ' AND session_id = ?' : ''
   const args = sessionId ? [sessionId] : []
-  const recommendations = db.prepare('SELECT recommendation_id AS recommendationId, time, payload FROM routing_events' +
-    " WHERE kind = 'delegation-recommendation' AND recommendation_id IS NOT NULL" + scope +
+  const recommendations = db.prepare('SELECT recommendation_id AS recommendationId, event_id AS eventId, time, payload FROM routing_events' +
+    " WHERE kind = 'delegation-recommendation'" + scope +
     ' ORDER BY seq DESC LIMIT 50').all(...args)
   if (!recommendations.length) return []
-  const marks = recommendations.map(() => '?').join(',')
-  const children = db.prepare('SELECT recommendation_id AS recommendationId, kind, payload FROM routing_events' +
-    " WHERE recommendation_id IN (" + marks + ") AND kind IN ('delegation-start', 'delegation-turn')" +
-    ' ORDER BY seq ASC').all(...recommendations.map(r => r.recommendationId))
+  const ids = recommendations.map(r => r.recommendationId).filter(id => id != null)
   const byId = new Map()
-  for (const child of children) {
-    let bucket = byId.get(child.recommendationId)
-    if (!bucket) byId.set(child.recommendationId, bucket = { starts: [], turns: [] })
-    const row = JSON.parse(child.payload)
-    if (child.kind === 'delegation-start') bucket.starts.push(row)
-    else bucket.turns.push(row)
+  if (ids.length) {
+    const marks = ids.map(() => '?').join(',')
+    const children = db.prepare('SELECT recommendation_id AS recommendationId, kind, payload FROM routing_events' +
+      " WHERE recommendation_id IN (" + marks + ") AND kind IN ('delegation-start', 'delegation-turn', 'delegation-outcome')" +
+      ' ORDER BY seq ASC').all(...ids)
+    for (const child of children) {
+      let bucket = byId.get(child.recommendationId)
+      if (!bucket) byId.set(child.recommendationId, bucket = { starts: [], turns: [], outcomes: [] })
+      const row = JSON.parse(child.payload)
+      if (child.kind === 'delegation-start') bucket.starts.push(row)
+      else if (child.kind === 'delegation-turn') bucket.turns.push(row)
+      else bucket.outcomes.push(row)
+    }
   }
   return recommendations.map(rec => {
     const recommendation = JSON.parse(rec.payload)
-    const bucket = byId.get(rec.recommendationId) ?? { starts: [], turns: [] }
+    const bucket = byId.get(rec.recommendationId) ?? { starts: [], turns: [], outcomes: [] }
     const start = bucket.starts.at(-1) ?? null
     const lastTurn = bucket.turns.at(-1) ?? null
-    const status = lastTurn ? lastTurn.outcome : (start ? 'started' : 'recommended')
+    const lastVerdict = bucket.outcomes.at(-1) ?? null
+    const status = rec.recommendationId == null ? 'not-delegated'
+      : (lastTurn ? lastTurn.outcome : (start ? 'started' : 'recommended'))
     return {
+      eventId: rec.eventId,
       recommendationId: rec.recommendationId,
       task: recommendation.task ?? null,
       summary: recommendation.summary ?? null,
       reason: recommendation.reason ?? null,
       route: recommendation.route ?? null,
+      rejected: recommendation.rejected ?? [],
+      requestedModel: recommendation.requestedModel ?? null,
       time: rec.time ?? recommendation.time ?? null,
       policyId: recommendation.policyId ?? null,
       status,
       childSessionId: start?.sessionId ?? lastTurn?.sessionId ?? null,
-      requestedModel: start?.requested ?? null,
+      childRequestedModel: start?.requested ?? null,
+      verdict: lastVerdict?.verdict ?? null,
+      verdictAt: lastVerdict?.at ?? null,
       turnCount: bucket.turns.length,
       lastOutcome: lastTurn?.outcome ?? null,
       lastTurnTime: lastTurn?.time ?? null,
     }
   })
+}
+
+// Aggregate the latest recorded verdict per delegation into per-task acceptance
+// samples. A later outcome supersedes an earlier one for the same recommendation.
+function taskOutcomes(db, sessionId) {
+  const scope = sessionId ? ' AND r.session_id = ?' : ''
+  const args = sessionId ? [sessionId] : []
+  const rows = db.prepare('SELECT o.recommendation_id AS recommendationId, o.payload AS outcomePayload, r.payload AS recPayload' +
+    " FROM routing_events o JOIN routing_events r ON r.recommendation_id = o.recommendation_id AND r.kind = 'delegation-recommendation'" +
+    " WHERE o.kind = 'delegation-outcome'" + scope + ' ORDER BY o.seq ASC').all(...args)
+  const latest = new Map()
+  for (const row of rows) {
+    const outcome = JSON.parse(row.outcomePayload)
+    const rec = JSON.parse(row.recPayload)
+    latest.set(row.recommendationId, { task: rec.task ?? 'unknown', verdict: outcome.verdict })
+  }
+  const byTask = new Map()
+  for (const { task, verdict } of latest.values()) {
+    let bucket = byTask.get(task)
+    if (!bucket) byTask.set(task, bucket = { samples: 0, accepted: 0 })
+    bucket.samples++
+    if (verdict === 'accepted') bucket.accepted++
+  }
+  return Object.fromEntries([...byTask].map(([task, bucket]) =>
+    [task, { samples: bucket.samples, accepted: bucket.accepted, acceptRate: bucket.samples ? bucket.accepted / bucket.samples : 0 }]))
 }
 
 async function importLegacy(db, file, insert) {
@@ -214,6 +250,10 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
         const { localOnly } = JSON.parse(found.payload)
         return typeof localOnly === 'boolean' ? { parent: found.parent, localOnly } : null
       },
+      recommendationById(id) {
+        const found = recommendation.get(id)
+        return found?.parent ? { sessionId: found.parent, recommendationId: id } : null
+      },
       state({ sessionId, kinds = [], limit = 200, before } = {}) {
         const params = sessionId ? [sessionId] : []
         const conditions = sessionId ? ['session_id = ?'] : []
@@ -236,7 +276,7 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
           const hasMore = page.length > limit
           if (hasMore) page.pop()
           return { summary, rows: page.map(r => JSON.parse(r.payload)), nextCursor: hasMore ? page.at(-1).seq : null,
-            delegations: delegations(db, sessionId) }
+            delegations: delegations(db, sessionId), taskOutcomes: taskOutcomes(db, sessionId) }
         })
       },
     }

@@ -1,24 +1,34 @@
 import { randomUUID } from 'node:crypto'
-import { eligible, estimateRequestTokens, shadowRequirements, tiers } from './policy.js'
+import { estimateRequestTokens, shadowRequirements, tiers } from './policy.js'
 
-// Resolve only routes already permitted to receive this request.
-export async function resolvePool(ctx, routes, req, authorized, signal, effort) {
+// Resolve only routes already permitted to receive this request. When a
+// `rejected` array is supplied, each skipped candidate records the first
+// failure reason so the caller can surface why no route was eligible.
+export async function resolvePool(ctx, routes, req, authorized, signal, effort, rejected) {
   const pool = []
   for (const r of routes) {
     signal?.throwIfAborted()
-    if (!authorized.some(a => a.provider === r.provider && a.model === r.model)) continue
-    if (req.localOnly && r.local !== true) continue
+    const skip = reason => rejected?.push({ provider: r.provider, model: r.model, reason })
+    if (!authorized.some(a => a.provider === r.provider && a.model === r.model)) { skip('unauthorized'); continue }
+    if (req.localOnly && r.local !== true) { skip('not-local'); continue }
+    let info
     try {
-      const info = await ctx.llm.resolveModelInfo(r.provider, r.model, signal)
-      const contextWindow = Math.min(r.contextWindow ?? Infinity, info.context?.contextWindow ?? Infinity)
-      if (!Number.isFinite(contextWindow)) continue
-      if (effort && !info.reasoning?.efforts?.some(e => e.id === effort)) continue
-      const images = info.inputModalities?.includes('image') ?? r.images
-      const candidate = { ...r, contextWindow, images: r.images !== false && images }
-      if (eligible([candidate], req, [candidate]).length) pool.push(candidate)
+      info = await ctx.llm.resolveModelInfo(r.provider, r.model, signal)
     } catch {
       signal?.throwIfAborted()
+      skip('metadata-unavailable')
+      continue
     }
+    const contextWindow = Math.min(r.contextWindow ?? Infinity, info.context?.contextWindow ?? Infinity)
+    if (!Number.isFinite(contextWindow)) { skip('context-unknown'); continue }
+    if (effort && !info.reasoning?.efforts?.some(e => e.id === effort)) { skip('effort-unsupported'); continue }
+    const images = info.inputModalities?.includes('image') ?? r.images
+    const candidate = { ...r, contextWindow, images: r.images !== false && images,
+      ...(req.tokens === null ? { contextVerified: false } : {}) }
+    if (req.tools && candidate.tools !== true) { skip('tools-required'); continue }
+    if (req.images && candidate.images !== true) { skip('images-required'); continue }
+    if (Number.isSafeInteger(req.tokens) && req.tokens > 0 && candidate.contextWindow < req.tokens) { skip('context-too-small'); continue }
+    pool.push(candidate)
   }
   return pool
 }

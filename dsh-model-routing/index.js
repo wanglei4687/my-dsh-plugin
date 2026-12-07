@@ -79,6 +79,21 @@ export function apply(ctx, raw = {}) {
   function pair(r) {
     return r ? { provider: r.provider, model: r.model } : null
   }
+  // Shadow proposals pass through the fail-closed capacity marker so the UI can
+  // flag image-bearing candidates whose context budget was never verified.
+  function proposal(r) {
+    return r ? { provider: r.provider, model: r.model,
+      ...(r.contextVerified === false ? { contextVerified: false } : {}) } : null
+  }
+  // Normalize the task→model pin target (the "specified model") so successful
+  // fallbacks still record which model was designated for the task.
+  function taskModelTarget(config, task) {
+    const target = config.taskModel?.[task]
+    if (!target) return null
+    const targetPair = typeof target === 'string' ? target.split('/') : [target?.provider, target?.model]
+    if (targetPair.length !== 2 || !targetPair[0] || !targetPair[1]) return null
+    return { provider: targetPair[0], model: targetPair[1] }
+  }
 
   const routed = new WeakSet()
   const purposeTiers = config.auxiliaryTiers ?? defaultAuxiliaryTiers
@@ -145,7 +160,7 @@ export function apply(ctx, raw = {}) {
           // sufficed, not only whether the operative floor's pick fits.
           const pool = await streamPool(ctx, options, config, localOnly, 'cheap')
           proposals = {}
-          for (const tier of tiers) proposals[tier] = pair(pool.find(r => tiers.indexOf(r.tier) >= tiers.indexOf(tier)) ?? null)
+          for (const tier of tiers) proposals[tier] = proposal(pool.find(r => tiers.indexOf(r.tier) >= tiers.indexOf(tier)) ?? null)
           proposed = proposals[floor ?? 'frontier']
           if (!proposed) proposalReason = 'no-eligible-route'
         }
@@ -166,12 +181,14 @@ export function apply(ctx, raw = {}) {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
       res.end(JSON.stringify(payload))
     }
-    const registerRoutes = () => {
-      const off = ws.register({
-        kind: 'exact', path: '/model-routing/state', auth: 'required',
-        handler: async (req, res, peer) => {
-          if (peer?.principal?.kind !== 'owner') return json(res, 403, { error: 'Owner access required' })
-          try {
+    const readBody = async req => {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      return raw
+    }
+    const stateHandler = async (req, res, peer) => {
+      if (peer?.principal?.kind !== 'owner') return json(res, 403, { error: 'Owner access required' })
+      try {
             const url = new URL(req.url, 'http://localhost')
             const sessionId = url.searchParams.get('sessionId')?.trim() || null
             const rawLimit = Number(url.searchParams.get('limit'))
@@ -220,11 +237,35 @@ export function apply(ctx, raw = {}) {
           } catch (error) {
             json(res, 500, { error: String(error?.message ?? error) })
           }
-        },
-      })
-      return () => { if (typeof off === 'function') off() }
     }
-    if (typeof sub.effect === 'function') sub.effect(registerRoutes, 'model-routing: state route')
+    const outcomeHandler = async (req, res, peer) => {
+      if (peer?.principal?.kind !== 'owner') return json(res, 403, { error: 'Owner access required' })
+      if (req.method !== 'POST') return json(res, 405, { error: 'POST required' })
+      let body
+      try { body = JSON.parse(await readBody(req)) } catch { return json(res, 400, { error: 'Invalid JSON body' }) }
+      const recommendationId = typeof body?.recommendationId === 'string' && body.recommendationId.trim()
+        ? body.recommendationId : null
+      const verdict = body?.verdict
+      if (!recommendationId) return json(res, 400, { error: 'recommendationId is required' })
+      if (verdict !== 'accepted' && verdict !== 'rework') return json(res, 400, { error: 'Invalid verdict' })
+      try {
+        const rec = (await store()).recommendationById(recommendationId)
+        if (!rec) return json(res, 404, { error: 'Unknown recommendationId' })
+        await persist({ kind: 'delegation-outcome', recommendationId, verdict, at: new Date().toISOString(),
+          sessionId: rec.sessionId })
+        json(res, 200, { ok: true, recommendationId, verdict })
+      } catch (error) {
+        json(res, 500, { error: String(error?.message ?? error) })
+      }
+    }
+    const registerRoutes = () => {
+      const disposers = [
+        ws.register({ kind: 'exact', path: '/model-routing/state', auth: 'required', handler: stateHandler }),
+        ws.register({ kind: 'exact', path: '/model-routing/outcome', auth: 'required', handler: outcomeHandler }),
+      ]
+      return () => { for (const off of disposers) if (typeof off === 'function') off() }
+    }
+    if (typeof sub.effect === 'function') sub.effect(registerRoutes, 'model-routing: routes')
     else registerRoutes()
   })
   if (!config.routes.length) return
@@ -253,7 +294,8 @@ export function apply(ctx, raw = {}) {
         authorized = []
         try { authorized = ctx.get('subagentModelSelection')?.allowedRoutes() ?? [] } catch { authorized = [] }
       }
-      const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal)
+      const rejected = []
+      const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal, undefined, rejected)
       const decision = await pickRoute(pool, req, config.jev === true, async () => {
         const credentials = ctx.get('credentials')
         if (credentials) return (await credentials.resolve('OPENROUTER_API_KEY'))?.value
@@ -264,8 +306,10 @@ export function apply(ctx, raw = {}) {
       if (recommendationId) {
         output.descriptionPrefix = '[route-' + recommendationId + ']'
       }
+      const requestedModel = taskModelTarget(config, args.task)
       await persist({ recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation', task: args.task,
         summary: args.summary.slice(0, 120), ...output,
+        rejected, requestedModel,
         toolCallId: exec.callId ?? null, sessionId: exec.agent?.session?.id ?? null, decisionCostUsd: decision.decisionCostUsd ?? null })
       return output
     },

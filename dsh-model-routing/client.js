@@ -40,6 +40,16 @@ window.__ModuleLoader__.load({
       stale_policy: 'Recorded under a previous policy',
       delegation_panel: 'Delegations', delegation_recommended: 'Recommended, no start recorded yet',
       delegation_started: 'Started', delegation_completed: 'Completed', delegation_turns: '{n} turns',
+      delegation_not_delegated: 'Not delegated',
+      reject_images_required: 'no image input support', reject_metadata_unavailable: 'failed to read model info',
+      reject_context_too_small: 'context window too small', reject_tools_required: 'no tool call support',
+      reject_unauthorized: 'not authorized', reject_not_local: 'not a local model',
+      reject_context_unknown: 'context window unknown', reject_effort_unsupported: 'reasoning effort unsupported',
+      requested_model: 'Requested model', recommended_model: 'Recommended model',
+      not_observed: 'Not observed', shadow_simulated: 'Simulated by tier', task_selected: 'Selected by task',
+      context_unverified: 'supports images, context capacity unverified', outcome: 'Outcome',
+      verdict_accept: 'Accept', verdict_rework: 'Needs rework', samples: 'samples', accepted: 'accepted',
+      accept_rate: 'accept rate', outcomes_by_task: 'Outcomes by task', view_timeline: 'Timeline',
     }
 
     const zh = {
@@ -68,6 +78,16 @@ window.__ModuleLoader__.load({
       stale_policy: '该记录来自旧策略',
       delegation_panel: '委派', delegation_recommended: '已推荐，尚未收到启动记录',
       delegation_started: '已启动', delegation_completed: '已完成', delegation_turns: '{n} 轮',
+      delegation_not_delegated: '未委派',
+      reject_images_required: '不支持图片输入', reject_metadata_unavailable: '读取模型信息失败',
+      reject_context_too_small: '上下文窗口不足', reject_tools_required: '不支持工具调用',
+      reject_unauthorized: '未授权', reject_not_local: '非本地模型',
+      reject_context_unknown: '上下文窗口未知', reject_effort_unsupported: '不支持所选推理档',
+      requested_model: '请求的模型', recommended_model: '推荐的模型',
+      not_observed: '未观测到', shadow_simulated: '按档位模拟', task_selected: '按任务选模',
+      context_unverified: '支持图像，上下文容量未验证', outcome: '结果',
+      verdict_accept: '接受', verdict_rework: '需返工', samples: '样本', accepted: '已接受',
+      accept_rate: '接受率', outcomes_by_task: '按任务结果', view_timeline: '时间线',
     }
 
     const KIND_KEYS = {
@@ -85,6 +105,16 @@ window.__ModuleLoader__.load({
     const proposalReasons = {
       'no-routes': 'reason_no_routes', 'purpose-skipped': 'reason_skipped',
       aborted: 'reason_aborted', 'no-eligible-route': 'no_candidate',
+    }
+    const rejectionReasons = {
+      'images-required': 'reject_images_required',
+      'metadata-unavailable': 'reject_metadata_unavailable',
+      'context-too-small': 'reject_context_too_small',
+      'tools-required': 'reject_tools_required',
+      'unauthorized': 'reject_unauthorized',
+      'not-local': 'reject_not_local',
+      'context-unknown': 'reject_context_unknown',
+      'effort-unsupported': 'reject_effort_unsupported',
     }
     const cellStyle = { padding: '7px 10px', verticalAlign: 'top', whiteSpace: 'nowrap' }
     const numberStyle = { ...cellStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
@@ -117,6 +147,10 @@ window.__ModuleLoader__.load({
 
     function fmtPair(pair) {
       return pair && pair.provider && pair.model ? pair.provider + '/' + pair.model : '—'
+    }
+
+    function badge(text, title) {
+      return h('span', { title, style: { fontSize: '11px', opacity: .6, marginLeft: '6px', fontStyle: 'italic' } }, text)
     }
 
     function fmtTokens(value) {
@@ -196,29 +230,51 @@ window.__ModuleLoader__.load({
         if (status === 'recommended') return t('delegation_recommended')
         if (status === 'started') return t('delegation_started')
         if (status === 'completed') return t('delegation_completed')
+        if (status === 'not-delegated') return t('delegation_not_delegated')
         return status
       }
 
-      function delegationRow(item, titles) {
+      function delegationRow(item, titles, onOutcome) {
         const label = item.summary ?? item.task ?? '—'
         const failed = item.status != null && !['recommended', 'started', 'completed'].includes(item.status)
         const head = h('span', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'baseline' } },
           h('span', null, label),
           h('span', { style: { fontFamily: 'monospace', fontSize: '12px', opacity: .7 } }, fmtPair(item.route)),
           h('span', { style: { color: failed ? FAIL : undefined } }, delegationStatus(item.status)))
+        const rejections = Array.isArray(item.rejected) && item.rejected.length
+          ? item.rejected.map((r, i) => h('div', { key: 'rejected-' + i },
+              fmtPair(r) + ' · ' + t(rejectionReasons[r.reason] ?? 'reason_unknown')))
+          : null
+        const modelRow = (key, pair) => h('div', null,
+          h('span', { style: { opacity: .7 } }, t(key) + ' · '),
+          h('span', { style: { fontFamily: 'monospace' } }, pair ? fmtPair(pair) : t('not_observed')))
+        const timeline = item.childSessionId
+          ? h('a', { href: '/observability/timeline?session=' + encodeURIComponent(item.childSessionId),
+              style: { fontSize: '12px' } }, t('view_timeline'))
+          : h('span', { style: { fontSize: '12px', opacity: .6 } }, t('not_observed'))
+        const buttons = item.status === 'completed' && item.recommendationId
+          ? h('div', { style: { display: 'flex', gap: '6px', marginTop: '2px' } },
+              h('button', { type: 'button', style: btnStyle, onClick: () => onOutcome(item.recommendationId, 'accepted') }, t('verdict_accept')),
+              h('button', { type: 'button', style: btnStyle, onClick: () => onOutcome(item.recommendationId, 'rework') }, t('verdict_rework')))
+          : null
         const detail = h('div', { style: { display: 'grid', gap: '4px' } },
+          rejections,
+          modelRow('requested_model', item.requestedModel),
+          modelRow('recommended_model', item.route),
+          item.verdict != null && h('div', null, t('outcome') + ' · ' + (item.verdict === 'accepted' ? t('verdict_accept') : t('verdict_rework'))),
           h('div', null, sessionCell(item.childSessionId, titles)),
-          h('div', null, t('requested') + ' · ' + fmtPair(item.requestedModel)),
+          h('div', null, timeline),
           h('div', null, interp(t('delegation_turns'), { n: item.turnCount })),
-          item.lastOutcome != null && h('div', null, t('col_outcome') + ' · ' + item.lastOutcome))
+          item.lastOutcome != null && h('div', null, t('col_outcome') + ' · ' + item.lastOutcome),
+          buttons)
         return disclosure(head, detail)
       }
 
-      function delegationPanel(items, titles) {
+      function delegationPanel(items, titles, onOutcome) {
         return h('div', { style: { display: 'grid', gap: '6px', padding: '10px',
           border: divider, borderRadius: '8px', background: 'rgba(128,128,128,.05)' } },
           h('div', { style: { fontSize: '12px', fontWeight: 600, opacity: .8 } }, t('delegation_panel')),
-          items.map((item, i) => h('div', { key: item.recommendationId ?? i }, delegationRow(item, titles))))
+          items.map((item, i) => h('div', { key: item.recommendationId ?? item.eventId }, delegationRow(item, titles, onOutcome))))
       }
 
       function policyStatus(data) {
@@ -259,9 +315,11 @@ window.__ModuleLoader__.load({
         switch (row.kind) {
           case 'shadow': {
             event = purpose
-            const detail = row.proposed ? t('suggested') + ' · ' + fmtPair(row.proposed)
+            const detail = row.proposed
+              ? t('suggested') + ' · ' + fmtPair(row.proposed)
+                + (row.proposed.contextVerified === false ? ' · ' + t('context_unverified') : '')
               : t(proposalReasons[row.proposalReason] ?? 'reason_unknown')
-            action = disclosure(t('observed'), detail)
+            action = disclosure(h('span', null, t('observed'), badge(t('shadow_simulated'))), detail)
             break
           }
           case 'auxiliary':
@@ -271,7 +329,7 @@ window.__ModuleLoader__.load({
             break
           case 'delegation-recommendation':
             model = row.route
-            action = model ? t('recommended') : t('no_candidate')
+            action = model ? h('span', null, t('recommended'), badge(t('task_selected'))) : t('no_candidate')
             if (row.task || row.reason) action = disclosure(action, [row.task, row.reason].filter(Boolean).join(' · '))
             break
           case 'delegation-call':
@@ -355,6 +413,7 @@ window.__ModuleLoader__.load({
         const [cursors, setCursors] = useState([])
         const [revision, setRevision] = useState(0)
         const [result, setResult] = useState(null)
+        const [outcomeError, setOutcomeError] = useState(null)
         const params = new URLSearchParams()
         if (sessionId) params.set('sessionId', sessionId)
         if (selected.length) params.set('kind', selected.join(','))
@@ -389,12 +448,37 @@ window.__ModuleLoader__.load({
           setCursors([])
           setSelected(prev => prev.includes(kind) ? prev.filter(k => k !== kind) : [...prev, kind])
         }
+        async function recordOutcome(recommendationId, verdict) {
+          try {
+            const res = await fetch('/model-routing/outcome', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ recommendationId, verdict }),
+            })
+            if (!res.ok) throw new Error('HTTP ' + res.status)
+            setOutcomeError(null)
+          } catch (err) {
+            setOutcomeError(String(err?.message ?? err))
+          }
+          setRevision(n => n + 1)
+        }
+        const taskOutcomes = data?.taskOutcomes
+        const outcomesSummary = taskOutcomes && Object.keys(taskOutcomes).length > 0
+          ? h('div', { style: { display: 'grid', gap: '4px', padding: '10px',
+              border: divider, borderRadius: '8px', background: 'rgba(128,128,128,.05)' } },
+              h('div', { style: { fontSize: '12px', fontWeight: 600, opacity: .8 } }, t('outcomes_by_task')),
+              Object.entries(taskOutcomes).map(([task, o]) => h('div', { key: task,
+                style: { fontSize: '12px', fontFamily: 'monospace' } },
+                task + ' · ' + o.samples + ' ' + t('samples') + ' · ' + t('accepted') + ' ' + o.accepted + '/' + o.samples +
+                  ' · ' + Math.round(o.acceptRate * 100) + '% ' + t('accept_rate'))))
+          : null
 
         return h('div', { style: { padding: '16px', minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: '14px' } },
           h('div', { style: toolbar }, scopeControls,
             h('button', { type: 'button', disabled: loading, onClick: () => { setCursors([]); setRevision(n => n + 1) },
               style: { ...btnStyle, marginLeft: 'auto' } }, t(loading ? 'refreshing' : 'refresh'))),
           current && result.error && h('div', { role: 'alert', style: { color: FAIL } }, t('cannot_reach') + ' · ' + result.error),
+          outcomeError && h('div', { role: 'alert', style: { color: FAIL } }, outcomeError),
           data && policyStatus(data),
           summary && h('div', { style: { ...toolbar, gap: '24px' } },
             countBlock(t('total'), summary.total),
@@ -404,7 +488,8 @@ window.__ModuleLoader__.load({
             byKind['privacy-block'] > 0 && countBlock(t('blocks'), byKind['privacy-block']),
             countBlock(t('tokens'), fmtTokens(summary.totalTokens), t('usage_hint')),
             summary.lastActivityAt && countBlock(t('last_activity'), formatDate(summary.lastActivityAt))),
-          data?.delegations?.length > 0 && delegationPanel(data.delegations, data?.sessionTitles),
+          outcomesSummary,
+          data?.delegations?.length > 0 && delegationPanel(data.delegations, data?.sessionTitles, recordOutcome),
           (kinds.length > 1 || selected.length > 0) && h('div', { style: toolbar },
             toggle(t('all'), !selected.length, () => { setSelected([]); setCursors([]) }),
             kinds.map(kind => toggle(kindLabel(kind) + ' ' + (byKind[kind] ?? 0), selected.includes(kind), () => toggleKind(kind), kind))),
