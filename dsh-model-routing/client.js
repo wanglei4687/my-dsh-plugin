@@ -46,6 +46,8 @@ window.__ModuleLoader__.load({
       reject_unauthorized: 'not authorized', reject_not_local: 'not a local model',
       reject_context_unknown: 'context window unknown', reject_effort_unsupported: 'reasoning effort unsupported',
       requested_model: 'Requested model', recommended_model: 'Recommended model',
+      pin_status: 'Specified {requested} → recommended {recommended} ({reason})',
+      pin_not_configured: 'pin not configured',
       not_observed: 'Not observed', shadow_simulated: 'Simulated by tier', task_selected: 'Selected by task',
       context_unverified: 'supports images, context capacity unverified', outcome: 'Outcome',
       verdict_accept: 'Accept', verdict_rework: 'Needs rework', samples: 'samples', accepted: 'accepted',
@@ -84,6 +86,8 @@ window.__ModuleLoader__.load({
       reject_unauthorized: '未授权', reject_not_local: '非本地模型',
       reject_context_unknown: '上下文窗口未知', reject_effort_unsupported: '不支持所选推理档',
       requested_model: '请求的模型', recommended_model: '推荐的模型',
+      pin_status: '指定 {requested} → 推荐 {recommended}（{reason}）',
+      pin_not_configured: '未配置该 pin',
       not_observed: '未观测到', shadow_simulated: '按档位模拟', task_selected: '按任务选模',
       context_unverified: '支持图像，上下文容量未验证', outcome: '结果',
       verdict_accept: '接受', verdict_rework: '需返工', samples: '样本', accepted: '已接受',
@@ -248,6 +252,13 @@ window.__ModuleLoader__.load({
         const modelRow = (key, pair) => h('div', null,
           h('span', { style: { opacity: .7 } }, t(key) + ' · '),
           h('span', { style: { fontFamily: 'monospace' } }, pair ? fmtPair(pair) : t('not_observed')))
+        const pinOverridden = item.requestedModel && item.route && item.pinStatus &&
+          (item.requestedModel.provider !== item.route.provider || item.requestedModel.model !== item.route.model)
+        const pinOverride = pinOverridden ? h('div', null, interp(t('pin_status'), {
+          requested: fmtPair(item.requestedModel), recommended: fmtPair(item.route),
+          reason: item.pinStatus === 'pin-not-configured' ? t('pin_not_configured')
+            : t(rejectionReasons[item.pinStatus] ?? 'reason_unknown'),
+        })) : null
         const timeline = item.childSessionId
           ? h('a', { href: '/observability/timeline?session=' + encodeURIComponent(item.childSessionId),
               style: { fontSize: '12px' } }, t('view_timeline'))
@@ -261,6 +272,7 @@ window.__ModuleLoader__.load({
           rejections,
           modelRow('requested_model', item.requestedModel),
           modelRow('recommended_model', item.route),
+          pinOverride,
           item.verdict != null && h('div', null, t('outcome') + ' · ' + (item.verdict === 'accepted' ? t('verdict_accept') : t('verdict_rework'))),
           h('div', null, sessionCell(item.childSessionId, titles)),
           h('div', null, timeline),

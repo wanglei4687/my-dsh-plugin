@@ -99,6 +99,7 @@ function delegations(db, sessionId) {
       route: recommendation.route ?? null,
       rejected: recommendation.rejected ?? [],
       requestedModel: recommendation.requestedModel ?? null,
+      pinStatus: recommendation.pinStatus ?? null,
       time: rec.time ?? recommendation.time ?? null,
       policyId: recommendation.policyId ?? null,
       status,

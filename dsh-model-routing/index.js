@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto'
 import { homedir } from 'node:os'
-import { defaultAuxiliaryTiers, hasImageContent, pickRoute, taskTiers, tiers, validateConfig } from './policy.js'
+import { defaultAuxiliaryTiers, hasImageContent, parseTaskTarget, pickRoute, taskTiers, tiers, validateConfig } from './policy.js'
 import { auxiliary, resolvePool, streamPool } from './auxiliary.js'
 import { openRoutingStore, routingStoragePaths } from './routing-store.js'
 
@@ -88,11 +88,7 @@ export function apply(ctx, raw = {}) {
   // Normalize the task→model pin target (the "specified model") so successful
   // fallbacks still record which model was designated for the task.
   function taskModelTarget(config, task) {
-    const target = config.taskModel?.[task]
-    if (!target) return null
-    const targetPair = typeof target === 'string' ? target.split('/') : [target?.provider, target?.model]
-    if (targetPair.length !== 2 || !targetPair[0] || !targetPair[1]) return null
-    return { provider: targetPair[0], model: targetPair[1] }
+    return parseTaskTarget(config.taskModel?.[task])
   }
 
   const routed = new WeakSet()
@@ -301,12 +297,25 @@ export function apply(ctx, raw = {}) {
         if (credentials) return (await credentials.resolve('OPENROUTER_API_KEY'))?.value
         return process.env.OPENROUTER_API_KEY
       }, exec.signal)
-      const output = { reason: decision.reason, route: pair(decision.route) }
+      // Diagnose the task→model pin relative to the configured routes and the
+      // resolved pool so the delegation detail can explain any override.
+      const requestedModel = taskModelTarget(config, args.task)
+      let pinStatus
+      if (requestedModel) {
+        const configured = config.routes.some(r => r.provider === requestedModel.provider && r.model === requestedModel.model)
+        const applied = decision.route && decision.route.provider === requestedModel.provider
+          && decision.route.model === requestedModel.model
+        if (!configured) pinStatus = 'pin-not-configured'
+        else if (applied) pinStatus = 'applied'
+        else pinStatus = rejected.find(r => r.provider === requestedModel.provider && r.model === requestedModel.model)?.reason
+          ?? 'pin-not-configured'
+      }
+      const output = { reason: decision.reason, route: pair(decision.route),
+        ...(pinStatus ? { pinStatus } : {}) }
       const recommendationId = decision.route ? randomUUID() : null
       if (recommendationId) {
         output.descriptionPrefix = '[route-' + recommendationId + ']'
       }
-      const requestedModel = taskModelTarget(config, args.task)
       await persist({ recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation', task: args.task,
         summary: args.summary.slice(0, 120), ...output,
         rejected, requestedModel,

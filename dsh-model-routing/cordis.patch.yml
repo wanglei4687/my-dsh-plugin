@@ -17,7 +17,7 @@
         taskModel:
           plan: moonshotai/kimi-k3
           review: deepseek-official/deepseek-v4-pro
-          edit: deepseek-official/deepseek-v4.1-flash
+          edit: deepseek-official/deepseek-flash
           unknown: deepseek-official/deepseek-v4-pro
         routes:
           - provider: deepseek-official
@@ -34,3 +34,10 @@
             images: true
             contextWindow: 1000000
             description: "Kimi K3 flagship thinking model, 1M-token context, native vision"
+          - provider: deepseek-official
+            model: deepseek-flash
+            tier: frontier
+            tools: true
+            images: false
+            contextWindow: 1000000
+            description: "DeepSeek Flash low-latency frontier model, 1M-token context, text-only"

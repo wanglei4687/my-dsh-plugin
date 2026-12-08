@@ -6,6 +6,16 @@ export const taskTiers = new Map([
 export const tiers = ['cheap', 'mid', 'frontier']
 export const defaultAuxiliaryTiers = { 'session-title': 'cheap', compaction: 'cheap', 'timeline-report': 'cheap' }
 
+// Normalize a task→model pin target. Accepts the 'provider/model' string
+// shorthand or a { provider, model } object. Returns { provider, model } or
+// null for any invalid shape so callers can treat a bad pin as "no pin".
+export function parseTaskTarget(target) {
+  const pair = typeof target === 'string' ? target.split('/')
+    : (target && typeof target === 'object' ? [target.provider, target.model] : [])
+  if (pair.length !== 2 || !pair[0] || !pair[1]) return null
+  return { provider: pair[0], model: pair[1] }
+}
+
 export function validateConfig(config) {
   for (const key of ['enabled', 'shadow', 'localOnly', 'jev', 'routeAuxiliary', 'respectHostAuthorization']) {
     if (config[key] !== undefined && typeof config[key] !== 'boolean') throw Error('Invalid ' + key)
@@ -22,8 +32,7 @@ export function validateConfig(config) {
     if (!map || typeof map !== 'object' || Array.isArray(map)) throw Error('Invalid taskModel')
     for (const [task, target] of Object.entries(map)) {
       if (!taskTiers.has(task)) throw Error('Invalid taskModel task: ' + task)
-      const pair = typeof target === 'string' ? target.split('/') : [target?.provider, target?.model]
-      if (pair.length !== 2 || !pair[0] || !pair[1]) throw Error('Invalid taskModel target for ' + task)
+      if (!parseTaskTarget(target)) throw Error('Invalid taskModel target for ' + task)
     }
   }
   const keys = new Set()
@@ -66,9 +75,9 @@ export function choose(pool, task) {
 export function taskPin(pool, task, taskModel) {
   const target = taskModel?.[task]
   if (!target) return undefined
-  const pair = typeof target === 'string' ? target.split('/') : [target?.provider, target?.model]
-  if (pair.length !== 2 || !pair[0] || !pair[1]) return undefined
-  return pool.find(r => r.provider === pair[0] && r.model === pair[1])
+  const pair = parseTaskTarget(target)
+  if (!pair) return undefined
+  return pool.find(r => r.provider === pair.provider && r.model === pair.model)
 }
 
 // Fixed text density shared with @deepseek-ai/dsh-token-meter/estimate (CHARS_PER_TOKEN).
