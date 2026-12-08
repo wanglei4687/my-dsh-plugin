@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 export function createWriter(config) {
   const run = randomUUID(), queue = [], pending = new Map(), waiters = new Set()
-  const stats = { dropped:0, invalid:0, unknown:0, lastWrite:null, error:null, ready:false, started:Date.now() }
+  const stats = { dropped:0, invalid:0, unknown:0, duplicate:0, lastWrite:null, error:null, ready:false, started:Date.now() }
   let worker, serial = 0, accepted = 0, finished = 0, inFlight = 0, scheduled = false, closing = false
   function rpc(type, payload) {
     if (!worker) {
@@ -46,7 +46,11 @@ export function createWriter(config) {
     const rows = queue.splice(0,128)
     inFlight = rows.length
     try {
-      try { await rpc('write',rows) }
+      try {
+        const result = await rpc('write',rows)
+        if (result?.unknown) stats.unknown += result.unknown
+        if (result?.duplicate) stats.duplicate += result.duplicate
+      }
       catch (error) {
         if (error.message !== 'busy') throw error
         await delay(50)

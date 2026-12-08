@@ -24,7 +24,7 @@ parentPort.on('message', ({ id, type, payload }) => {
       prune()
     }
     let result
-    if (type === 'write') store.write(payload)
+    if (type === 'write') result = store.write(payload)
     if (type === 'query') result = store.query(payload)
     parentPort.postMessage({ id, result })
   } catch (error) { parentPort.postMessage({ id, error:storageError(error) }) }

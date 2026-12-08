@@ -138,6 +138,7 @@ export function apply(ctx, raw = {}) {
                 if (r.sid) ids.add(r.sid)
                 if (r.parent) ids.add(r.parent)
                 if (r.related?.sid) ids.add(r.related.sid)
+                for (const e of r.expansions ?? []) if (e.sid) ids.add(e.sid)
               }
               for (const c of result.children ?? []) if (c.sid) ids.add(c.sid)
               result.sessionTitles = await sessionTitles([...ids])

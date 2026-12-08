@@ -70,11 +70,14 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
       writer=excluded.writer,data=json_patch(data,excluded.data) RETURNING pk`)
     const link = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?)')
     function write(rows) {
-      return transaction(db, () => {
+      let unknown = 0, duplicate = 0
+      transaction(db, () => {
         for (const row of rows) {
+          // Unknown contract versions are counted and skipped, never coerced.
+          if (row.schemaVersion != null && row.schemaVersion !== 1) { unknown++; continue }
           const {sid, version, source, seq, time, kind, id, patch} = row
           const key = [profile, sid, version]
-          if (seen.get(...key, source, seq)) continue
+          if (seen.get(...key, source, seq)) { duplicate++; continue }
           if (kind === 'model') estimate(patch, time, pricing)
           session.run(...key, time, time, row.parent ?? null, Number(row.child), row.depth ?? null)
           const {pk} = span.get(...key, kind, id, row.turn ?? null, row.step ?? null, time, time, run, JSON.stringify(patch))
@@ -82,6 +85,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
           if (patch.recommendation) link.run(pk, kind === 'delegation' ? 'child' : 'recommendation', patch.recommendation)
         }
       })
+      return { unknown, duplicate }
     }
 
     // Expire complete turns as a group. Foreign keys retire their events and evidence.
@@ -107,25 +111,34 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
       const where = 's.profile=? AND s.last_ms BETWEEN ? AND ? AND ' + canonical
       const params = [profile,from,to]
       const turns = { completed: 0, error: 0, aborted: 0, incomplete: 0, other: 0 }
-      const models = new Set(), costs = new Map()
-      const turnLatencies = [], modelLatencies = [], firstChunkLatencies = []
+      const models = new Set(), costs = new Map(), decisionCosts = new Map()
+      const turnLatencies = [], modelLatencies = [], firstChunkLatencies = [], visibleTextLatencies = []
+      const turnStarts = new Map(), firstChunks = new Map()
       const tokens = { input: 0, output: 0, total: 0 }
       let attempts = 0, usageKnown = 0, costKnown = 0, inputKnown = 0, outputKnown = 0, totalKnown = 0
+      let decisionCostSamples = 0
       const matchTurn = model ? ` AND EXISTS(SELECT 1 FROM spans m WHERE m.profile=s.profile AND m.sid=s.sid
         AND m.version=s.version AND m.turn=s.turn AND m.kind='model'
         AND coalesce(json_extract(m.data,'$.reported.model'),json_extract(m.data,'$.requested.model'))=?)` : ''
-      for (const r of db.prepare("SELECT s.data FROM spans s WHERE s.kind='turn' AND "+where+matchTurn).iterate(...params,...(model?[model]:[]))) {
+      for (const r of db.prepare("SELECT s.sid,s.version,s.turn,s.data FROM spans s WHERE s.kind='turn' AND "+where+matchTurn).iterate(...params,...(model?[model]:[]))) {
         const d = JSON.parse(r.data)
         if (d.start == null || d.end == null || ['interrupted','forked','unknown'].includes(d.status)) turns.incomplete++
         else if (Object.hasOwn(turns,d.status)) turns[d.status]++
         else turns.other++
         if (d.status === 'completed' && duration(d) !== null) turnLatencies.push(duration(d))
+        if (d.start != null) turnStarts.set(r.sid+'|'+r.version+'|'+r.turn, d.start)
       }
-      for (const r of db.prepare("SELECT s.data,"+modelExpr+" AS model FROM spans s WHERE s.kind='model' AND "+where).iterate(...params)) {
+      for (const r of db.prepare("SELECT s.sid,s.version,s.turn,s.data,"+modelExpr+" AS model FROM spans s WHERE s.kind='model' AND "+where).iterate(...params)) {
+        const d = JSON.parse(r.data)
+        // Collect the turn's first model chunk before the optional model filter,
+        // so "whole turn first chunk" still means the turn's first chunk.
+        if (d.start != null && Number.isFinite(d.firstChunkMs)) {
+          const key = r.sid+'|'+r.version+'|'+r.turn, at = d.start + d.firstChunkMs
+          if (!firstChunks.has(key) || at < firstChunks.get(key)) firstChunks.set(key, at)
+        }
         if (r.model) models.add(r.model)
         if (model && model !== r.model) continue
         attempts++
-        const d = JSON.parse(r.data)
         if (d.usage) {
           usageKnown++
           if (Number.isFinite(d.usage.inputTokens)) { inputKnown++; tokens.input += d.usage.inputTokens }
@@ -140,6 +153,21 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
         const callMs = duration(d)
         if (callMs !== null) modelLatencies.push(callMs)
         if (Number.isFinite(d.firstChunkMs)) firstChunkLatencies.push(d.firstChunkMs)
+        if (Number.isFinite(d.firstVisibleTextMs)) visibleTextLatencies.push(d.firstVisibleTextMs)
+      }
+      // A routing decision cost is listed on its own line; it is not a model
+      // attempt cost, so it never enters the per-attempt cost groups above.
+      for (const r of db.prepare("SELECT s.data FROM spans s WHERE s.kind='tool' AND "+where).iterate(...params)) {
+        const d = JSON.parse(r.data)
+        if (!d.decisionCost) continue
+        decisionCostSamples++
+        const key = d.decisionCost.currency + ' ' + d.decisionCost.source
+        decisionCosts.set(key,(decisionCosts.get(key) ?? 0) + d.decisionCost.amount)
+      }
+      const turnFirstLatencies = []
+      for (const [key, at] of firstChunks) {
+        const start = turnStarts.get(key)
+        if (start != null && at >= start) turnFirstLatencies.push(at - start)
       }
       const stats = values => {
         values.sort((a,b) => a-b)
@@ -151,7 +179,9 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
       return { turns, attempts, usageKnown, costKnown, tokens, inputKnown, outputKnown, totalKnown,
         costs: Object.fromEntries(costs), errorRate: denominator ? turns.error / denominator : null,
         turnSamples: turnStats.samples, turnP50: turnStats.p50, turnP95: turnStats.p95,
-        modelCalls: stats(modelLatencies), firstChunk: stats(firstChunkLatencies), models: [...models].sort() }
+        modelCalls: stats(modelLatencies), firstChunk: stats(firstChunkLatencies),
+        visibleText: stats(visibleTextLatencies), turnFirstChunk: stats(turnFirstLatencies),
+        decisionCost: Object.fromEntries(decisionCosts), decisionCostSamples, models: [...models].sort() }
     }
     function rows(query) {
       const {sid,version,from,to,model,offset} = query
@@ -175,23 +205,49 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
         WHERE mine.span=? AND t.profile=? AND
         ((mine.relation='child' AND t.sid=?) OR (mine.relation='recommendation' AND sess.parent=? AND sess.child=1))
         ORDER BY t.version DESC LIMIT 2`)
+      const partnersOf = db.prepare(`SELECT DISTINCT t.sid,t.version,sess.parent,sess.child FROM links l
+        JOIN spans t ON t.pk=l.span JOIN sessions sess ON sess.profile=t.profile AND sess.sid=t.sid AND sess.version=t.version
+        WHERE l.evidence=? AND l.relation='child' AND t.profile=? ORDER BY t.version DESC LIMIT 20`)
+      const callsOf = db.prepare(`SELECT turn,step,kind,id,first_ms,data FROM spans
+        WHERE profile=? AND sid=? AND version=? AND kind IN ('model','tool','error')
+        ORDER BY first_ms,pk LIMIT 40`)
+      let unlinked = 0
       const results = page.map(r => {
         const d = JSON.parse(r.data)
-        let related
+        let related, expansions, ambiguous = false, counted = false
         if (d.recommendation) {
           const matches = lookup.all(r.pk,profile,r.child ? r.parent : null,r.sid)
           if (matches.length === 1) {
             const m = matches[0], details = JSON.parse(m.data)
             related = { sid:m.sid,version:m.version,turn:m.turn,step:m.step,recommended:details.recommended }
           }
+          // Child sessions that carry the same recommendation tag are reached
+          // only through explicit links, and only when the child header proves
+          // the parent. Missing locator fields are counted, never guessed.
+          const partners = partnersOf.all(d.recommendation, profile)
+          if (r.child) {
+            if (partners.filter(p => p.parent === r.parent).length > 1) ambiguous = true
+          } else {
+            const valid = partners.filter(p => p.parent === r.sid && Number(p.child) === 1)
+            if (valid.length) {
+              ambiguous = valid.length > 1
+              expansions = valid.map(p => ({ sid:p.sid, version:p.version, ambiguous,
+                calls: callsOf.all(profile,p.sid,p.version).map(call => {
+                  const cd = JSON.parse(call.data)
+                  return { turn:call.turn, step:call.step, kind:call.kind, id:call.id, time:call.first_ms,
+                    ...cd, durationMs:duration(cd) }
+                }) }))
+            } else if (partners.length) { unlinked++; counted = true }
+          }
+          if (!related && !expansions && !counted) unlinked++
         }
         return { sid:r.sid,version:r.version,turn:r.turn,step:r.step,kind:r.kind,id:r.id,time:r.first_ms,
-          parent:r.parent, related, ...d, durationMs:duration(d),
+          parent:r.parent, related, expansions, ambiguous, ...d, durationMs:duration(d),
           status:d.status ?? (d.start != null && r.writer === run ? 'open' : 'incomplete') }
       })
       const versions = sid ? db.prepare('SELECT version,first_ms AS since FROM sessions WHERE profile=? AND sid=? ORDER BY version DESC').all(profile,sid) : []
       const children = sid ? db.prepare('SELECT sid,version FROM sessions WHERE profile=? AND parent=? AND child=1 ORDER BY last_ms DESC LIMIT 100').all(profile,sid) : []
-      return { rows:results, more, versions, children }
+      return { rows:results, more, versions, children, unlinked }
     }
     const coverage = db.prepare('SELECT min(first_ms) AS since,max(last_ms) AS through FROM sessions WHERE profile=?')
     function query(options) {

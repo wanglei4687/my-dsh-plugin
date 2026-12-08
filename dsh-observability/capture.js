@@ -74,12 +74,26 @@ function settle(data, type, live, requested) {
   }
   const usage = mergeUsage(top, snap)
   const firstChunkAt = count(stream[0]?.time ?? stream[0]?.time0)
+  // User-visible text starts at the first non-empty text delta, not at the
+  // first stream chunk: a tool-only response can have a chunk and no text.
+  let firstVisibleAt
+  for (const item of stream) {
+    const text = item?.chunk?.type === 'text-delta' ? item.chunk.text : undefined
+    if (typeof text === 'string' && text.trim().length > 0) {
+      firstVisibleAt = count(item.time ?? item.time0)
+      break
+    }
+  }
   const started = live?.start
-  const reported = type === 'assistant/message' ? pair(data.message?.source) : {}
+  // A missing message source is missing evidence: leave it blank instead of
+  // persisting an empty pair that would look like an answer.
+  const source = type === 'assistant/message' ? pair(data.message?.source) : undefined
+  const reported = source?.provider || source?.model ? source : undefined
   let status = type === 'assistant/attempt' ? 'unsettled' : 'completed'
   if (finish === 'error') status = 'error'
   if (data.interrupted || finish === 'aborted') status = 'aborted'
   return { status, start: started, firstChunkMs: started != null && firstChunkAt >= started ? firstChunkAt - started : undefined,
+    firstVisibleTextMs: started != null && firstVisibleAt >= started ? firstVisibleAt - started : undefined,
     requested, reported, usage, cost, failure: failureInfo }
 }
 
@@ -93,7 +107,7 @@ export function createCapture(emit, counters) {
   function send(session, fields) {
     const sid = identifier(session?.id), version = count(session?.header?.version)
     if (!sid || version == null || count(fields.time) == null) { counters.invalid++; return }
-    emit({ sid, version, parent: identifier(session.header.parentSession), child: session.header.origin === 'subagent',
+    emit({ schemaVersion: 1, sid, version, parent: identifier(session.header.parentSession), child: session.header.origin === 'subagent',
       depth: count(session.header.delegationDepth), ...fields })
   }
   function event(session, e) {
@@ -144,8 +158,10 @@ export function createCapture(emit, counters) {
         const call = identifier(e.type === 'tool/call' ? d.callId : d.message?.toolCallId)
         if (!call) { counters.invalid++; return }
         kind = 'tool'; id = [turn, step, call].join(':')
+        // A completed tool result never overrides the richer state the tool hook
+        // recorded (zero hits / ok), so only errors are asserted here.
         patch = e.type === 'tool/call' ? { start: e.time, tool: identifier(d.name), call }
-          : { end: e.time, call, status: d.message?.isError ? 'error' : 'completed' }
+          : { end: e.time, call, ...(d.message?.isError ? { status: 'error' } : {}) }
         break
       }
       case 'subagent/descriptor':
@@ -174,18 +190,32 @@ export function createCapture(emit, counters) {
   }
   function tool(exec, result) {
     const session = exec.agent?.session
-    if (!session || !['memory_search', 'select_subagent_model'].includes(exec.name) || result.isError) return
+    if (!session || !['memory_search', 'select_subagent_model'].includes(exec.name)) return
     const call = identifier(exec.callId)
     if (!call) return
-    const v = result.value, s = state(session)
+    const v = result.isError ? undefined : result.value, s = state(session)
     const patch = { call, tool: exec.name }
-    if (exec.name === 'memory_search') {
+    if (result.isError) {
+      // Only the stable error code crosses the boundary; message/content stay out.
+      patch.status = 'error'
+      patch.failure = failure({ code: result.error?.info?.code })
+    } else if (exec.name === 'memory_search') {
       patch.hits = Array.isArray(v?.memories) ? v.memories.length : undefined
       patch.mode = ['semantic','hybrid','keyword'].includes(v?.mode) ? v.mode : undefined
       patch.fallback = typeof v?.fallback === 'boolean' ? v.fallback : undefined
+      patch.truncated = typeof v?.truncated === 'boolean' ? v.truncated : undefined
+      patch.estimatedTokens = count(v?.estimatedReturnedTokens)
+      patch.status = patch.hits === undefined ? 'not-captured' : patch.hits === 0 ? 'zero' : 'ok'
     } else {
+      patch.status = 'completed'
       patch.recommended = pair(v?.route)
-      patch.recommendation = routeTag.exec(v?.descriptionPrefix ?? '')?.[1]
+      patch.recommendation = identifier(v?.recommendationId) ?? routeTag.exec(v?.descriptionPrefix ?? '')?.[1]
+      patch.policy = identifier(v?.policyId)
+      patch.decisionEvent = identifier(v?.decisionEventId)
+      patch.verdict = 'pending'
+      if (Number.isFinite(v?.decisionCostUsd) && v.decisionCostUsd >= 0 && v.decisionCostUsd <= 1e6) {
+        patch.decisionCost = { amount: v.decisionCostUsd, currency: 'USD', source: 'routing-decision' }
+      }
     }
     const id = [s.turn, s.step, call].join(':')
     send(session, { source: 'tools/result', seq: id, time: Date.now(), turn: s.turn, step: s.step,

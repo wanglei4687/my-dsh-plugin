@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,8 @@ import { createCapture } from '../capture.js'
 import { createWriter } from '../writer.js'
 import { openDatabase } from '../database.js'
 import { apply, settings } from '../index.js'
+import { apply as routingApply } from '../../dsh-model-routing/index.js'
+import { apply as memoryApply } from '../../dsh-memory/index.js'
 
 const secret = 'CANARY-content-should-never-be-stored'
 const sample = id => ({id,header:{version:4,cwd:'/private/'+secret},isOwnSeq:seq=>seq>=0})
@@ -333,4 +336,308 @@ test('V05 duplicate event delivery does not double usage',async t=>{
   const q=await writer.query({...all,view:'overview'})
   assert.equal(q.attempts,1)
   assert.equal(q.tokens.total,12)
+})
+
+// --- V06: one delegation's decision → execution → memory are read-only linked ---
+test('V06 concurrent child tasks link only by explicit evidence; replayed descriptors stay idempotent',async t=>{
+  const {config}=await fixture(t)
+  const writer=createWriter(config)
+  t.after(()=>writer.close())
+  const capture=createCapture(writer.push,writer.stats)
+  const now=Date.now()
+  const recA='aaaaaaaa-1111-2222-3333-444444444444', recB='bbbbbbbb-1111-2222-3333-444444444444'
+  const child=(id,parent)=>{ const s=sample(id); Object.assign(s.header,{parentSession:parent,origin:'subagent',delegationDepth:1}); return s }
+  const ev=(s,seq,type,data,time=now+seq)=>capture.event(s,{seq,time,type,data})
+  const parent=sample('parent2'), agent={session:parent}
+  ev(parent,0,'turn/start',{turn:1},now)
+  ev(parent,1,'step/start',{turn:1,step:1},now+1)
+  const recommendation=(seq,call,route,id,cost)=>{
+    ev(parent,seq,'tool/call',{turn:1,step:1,name:'select_subagent_model',callId:call},now+seq)
+    capture.tool({agent,callId:call,name:'select_subagent_model'},{isError:false,value:{route,
+      recommendationId:id,policyId:'policy-1',decisionEventId:'event-'+call,decisionCostUsd:cost,
+      descriptionPrefix:'[route-'+id+']',task:'redacted digest'}})
+    ev(parent,seq+1,'tool/result',{turn:1,step:1,message:{toolCallId:call}},now+seq+1)
+  }
+  recommendation(2,'rc1',{provider:'mock',model:'A'},recA,.004)
+  recommendation(4,'rc2',{provider:'mock',model:'B'},recB,.002)
+  ev(parent,6,'step/end',{turn:1,step:1},now+6)
+  ev(parent,7,'turn/end',{turn:1,reason:{kind:'completed'}},now+7)
+  const childA=child('childA','parent2'), childB=child('childB','parent2'), childC=child('childC','parent2')
+  function childRun(session,label,model,reported,cost){
+    const a={session}, base=now+20
+    ev(session,0,'turn/start',{turn:1},base)
+    ev(session,1,'subagent/descriptor',{label:'[route-'+label+'] task',agentProvider:'mock',agentModel:'A'},base+1)
+    ev(session,2,'request/header',{header:{config:{provider:'mock',model}}},base+2)
+    capture.stream({agent:a,frame:{type:'start',attemptId:session.id,turn:1,step:1}})
+    ev(session,3,'step/start',{turn:1,step:1},base+3)
+    ev(session,4,'assistant/message',{turn:1,step:1,
+      ...(reported?{message:{source:{provider:'mock',model:reported}}}:{message:{content:['no source']}}),
+      stream:[{type:'chunk',time:Date.now()+10,chunk:{type:'text-delta',text:'visible'}}],
+      usage:{inputTokens:5,outputTokens:1,cost:{amount:.01,currency:'USD'}}},base+20)
+    ev(session,5,'step/end',{turn:1,step:1},base+21)
+    ev(session,6,'turn/end',{turn:1,reason:{kind:'completed'}},base+22)
+  }
+  childRun(childA,recA,'B','C')
+  childRun(childB,recB,'B2',null)
+  childRun(childC,recA,'Q','R')
+  const overview=async w=>w.query({...all,view:'overview'})
+  const first=await overview(writer)
+  assert.equal(first.attempts,3)
+  assert.ok(Math.abs(first.costs['USD provider']-.03)<1e-12)
+  assert.deepEqual(first.decisionCost,{'USD routing-decision':.006})
+  assert.equal(first.decisionCostSamples,2)
+
+  const detail=async w=>{
+    const parentRows=(await w.query({...all,view:'timeline',sid:'parent2'})).rows
+    const rc1=parentRows.find(r=>r.call==='rc1'), rc2=parentRows.find(r=>r.call==='rc2')
+    assert.equal(rc1.recommended.model,'A')
+    assert.equal(rc2.recommended.model,'B')
+    // Two child sessions share the same tag: list both, mark ambiguity, never merge calls.
+    assert.equal(rc1.expansions.length,2); assert.equal(rc1.ambiguous,true)
+    const byChild=Object.fromEntries(rc1.expansions.map(e=>[e.sid,e]))
+    assert.deepEqual(byChild.childA.calls.filter(c=>c.kind==='model').map(c=>c.reported?.model),['C'])
+    assert.deepEqual(byChild.childC.calls.filter(c=>c.kind==='model').map(c=>c.reported?.model),['R'])
+    // A different recommendation expands to exactly its own child.
+    assert.equal(rc2.expansions.length,1); assert.equal(rc2.expansions[0].sid,'childB'); assert.equal(rc2.ambiguous,false)
+    const bCall=rc2.expansions[0].calls.find(c=>c.kind==='model')
+    assert.equal(bCall.requested.model,'B2'); assert.equal(bCall.reported,undefined)
+    for (const [sid,model,report] of [['childA','B','C'],['childB','B2',undefined],['childC','Q','R']]) {
+      const rows=(await w.query({...all,view:'timeline',sid})).rows
+      assert.ok(rows.every(r=>r.sid===sid))
+      const attempt=rows.find(r=>r.kind==='model')
+      assert.equal(attempt.requested.model,model)
+      assert.equal(attempt.reported?.model,report)
+      const delegation=rows.find(r=>r.kind==='delegation')
+      assert.equal(delegation.related.sid,'parent2')
+      assert.equal(delegation.ambiguous,sid!=='childB')
+    }
+    return {parentRows}
+  }
+  await detail(writer)
+  // Replay the same descriptors, then restart the plugin on the same database.
+  childRun(childA,recA,'B','C'); childRun(childB,recB,'B2',null); childRun(childC,recA,'Q','R')
+  assert.equal((await overview(writer)).attempts,3)
+  await writer.close()
+  const restarted=createWriter(config)
+  t.after(()=>restarted.close())
+  assert.equal((await overview(restarted)).attempts,3)
+  await detail(restarted)
+})
+
+// --- V09: latency semantics use explicit evidence only ---
+test('V09 call first chunk, first visible text, turn-first and call duration are measured separately',async t=>{
+  const {config}=await fixture(t)
+  t.mock.timers.enable({apis:['Date'],now:900})
+  const writer=createWriter(config)
+  t.after(()=>writer.close())
+  const capture=createCapture(writer.push,writer.stats)
+  const ev=(s,seq,type,data,time)=>capture.event(s,{seq,time,type,data})
+  const s=sample('lat'), agent={session:s}
+  ev(s,0,'turn/start',{turn:1},900)
+  ev(s,1,'step/start',{turn:1,step:1},900)
+  ev(s,2,'request/header',{header:{config:{provider:'mock',model:'fixture'}}},900)
+  t.mock.timers.tick(100) // Date.now() === 1000: the call starts here
+  capture.stream({agent,frame:{type:'start',attemptId:'a1',turn:1,step:1}})
+  ev(s,3,'assistant/message',{turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},stream:[
+    {type:'chunk',time:1050,chunk:{type:'reasoning-delta',text:'thinking'}},
+    {type:'chunk',time:1100,chunk:{type:'text-delta',text:'  '}},
+    {type:'chunk',time:1200,chunk:{type:'text-delta',text:'Hello'}},
+    {type:'chunk',time:1500,chunk:{type:'finish',reason:{kind:'stop'}}},
+  ],usage:{inputTokens:10,outputTokens:2}},1500)
+  ev(s,4,'step/end',{turn:1,step:1},1500)
+  // Second call in the same turn is measured on its own.
+  ev(s,5,'step/start',{turn:1,step:2},2000)
+  t.mock.timers.tick(1000) // 2000
+  capture.stream({agent,frame:{type:'start',attemptId:'a2',turn:1,step:2}})
+  ev(s,6,'assistant/message',{turn:1,step:2,message:{source:{provider:'mock',model:'fixture'}},stream:[
+    {type:'chunk',time:2050,chunk:{type:'reasoning-delta',text:'again'}},
+    {type:'chunk',time:2300,chunk:{type:'text-delta',text:'later'}},
+    {type:'chunk',time:2600,chunk:{type:'finish',reason:{kind:'stop'}}},
+  ]},2600)
+  ev(s,7,'step/end',{turn:1,step:2},2600)
+  ev(s,8,'turn/end',{turn:1,reason:{kind:'completed'}},2600)
+  // A tool-only response has a first chunk but no visible text.
+  const toolOnly=sample('toolonly'), toolAgent={session:toolOnly}
+  ev(toolOnly,0,'turn/start',{turn:1},3000)
+  ev(toolOnly,1,'request/header',{header:{config:{provider:'mock',model:'fixture'}}},3000)
+  t.mock.timers.tick(1100) // 3100
+  capture.stream({agent:toolAgent,frame:{type:'start',attemptId:'t1',turn:1,step:1}})
+  ev(toolOnly,2,'assistant/message',{turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},stream:[
+    {type:'chunk',time:3150,chunk:{type:'tool-call-delta',toolCall:{id:'x'}}},
+    {type:'chunk',time:3350,chunk:{type:'finish',reason:{kind:'stop'}}},
+  ]},3350)
+  ev(toolOnly,3,'turn/end',{turn:1,reason:{kind:'completed'}},3350)
+  // Missing start evidence leaves both offsets blank and adds no turn-first sample.
+  const noStart=sample('nostart')
+  ev(noStart,0,'turn/start',{turn:1},4000)
+  ev(noStart,1,'request/header',{header:{config:{provider:'mock',model:'fixture'}}},4000)
+  ev(noStart,2,'assistant/message',{turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},stream:[
+    {type:'chunk',time:4050,chunk:{type:'text-delta',text:'x'}},
+  ]},4100)
+
+  const {rows}=await writer.query({...all,view:'timeline',sid:'lat'})
+  const calls=rows.filter(r=>r.kind==='model').sort((a,b)=>a.time-b.time)
+  assert.equal(calls[0].firstChunkMs,50)
+  assert.equal(calls[0].firstVisibleTextMs,200)
+  assert.equal(calls[0].durationMs,500)
+  assert.equal(calls[1].firstChunkMs,50)
+  assert.equal(calls[1].firstVisibleTextMs,300)
+  assert.equal(calls[1].durationMs,600)
+  const toolRows=(await writer.query({...all,view:'timeline',sid:'toolonly'})).rows
+  assert.equal(toolRows.find(r=>r.kind==='model').firstChunkMs,50)
+  assert.equal(toolRows.find(r=>r.kind==='model').firstVisibleTextMs,undefined)
+  const noStartRows=(await writer.query({...all,view:'timeline',sid:'nostart'})).rows
+  assert.equal(noStartRows.find(r=>r.kind==='model').firstChunkMs,undefined)
+  assert.equal(noStartRows.find(r=>r.kind==='model').firstVisibleTextMs,undefined)
+  const q=await writer.query({...all,view:'overview'})
+  // Two complete turns (lat and the tool-only one) have both a turn start and a model first chunk.
+  assert.equal(q.turnFirstChunk.samples,2)
+  assert.equal(q.turnFirstChunk.p50,150)
+  assert.equal(q.turnFirstChunk.p95,150)
+  assert.equal(q.firstChunk.samples,3)
+  assert.equal(q.firstChunk.p50,50)
+  assert.equal(q.visibleText.samples,2)
+  assert.equal(q.visibleText.p50,200)
+  assert.equal(q.visibleText.p95,300)
+  assert.equal(q.modelCalls.samples,3)
+  assert.equal(q.modelCalls.p50,500)
+})
+
+// --- V10: storage/version/privacy boundaries ---
+test('V10 unknown versions and duplicates are counted and skipped; retention and body privacy hold',async t=>{
+  const {config,dir}=await fixture(t)
+  const writer=createWriter(config)
+  t.after(()=>writer.close())
+  const now=Date.now(), secret='CANARY-v10-tool-body-marker'
+  const base={sid:'ten',version:4,source:'tools/result',time:now,kind:'tool',id:'t1',turn:1,step:1,
+    patch:{tool:'memory_search',call:'c1',hits:0,status:'zero'}}
+  writer.push({...base,schemaVersion:1,seq:'a'})
+  writer.push({...base,schemaVersion:1,seq:'a'})
+  writer.push({...base,schemaVersion:2,seq:'b',sid:'future'})
+  await writer.query({...all})
+  assert.equal(writer.stats.duplicate,1)
+  assert.equal(writer.stats.unknown,1)
+  assert.equal((await writer.query({...all,sid:'ten'})).rows.length,1)
+  assert.equal((await writer.query({...all,sid:'future'})).rows.length,0)
+  // Data older than retentionDays stays stored but never enters the default summary window.
+  writer.push({...base,sid:'old',seq:'old',time:now-40*86400000})
+  await writer.query({...all})
+  const window={view:'overview',from:now-30*86400000,to:now,offset:0}
+  assert.equal((await writer.query(window)).attempts,0)
+  // Body markers in tool arguments and replies never cross the capture whitelist,
+  // and diagnostics never echo them either.
+  const agent={session:sample('privacy')}
+  const capture=createCapture(writer.push,writer.stats)
+  const logged=[], original={warn:console.warn,error:console.error}
+  console.warn=(...args)=>logged.push(args.join(' '))
+  console.error=(...args)=>logged.push(args.join(' '))
+  try {
+    capture.event(agent.session,{seq:0,time:now,type:'turn/start',data:{turn:1}})
+    capture.event(agent.session,{seq:1,time:now,type:'step/start',data:{turn:1,step:1}})
+    capture.event(agent.session,{seq:2,time:now,type:'tool/call',
+      data:{turn:1,step:1,name:'memory_search',callId:'secret-call',arguments:secret}})
+    capture.tool({agent,callId:'secret-call',name:'memory_search'},
+      {isError:false,value:{memories:[{content:secret}],mode:'keyword',fallback:false,truncated:false,
+        returnedCount:0,estimatedReturnedTokens:0},content:[secret]})
+    capture.event(agent.session,{seq:3,time:now,type:'tool/result',
+      data:{turn:1,step:1,message:{toolCallId:'secret-call',content:[secret]}}})
+  } finally { console.warn=original.warn; console.error=original.error }
+  assert.equal(logged.some(line=>line.includes(secret)),false)
+  await writer.query({...all})
+  for (const path of await readdir(dir)) assert.equal((await readFile(join(dir,path))).includes(secret),false)
+})
+
+test('V10 plugin lifecycle: plugins mount alone and together, and unmounting one leaves the others reporting', async t=>{
+  async function host(label) {
+    const dir=await mkdtemp(join(tmpdir(),'dsh-lifecycle-'+label+'-'))
+    t.after(()=>rm(dir,{recursive:true,force:true}))
+    const events={},routes={},tools={},effects=[]
+    const sub=extra=>Object.assign(extra,{effect(fn){const off=fn();if(typeof off==='function')effects.push(off)}})
+    const session={id:'life',header:{},isOwnSeq:()=>true}
+    const ctx={
+      baseUrl:'http://127.0.0.1',
+      on:(name,cb)=>{ (events[name] ??= []).push(cb) },
+      effect:fn=>{ const off=fn(); if(typeof off==='function') effects.push(off) },
+      inject:(keys,fn)=>{
+        if(keys.includes('webServer')) fn(sub({webServer:{register:r=>{routes[r.path]=r;return()=>{delete routes[r.path]}},getOrigin:()=>''}}))
+        else fn(sub({sessionProjections:{onEventChanged:()=>()=>{}}}))
+      },
+      get:()=>({}), sessions:{get:id=>id==='life'?session:undefined},
+      sessionProjections:{snapshot:()=>({values:{}}),onEventChanged:()=>()=>{}},
+      llm:{resolveModelInfo:async()=>({}),stream:async function*(){yield{type:'finish',reason:{kind:'stop'}}}},
+      tokenMeter:{estimateMessage:()=>4},
+      tools:{register:tool=>{tools[tool.name]=tool;return()=>{delete tools[tool.name]}}},
+      systemPrompt:{section:()=>()=>{}},
+    }
+    const paths={memory:join(dir,'memory.sqlite3'),routing:join(dir,'routing.sqlite3'),obs:join(dir,'observability.sqlite3')}
+    const mounted={}
+    t.after(async()=>{ for(const name of Object.keys(mounted).reverse()) await unmount(name)
+      async function unmount(plugin){ for(const off of (mounted[plugin]??[]).reverse()) await off(); mounted[plugin]=[] } })
+    return {dir,ctx,events,routes,tools,paths,
+      mount(name){
+        const before=effects.length
+        if(name==='observability') apply(ctx,settings({databasePath:paths.obs}))
+        if(name==='memory') memoryApply(ctx,{databasePath:paths.memory,embedding:{
+          provider:'openai-compatible',baseUrl:'http://embedding.invalid/v1',model:'fixture',dimensions:2,revision:'1'}})
+        if(name==='routing') routingApply(ctx,{routes:[{provider:'local',model:'a',tier:'cheap',local:true,contextWindow:16000}],
+          databasePath:paths.routing,logFile:join(dir,'audit.jsonl')})
+        mounted[name]=effects.slice(before)
+      },
+      async unmount(name){ for(const off of (mounted[name]??[]).reverse()) await off(); mounted[name]=[] }}
+  }
+  // Each plugin runs on its own, with its own SQLite file.
+  for(const name of ['memory','routing','observability']){
+    const h=await host(name)
+    h.mount(name)
+    const key={memory:'memory',routing:'routing',observability:'obs'}[name]
+    assert.equal(h.paths[key].startsWith(h.dir),true)
+    if(name==='memory'){ assert.ok(h.tools.memory_search); assert.ok(h.routes['/memory-status/session']) }
+    if(name==='routing'){ assert.ok(h.tools.select_subagent_model); assert.ok(h.routes['/model-routing/state']) }
+    if(name==='observability') assert.ok(h.routes['/observability/status'])
+    if(name==='memory') assert.equal(existsSync(h.paths.memory),true)
+    await h.unmount(name)
+    assert.deepEqual(Object.keys(h.tools),[])
+    assert.deepEqual(Object.keys(h.routes),[])
+  }
+  // All three share one host context but keep three independent SQLite files.
+  const h=await host('all')
+  h.mount('memory'); h.mount('routing'); h.mount('observability')
+  assert.ok(h.tools.memory_search&&h.tools.select_subagent_model)
+  assert.ok(h.routes['/memory-status/session']&&h.routes['/model-routing/state']&&h.routes['/observability/status'])
+  // Unmounting routing must not take memory or observability down with it.
+  await h.unmount('routing')
+  assert.equal(h.tools.select_subagent_model,undefined)
+  assert.equal(h.routes['/model-routing/state'],undefined)
+  assert.ok(h.tools.memory_search&&h.routes['/memory-status/session']&&h.routes['/observability/status'])
+  await h.unmount('memory'); await h.unmount('observability')
+})
+
+test('memory recall spans keep zero-hit, tool-error and not-captured states distinct', async t => {
+  const {config}=await fixture(t)
+  const writer=createWriter(config)
+  t.after(()=>writer.close())
+  const capture=createCapture(writer.push,writer.stats)
+  const s=sample('recall'), agent={session:s}, now=Date.now()
+  capture.event(s,{seq:0,time:now,type:'turn/start',data:{turn:1}})
+  capture.event(s,{seq:1,time:now,type:'step/start',data:{turn:1,step:1}})
+  const call=(callId,value,error)=>{
+    const result=error?{isError:true,error:{message:'private body',info:{code:'NETWORK'}}}:{isError:false,value}
+    capture.tool({agent,callId,name:'memory_search'},result)
+  }
+  call('zero',{memories:[],mode:'keyword',fallback:false,truncated:false,returnedCount:0,estimatedReturnedTokens:0})
+  // The plain tool/result event must not overwrite the zero state recorded above.
+  capture.event(s,{seq:2,time:now,type:'tool/result',data:{turn:1,step:1,message:{toolCallId:'zero'}}})
+  call('error',null,true)
+  call('uncaptured',{memories:undefined})
+  const rows=(await writer.query({...all,view:'timeline',sid:'recall'})).rows.filter(r=>r.kind==='tool')
+  const by=Object.fromEntries(rows.map(r=>[r.call,r]))
+  assert.equal(by.zero.status,'zero')
+  assert.equal(by.zero.hits,0)
+  assert.equal(by.zero.mode,'keyword')
+  assert.equal(by.zero.truncated,false)
+  assert.equal(by.zero.estimatedTokens,0)
+  assert.equal(by.error.status,'error')
+  assert.equal(by.error.failure.code,'NETWORK')
+  assert.equal(by.uncaptured.status,'not-captured')
+  assert.equal(by.uncaptured.hits,undefined)
 })
