@@ -59,6 +59,7 @@ window.__ModuleLoader__.load({
           'tokens '+fmt(r.usage?.totalTokens)]
         if (r.usage) parts.push('Input '+fmt(r.usage.inputTokens),'Output '+fmt(r.usage.outputTokens),
           'Cache read '+fmt(r.usage.cacheReadTokens),'Cache write '+fmt(r.usage.cacheWriteTokens),'Reasoning '+fmt(r.usage.reasoningTokens))
+        if (r.usage?.conflict?.length) parts.push('conflict: '+r.usage.conflict.join(', '))
         if (r.cost) parts.push(r.cost.amount+' '+r.cost.currency+' · '+r.cost.source)
         if (r.failure) parts.push(r.failure.code)
         return parts.join(' · ')

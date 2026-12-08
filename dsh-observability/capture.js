@@ -19,15 +19,35 @@ function failure(facts) {
 function pair(value) {
   return { provider: identifier(value?.provider), model: identifier(value?.model, true) }
 }
+const usageFields = ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens']
 function usageOf(raw) {
   if (raw == null) return undefined
   const usage = {}
-  for (const k of ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens']) {
+  for (const k of usageFields) {
     if (count(raw[k]) !== undefined) usage[k] = raw[k]
   }
   if (usage.inputTokens === undefined && usage.outputTokens === undefined && usage.totalTokens === undefined) return undefined
+  return usage
+}
+// Merge top-level usage with the single most-recent stream snapshot. Top-level
+// fields win; conflicting fields are recorded; total is derived (and flagged)
+// only once both inputs and outputs are known after the merge.
+function mergeUsage(top, snap) {
+  if (!top && !snap) return undefined
+  const usage = {}
+  const conflict = []
+  for (const k of usageFields) {
+    if (top?.[k] !== undefined) {
+      usage[k] = top[k]
+      if (snap?.[k] !== undefined && snap[k] !== top[k]) conflict.push(k)
+    } else if (snap?.[k] !== undefined) {
+      usage[k] = snap[k]
+    }
+  }
+  if (conflict.length) usage.conflict = conflict
   if (usage.totalTokens === undefined && usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
     usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+    usage.totalEstimated = true
   }
   return usage
 }
@@ -38,12 +58,13 @@ function chargeOf(rawCost) {
     ? { amount: rawCost.amount, currency: rawCost.currency, source: 'provider' } : undefined
 }
 function settle(data, type, live, requested) {
-  let usage = usageOf(data.usage), cost = chargeOf(data.usage?.cost), finish, failureInfo
+  const top = usageOf(data.usage)
+  let cost = chargeOf(data.usage?.cost), finish, failureInfo, snap
   const stream = Array.isArray(data.stream) ? data.stream : []
-  for (let i = stream.length - 1; i >= 0 && (!usage || !finish || cost === undefined); --i) {
+  for (let i = stream.length - 1; i >= 0 && (snap === undefined || !finish || cost === undefined); --i) {
     const chunk = stream[i].chunk
     if (chunk?.type === 'usage') {
-      if (!usage) usage = usageOf(chunk.usage)
+      if (snap === undefined) snap = usageOf(chunk.usage)
       if (cost === undefined) cost = chargeOf(chunk.usage?.cost)
     }
     if (!finish && chunk?.type === 'finish') {
@@ -51,6 +72,7 @@ function settle(data, type, live, requested) {
       if (finish === 'error') failureInfo = failure(chunk.reason?.failure)
     }
   }
+  const usage = mergeUsage(top, snap)
   const firstChunkAt = count(stream[0]?.time ?? stream[0]?.time0)
   const started = live?.start
   const reported = type === 'assistant/message' ? pair(data.message?.source) : {}

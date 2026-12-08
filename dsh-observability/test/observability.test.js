@@ -213,3 +213,124 @@ test('model call and first chunk latency percentiles are computed independently'
   assert.deepEqual(q.firstChunk,{p50:50,p95:50,samples:1})
   assert.equal(q.turnSamples,0)
 })
+
+// --- V05: field-level usage merge ---
+test('V05 standard sample: top total + stream input/output merge to 10/2/12 with estimate',async t=>{
+  const {config}=await fixture(t), writer = createWriter(config)
+  t.after(()=>writer.close())
+  const c = createCapture(writer.push,writer.stats), s = sample('merge')
+  const now=Date.now()
+  const ev=(seq,type,data,session=s)=>c.event(session,{seq,time:now+seq,type,data})
+  ev(0,'turn/start',{turn:1}); ev(1,'step/start',{turn:1,step:1})
+  ev(2,'request/header',{header:{config:{provider:'mock',model:'fixture'}}})
+  ev(3,'assistant/message',{turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},
+    usage:{totalTokens:12},
+    stream:[{type:'chunk',time:now+3,chunk:{type:'usage',usage:{inputTokens:10,outputTokens:2,totalTokens:12}}}]})
+  ev(4,'step/end',{turn:1,step:1}); ev(5,'turn/end',{turn:1,reason:{kind:'completed'}})
+  const {rows}=await writer.query({...all,view:'timeline',sid:'merge'})
+  const m=rows.find(r=>r.kind==='model')
+  assert.deepEqual(m.usage,{inputTokens:10,outputTokens:2,totalTokens:12})
+  const q=await writer.query({...all,view:'overview'})
+  assert.equal(q.attempts,1); assert.equal(q.usageKnown,1); assert.equal(q.costKnown,1)
+  assert.ok(Math.abs(q.costs['USD estimate']-0.000014)<1e-12)
+})
+
+test('V05 explicit zero wins over stream and is recorded as a conflict',async t=>{
+  const {config}=await fixture(t), writer = createWriter(config)
+  t.after(()=>writer.close())
+  const c = createCapture(writer.push,writer.stats), s = sample('zero')
+  const now=Date.now()
+  const ev=(seq,type,data,session=s)=>c.event(session,{seq,time:now+seq,type,data})
+  ev(0,'turn/start',{turn:1}); ev(1,'step/start',{turn:1,step:1})
+  ev(2,'request/header',{header:{config:{provider:'mock',model:'fixture'}}})
+  ev(3,'assistant/message',{turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},
+    usage:{inputTokens:0,outputTokens:0},
+    stream:[{type:'chunk',time:now+3,chunk:{type:'usage',usage:{inputTokens:10,outputTokens:2,totalTokens:12}}}]})
+  ev(4,'step/end',{turn:1,step:1}); ev(5,'turn/end',{turn:1,reason:{kind:'completed'}})
+  const {rows}=await writer.query({...all,view:'timeline',sid:'zero'})
+  const m=rows.find(r=>r.kind==='model')
+  assert.equal(m.usage.inputTokens,0)
+  assert.equal(m.usage.outputTokens,0)
+  assert.equal(m.usage.totalTokens,12)
+  assert.deepEqual(m.usage.conflict,['inputTokens','outputTokens'])
+})
+
+test('V05 partial overlap derives total and flags totalEstimated',async t=>{
+  const {config}=await fixture(t), writer = createWriter(config)
+  t.after(()=>writer.close())
+  const c = createCapture(writer.push,writer.stats), s = sample('partial')
+  const now=Date.now()
+  const ev=(seq,type,data,session=s)=>c.event(session,{seq,time:now+seq,type,data})
+  ev(0,'turn/start',{turn:1}); ev(1,'step/start',{turn:1,step:1})
+  ev(2,'request/header',{header:{config:{provider:'mock',model:'fixture'}}})
+  ev(3,'assistant/message',{turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},
+    usage:{inputTokens:120},
+    stream:[{type:'chunk',time:now+3,chunk:{type:'usage',usage:{outputTokens:5}}}]})
+  ev(4,'step/end',{turn:1,step:1}); ev(5,'turn/end',{turn:1,reason:{kind:'completed'}})
+  const {rows}=await writer.query({...all,view:'timeline',sid:'partial'})
+  const m=rows.find(r=>r.kind==='model')
+  assert.equal(m.usage.inputTokens,120)
+  assert.equal(m.usage.outputTokens,5)
+  assert.equal(m.usage.totalTokens,125)
+  assert.equal(m.usage.totalEstimated,true)
+  assert.equal(m.usage.conflict,undefined)
+})
+
+test('V05 repeated identical stream snapshots are taken once, not accumulated',async t=>{
+  const {config}=await fixture(t), writer = createWriter(config)
+  t.after(()=>writer.close())
+  const c = createCapture(writer.push,writer.stats), s = sample('dup')
+  const now=Date.now()
+  const ev=(seq,type,data,session=s)=>c.event(session,{seq,time:now+seq,type,data})
+  ev(0,'turn/start',{turn:1}); ev(1,'step/start',{turn:1,step:1})
+  ev(2,'request/header',{header:{config:{provider:'mock',model:'fixture'}}})
+  ev(3,'assistant/message',{turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},
+    stream:[
+      {type:'chunk',time:now+1,chunk:{type:'usage',usage:{inputTokens:10,outputTokens:2,totalTokens:12}}},
+      {type:'chunk',time:now+3,chunk:{type:'usage',usage:{inputTokens:10,outputTokens:2,totalTokens:12}}},
+    ]})
+  ev(4,'step/end',{turn:1,step:1}); ev(5,'turn/end',{turn:1,reason:{kind:'completed'}})
+  const {rows}=await writer.query({...all,view:'timeline',sid:'dup'})
+  const m=rows.find(r=>r.kind==='model')
+  assert.deepEqual(m.usage,{inputTokens:10,outputTokens:2,totalTokens:12})
+})
+
+test('V05 costs group by currency and source independently',async t=>{
+  const {config}=await fixture(t), writer = createWriter(config)
+  t.after(()=>writer.close())
+  const c = createCapture(writer.push,writer.stats), s = sample('fx')
+  const now=Date.now()
+  const ev=(seq,type,data,session=s)=>c.event(session,{seq,time:now+seq,type,data})
+  ev(0,'turn/start',{turn:1}); ev(1,'step/start',{turn:1,step:1})
+  ev(2,'request/header',{header:{config:{provider:'mock',model:'fixture'}}})
+  ev(3,'assistant/message',{turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},
+    stream:[{type:'chunk',time:now+3,chunk:{type:'usage',usage:{inputTokens:10,outputTokens:2,cost:{amount:0.25,currency:'EUR'}}}}]})
+  ev(4,'step/end',{turn:1,step:1}); ev(5,'turn/end',{turn:1,reason:{kind:'completed'}})
+  ev(6,'turn/start',{turn:2}); ev(7,'step/start',{turn:2,step:1})
+  ev(8,'request/header',{header:{config:{provider:'mock',model:'fixture'}}})
+  ev(9,'assistant/message',{turn:2,step:1,message:{source:{provider:'mock',model:'fixture'}},
+    usage:{inputTokens:10,outputTokens:2}})
+  ev(10,'step/end',{turn:2,step:1}); ev(11,'turn/end',{turn:2,reason:{kind:'completed'}})
+  const q=await writer.query({...all,view:'overview'})
+  assert.equal(q.costKnown,2)
+  assert.deepEqual(Object.keys(q.costs).sort(),['EUR provider','USD estimate'])
+  assert.ok(Math.abs(q.costs['EUR provider']-0.25)<1e-12)
+  assert.ok(Math.abs(q.costs['USD estimate']-0.000014)<1e-12)
+})
+
+test('V05 duplicate event delivery does not double usage',async t=>{
+  const {config}=await fixture(t), writer = createWriter(config)
+  t.after(()=>writer.close())
+  const c = createCapture(writer.push,writer.stats), s = sample('repeat')
+  const now=Date.now()
+  const ev=(seq,type,data,session=s)=>c.event(session,{seq,time:now+seq,type,data})
+  ev(0,'turn/start',{turn:1}); ev(1,'step/start',{turn:1,step:1})
+  ev(2,'request/header',{header:{config:{provider:'mock',model:'fixture'}}})
+  const msg={turn:1,step:1,message:{source:{provider:'mock',model:'fixture'}},usage:{inputTokens:10,outputTokens:2}}
+  ev(3,'assistant/message',msg)
+  ev(3,'assistant/message',msg)
+  ev(4,'step/end',{turn:1,step:1}); ev(5,'turn/end',{turn:1,reason:{kind:'completed'}})
+  const q=await writer.query({...all,view:'overview'})
+  assert.equal(q.attempts,1)
+  assert.equal(q.tokens.total,12)
+})
