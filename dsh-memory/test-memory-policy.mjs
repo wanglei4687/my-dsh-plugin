@@ -105,9 +105,14 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   assert.equal(fallback.fallback, true)
   assert.equal(fallback.mode, 'keyword')
   assert.ok(fallback.memories.length)
+  assert.equal(fallback.returnedCount, fallback.memories.length)
+  assert.ok(fallback.estimatedReturnedTokens > 0)
   await assert.rejects(search({ mode: 'semantic' }), /failed to embed/)
   await assert.rejects(save('failed write', 'global'), /failed to embed/)
-  assert.deepEqual((await search({ mode: 'keyword', query: 'nonexistent' })).memories, [])
+  const zero = await search({ mode: 'keyword', query: 'nonexistent' })
+  assert.deepEqual(zero.memories, [])
+  assert.equal(zero.returnedCount, 0)
+  assert.equal(zero.estimatedReturnedTokens, 0)
 
   const route = h.routes['/memory-status/web']
   const req = new Request('http://localhost/memory-status/web')

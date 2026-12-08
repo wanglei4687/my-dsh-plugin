@@ -246,7 +246,11 @@ function buildSearchResult(rows, budget = RESULT_BUDGET) {
     }
     memories.push(item)
   }
-  return { memories, truncated }
+  // Search diagnostics: counts and a rough token estimate of what is actually
+  // returned. The estimate is computed from the rendered payload, so a
+  // zero-hit result reports 0 rather than a fixed overhead.
+  const text = memories.length ? renderSearch(null, { memories, truncated }).map(r => String(r.text ?? '')).join('') : ''
+  return { memories, truncated, returnedCount: memories.length, estimatedReturnedTokens: Math.ceil(text.length / 4) }
 }
 
 function renderSearch(_args, value) {
@@ -776,6 +780,8 @@ export function apply(ctx, rawConfig) {
             mode: { type: 'string' },
             fallback: { type: 'boolean' },
             truncated: { type: 'boolean' },
+            returnedCount: { type: 'integer', description: 'Number of memories returned (0 = zero hits).' },
+            estimatedReturnedTokens: { type: 'integer', description: 'Rough token estimate of the rendered payload; 0 for zero hits.' },
           },
           required: ['memories', 'truncated'],
           additionalProperties: false,
