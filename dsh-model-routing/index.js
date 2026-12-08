@@ -65,7 +65,9 @@ export function apply(ctx, raw = {}) {
   })
   async function persist(data) {
     const db = await store()
-    db.insert({ time: new Date().toISOString(), policyId, id: randomUUID(), ...data })
+    const id = data.id ?? randomUUID()
+    db.insert({ time: new Date().toISOString(), policyId, ...data, id })
+    return id
   }
   async function record(data) {
     try { await persist(data) } catch (error) { console.warn('Model routing audit write failed:', error.message) }
@@ -292,11 +294,15 @@ export function apply(ctx, raw = {}) {
       }
       const rejected = []
       const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal, undefined, rejected)
+      const jevLogicalId = randomUUID()
       const decision = await pickRoute(pool, req, config.jev === true, async () => {
         const credentials = ctx.get('credentials')
         if (credentials) return (await credentials.resolve('OPENROUTER_API_KEY'))?.value
         return process.env.OPENROUTER_API_KEY
-      }, exec.signal)
+      }, exec.signal, fetch, async dispatch => {
+        await persist({ kind: 'auxiliary', purpose: 'model-decision', logicalId: jevLogicalId,
+          sessionId: exec.agent?.session?.id ?? null, ...dispatch })
+      })
       // Diagnose the task→model pin relative to the configured routes and the
       // resolved pool so the delegation detail can explain any override.
       const requestedModel = taskModelTarget(config, args.task)
@@ -310,16 +316,21 @@ export function apply(ctx, raw = {}) {
         else pinStatus = rejected.find(r => r.provider === requestedModel.provider && r.model === requestedModel.model)?.reason
           ?? 'pin-not-configured'
       }
-      const output = { reason: decision.reason, route: pair(decision.route),
-        ...(pinStatus ? { pinStatus } : {}) }
       const recommendationId = decision.route ? randomUUID() : null
+      const decisionEventId = randomUUID()
+      const output = { reason: decision.reason, route: pair(decision.route), policyId, recommendationId,
+        decisionEventId, verdict: 'pending', task: args.summary.slice(0, 120),
+        ...(exec.callId ? { toolCallId: exec.callId } : {}),
+        ...(Number.isFinite(decision.decisionCostUsd) ? { decisionCostUsd: decision.decisionCostUsd } : {}),
+        ...(pinStatus ? { pinStatus } : {}) }
       if (recommendationId) {
         output.descriptionPrefix = '[route-' + recommendationId + ']'
       }
-      await persist({ recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation', task: args.task,
-        summary: args.summary.slice(0, 120), ...output,
-        rejected, requestedModel,
-        toolCallId: exec.callId ?? null, sessionId: exec.agent?.session?.id ?? null, decisionCostUsd: decision.decisionCostUsd ?? null })
+      // The digest is capped at 120 characters here and in the persisted row;
+      // the observability projection only keeps identifiers, never this text.
+      await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation',
+        summary: output.task, ...output, task: args.task, rejected, requestedModel,
+        sessionId: exec.agent?.session?.id ?? null })
       return output
     },
   }))

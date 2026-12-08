@@ -141,6 +141,20 @@ test('delegations returns failed selections as not-delegated with rejection reas
   assert.equal(ok.childSessionId, 'child')
 })
 
+test('delegations keeps the decision identity and routing decision cost without feedback', async t => {
+  const f = await fixture(t)
+  const store = await f.open()
+  store.insert({ id: 'rec-d', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-d', task: 'edit', summary: 'Edit', reason: 'jev', route: { provider: 'cloud', model: 'b' },
+    policyId: 'pol-d', toolCallId: 'call-d', decisionCostUsd: 0.0042, verdict: 'pending' })
+  const [d] = store.state({ sessionId: 'parent' }).delegations
+  assert.equal(d.eventId, 'rec-d')
+  assert.equal(d.toolCallId, 'call-d')
+  assert.equal(d.policyId, 'pol-d')
+  assert.equal(d.decisionCostUsd, 0.0042)
+  assert.equal(d.verdict, null)
+})
+
 test('delegations returns the specified model and the latest outcome verdict', async t => {
   const f = await fixture(t)
   const store = await f.open()

@@ -102,6 +102,8 @@ function delegations(db, sessionId) {
       pinStatus: recommendation.pinStatus ?? null,
       time: rec.time ?? recommendation.time ?? null,
       policyId: recommendation.policyId ?? null,
+      toolCallId: recommendation.toolCallId ?? null,
+      decisionCostUsd: Number.isFinite(recommendation.decisionCostUsd) ? recommendation.decisionCostUsd : null,
       status,
       childSessionId: start?.sessionId ?? lastTurn?.sessionId ?? null,
       childRequestedModel: start?.requested ?? null,

@@ -119,7 +119,7 @@ export function shadowRequirements(options, localOnly, estimateInput) {
     images, localOnly, tools: Boolean(options.tools?.length) }
 }
 
-export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch) {
+export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch, record) {
   signal?.throwIfAborted()
   const pinned = taskPin(pool, args.task, args.taskModel)
   if (pinned) return { reason: 'task-rule', route: pinned }
@@ -127,6 +127,7 @@ export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch
   if (!rule) return { reason: 'no-eligible-route', route: null }
   const candidates = pool.filter(r => r.tier === rule.tier)
   if (!useJev || args.localOnly || candidates.length < 2) return { reason: 'tier-rule', route: rule }
+  const note = async fields => { try { await record?.(fields) } catch { /* diagnostics never block routing */ } }
   try {
     const key = await getKey()
     if (!key) return { reason: 'jev-key-unavailable', route: rule }
@@ -147,10 +148,17 @@ export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch
     signal?.throwIfAborted()
     const confident = selected && answer.type === 'choice' && Number.isFinite(answer.confidence)
       && answer.confidence >= 0.7 && answer.confidence <= 1
-    return { reason: confident ? 'jev' : 'jev-uncertain', route: confident ? selected : rule,
+    const result = { reason: confident ? 'jev' : 'jev-uncertain', route: confident ? selected : rule,
       decisionCostUsd: body.usage?.cost ?? null }
+    // The remote classifier is one auxiliary dispatch: record it separately from
+    // the model attempt it informs, so a shadow proposal never looks like a call.
+    await note({ attempt: 1, dispatched: { provider: 'openrouter', model: 'typesafe/jev-1.14' },
+      outcome: result.reason })
+    return result
   } catch {
     signal?.throwIfAborted()
+    await note({ attempt: 1, dispatched: { provider: 'openrouter', model: 'typesafe/jev-1.14' },
+      outcome: 'jev-unavailable' })
     return { reason: 'jev-unavailable', route: rule }
   }
 }

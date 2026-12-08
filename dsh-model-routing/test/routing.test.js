@@ -227,6 +227,24 @@ test('Jev receives bounded choices, handles uncertainty, and skips private tasks
   assert.equal(count, 3)
 })
 
+test('Jev dispatch is recorded as one auxiliary attempt, and skipped dispatches record nothing', async () => {
+  const other = { ...strong, model: 'c' }
+  const rows = []
+  const record = async fields => rows.push(fields)
+  const decide = send => pickRoute([strong, other], args, true, async () => 'test', undefined, send, record)
+  const chosen = await decide(async () => Response.json({ answers: { route: { type: 'choice', choice: 'candidate_1', confidence: .9 } } }))
+  assert.equal(chosen.reason, 'jev')
+  assert.deepEqual(rows, [{ attempt: 1, dispatched: { provider: 'openrouter', model: 'typesafe/jev-1.14' }, outcome: 'jev' }])
+  const offline = await decide(async () => { throw Error('offline') })
+  assert.equal(offline.reason, 'jev-unavailable')
+  assert.deepEqual(rows.at(-1), { attempt: 1, dispatched: { provider: 'openrouter', model: 'typesafe/jev-1.14' }, outcome: 'jev-unavailable' })
+  const before = rows.length
+  await pickRoute([strong], args, true, async () => 'test', undefined, async () => { throw Error('must not send') }, record)
+  await pickRoute([strong, other], { ...args, localOnly: true }, true, async () => 'test', undefined,
+    async () => { throw Error('must not send') }, record)
+  assert.equal(rows.length, before) // no dispatch, no auxiliary record
+})
+
 test('taskModel pin resolves a task to its model regardless of tier', async () => {
   const other = { ...strong, model: 'c', tier: 'cheap' }
   const decide = () => pickRoute([strong, other], { ...args, task: 'plan', taskModel: { plan: 'cloud/c' } },
@@ -438,8 +456,10 @@ test('failed selection records per-candidate rejection reasons', async t => {
   const f = await fixture(t)
   const result = await f.tool.execute({ ...args, images: true }, { agent: { session: f.root } })
   assert.equal(result.route, null)
+  assert.ok(result.decisionEventId, 'decisionEventId is returned even with no eligible route')
   const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
   assert.ok(rec, 'delegation-recommendation row should exist')
+  assert.equal(rec.id, result.decisionEventId, 'persisted record id is the decisionEventId')
   assert.equal(rec.reason, 'no-eligible-route')
   assert.ok(Array.isArray(rec.rejected), 'rejected should be an array')
   const textModel = rec.rejected.find(r => r.provider === 'cloud' && r.model === 'b')
@@ -520,4 +540,58 @@ test('outcome endpoint rejects invalid verdicts and unknown recommendation ids',
   assert.equal(invalid.status, 400)
   const unknown = await f.postOutcome({ recommendationId: 'missing', verdict: 'accepted' })
   assert.equal(unknown.status, 404)
+})
+
+test('V07 auxiliary attempts are independent records; no replay after output, and shadow adds no attempt or cost', async t => {
+  // 429 before the first chunk retries the next candidate as a second, independently recorded attempt.
+  const f = await fixture(t, { routeAuxiliary: true }, o => o.model === 'a' ? [failure] : [stop])
+  await f.run({ sessionId: 'root', purpose: 'session-title', messages: [] })
+  const attempts = (await f.records()).filter(r => r.kind === 'auxiliary')
+  assert.equal(attempts.length, 2)
+  assert.equal(new Set(attempts.map(r => r.logicalId)).size, 1)
+  assert.deepEqual(attempts.map(r => r.attempt), [1, 2])
+  assert.deepEqual(attempts.map(r => [r.dispatched.provider, r.dispatched.model]), [['local', 'a'], ['cloud', 'b']])
+  assert.deepEqual(attempts.map(r => r.outcome), ['error', 'stop'])
+  assert.deepEqual(attempts.map(r => r.retry), [true, false])
+  assert.ok(attempts.every(r => Number.isFinite(r.elapsedMs)))
+  // Same logical id and session, but the dispatches are distinct records.
+  assert.ok(attempts.every(r => r.sessionId === 'root' && r.purpose === 'session-title'))
+  assert.notDeepEqual(attempts[0].dispatched, attempts[1].dispatched)
+
+  // A 5xx after the first chunk is not replayed: one record, one dispatch.
+  const after = await fixture(t, { routeAuxiliary: true },
+    () => [{ type: 'text-delta', text: 'partial' }, { type: 'finish', reason: { kind: 'error', failure: { status: 500 } } }])
+  await after.run({ sessionId: 'root', purpose: 'compaction', messages: [] })
+  const afterRows = (await after.records()).filter(r => r.kind === 'auxiliary')
+  assert.equal(afterRows.length, 1)
+  assert.equal(afterRows[0].attempt, 1)
+  assert.equal(afterRows[0].retry, false)
+  assert.equal(afterRows[0].outcome, 'error')
+  assert.equal(after.calls.length, 1)
+
+  // A tool delta before the failure also forbids replay.
+  const toolFault = await fixture(t, { routeAuxiliary: true },
+    () => [{ type: 'tool-call-delta' }, { type: 'finish', reason: { kind: 'error', failure: { status: 503 } } }])
+  await toolFault.run({ sessionId: 'root', purpose: 'session-title', messages: [] })
+  assert.equal(toolFault.calls.length, 1)
+  const toolRows = (await toolFault.records()).filter(r => r.kind === 'auxiliary')
+  assert.equal(toolRows.length, 1)
+  assert.equal(toolRows[0].retry, false)
+
+  // User cancellation: one attempt, no replay.
+  const aborted = await fixture(t, { routeAuxiliary: true }, () => [{ type: 'finish', reason: { kind: 'aborted' } }])
+  await aborted.run({ sessionId: 'root', purpose: 'compaction', messages: [] })
+  assert.equal(aborted.calls.length, 1)
+  assert.equal((await aborted.records()).filter(r => r.kind === 'auxiliary')[0].outcome, 'aborted')
+
+  // Shadow is a hypothetical observation only: the original request runs once,
+  // and the shadow row carries no dispatched attempt or charge.
+  const shadow = await fixture(t)
+  const view = { provider: 'original', model: 'x', messages: [{ content: 'body' }] }
+  await Promise.all([shadow.run(view), shadow.run(view)])
+  const shadowRows = await shadow.records()
+  assert.equal(shadowRows.length, 2)
+  assert.ok(shadowRows.every(r => r.kind === 'shadow'))
+  assert.ok(shadowRows.every(r => r.attempt === undefined && r.dispatched === undefined && r.cost === undefined))
+  assert.equal(shadow.calls.length, 2) // exactly the two original forwards, no shadow dispatch
 })
