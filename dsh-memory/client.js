@@ -132,6 +132,8 @@ window.__ModuleLoader__.load({
       hint_cannot_connect: "Check the database path and file permissions.",
       hint_awaiting_init: 'The plugin initializes the database on startup.',
       last_successful_read: 'Last successful read at {time}',
+      conflict_groups: 'Conflict groups',
+      conflict_hint: '{count} group(s) have multiple active versions — resolve with memory_restore + rollback: true',
     }
 
     const OK = 'var(--dsw-alias-success, #30a46c)'
@@ -474,6 +476,11 @@ window.__ModuleLoader__.load({
             ? h('div', { style: { fontSize: '13px', opacity: .7 } }, t('no_memories'))
             : null,
 
+          Array.isArray(snap?.conflictGroups) && snap.conflictGroups.length
+            ? h('div', { style: { fontSize: '13px', color: WARN, padding: '8px 10px', borderRadius: '6px', border: `1px solid ${WARN}` } },
+                t('conflict_groups') + ' · ' + interp(t('conflict_hint'), { count: snap.conflictGroups.length }))
+            : null,
+
           h('div', { style: { fontWeight: 600, fontSize: '13px', marginTop: '6px' } }, t('runtime_checks')),
           checks.map((c, i) => renderCheck(c, i)),
 
@@ -481,13 +488,13 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function Dashboard({ webOrigin }) {
+      function Dashboard() {
         const openPage = () => {
-          if (typeof window.open !== 'function' || !webOrigin) return
-          window.open(webOrigin + '/memory-status/dashboard', '_blank', 'noopener,noreferrer')
+          if (typeof window.open !== 'function') return
+          window.open('/memory-status/dashboard', '_blank', 'noopener,noreferrer')
         }
         return h('section', null,
-          h('button', { type: 'button', style: btnStyle, disabled: !webOrigin, onClick: openPage },
+          h('button', { type: 'button', style: btnStyle, onClick: openPage },
             t('open_dashboard')))
       }
 
@@ -528,7 +535,7 @@ window.__ModuleLoader__.load({
             ),
           ),
 
-          h(Dashboard, { webOrigin: snap?.webOrigin }),
+          h(Dashboard),
           h(StatusBody, { snap, error, expanded, setExpanded }),
         )
       }
@@ -576,7 +583,7 @@ window.__ModuleLoader__.load({
             ),
           ),
 
-          h(Dashboard, { webOrigin: act?.webOrigin }),
+          h(Dashboard),
           error ? h('div', { style: { fontSize: '13px', color: FAIL } }, t('cannot_reach') + ' · ' + error) : null,
 
           h('div', { style: { fontWeight: 600, fontSize: '13px' } }, t('this_conversation')),

@@ -96,6 +96,8 @@
     "hint_cannot_connect": "请检查数据库路径和文件访问权限。",
     "hint_awaiting_init": "插件启用时会初始化数据库。",
     "last_successful_read": "上次成功读取 {time}",
+    "conflict_groups": "冲突组",
+    "conflict_hint": "{count} 组存在多个有效版本 — 使用 memory_restore + rollback: true 解决",
     "close_dashboard": "关闭看板",
     "filter": "筛选记忆",
     "project": "项目",

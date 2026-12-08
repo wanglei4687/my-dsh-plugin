@@ -1,12 +1,13 @@
 // Exercise the real plugin and SQLite store with deterministic embeddings.
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
 import { DatabaseSync } from 'node:sqlite'
 import { apply } from './index.js'
+import { openStore } from './storage-sqlite.js'
 
 test('memory policy, project boundaries, migration and dashboard routes', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'memory-policy-'))
@@ -49,7 +50,9 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   h.close()
   // Recreate the v1 on-disk shape around a populated record.
   const legacy = new DatabaseSync(databasePath)
-  for (const col of ['supersedes_id', 'source_message_id', 'source_type'])
+  legacy.exec('DROP INDEX IF EXISTS lineage')
+  legacy.exec('DROP INDEX IF EXISTS memories_lineage')
+  for (const col of ['supersedes_id', 'source_message_id', 'source_type', 'lineage_id'])
     legacy.exec('ALTER TABLE dsh_memories DROP COLUMN ' + col)
   legacy.exec('PRAGMA user_version=1')
   legacy.close()
@@ -120,8 +123,13 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   const page = await response.json()
   assert.equal(page.memories.find(m => m.id === replaced.id).sourceMessageId, 'message-a')
   const dashRoute = h.routes['/memory-status/dashboard']
-  assert.equal(dashRoute.auth, 'anonymous')
-  const dash = await dashRoute.resource(new Request('http://localhost/memory-status/dashboard'))
+  assert.equal(dashRoute.auth, 'required')
+  for (const peer of [undefined, { principal: { kind: 'agent' } }]) {
+    const denied = await dashRoute.resource(new Request('http://localhost/memory-status/dashboard'), peer)
+    assert.equal(denied.status, 403)
+    assert.equal(await denied.text(), '')
+  }
+  const dash = await dashRoute.resource(new Request('http://localhost/memory-status/dashboard'), { principal: { kind: 'owner' } })
   assert.equal(dash.status, 200)
   assert.match(dash.headers.get('content-type'), /text\/html/)
   assert.equal(dash.headers.get('cache-control'), 'no-store')
@@ -459,4 +467,329 @@ test('memory session activity reports top-3 hit summaries', async t => {
   assert.equal(after.body.lastSearch.mode, 'hybrid')
   assert.equal(after.body.lastSearch.globalHits, 2)
   assert.equal(after.body.lastSearch.projectHits, 2)
+})
+
+test('lineage group restore rolls back the whole group and isolates projects (V02)', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-lineage-v02-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  function host() {
+    const tools = {}, routes = {}, events = {}, disposers = []
+    const ctx = {
+      tools: { register(tool) { tools[tool.name] = tool } },
+      systemPrompt: { section() {} },
+      effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+      on(name, callback) { events[name] = callback },
+      inject(keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
+    }
+    apply(ctx, { databasePath, embedding })
+    return { tools, routes, events, close() { for (const fn of disposers.reverse()) fn() } }
+  }
+  const h = host()
+  t.after(() => h.close())
+  function session(name) {
+    const path = join(dir, name)
+    mkdirSync(path)
+    return { agent: { session: { id: name, header: { cwd: path } } } }
+  }
+  const a = session('a'), b = session('b')
+  const call = (tool, args, ctx = a) => h.tools['memory_' + tool].execute(args, ctx)
+  const save = (content, scope, more = {}, ctx = a) => call('save', { content, scope, trigger: 'explicit', ...more }, ctx)
+  const search = (args = {}, ctx = a) => call('search', { query: 'decision', mode: 'semantic', ...args }, ctx)
+  const ids = r => r.memories.map(m => m.id).sort()
+
+  // Global A → B → C chain.
+  const A = await save('decision A', 'global')
+  const B = await save('decision B', 'global', { supersedesId: A.id })
+  const C = await save('decision C', 'global', { supersedesId: B.id })
+  assert.deepEqual(ids(await search()), [C.id])
+
+  // Rollback to A archives the active C and restores A.
+  const rbA = await call('restore', { id: A.id, rollback: true, trigger: 'explicit' })
+  assert.equal(rbA.restored, true)
+  assert.equal(rbA.rolledBack, true)
+  assert.deepEqual(rbA.superseded, [C.id])
+  assert.deepEqual(ids(await search()), [A.id])
+  assert.deepEqual(ids(await search({ archived: true })), [B.id, C.id])
+
+  // Plain restore of the archived C reports a conflict naming A.
+  const conflictC = await call('restore', { id: C.id, trigger: 'explicit' })
+  assert.equal(conflictC.restored, false)
+  assert.deepEqual(conflictC.conflict.current.map(m => m.id), [A.id])
+  assert.equal(conflictC.conflict.requested.id, C.id)
+  assert.deepEqual(ids(await search()), [A.id])
+
+  // Explicit rollback to C archives A and restores C.
+  const rbC = await call('restore', { id: C.id, rollback: true, trigger: 'explicit' })
+  assert.equal(rbC.restored, true)
+  assert.deepEqual(rbC.superseded, [A.id])
+  assert.deepEqual(ids(await search()), [C.id])
+  assert.deepEqual(ids(await search({ archived: true })), [A.id, B.id])
+
+  // Every retrieval mode sees only the active version; archived mode sees the rest.
+  for (const mode of ['semantic', 'keyword', 'hybrid']) {
+    assert.deepEqual(ids(await search({ mode })), [C.id])
+    assert.deepEqual(ids(await search({ mode, archived: true })), [A.id, B.id])
+  }
+
+  // A similar chain in another project is unaffected throughout.
+  const Ap = await save('decision A proj', 'project', {}, a)
+  const Bp = await save('decision B proj', 'project', { supersedesId: Ap.id }, a)
+  const Aq = await save('decision A proj2', 'project', {}, b)
+  const Bq = await save('decision B proj2', 'project', { supersedesId: Aq.id }, b)
+  assert.deepEqual(ids(await search({ scope: 'project' }, a)), [Bp.id])
+  assert.deepEqual(ids(await search({ scope: 'project' }, b)), [Bq.id])
+  assert.deepEqual(ids(await search({ scope: 'global' })), [C.id])
+})
+
+test('v2→v3 migration groups lineage records and hides conflict groups (V03)', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-migrate-v03-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  // Empty DB migrates straight to v3.
+  let store = openStore(databasePath)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 3)
+  assert.ok(store.db.prepare('PRAGMA table_info(dsh_memories)').all().some(c => c.name === 'lineage_id'))
+  assert.ok(store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='memories_lineage'").get())
+  store.db.close()
+
+  // Rebuild a v2-shaped database with raw SQL, then reopen to trigger migration.
+  const legacy = new DatabaseSync(databasePath)
+  legacy.exec('DROP INDEX IF EXISTS lineage')
+  legacy.exec('DROP INDEX IF EXISTS memories_lineage')
+  legacy.exec('ALTER TABLE dsh_memories DROP COLUMN lineage_id')
+  legacy.exec('PRAGMA user_version=2')
+  const ins = legacy.prepare(`INSERT INTO dsh_memories
+    (content,tags,words,tag_words,embedding,project_key,created_at,updated_at,archived_at,supersedes_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`)
+  const arch = '2024-01-01T00:00:00.000Z'
+  const now = '2024-01-02T00:00:00.000Z'
+  const emb = Buffer.alloc(8)
+  const add = (content, supersedesId, archived) =>
+    ins.run(content, '[]', 'shared', '', emb, null, now, now, archived ? arch : null, supersedesId)
+  // Chain A(1)→B(2)→C(3); branch D(4) also supersedes B; missing predecessor E(5)/F(6);
+  // double-active ancestor X(7) with active Y(8)/Z(9); isolated G(10).
+  add('chain A', null, true)
+  add('chain B', 1, true)
+  add('chain C', 2, false)
+  add('branch D', 2, true)
+  add('missing E', 999, false)
+  add('missing F', 999, false)
+  add('conflict X', null, true)
+  add('conflict Y', 7, false)
+  add('conflict Z', 7, false)
+  add('isolated G', null, false)
+  legacy.close()
+
+  store = openStore(databasePath)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 3)
+  const lineage = id => store.db.prepare('SELECT lineage_id FROM dsh_memories WHERE id=?').get(id).lineage_id
+  for (const id of [1, 2, 3, 4]) assert.equal(lineage(id), 1)
+  for (const id of [5, 6]) assert.equal(lineage(id), 5)
+  for (const id of [7, 8, 9]) assert.equal(lineage(id), 7)
+  assert.equal(lineage(10), 10)
+  store.db.close()
+
+  // Reopen is idempotent (no error, grouping unchanged).
+  store = openStore(databasePath)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 3)
+  assert.equal(store.db.prepare('SELECT lineage_id FROM dsh_memories WHERE id=3').get().lineage_id, 1)
+  store.db.close()
+
+  // Host the plugin to exercise search + web page + restore.
+  const tools = {}, routes = {}, events = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {} },
+    effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+    on(name, callback) { events[name] = callback },
+    inject(keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
+  }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+  const proj = join(dir, 'proj')
+  mkdirSync(proj)
+  const a = { agent: { session: { id: 'a', header: { cwd: proj } } } }
+  const search = (args = {}) => tools['memory_search'].execute({ query: 'shared', mode: 'keyword', ...args }, a)
+  const ids = r => r.memories.map(m => m.id).sort((x, y) => Number(x) - Number(y))
+
+  // Both double-active groups are hidden from default (non-archived) search;
+  // only the active chain tail and the isolated record surface.
+  assert.deepEqual(ids(await search({ scope: 'global' })), ['3', '10'])
+
+  // The web page lists both conflict groups (active members only).
+  const web = routes['/memory-status/web']
+  const owner = { principal: { kind: 'owner' } }
+  const page = await (await web.resource(new Request('http://localhost/memory-status/web'), owner)).json()
+  const groupIds = page.conflictGroups.map(g => g.map(m => m.id).sort()).sort()
+  assert.deepEqual(groupIds, [['5', '6'], ['8', '9']])
+
+  // Explicit rollback of the double-active ancestor resolves its group.
+  const rb = await tools['memory_restore'].execute({ id: '7', rollback: true, trigger: 'explicit' }, a)
+  assert.deepEqual(rb.superseded, ['8', '9'])
+  assert.deepEqual(ids(await search({ scope: 'global' })), ['3', '7', '10'])
+  const page2 = await (await web.resource(new Request('http://localhost/memory-status/web'), owner)).json()
+  assert.deepEqual(page2.conflictGroups.map(g => g.map(m => m.id)), [['5', '6']])
+})
+
+test('delete repoints direct successors and preserves group identity', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-delete-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const emb = Buffer.alloc(8)
+  const store = openStore(databasePath)
+  t.after(() => store.db.close())
+  const save = (content, supersedesId) => store.save(content, [], emb, null, null, null, { supersedesId })
+
+  // Middle-node delete: A → B → C, delete B. C is repointed to A; lineage unchanged.
+  const A = save('delete A')
+  const B = save('delete B', A.id)
+  const C = save('delete C', B.id)
+  store.remove(B.id, null)
+  const c = store.db.prepare('SELECT supersedes_id, lineage_id FROM dsh_memories WHERE id=?').get(C.id)
+  assert.equal(String(c.supersedes_id), A.id)
+  assert.equal(c.lineage_id, Number(A.id))
+  // The remaining group is still recognizable by restore.
+  const rb = store.restore(A.id, null, null, { rollback: true })
+  assert.deepEqual(rb.superseded, [C.id])
+
+  // Multi-branch root via raw SQL: R with S1 and S2 both superseding it.
+  const now = new Date().toISOString()
+  const ins = store.db.prepare(`INSERT INTO dsh_memories
+    (content,tags,words,tag_words,embedding,project_key,created_at,updated_at,supersedes_id,lineage_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`)
+  ins.run('root R', '[]', 'x', '', emb, null, now, now, null, null)
+  const rootId = store.db.prepare('SELECT max(id) AS id FROM dsh_memories').get().id
+  ins.run('branch S1', '[]', 'x', '', emb, null, now, now, rootId, rootId)
+  ins.run('branch S2', '[]', 'x', '', emb, null, now, now, rootId, rootId)
+  store.remove(String(rootId), null)
+  const s1 = store.db.prepare('SELECT supersedes_id, lineage_id FROM dsh_memories WHERE id=?').get(rootId + 1)
+  const s2 = store.db.prepare('SELECT supersedes_id, lineage_id FROM dsh_memories WHERE id=?').get(rootId + 2)
+  assert.equal(s1.supersedes_id, null)
+  assert.equal(s2.supersedes_id, null)
+  assert.equal(s1.lineage_id, s2.lineage_id)
+  assert.equal(s1.lineage_id, rootId)
+})
+
+test('concurrent restores across two connections leave at most one active per group', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-concurrent-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const emb = Buffer.alloc(8)
+  const store = openStore(databasePath)
+  const A = store.save('concurrent A', [], emb, null, null, null)
+  const B = store.save('concurrent B', [], emb, null, null, null, { supersedesId: A.id })
+  const C = store.save('concurrent C', [], emb, null, null, null, { supersedesId: B.id })
+  store.db.close()
+
+  const s1 = openStore(databasePath)
+  const s2 = openStore(databasePath)
+  t.after(() => { s1.db.close(); s2.db.close() })
+  // Two separate connections restore different versions of the same group.
+  s1.restore(A.id, null, null, { rollback: true })
+  s2.restore(C.id, null, null, { rollback: true })
+  const active = s1.db.prepare(`SELECT count(*) AS n FROM dsh_memories
+    WHERE lineage_id=(SELECT lineage_id FROM dsh_memories WHERE id=?)
+      AND archived_at IS NULL AND (expires_at IS NULL OR expires_at>?)`).get(A.id, new Date().toISOString()).n
+  assert.ok(active <= 1)
+})
+
+test('failed save rolls back cleanly and leaves other records usable', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rollback-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const emb = Buffer.alloc(8)
+  const store = openStore(databasePath)
+  t.after(() => store.db.close())
+  const good = store.save('good record', [], emb, null, null, null)
+  // A save that points at a nonexistent predecessor fails inside the transaction.
+  assert.throws(() => store.save('bad record', [], emb, null, null, null, { supersedesId: '99999' }),
+    /active memory not found/)
+  // No partial record was written, and the good record is still searchable.
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM dsh_memories WHERE content='bad record'").get().n, 0)
+  const rows = store.search({ query: 'good', scope: 'global', mode: 'keyword', limit: 10, minScore: 0, vector: null, archived: false })
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].id, good.id)
+})
+
+test('restore group matching is scope-exact and coalesces NULL lineage (defensive)', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-restore-scope-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const emb = Buffer.alloc(8)
+  const store = openStore(databasePath)
+  t.after(() => store.db.close())
+  const now = new Date().toISOString()
+  const arch = '2024-01-01T00:00:00.000Z'
+  const ins = store.db.prepare(`INSERT INTO dsh_memories
+    (content,tags,words,tag_words,embedding,project_key,created_at,updated_at,archived_at,supersedes_id,lineage_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+
+  // Cross-scope forgery: a project row sharing a global group's lineage id
+  // must never be treated as a group member by restore.
+  const g1 = store.save('scope root', [], emb, null, null, null)
+  const g2 = store.save('scope next', [], emb, null, null, null, { supersedesId: g1.id })
+  ins.run('scope forged', '[]', 'forged', '', emb, 'proj', now, now, null, null, Number(g1.id))
+  const conflict = store.restore(g1.id, 'proj', null, {})
+  assert.equal(conflict.restored, false)
+  assert.deepEqual(conflict.conflict.current.map(c => c.id), [g2.id])
+  const rb = store.restore(g1.id, 'proj', null, { rollback: true })
+  assert.deepEqual(rb.superseded, [g2.id])
+  assert.equal(store.db.prepare("SELECT archived_at FROM dsh_memories WHERE content='scope forged'").get().archived_at, null)
+
+  // Legacy rows with NULL lineage are their own singleton group per
+  // coalesce(lineage_id, id); restore must match the same way search does.
+  const xId = Number(ins.run('legacy root', '[]', 'legacy', '', emb, null, now, now, null, null, null).lastInsertRowid)
+  const yId = Number(ins.run('legacy next', '[]', 'legacy', '', emb, null, now, now, arch, null, xId).lastInsertRowid)
+  const conflict2 = store.restore(String(yId), null, null, {})
+  assert.equal(conflict2.restored, false)
+  assert.deepEqual(conflict2.conflict.current.map(c => c.id), [String(xId)])
+  const rb2 = store.restore(String(yId), null, null, { rollback: true })
+  assert.deepEqual(rb2.superseded, [String(xId)])
+  const active = store.search({ query: 'legacy', scope: 'global', mode: 'keyword', limit: 10, minScore: 0, vector: null, archived: false })
+  assert.deepEqual(active.map(r => r.id), [String(yId)])
+})
+
+test('status routes are owner-only and answer generic no-store 500 on failure', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-status-errors-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+  const routes = {}, disposers = []
+  const ctx = {
+    tools: { register() {} },
+    systemPrompt: { section() {} },
+    effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+    on() {},
+    inject(keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
+  }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+  const res = () => ({ status: 0, headers: {}, body: '',
+    writeHead(s, h) { this.status = s; this.headers = h }, end(b) { this.body = b } })
+
+  for (const path of ['/memory-status/snapshot', '/memory-status/session?sessionId=x']) {
+    const route = routes[path.split('?')[0]]
+    assert.equal(route.auth, 'required')
+    const denied = res()
+    await route.handler(new Request('http://localhost' + path), denied, { principal: { kind: 'agent' } })
+    assert.equal(denied.status, 403)
+  }
+
+  // The collectors degrade every failure to a 200, so the route-level 500
+  // branches are defense-in-depth; pin their generic text statically.
+  const src = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
+  assert.ok(!src.includes('json(res, 500, { error: String('))
+  assert.ok(src.includes("'Could not load memory status'"))
+  assert.ok(src.includes("'Could not load session activity'"))
 })

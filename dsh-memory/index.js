@@ -456,6 +456,18 @@ window.__MEMORY_DATA__ = ${payload};
   app.appendChild(table('Memory tool calls', ['operation', 'calls'],
     order.map(function (l) { return [l, counts[l]] })))
 
+  var conflicts = data.conflictGroups || []
+  if (conflicts.length) {
+    var conflictHint = document.createElement('p')
+    conflictHint.textContent = 'Conflict groups ' + conflicts.length + ' — multiple active versions remain. Resolve with memory_restore and rollback: true.'
+    app.appendChild(conflictHint)
+    app.appendChild(table('Conflict groups', ['members', 'content'],
+      conflicts.map(function (members) {
+        return [members.map(function (m) { return m.id }).join(', '),
+          members.map(function (m) { return m.content }).join('  |  ')]
+      })))
+  }
+
   var input = document.createElement('input')
   input.type = 'search'
   input.placeholder = 'Filter memories'
@@ -864,9 +876,9 @@ export function apply(ctx, rawConfig) {
         name: 'memory_' + action,
         description: isRestore
           ? 'Restore an archived or expired memory by ID. Omit ttlDays to keep it permanently. ' +
-            'If this memory was superseded by a newer decision in the same scope, restore returns a conflict ' +
-            'naming the active successor without changing data — retry with rollback: true to archive that ' +
-            'successor and restore this memory in the same transaction.'
+            'If another version in the same lineage group is still active, restore returns a conflict ' +
+            'naming the active version(s) without changing data — retry with rollback: true to archive all ' +
+            'other active versions in the group and restore this memory in the same transaction.'
           : 'Archive a visible memory by ID.',
         parameters: {
           type: 'object',
@@ -877,7 +889,7 @@ export function apply(ctx, rawConfig) {
               rollback: {
                 type: 'boolean',
                 default: false,
-                description: 'When true, archive the active successor(s) on the supersedes chain (same scope) and restore this memory atomically.',
+                description: 'When true, archive all other active versions in the same lineage group (same scope) and restore this memory atomically.',
               },
             } : {}),
           },
@@ -955,6 +967,28 @@ export function apply(ctx, rawConfig) {
     }
   }
 
+  // Active records whose (project_key, lineage_id) group has more than one
+  // active member — i.e. unresolved versions the owner should roll back.
+  function readConflictGroups(db) {
+    const now = new Date().toISOString()
+    const rows = db.prepare(`SELECT CAST(m.id AS TEXT) AS id, m.content, m.lineage_id AS lineageId, m.project_key AS projectKey
+      FROM dsh_memories m
+      WHERE m.archived_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>?)
+        AND EXISTS (SELECT 1 FROM dsh_memories x
+          WHERE x.project_key IS m.project_key AND coalesce(x.lineage_id, x.id)=coalesce(m.lineage_id, m.id)
+            AND x.id!=m.id AND x.archived_at IS NULL AND (x.expires_at IS NULL OR x.expires_at>?))
+      ORDER BY m.project_key, m.lineage_id, m.id`).all(now, now)
+    const groups = new Map()
+    for (const row of rows) {
+      const gkey = (row.projectKey ?? '\u0000global') + '\u0001' + (row.lineageId ?? row.id)
+      const member = { id: row.id, content: previewOf(row.content) }
+      const g = groups.get(gkey)
+      if (g) g.push(member)
+      else groups.set(gkey, [member])
+    }
+    return [...groups.values()]
+  }
+
   function gatherFindings(db) {
     const names = new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all().map(row => row.name))
     const tables = { memories: names.has('dsh_memories'), model: names.has('dsh_memory_model'), fts: names.has('memory_fts') }
@@ -1006,7 +1040,7 @@ export function apply(ctx, rawConfig) {
 
   function computeSummary(findings, modelCheck) {
     if (!findings.tables.memories && !findings.tables.model) return 'awaiting_init'
-    if (findings.schemaVersion !== 2 || !findings.tables.memories || !findings.tables.model || !findings.tables.fts) return 'schema_mismatch'
+    if (findings.schemaVersion !== 3 || !findings.tables.memories || !findings.tables.model || !findings.tables.fts) return 'schema_mismatch'
     if (modelCheck.status === 'fail') return 'schema_mismatch'
     if (observation.embedding.at != null && observation.embedding.ok === false) return 'embedding_failed'
     if (modelCheck.status === 'unverified') return 'unverified'
@@ -1056,12 +1090,17 @@ export function apply(ctx, rawConfig) {
         modelCheck,
         buildEmbeddingCheck(),
       ]
+      let conflictGroups = []
+      if (findings.schemaVersion >= 3) {
+        try { conflictGroups = readConflictGroups(client) } catch { conflictGroups = [] }
+      }
       return {
         sampledAt,
         summary: computeSummary(findings, modelCheck),
         inventory,
         checks,
         model: buildModel(findings),
+        conflictGroups,
       }
     } catch {
       return {
@@ -1169,7 +1208,7 @@ export function apply(ctx, rawConfig) {
   async function collectWebData(limit) {
     const snapshot = await snapshotShared()
     const controls = { enabled: cfg.enabled, autoSave: cfg.autoSave, autoRecall: cfg.autoRecall }
-    const data = { ...snapshot, controls, memories: [], bySession: [], byProject: [], events: recentEvents.slice() }
+    const data = { ...snapshot, controls, memories: [], bySession: [], byProject: [], conflictGroups: [], events: recentEvents.slice() }
     let projectRows = []
     let client = null
     try {
@@ -1187,6 +1226,7 @@ export function apply(ctx, rawConfig) {
           CASE WHEN m.project_key IS NULL THEN m.session_id END AS sourceSession
           FROM dsh_memories m LEFT JOIN dsh_memory_projects p ON p.project_key=m.project_key
           GROUP BY m.project_key,p.path,sourceSession ORDER BY lastUpdatedAt DESC, projectKey ASC NULLS LAST`).all()
+        try { data.conflictGroups = readConflictGroups(client) } catch { data.conflictGroups = [] }
       } catch (err) {
         ctx.logger?.warn?.(`memory: web page query failed: ${err?.message ?? err}`)
       } finally {
@@ -1269,8 +1309,8 @@ export function apply(ctx, rawConfig) {
           try {
             const snap = await snapshotShared()
             json(res, 200, { ...snap, webOrigin: getOrigin() })
-          } catch (err) {
-            json(res, 500, { error: String(err?.message ?? err) })
+          } catch {
+            json(res, 500, { error: 'Could not load memory status' })
           }
         },
       }))
@@ -1289,8 +1329,8 @@ export function apply(ctx, rawConfig) {
             }
             const act = await collectSessionActivity(sessionId.trim())
             json(res, 200, { ...act, webOrigin: getOrigin() })
-          } catch (err) {
-            json(res, 500, { error: String(err?.message ?? err) })
+          } catch {
+            json(res, 500, { error: 'Could not load session activity' })
           }
         },
       }))
@@ -1316,8 +1356,9 @@ export function apply(ctx, rawConfig) {
       offs.push(ws.register({
         kind: 'exact',
         path: '/memory-status/dashboard',
-        auth: 'anonymous',
-        resource: async (req) => {
+        auth: 'required',
+        resource: async (req, peer) => {
+          if (peer?.principal?.kind !== 'owner') return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } })
           try {
             const url = new URL(req.url)
             const raw = Number(url.searchParams.get('limit'))
@@ -1327,8 +1368,8 @@ export function apply(ctx, rawConfig) {
               status: 200,
               headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
             })
-          } catch (err) {
-            return new Response(renderDashboardHtml({ error: String(err?.message ?? err) }), {
+          } catch {
+            return new Response(renderDashboardHtml({ error: 'Could not load memory dashboard' }), {
               status: 500,
               headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
             })
