@@ -14,6 +14,9 @@ server:
   links (recommendation and child-session relationships).
 - `GET /observability/status` — writer queue, drop, and retention status.
 
+With Workflow Trace enabled, two more owner-only routes serve the trace views:
+`GET /observability/traces` and `GET /observability/trace` (see below).
+
 ## Configuration
 
 - `enabled` — `false` disables the plugin entirely.
@@ -28,13 +31,17 @@ server:
 
 ### Configured pricing
 
-The bundle patch ships `pricing` for the two models actually in use, all in USD
+The bundle patch ships the following configured `pricing` entry in USD
 per million tokens, effective `2026-12-06`:
 
 | Provider | Model | Input (cache miss) | Cache read (cache hit) | Output |
 |---|---|---|---|---|
 | `deepseek-official` | `deepseek-v4-pro` | 1.32 | 0.044 | 3.96 |
-| `moonshotai` | `kimi-k3` | 3.00 | 0.30 | 15.00 |
+
+The unused legacy Kimi pricing entry has been removed. Kimi K3.1 Pro and
+Kimi K3.1 Pro HighSpeed remain configured as routing candidates; no replacement
+prices are assumed. Calls without a matching price entry or provider-reported
+charge retain unknown cost.
 
 `cacheWrite` is omitted, so it falls back to the input rate. Estimates are
 labeled with `source: "estimate"` and are kept separate from provider-reported
@@ -48,11 +55,60 @@ Known approximations:
   06:00–10:00 excluding Chinese public holidays). The flat `pricing` schema
   stores only one rate, so the configured numbers are the **peak** rates — a
   conservative upper bound that over-counts off-peak usage by up to 2×.
-- **Kimi cache writes.** `kimi-k3` bills cache writes separately by TTL
-  (5 min / 1 h). The flat schema approximates cache writes at the input rate.
 
-Sources: [DeepSeek Models & Pricing](https://api-docs.deepseek.com/quick_start/pricing/) ·
-[Kimi Model Inference Pricing](https://platform.kimi.ai/docs/pricing/chat).
+Source: [DeepSeek Models & Pricing](https://api-docs.deepseek.com/quick_start/pricing/).
+
+## Workflow Trace (Traces tab)
+
+Workflow Trace follows a whole workflow across plugins: it records one trace per
+root turn and builds a span tree for the turn, its subagents, model calls, tool
+calls, routing decisions, and memory recall/save operations. The diagnostics
+page adds a **Traces** tab that lists recent traces and renders the task-grouped
+run tree.
+
+Trace capture is opt-in. Set `workflowTrace.enabled: true` in the plugin's
+`cordis.patch.yml` (the bundled patch already does) and reload the plugin. The
+code default is `false`; when the switch is off, capture, the
+`workflowTrace` ingest service, and both trace routes are not created.
+
+| Key | Default | Purpose |
+|---|---|---|
+| `workflowTrace.enabled` | `false` | Master switch; disabling it short-circuits the whole feature. |
+| `workflowTrace.queueSize` | `2048` | Bounded trace write queue. |
+| `workflowTrace.batchSize` | `64` | Events per writer batch. |
+| `workflowTrace.flushIntervalMs` | `250` | Maximum delay before a queued batch is written. |
+| `workflowTrace.retentionDays` | `30` | Trace retention period. |
+| `workflowTrace.budgetMiB` | `256` | Storage budget; old inactive traces are pruned to stay within it. |
+| `workflowTrace.maxEventBytes` | `16384` | Maximum accepted event size after redaction. |
+| `workflowTrace.staleSpanGraceMs` | `300000` | Grace before an unclosed span becomes `incomplete` after a restart. |
+
+Workflow Trace stores metadata only. Older configurations may still contain
+`workflowTrace.capture` placeholders or `workflowTrace.exportEnabled: false`.
+See the [implementation guide](../docs/plugins/observability.md) for capture,
+storage and UI details.
+
+The trace views are read over two owner-only `GET` routes:
+
+- `GET /observability/traces?status=&sessionId=&window=&cursor=&limit=` — paged
+  trace list (`limit` 1–100; cursor is `(updated_ms, trace_id)`).
+- `GET /observability/trace?traceId=&cursor=` — one trace with its spans,
+  coverage, and paged events.
+
+Both routes require the owner principal. The routing and memory plugins reach
+capture through the `workflowTrace` ingest service when observability is loaded
+and the switch is on.
+
+**Privacy.** Only whitelisted metadata is stored: identifiers, span kinds,
+statuses, timings, counters, and stable reason codes. A 21-key denylist
+(`prompt`, `arguments`, `content`, `preview`, `message`, `messages`, `text`,
+`systemPrompt`, `response`, `body`, `headers`, `task`, `summary`, `apiKey`,
+`key`, `secret`, `token`, `command`, `commandLine`, `env`, `environment`)
+rejects the whole event when any matching field appears. Prompts, tool
+arguments, model responses, and memory content are never captured.
+
+**Rollback.** Set `workflowTrace.enabled: false` and reload. The feature
+short-circuits as a whole; any existing trace tables and rows stay in the
+observability database.
 
 ## Privacy
 

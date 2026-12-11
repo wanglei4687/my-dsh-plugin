@@ -10,9 +10,390 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useState, useEffect } = React
+    const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-model-routing'
+
+    // ---- inlined from scripts/ui/shared-ui-kit.js — edit the canonical file, then re-sync ----
+
+// ---- DSH plugin UI kit (Phase 1) ----
+// Canonical source. Inline this file verbatim into each plugin client.
+// Scope: h, React, useState, useEffect, useRef must be in scope.
+// No imports, JSX, fixed brand palette, or factory-level side effects.
+
+// ---- theme tokens ----
+
+const UI = {
+  ok: 'var(--dsw-alias-state-success-primary, #30a46c)',
+  fail: 'var(--dsw-alias-state-error-primary, #e5484d)',
+  warn: 'var(--dsw-alias-state-warn-primary, #f5a623)',
+  idle: 'var(--dsw-alias-state-idle-primary, #687076)',
+  accent: 'var(--dsw-alias-brand-primary, #3e63dd)',
+  accentSoft: 'color-mix(in srgb, var(--dsw-alias-brand-primary, #3e63dd) 12%, transparent)',
+  text: 'var(--dsw-alias-label-primary, CanvasText)',
+  text2: 'var(--dsw-alias-label-secondary, rgba(128,128,128,.75))',
+  border: 'var(--dsw-alias-border-l1, rgba(128,128,128,.28))',
+  borderStrong: 'var(--dsw-alias-border-l2, rgba(128,128,128,.45))',
+  surface: 'var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06))',
+  bg: 'var(--dsw-alias-bg-base, Canvas)',
+}
+const UI_MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+
+// ---- formatting helpers ----
+
+function uiInterp(template, params) {
+  return String(template).replace(/\{(\w+)\}/g, (_, k) =>
+    params && params[k] != null ? String(params[k]) : `{${k}}`)
+}
+function uiFmtNum(n) {
+  return Number.isFinite(n) ? n.toLocaleString() : '—'
+}
+function uiFmtTokens(v) {
+  if (v == null || !Number.isFinite(v)) return '—'
+  if (v >= 1e6) return (v / 1e6).toFixed(v % 1e6 === 0 ? 0 : 1) + 'M'
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'k'
+  return String(v)
+}
+function uiFmtMs(v) {
+  if (v == null || !Number.isFinite(v)) return '—'
+  if (v < 1000) return Math.round(v) + 'ms'
+  return (v / 1000).toFixed(1) + 's'
+}
+function uiFmtTime(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString()
+}
+function uiFmtDate(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
+}
+function uiFmtRelative(iso, labels) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  const s = Math.max(0, (Date.now() - d.getTime()) / 1000)
+  if (s < 60) return labels?.justNow ?? 'just now'
+  if (s < 3600) return uiInterp(labels?.min ?? '{n}m ago', { n: Math.floor(s / 60) })
+  if (s < 86400) return uiInterp(labels?.hour ?? '{n}h ago', { n: Math.floor(s / 3600) })
+  return uiInterp(labels?.day ?? '{n}d ago', { n: Math.floor(s / 86400) })
+}
+function uiShortId(id, n) {
+  if (!id) return '—'
+  const max = n ?? 26
+  return id.length > max ? id.slice(0, Math.max(1, max - 1)) + '…' : id
+}
+
+// ---- primitives ----
+
+const uiBtnStyle = {
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+  fontSize: '13px', fontFamily: 'inherit', lineHeight: 1.35, minHeight: '36px',
+  padding: '6px 12px', borderRadius: '8px', cursor: 'pointer',
+  border: '1px solid ' + UI.borderStrong, background: 'transparent', color: 'inherit',
+}
+function uiBtn(label, onClick, opts) {
+  const o = opts || {}
+  return h('button', {
+    type: 'button', onClick, disabled: o.disabled, title: o.title,
+    'aria-label': o.ariaLabel, 'aria-pressed': o.active == null ? undefined : !!o.active,
+    'aria-expanded': o.expanded == null ? undefined : !!o.expanded,
+    style: { ...uiBtnStyle,
+      background: o.active ? UI.accentSoft : (o.background ?? 'transparent'),
+      color: o.active ? UI.accent : o.color,
+      borderColor: o.active ? UI.accent : undefined,
+      opacity: o.disabled ? .45 : 1,
+      cursor: o.disabled ? 'default' : 'pointer',
+      ...o.style },
+  }, label)
+}
+function uiCard(children, opts) {
+  const o = opts || {}
+  return h('div', {
+    role: o.role, 'aria-label': o.ariaLabel,
+    style: {
+      padding: o.padding ?? '16px', borderRadius: '12px',
+      border: '1px solid ' + UI.border, background: o.background ?? UI.surface,
+      display: 'flex', flexDirection: 'column', gap: o.gap ?? 12,
+      minWidth: 0, ...o.style,
+    },
+  }, children)
+}
+function uiSectionTitle(label, right) {
+  return h('div', {
+    style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  },
+    h('span', { style: { fontSize: '14px', fontWeight: 600 } }, label),
+    right ?? null)
+}
+function uiMetric(label, value, opts) {
+  const o = opts || {}
+  return h('div', { title: o.title, style: { minWidth: 0 } },
+    h('div', { style: { fontSize: '12px', color: UI.text2 } }, label),
+    h('div', { style: { fontSize: '22px', fontWeight: 650, lineHeight: 1.25, marginTop: '4px',
+      fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } }, value ?? '—'),
+    o.hint ? h('div', { style: { fontSize: '12px', color: UI.text2, marginTop: '4px' } }, o.hint) : null)
+}
+function uiChip(text, opts) {
+  const o = opts || {}
+  return h('span', {
+    title: o.title,
+    style: {
+      display: 'inline-flex', alignItems: 'center', minHeight: '24px',
+      padding: '2px 8px', borderRadius: '999px', fontSize: '12px', lineHeight: 1.35,
+      border: '1px solid ' + UI.border, background: UI.surface, color: o.color,
+      maxWidth: '100%', overflowWrap: 'anywhere', ...o.style,
+    },
+  }, text)
+}
+function uiStatusColor(status) {
+  return status === 'ok' ? UI.ok : status === 'fail' ? UI.fail
+    : status === 'warn' ? UI.warn : UI.idle
+}
+function uiStatusDot(status) {
+  const color = uiStatusColor(status)
+  return h('span', {
+    'aria-hidden': 'true',
+    style: {
+      display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%',
+      background: color, flexShrink: 0,
+    },
+  })
+}
+function uiStatusBadge(status, label) {
+  return h('span', {
+    style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px',
+      color: uiStatusColor(status), whiteSpace: 'nowrap' },
+  }, uiStatusDot(status), label)
+}
+function uiEmpty(text) {
+  return h('div', {
+    style: {
+      padding: '32px 16px', textAlign: 'center', color: UI.text2, fontSize: '13px',
+      border: '1px dashed ' + UI.border, borderRadius: '12px',
+    },
+  }, text)
+}
+function uiErrorBox(text) {
+  return h('div', {
+    role: 'alert',
+    style: {
+      fontSize: '13px', color: UI.fail, padding: '12px', borderRadius: '8px',
+      border: '1px solid ' + UI.fail, overflowWrap: 'anywhere',
+    },
+  }, text)
+}
+function uiLoading(text) {
+  return h('div', { role: 'status', style: { fontSize: '13px', color: UI.text2, padding: '8px 0' } }, text)
+}
+// Two-line session cell: title on top, truncated monospace ID below, full ID on hover.
+function uiSessionCell(id, titles) {
+  if (!id) return '—'
+  const title = titles && titles[id]
+  return h('span', { title: id, style: { display: 'block', maxWidth: '26ch', overflow: 'hidden' } },
+    h('span', {
+      style: {
+        display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', fontSize: '12px',
+        textOverflow: 'ellipsis', fontWeight: title ? 500 : 400, opacity: title ? 1 : .55,
+      },
+    }, title ?? '—'),
+    h('span', {
+      style: {
+        display: 'block', fontFamily: UI_MONO, fontSize: '12px', opacity: .55,
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      },
+    }, id))
+}
+
+// ---- Phase 1 page composition ----
+
+function uiPageHeader({ title, subtitle, actions, meta }) {
+  return h('header', { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
+    gap: '16px', flexWrap: 'wrap', minWidth: 0 } },
+    h('div', { style: { minWidth: 0, flex: '1 1 320px' } },
+      h('h1', { style: { margin: 0, fontSize: '28px', lineHeight: 1.2, fontWeight: 650,
+        overflowWrap: 'anywhere' } }, title),
+      subtitle ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '13px', lineHeight: 1.5,
+        overflowWrap: 'anywhere' } }, subtitle) : null,
+      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px' } }, meta) : null),
+    actions ? h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, actions) : null)
+}
+
+function uiMetrics(items) {
+  return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,180px),1fr))',
+    gap: '12px', minWidth: 0 } },
+    (items ?? []).slice(0, 3).map((item, index) => h('div', {
+      key: item.key ?? index,
+      title: item.title,
+      style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
+        background: UI.surface, minWidth: 0 },
+    },
+      h('div', { style: { color: UI.text2, fontSize: '12px' } }, item.label),
+      h('div', { style: { color: item.tone ? uiStatusColor(item.tone) : UI.text, fontSize: '26px', lineHeight: 1.2,
+        fontWeight: 650, marginTop: '6px', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } },
+        item.value ?? '—'),
+      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px' } }, item.hint) : null)))
+}
+
+function uiSegmented({ label, value, options, onChange, disabled }) {
+  return h('div', { role: 'group', 'aria-label': label, style: { display: 'inline-flex', alignItems: 'center',
+    flexWrap: 'wrap', gap: '2px', padding: '2px', border: '1px solid ' + UI.border, borderRadius: '10px',
+    minHeight: '36px' } },
+    (options ?? []).map(option => h('button', {
+      key: option.value, type: 'button', disabled: disabled || option.disabled,
+      'aria-pressed': value === option.value, onClick: () => onChange(option.value),
+      style: { ...uiBtnStyle, minHeight: '36px', padding: '5px 10px', border: 'none', borderRadius: '7px',
+        background: value === option.value ? UI.accentSoft : 'transparent',
+        color: value === option.value ? UI.accent : UI.text2,
+        opacity: disabled || option.disabled ? .45 : 1,
+        cursor: disabled || option.disabled ? 'default' : 'pointer' },
+    }, option.label, option.count == null ? null : ' · ' + option.count)))
+}
+
+function uiSearch({ value, onCommit, label, placeholder, disabled }) {
+  const [draft, setDraft] = useState(value ?? '')
+  const [composing, setComposing] = useState(false)
+  const callback = useRef(onCommit)
+  callback.current = onCommit
+  useEffect(() => { if (!composing) setDraft(value ?? '') }, [value])
+  useEffect(() => {
+    if (disabled || composing || draft === (value ?? '')) return undefined
+    const timer = setTimeout(() => callback.current?.(draft), 180)
+    return () => clearTimeout(timer)
+  }, [draft, value, disabled, composing])
+  const commit = () => { if (!composing) callback.current?.(draft) }
+  return h('label', { style: { display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 'min(100%,220px)',
+    flex: '1 1 260px', color: UI.text2, fontSize: '12px' } },
+    label,
+    h('input', {
+      type: 'search', value: draft, disabled, placeholder, 'aria-label': label,
+      onChange: event => setDraft(event.target.value),
+      onCompositionStart: () => { setComposing(true) },
+      onCompositionEnd: event => { setComposing(false); setDraft(event.target.value) },
+      onBlur: commit,
+      onKeyDown: event => {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); commit() }
+        if (event.key === 'Escape' && draft && !event.isComposing) {
+          event.stopPropagation(); setDraft(''); callback.current?.('')
+        }
+      },
+      style: { width: '100%', boxSizing: 'border-box', minHeight: '36px', padding: '6px 10px',
+        border: '1px solid ' + UI.borderStrong, borderRadius: '8px', background: UI.bg, color: UI.text,
+        font: 'inherit', fontSize: '14px', opacity: disabled ? .45 : 1 },
+    }))
+}
+
+function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, ariaLabel }) {
+  return h('div', { role: 'listitem', style: { minWidth: 0 } },
+    h('button', {
+      type: 'button', onClick: onOpen, 'aria-label': ariaLabel, 'aria-haspopup': 'dialog',
+      'aria-expanded': !!selected,
+      style: { width: '100%', minHeight: '56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center',
+        gap: '12px', padding: '12px 14px', textAlign: 'left', font: 'inherit', color: UI.text,
+        border: '1px solid ' + (selected ? UI.accent : UI.border), borderRadius: '10px',
+        background: selected ? UI.accentSoft : 'transparent', cursor: 'pointer' },
+    },
+      leading ?? null,
+      h('span', { style: { display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 auto', minWidth: 0 } },
+        h('span', { style: { fontSize: '14px', fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' } }, title),
+        meta ? h('span', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.45, overflowWrap: 'anywhere' } }, meta) : null),
+      status ? h('span', { style: { flex: '0 1 auto', fontSize: '12px', minWidth: 0 } }, status) : null,
+      trailing ?? null))
+}
+
+// Render as h(uiDetailDrawer, props), not as a direct function call.
+// Desktop (>=900px) is non-modal; narrow viewports are modal and trap focus.
+function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width }) {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
+  const rootRef = useRef(null)
+  const titleRef = useRef(null)
+  const returnFocus = useRef(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
+    const media = window.matchMedia('(max-width: 899px)')
+    const update = () => setMobile(media.matches)
+    update()
+    if (media.addEventListener) media.addEventListener('change', update)
+    else media.addListener?.(update)
+    return () => {
+      if (media.removeEventListener) media.removeEventListener('change', update)
+      else media.removeListener?.(update)
+    }
+  }, [])
+  useEffect(() => {
+    if (!open) return undefined
+    returnFocus.current = document.activeElement
+    titleRef.current?.focus()
+    return () => {
+      const target = returnFocus.current
+      setTimeout(() => {
+        if (target?.isConnected && typeof target.focus === 'function') target.focus()
+        else if (fallbackFocusRef?.current?.isConnected) fallbackFocusRef.current.focus()
+      }, 0)
+    }
+  }, [open])
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = event => {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault(); event.stopPropagation(); closeRef.current?.(); return
+      }
+      if (event.key !== 'Tab' || !mobile || !rootRef.current) return
+      const items = [...rootRef.current.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+        .filter(node => node.getClientRects().length > 0)
+      if (!items.length) { event.preventDefault(); titleRef.current?.focus(); return }
+      const first = items[0], last = items[items.length - 1], active = document.activeElement
+      const indexed = items.includes(active)
+      if (event.shiftKey && (active === first || !indexed)) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && (active === last || !indexed)) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [open, mobile])
+  if (!open) return null
+  return h('div', {
+    ref: rootRef, role: 'dialog', 'aria-modal': mobile ? 'true' : undefined,
+    'aria-label': typeof title === 'string' ? title : closeLabel ?? 'Details',
+    style: { position: 'fixed', zIndex: 1000, top: 0, right: 0, bottom: 0,
+      width: mobile ? '100%' : 'min(' + (width ?? 520) + 'px,100vw)', boxSizing: 'border-box',
+      display: 'flex', flexDirection: 'column', background: UI.bg, color: UI.text,
+      borderLeft: mobile ? 'none' : '1px solid ' + UI.borderStrong,
+      boxShadow: mobile ? 'none' : '-12px 0 32px rgba(0,0,0,.16)' },
+  },
+    h('div', { style: { display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '16px',
+      borderBottom: '1px solid ' + UI.border, flexShrink: 0 } },
+      h('h2', { ref: titleRef, tabIndex: -1, style: { margin: 0, flex: 1, minWidth: 0, fontSize: '20px',
+        lineHeight: 1.35, overflowWrap: 'anywhere', outline: 'none' } }, title),
+      uiBtn(closeLabel ?? 'Close', () => closeRef.current?.(), { ariaLabel: closeLabel ?? 'Close' })),
+    h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px' } }, children))
+}
+
+function uiAsyncState({ loading, error, empty, hasData, stale, onRetry, labels, children }) {
+  const text = labels ?? {}
+  const retry = onRetry ? uiBtn(text.retry ?? 'Retry', onRetry) : null
+  if (loading && !hasData) {
+    return h('div', { 'aria-busy': 'true' }, uiLoading(text.loading ?? 'Loading…'),
+      [0, 1, 2].map(i => h('div', { key: i, 'aria-hidden': 'true', style: { height: '56px', marginTop: '8px',
+        borderRadius: '10px', background: UI.surface, border: '1px solid ' + UI.border } })))
+  }
+  if (error && !hasData) return h('div', { style: { display: 'grid', gap: '10px', justifyItems: 'start' } },
+    uiErrorBox((text.error ?? 'Load failed') + (typeof error === 'string' ? ' · ' + error : '')), retry)
+  return h(React.Fragment, null,
+    error || stale ? h('div', { role: 'alert', style: { display: 'flex', gap: '10px', alignItems: 'center',
+      flexWrap: 'wrap', padding: '10px 12px', border: '1px solid ' + UI.warn, borderRadius: '8px',
+      color: UI.warn, fontSize: '13px' } },
+      h('span', null, error ? (text.staleError ?? 'Refresh failed; showing stale data') + ' · ' + error : (text.stale ?? 'Data may be stale')), retry) : null,
+    loading && hasData ? uiLoading(text.refreshing ?? text.loading ?? 'Refreshing…') : null,
+    empty ? uiEmpty(text.empty ?? 'No records in this scope.') : children)
+}
+
+// ---- table styles ----
+
+const uiTableCell = { padding: '9px 10px', verticalAlign: 'top', whiteSpace: 'nowrap', fontSize: '12px' }
+const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
 
     const en = {
       tab_label: 'Routing', refresh: 'Refresh', refreshing: 'Refreshing…',
@@ -36,23 +417,48 @@ window.__ModuleLoader__.load({
       host_selection: 'Host subagent models', host_unavailable: 'Host subagent model selection service unavailable.',
       host_disabled: 'Host subagent model selection is disabled (default). Enable it in Settings → Sub-agents → Sub-agent model selection and select models to allow active delegation.',
       host_empty: 'Host subagent model selection is enabled but has no allowed models.',
+      host_disabled_short: 'Disabled', host_empty_short: 'No allowed models',
+      host_ready_short: 'Enabled', host_error_short: 'Host model service error', details: 'Details',
       host_bypassed: 'bypassed (respectHostAuthorization: false) — selection uses the configured routes only; current host state:',
       stale_policy: 'Recorded under a previous policy',
-      delegation_panel: 'Delegations', delegation_recommended: 'Recommended, no start recorded yet',
+      delegation_recommended: 'Recommended, no start recorded yet',
       delegation_started: 'Started', delegation_completed: 'Completed', delegation_turns: '{n} turns',
       delegation_not_delegated: 'Not delegated',
       reject_images_required: 'no image input support', reject_metadata_unavailable: 'failed to read model info',
       reject_context_too_small: 'context window too small', reject_tools_required: 'no tool call support',
       reject_unauthorized: 'not authorized', reject_not_local: 'not a local model',
       reject_context_unknown: 'context window unknown', reject_effort_unsupported: 'reasoning effort unsupported',
+      reject_model_disabled: 'disabled',
       requested_model: 'Requested model', recommended_model: 'Recommended model',
       pin_status: 'Specified {requested} → recommended {recommended} ({reason})',
+      estimate_usd: 'Est. USD', timing: 'Mean latency',
+      excluded_budget: 'budget or price unknown', excluded_cooldown: 'endpoint cooldown', excluded_quality: 'below quality floor',
+      excluded_tier: 'below tier floor', excluded_strict: 'different required endpoint', excluded_structured: 'structured output unavailable',
+      learning: 'Feedback by executed endpoint', ranking: 'Candidate ranking', applied: 'Child configuration', executed: 'Reported execution', score: 'Score', coverage: 'Profile coverage',
+      quality: 'Quality', cost: 'Cost', latency: 'Latency', reliability: 'Reliability', preference: 'Preference',
+      rework_escalation: 'Escalated after rework', edit_routine: 'Routine edit', edit_complex: 'Complex edit', scope_caller: 'Declared by lead agent', scope_summary: 'Estimated from summary',
       decision_cost: 'Routing decision cost',
       pin_not_configured: 'pin not configured',
+      disabled: 'disabled', strategy_priority: 'priority', strategy_ranked: 'ranked',
+      fallback_eligible: 'fallback: eligible', fallback_none: 'fallback: none', fallback_used: 'fallback used',
+      actual_strategy: 'actual strategy', strategy_tier: 'tier', candidates_label: 'candidates',
       not_observed: 'Not observed', shadow_simulated: 'Simulated by tier', task_selected: 'Selected by task',
       context_unverified: 'supports images, context capacity unverified', outcome: 'Outcome',
       verdict_accept: 'Accept', verdict_rework: 'Needs rework', samples: 'samples', accepted: 'accepted',
       accept_rate: 'accept rate', outcomes_by_task: 'Outcomes by task', view_timeline: 'Timeline',
+      decisions_title: 'Decisions', decisions_subtitle: 'Routing decisions with their execution evidence; observed calls are listed below.',
+      loaded_scope: 'Loaded: {n} decisions', funnel_recommended: 'Recommended', funnel_launched: 'Launch evidence',
+      funnel_responded: 'Response known', funnel_recommended_hint: 'of {n} loaded decisions',
+      funnel_launched_hint: 'of {n} recommended', funnel_responded_hint: 'of {n} launched',
+      fact_requested: 'Requested', fact_recommended: 'Recommended', fact_dispatched: 'Dispatched', fact_responded: 'Responded',
+      model_unknown: 'model unknown', recommended_no_launch: 'Recommended · no launch evidence',
+      dispatched_no_response: 'Dispatched · response model unknown', responded_status: 'Responded', no_launch: 'No launch evidence',
+      owner_required: 'Owner access required', feedback_saving: 'Saving…', feedback_saved: 'Saved',
+      feedback_failed: 'Feedback failed', feedback_retry: 'Retry', reason: 'Reason', stale: 'Data may be stale',
+      stale_error: 'Refresh failed; showing stale data',
+      candidate_rejections: 'Candidate rejections', pool_rejections: 'Pool rejections',
+      v2_weights: 'V2 weights (configured priors)',
+      shadow_comparison: 'Shadow comparison (V1 is the selection)', observed_calls: 'Observed calls', close: 'Close',
     }
 
     const zh = {
@@ -77,23 +483,48 @@ window.__ModuleLoader__.load({
       host_selection: '宿主子代理模型', host_unavailable: '宿主未提供子代理模型选择服务。',
       host_disabled: '宿主子代理模型选择未开启（默认关闭）。请在 设置 → 子代理 → 子代理模型选择 中开启并勾选模型，以允许主动委派。',
       host_empty: '宿主子代理模型选择已开启，但未配置任何允许的模型。',
+      host_disabled_short: '未开启', host_empty_short: '未配置允许模型',
+      host_ready_short: '已开启', host_error_short: '宿主模型服务出错', details: '详情',
       host_bypassed: '已旁路（respectHostAuthorization: false）——选择器只使用上方路由候选；当前宿主状态：',
       stale_policy: '该记录来自旧策略',
-      delegation_panel: '委派', delegation_recommended: '已推荐，尚未收到启动记录',
+      delegation_recommended: '已推荐，尚未收到启动记录',
       delegation_started: '已启动', delegation_completed: '已完成', delegation_turns: '{n} 轮',
       delegation_not_delegated: '未委派',
       reject_images_required: '不支持图片输入', reject_metadata_unavailable: '读取模型信息失败',
       reject_context_too_small: '上下文窗口不足', reject_tools_required: '不支持工具调用',
       reject_unauthorized: '未授权', reject_not_local: '非本地模型',
       reject_context_unknown: '上下文窗口未知', reject_effort_unsupported: '不支持所选推理档',
+      reject_model_disabled: '已停用',
       requested_model: '请求的模型', recommended_model: '推荐的模型',
       pin_status: '指定 {requested} → 推荐 {recommended}（{reason}）',
+      estimate_usd: '预估费用（USD）', timing: '平均耗时',
+      excluded_budget: '超出预算或费用未知', excluded_cooldown: '端点冷却中', excluded_quality: '低于质量门槛',
+      excluded_tier: '低于档位下限', excluded_strict: '不符合指定端点', excluded_structured: '缺少结构化输出支持',
+      learning: '按实际执行模型统计反馈', ranking: '候选排名', applied: '子会话配置', executed: '实际执行模型', score: '总分', coverage: '画像覆盖率',
+      quality: '质量', cost: '成本', latency: '延迟', reliability: '可靠性', preference: '偏好',
+      rework_escalation: '返工后升级', edit_routine: '常规编辑', edit_complex: '复杂编辑', scope_caller: '主 Agent 指定', scope_summary: '按摘要估计',
       decision_cost: '路由决策成本',
       pin_not_configured: '未配置该 pin',
+      disabled: '已停用', strategy_priority: '优先级', strategy_ranked: '排序',
+      fallback_eligible: '回退：eligible', fallback_none: '回退：none', fallback_used: '已触发回退',
+      actual_strategy: '实际策略', strategy_tier: '档位', candidates_label: '候选',
       not_observed: '未观测到', shadow_simulated: '按档位模拟', task_selected: '按任务选模',
       context_unverified: '支持图像，上下文容量未验证', outcome: '结果',
       verdict_accept: '接受', verdict_rework: '需返工', samples: '样本', accepted: '已接受',
       accept_rate: '接受率', outcomes_by_task: '按任务结果', view_timeline: '时间线',
+      decisions_title: '决策', decisions_subtitle: '模型路由决策及其执行证据；观测到的调用见下方列表。',
+      loaded_scope: '已加载：{n} 条决策', funnel_recommended: '已推荐', funnel_launched: '启动证据',
+      funnel_responded: '已知响应', funnel_recommended_hint: '共加载 {n} 条决策',
+      funnel_launched_hint: '在 {n} 条已推荐中', funnel_responded_hint: '在 {n} 条已启动中',
+      fact_requested: '请求', fact_recommended: '推荐', fact_dispatched: '已派发', fact_responded: '已响应',
+      model_unknown: '模型未知', recommended_no_launch: '已推荐 · 无启动证据',
+      dispatched_no_response: '已派发 · 响应模型未知', responded_status: '已响应', no_launch: '无启动证据',
+      owner_required: '需要所有者权限', feedback_saving: '保存中…', feedback_saved: '已保存',
+      feedback_failed: '反馈保存失败', feedback_retry: '重试', reason: '原因', stale: '数据可能已过期',
+      stale_error: '刷新失败，显示旧数据',
+      candidate_rejections: '候选排除', pool_rejections: '候选池排除',
+      v2_weights: 'V2 权重（配置先验）',
+      shadow_comparison: '影子对比（V1 为实际选择）', observed_calls: '观测到的调用', close: '关闭',
     }
 
     const KIND_KEYS = {
@@ -106,13 +537,14 @@ window.__ModuleLoader__.load({
       'privacy-block': 'kind_privacy_block',
     }
 
-    const FAIL = 'var(--dsw-alias-danger, #e5484d)'
     const failureOutcomes = new Set(['error', 'failed', 'aborted', 'interrupted', 'thrown', 'no-eligible-route'])
     const proposalReasons = {
       'no-routes': 'reason_no_routes', 'purpose-skipped': 'reason_skipped',
       aborted: 'reason_aborted', 'no-eligible-route': 'no_candidate',
     }
     const rejectionReasons = {
+      'budget': 'excluded_budget', 'cooldown': 'excluded_cooldown', 'quality': 'excluded_quality', 'tier': 'excluded_tier',
+      'strict-model': 'excluded_strict', 'structured-output-required': 'excluded_structured', 'rework-escalation': 'rework_escalation',
       'images-required': 'reject_images_required',
       'metadata-unavailable': 'reject_metadata_unavailable',
       'context-too-small': 'reject_context_too_small',
@@ -121,27 +553,9 @@ window.__ModuleLoader__.load({
       'not-local': 'reject_not_local',
       'context-unknown': 'reject_context_unknown',
       'effort-unsupported': 'reject_effort_unsupported',
+      'model-disabled': 'reject_model_disabled',
+      'pin-not-configured': 'pin_not_configured',
     }
-    const cellStyle = { padding: '7px 10px', verticalAlign: 'top', whiteSpace: 'nowrap' }
-    const numberStyle = { ...cellStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
-    const divider = '1px solid rgba(128,128,128,.2)'
-
-    const btnStyle = {
-      fontSize: '12px',
-      padding: '4px 10px',
-      borderRadius: '6px',
-      border: '1px solid rgba(128,128,128,.35)',
-      background: 'transparent',
-      color: 'inherit',
-      cursor: 'pointer',
-    }
-
-    function interp(template, params) {
-      return String(template).replace(/\{(\w+)\}/g, (_, k) =>
-        params && params[k] != null ? String(params[k]) : `{${k}}`,
-      )
-    }
-
     function formatDate(iso, part) {
       if (!iso) return '—'
       const date = new Date(iso)
@@ -155,21 +569,19 @@ window.__ModuleLoader__.load({
       return pair && pair.provider && pair.model ? pair.provider + '/' + pair.model : '—'
     }
 
+    // Render a task/edit binding in its normalized form: a legacy pin string, a
+    // {provider,model} object, or a multi-candidate strategy object.
+    function fmtBinding(value) {
+      if (typeof value === 'string') return value
+      if (value && Array.isArray(value.candidates)) {
+        return value.candidates.join(', ') + ' · ' + value.strategy
+          + (value.fallback ? ' + ' + value.fallback : '')
+      }
+      return fmtPair(value)
+    }
+
     function badge(text, title) {
-      return h('span', { title, style: { fontSize: '11px', opacity: .6, marginLeft: '6px', fontStyle: 'italic' } }, text)
-    }
-
-    function fmtTokens(value) {
-      if (!Number.isFinite(value)) return '—'
-      if (value >= 1e6) return (value / 1e6).toFixed(1) + 'M'
-      if (value >= 1e3) return (value / 1e3).toFixed(1) + 'k'
-      return String(value)
-    }
-
-    function fmtMs(value) {
-      if (!Number.isFinite(value)) return '—'
-      if (value >= 1000) return (value / 1000).toFixed(1) + 's'
-      return value + 'ms'
+      return h('span', { title, style: { fontSize: '12px', opacity: .6, marginLeft: '6px', fontStyle: 'italic' } }, text)
     }
 
     function fmtCtx(n) {
@@ -179,31 +591,48 @@ window.__ModuleLoader__.load({
       return String(n)
     }
 
-    function routeChips(routes) {
+    function routeChips(routes, t) {
       if (!Array.isArray(routes) || !routes.length) return null
       return routes.map((r, i) => {
+        const disabled = r.enabled === false
         const flags = [r.tier, r.tools ? 'tools' : null, r.images ? 'vision' : null,
           r.local ? 'local' : null, fmtCtx(r.contextWindow) ? fmtCtx(r.contextWindow) + ' ctx' : null]
           .filter(Boolean).join(', ')
-        return h('span', { key: i, title: r.description ?? '',
-          style: { display: 'inline-block', padding: '2px 8px', margin: '2px 4px 2px 0',
-            borderRadius: '10px', border: '1px solid rgba(128,128,128,.35)',
-            fontSize: '12px', fontFamily: 'monospace' } },
-          fmtPair(r) + (flags ? ' (' + flags + ')' : ''))
+        const label = fmtPair(r) + (flags ? ' (' + flags + ')' : '') + (disabled ? ' · ' + t('disabled') : '')
+        return React.cloneElement(
+          uiChip(label, { title: r.description ?? '' }),
+          { key: i },
+        )
       })
     }
 
-    // Two-line session cell: title on top, truncated monospace ID below,
-    // full ID on hover. Shared shape with the memory and observability views.
-    function sessionCell(id, titles) {
-      if (!id) return '—'
-      const title = titles?.[id]
-      return h('span', { title: id, style: { display: 'block', maxWidth: '26ch', overflow: 'hidden' } },
-        h('span', { style: { display: 'block', whiteSpace: 'nowrap', overflow: 'hidden',
-          textOverflow: 'ellipsis', fontWeight: title ? 500 : 400, opacity: title ? 1 : .55 } },
-          title ?? '—'),
-        h('span', { style: { display: 'block', fontFamily: 'monospace', fontSize: '11px', opacity: .55,
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, id))
+    // Pure, framework-free classification of a loaded decision from recorded
+    // event evidence only. Exposed (via `__test`) so the contract below can be
+    // exercised against synthetic data without a DOM. A recommendation is never
+    // a dispatch; a dispatch without an executed model is an unknown response,
+    // never a fabricated model.
+    function classifyDecision(item) {
+      const candidates = Array.isArray(item?.selection?.candidates) ? item.selection.candidates : []
+      const route = item?.route ?? null
+      const dispatched = !!item?.childRequestedModel
+      const responded = !!item?.executed
+      const recommended = !!route
+      const selectedIndex = route
+        ? candidates.findIndex(c => c.provider === route.provider && c.model === route.model)
+        : -1
+      return {
+        recommended,
+        dispatched,
+        responded,
+        fallbackUsed: !!item?.selection?.fallbackUsed,
+        candidateCount: candidates.length,
+        selectedIndex,
+        candidateRejectionCount: (item?.selection?.candidateRejections ?? []).length,
+        evidence: responded ? 'responded'
+          : dispatched ? 'dispatched-unknown'
+          : recommended ? 'recommended-no-launch'
+          : 'not-delegated',
+      }
     }
 
     function apply(ctx) {
@@ -240,56 +669,184 @@ window.__ModuleLoader__.load({
         return status
       }
 
-      function delegationRow(item, titles, onOutcome) {
-        const label = item.summary ?? item.task ?? '—'
-        const failed = item.status != null && !['recommended', 'started', 'completed'].includes(item.status)
-        const head = h('span', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'baseline' } },
-          h('span', null, label),
-          h('span', { style: { fontFamily: 'monospace', fontSize: '12px', opacity: .7 } }, fmtPair(item.route)),
-          h('span', { style: { color: failed ? FAIL : undefined } }, delegationStatus(item.status)))
-        const rejections = Array.isArray(item.rejected) && item.rejected.length
-          ? item.rejected.map((r, i) => h('div', { key: 'rejected-' + i },
-              fmtPair(r) + ' · ' + t(rejectionReasons[r.reason] ?? 'reason_unknown')))
+      // Map an actualStrategy value to its display label; unknown values fall back
+      // to the raw string so new strategies degrade gracefully.
+      function strategyLabel(strategy) {
+        if (strategy === 'priority') return t('strategy_priority')
+        if (strategy === 'ranked') return t('strategy_ranked')
+        if (strategy === 'tier') return t('strategy_tier')
+        return strategy
+      }
+
+      function rankingDetail(v2) {
+        if (!v2) return null
+        if (v2.error) return h('div', null, 'V2 · ' + v2.error)
+        const label = 'V2 ' + v2.mode + ' · ' + fmtPair(v2.route) + ' · ' + v2.profile.task + ' / ' + v2.profile.complexity
+        const header = ['col_model','score','quality','cost','latency','reliability','preference','coverage','samples','estimate_usd','timing']
+        return disclosure(label, h('div', { style: { overflowX: 'auto' } },
+          h('div', null, 'V1 · ' + fmtPair(v2.baseline) + '  |  V2 · ' + uiFmtMs(v2.elapsedMs)),
+          v2.weights && h('div', null, t('v2_weights') + ' · '
+            + Object.entries(v2.weights).map(([k, v]) => t(k) + ' ' + v).join(' · ')),
+          h('div', null, v2.profile.source + ' · ' + v2.profile.reasons.join(', ') + (v2.escalated ? ' · ' + t('rework_escalation') : '') + ' · ' + t('quality') + ' ≥ ' + v2.threshold),
+          h('table', null, h('caption', null, t('ranking')), h('thead', null, h('tr', null,
+            header.map(k => h('th', { key: k }, t(k))))),
+          h('tbody', null, v2.ranking.map(r => h('tr', { key: fmtPair(r) },
+            h('td', null, fmtPair(r) + (r.reasons.length ? ' (' + r.reasons.map(reason => t(rejectionReasons[reason] ?? 'reason_unknown')).join(', ') + ')' : '')),
+            [r.score, ...['quality','cost','latency','reliability','preference'].map(k => r.components[k])].map((v,i) =>
+              h('td', { key: i }, v.toFixed(1))),
+            h('td', { title: Object.entries(r.sources).map(([k,v]) => k + ': ' + v).join(', ') }, r.coverage + '%'), h('td', null, String(r.samples) + (r.learned ? ' ✓' : '')),
+            h('td', null, r.costUsd == null ? '—' : r.costUsd.toPrecision(3)), h('td', null, uiFmtMs(r.latencyMs))))))))
+      }
+
+      function decisionEvidence(item) {
+        const cls = classifyDecision(item)
+        if (cls.evidence === 'responded') return { tone: 'ok', label: t('responded_status') + ' · ' + fmtPair(item.executed) }
+        if (cls.evidence === 'dispatched-unknown') return { tone: 'warn', label: t('dispatched_no_response') }
+        if (cls.evidence === 'recommended-no-launch') return { tone: 'idle', label: t('recommended_no_launch') }
+        return { tone: 'idle', label: delegationStatus(item.status) }
+      }
+
+      function factSection(title, children) {
+        return h('div', { style: { display: 'grid', gap: '6px', padding: '12px', borderRadius: '10px',
+          border: '1px solid ' + UI.border, background: UI.surface } },
+          h('div', { style: { fontSize: '12px', fontWeight: 600, opacity: .8 } }, title),
+          children)
+      }
+
+      function monoPair(pair) {
+        return h('span', { style: { fontFamily: UI_MONO, overflowWrap: 'anywhere' } }, fmtPair(pair))
+      }
+
+      function factMissing(label) {
+        return h('span', { style: { opacity: .65, fontStyle: 'italic' } }, label)
+      }
+
+      function outcomeControls(item, outcome, onOutcome) {
+        if (item.status !== 'completed' || !item.recommendationId) return null
+        const state = outcome?.[item.recommendationId]
+        const buttons = h('div', { style: { display: 'flex', gap: '6px', marginTop: '2px' } },
+          uiBtn(t('verdict_accept'), () => onOutcome(item.recommendationId, 'accepted'), { disabled: state?.status === 'pending' }),
+          uiBtn(t('verdict_rework'), () => onOutcome(item.recommendationId, 'rework'), { disabled: state?.status === 'pending' }))
+        const saved = state?.status === 'saved'
+          ? h('span', { style: { fontSize: '12px', color: UI.ok } },
+              t('feedback_saved') + ' · ' + (state.verdict === 'accepted' ? t('verdict_accept') : t('verdict_rework')))
           : null
-        const modelRow = (key, pair) => h('div', null,
-          h('span', { style: { opacity: .7 } }, t(key) + ' · '),
-          h('span', { style: { fontFamily: 'monospace' } }, pair ? fmtPair(pair) : t('not_observed')))
-        const pinOverridden = item.requestedModel && item.route && item.pinStatus &&
+        const failed = state?.status === 'failed'
+          ? h('div', { role: 'alert', style: { display: 'grid', gap: '6px', justifyItems: 'start', fontSize: '12px', color: UI.fail } },
+              h('span', null, t('feedback_failed') + (state.error ? ' · ' + state.error : '')),
+              uiBtn(t('feedback_retry'), () => onOutcome(item.recommendationId, state.verdict)))
+          : null
+        if (state?.status === 'pending') return h('div', { style: { display: 'grid', gap: '4px' } },
+          h('span', { style: { fontSize: '12px', color: UI.text2 } }, t('feedback_saving')), buttons)
+        return h('div', { style: { display: 'grid', gap: '4px' } }, buttons, saved, failed)
+      }
+
+      function decisionDetail(item, titles, outcome, onOutcome) {
+        const selection = item.selection
+        const requested = item.requestedModel ? monoPair(item.requestedModel) : factMissing(t('not_observed'))
+        const pinNote = item.requestedModel && item.route && item.pinStatus &&
           (item.requestedModel.provider !== item.route.provider || item.requestedModel.model !== item.route.model)
-        const pinOverride = pinOverridden ? h('div', null, interp(t('pin_status'), {
-          requested: fmtPair(item.requestedModel), recommended: fmtPair(item.route),
-          reason: item.pinStatus === 'pin-not-configured' ? t('pin_not_configured')
-            : t(rejectionReasons[item.pinStatus] ?? 'reason_unknown'),
-        })) : null
+          ? h('div', { style: { fontSize: '12px', opacity: .75 } },
+              uiInterp(t('pin_status'), {
+                requested: fmtPair(item.requestedModel), recommended: fmtPair(item.route),
+                reason: item.pinStatus === 'pin-not-configured' ? t('pin_not_configured')
+                  : t(rejectionReasons[item.pinStatus] ?? 'reason_unknown'),
+              }))
+          : null
+        const recommended = item.route ? monoPair(item.route) : factMissing(t('no_candidate'))
+        const reason = item.reason != null
+          ? h('div', { style: { fontSize: '12px' } }, h('span', { style: { opacity: .7 } }, t('reason') + ' · '), item.reason)
+          : null
+        const selectionSummary = selection && (selection.configuredStrategy || selection.configuredFallback || selection.actualStrategy || selection.fallbackUsed)
+          ? h('div', { style: { fontSize: '12px' } }, [selection.configuredStrategy
+              ? t(selection.configuredStrategy === 'priority' ? 'strategy_priority' : 'strategy_ranked') : null,
+            selection.actualStrategy ? t('actual_strategy') + ' ' + strategyLabel(selection.actualStrategy) : null,
+            selection.configuredFallback ? t(selection.configuredFallback === 'eligible' ? 'fallback_eligible' : 'fallback_none') : null,
+            selection.fallbackUsed ? t('fallback_used') : null].filter(Boolean).join(' · '))
+          : null
+        const candidateOrder = Array.isArray(selection?.candidates) && selection.candidates.length
+          ? h('div', { style: { fontSize: '12px' } },
+              h('span', { style: { opacity: .7 } }, t('candidates_label') + ' · '),
+              h('span', { style: { fontFamily: UI_MONO, overflowWrap: 'anywhere' } }, selection.candidates.map(fmtPair).join(' → ')))
+          : null
+        const candidateRejectionRows = Array.isArray(selection?.candidateRejections) && selection.candidateRejections.length
+          ? h('div', { style: { display: 'grid', gap: '2px', fontSize: '12px' } },
+              h('div', { style: { opacity: .7 } }, t('candidate_rejections')),
+              selection.candidateRejections.map((c, i) => h('div', { key: 'crej-' + i },
+                fmtPair(c) + ' · ' + t(rejectionReasons[c.reason] ?? 'reason_unknown'))))
+          : null
+        const poolRejectionRows = Array.isArray(selection?.poolRejections) && selection.poolRejections.length
+          ? h('div', { style: { display: 'grid', gap: '2px', fontSize: '12px' } },
+              h('div', { style: { opacity: .7 } }, t('pool_rejections')),
+              selection.poolRejections.map((c, i) => h('div', { key: 'prej-' + i },
+                fmtPair(c) + ' · ' + t(rejectionReasons[c.reason] ?? 'reason_unknown'))))
+          : null
+        const shadow = item.v2
+          ? h('div', { style: { display: 'grid', gap: '4px' } },
+              h('div', { style: { fontSize: '12px', opacity: .75, fontStyle: 'italic' } }, t('shadow_comparison')),
+              rankingDetail(item.v2))
+          : null
+        const dispatched = item.childRequestedModel
+          ? monoPair(item.childRequestedModel)
+          : factMissing(item.route ? t('recommended_no_launch') : t('no_launch'))
+        const responded = item.executed
+          ? monoPair(item.executed)
+          : factMissing(item.childRequestedModel ? t('model_unknown') : t('not_observed'))
         const timeline = item.childSessionId
           ? h('a', { href: '/observability/timeline?session=' + encodeURIComponent(item.childSessionId),
               style: { fontSize: '12px' } }, t('view_timeline'))
-          : h('span', { style: { fontSize: '12px', opacity: .6 } }, t('not_observed'))
-        const buttons = item.status === 'completed' && item.recommendationId
-          ? h('div', { style: { display: 'flex', gap: '6px', marginTop: '2px' } },
-              h('button', { type: 'button', style: btnStyle, onClick: () => onOutcome(item.recommendationId, 'accepted') }, t('verdict_accept')),
-              h('button', { type: 'button', style: btnStyle, onClick: () => onOutcome(item.recommendationId, 'rework') }, t('verdict_rework')))
           : null
-        const detail = h('div', { style: { display: 'grid', gap: '4px' } },
-          rejections,
-          modelRow('requested_model', item.requestedModel),
-          modelRow('recommended_model', item.route),
-          pinOverride,
-          item.decisionCostUsd != null && h('div', null, t('decision_cost') + ' · ' + item.decisionCostUsd + ' USD'),
-          item.verdict != null && h('div', null, t('outcome') + ' · ' + (item.verdict === 'accepted' ? t('verdict_accept') : t('verdict_rework'))),
-          h('div', null, sessionCell(item.childSessionId, titles)),
-          h('div', null, timeline),
-          h('div', null, interp(t('delegation_turns'), { n: item.turnCount })),
-          item.lastOutcome != null && h('div', null, t('col_outcome') + ' · ' + item.lastOutcome),
-          buttons)
-        return disclosure(head, detail)
+        return h('div', { style: { display: 'grid', gap: '10px' } },
+          factSection(t('fact_requested'), h('div', { style: { display: 'grid', gap: '4px' } }, requested, pinNote)),
+          factSection(t('fact_recommended'), h('div', { style: { display: 'grid', gap: '4px' } },
+            recommended, reason, selectionSummary, candidateOrder, candidateRejectionRows, poolRejectionRows, shadow)),
+          factSection(t('fact_dispatched'), dispatched),
+          factSection(t('fact_responded'), responded),
+          h('div', { style: { display: 'grid', gap: '4px', fontSize: '12px', opacity: .8 } },
+            item.time && h('div', null, formatDate(item.time)),
+            item.childSessionId && h('div', null, uiSessionCell(item.childSessionId, titles)),
+            timeline,
+            item.turnCount != null && h('div', null, uiInterp(t('delegation_turns'), { n: item.turnCount })),
+            item.lastOutcome != null && h('div', null, t('col_outcome') + ' · ' + item.lastOutcome),
+            item.decisionCostUsd != null && h('div', null, t('decision_cost') + ' · ' + item.decisionCostUsd + ' USD'),
+            item.verdict != null && h('div', null, t('outcome') + ' · ' + (item.verdict === 'accepted' ? t('verdict_accept') : t('verdict_rework'))),
+            item.editScope && h('div', null, t('edit_' + item.editScope) + ' · ' + t('scope_' + item.editScopeSource))),
+          outcomeControls(item, outcome, onOutcome))
       }
 
-      function delegationPanel(items, titles, onOutcome) {
-        return h('div', { style: { display: 'grid', gap: '6px', padding: '10px',
-          border: divider, borderRadius: '8px', background: 'rgba(128,128,128,.05)' } },
-          h('div', { style: { fontSize: '12px', fontWeight: 600, opacity: .8 } }, t('delegation_panel')),
-          items.map((item, i) => h('div', { key: item.recommendationId ?? item.eventId }, delegationRow(item, titles, onOutcome))))
+      function decisionList(items, titles, outcome, onOutcome, selectedId, onSelect) {
+        if (!Array.isArray(items) || !items.length) return null
+        return h('div', { role: 'list', style: { display: 'grid', gap: '8px', minWidth: 0 } },
+          items.map(item => {
+            const evidence = decisionEvidence(item)
+            const id = item.recommendationId ?? item.eventId
+            return h(uiListRow, {
+              key: id, selected: selectedId === id, onOpen: () => onSelect(id),
+              ariaLabel: (item.summary ?? item.task ?? '') + ' · ' + evidence.label,
+              leading: uiStatusDot(evidence.tone),
+              title: item.summary ?? item.task ?? '—',
+              meta: t('fact_requested') + ' ' + fmtPair(item.requestedModel) + ' → ' + t('fact_recommended') + ' ' + fmtPair(item.route)
+            + (item.time ? ' · ' + formatDate(item.time) : ''),
+              status: h('span', { style: { color: uiStatusColor(evidence.tone), textAlign: 'right', maxWidth: '22ch' } }, evidence.label),
+            })
+          }))
+      }
+
+      // Render one task binding: a pin is a single 'task → provider/model' line; a
+      // strategy binding is an ordered candidate list with strategy and fallback
+      // alongside it (design line 83). Bindings arrive pre-normalized by
+      // formatTaskBinding: pins are strings, strategies are { candidates, strategy, fallback }.
+      function policyBinding(task, binding) {
+        if (binding && typeof binding === 'object' && !Array.isArray(binding) && Array.isArray(binding.candidates)) {
+          return h('div', { key: task, style: { display: 'grid', gap: '2px' } },
+            h('div', null,
+              h('span', { style: { fontWeight: 600 } }, task),
+              h('span', { style: { opacity: .75 } }, ' · ' + strategyLabel(binding.strategy)
+                + ' · ' + t(binding.fallback === 'eligible' ? 'fallback_eligible' : 'fallback_none'))),
+            binding.candidates.map((c, i) => h('div', { key: i, style: { fontFamily: UI_MONO, opacity: .85 } },
+              String(i + 1) + '. ' + (typeof c === 'string' ? c : fmtPair(c)))))
+        }
+        return h('div', { key: task, style: { fontFamily: UI_MONO } }, task + ' → ' + fmtBinding(binding))
       }
 
       function policyStatus(data) {
@@ -297,31 +854,51 @@ window.__ModuleLoader__.load({
         const routes = data.routes ?? []
         const host = data.hostSelection
         const pins = Object.entries(data.taskModel ?? {})
-        let hostDetail
-        if (!host) hostDetail = null
-        else if (!host.available) hostDetail = t('host_unavailable')
-        else if (host.error) hostDetail = h('span', { style: { color: FAIL } }, t('host_empty') + ' · ' + host.error)
-        else if (!host.enabled) hostDetail = t('host_disabled')
-        else if (!host.allowedRoutes.length) hostDetail = h('span', { style: { color: FAIL } }, t('host_empty'))
-        else hostDetail = host.allowedRoutes.map((m, i) => h('span', { key: i,
-          style: { fontFamily: 'monospace' } }, fmtPair(m) + (i < host.allowedRoutes.length - 1 ? ' · ' : '')))
-        return h('div', { style: { display: 'grid', gap: '4px', padding: '10px',
-          border: divider, borderRadius: '8px', background: 'rgba(128,128,128,.05)' } },
+        for (const [scope, model] of Object.entries(data.editModels ?? {})) {
+          pins.push([t('edit_' + scope), model])
+        }
+        let hostTone = 'warn', hostText = t('host_unavailable'), hostDetail = null
+        if (host && host.available) {
+          if (host.error) {
+            hostTone = 'fail'
+            hostText = t('host_error_short')
+            hostDetail = host.error
+          } else if (!host.enabled) {
+            hostTone = 'idle'
+            hostText = t('host_disabled_short')
+            hostDetail = t('host_disabled')
+          } else if (!host.allowedRoutes.length) {
+            hostTone = 'fail'
+            hostText = t('host_empty_short')
+            hostDetail = t('host_empty')
+          } else {
+            hostTone = 'ok'
+            hostText = t('host_ready_short')
+          }
+        }
+        const bypassed = data.respectHostAuthorization === false
+        const hostDetails = h('div', { style: { display: 'grid', gap: '2px' } },
+          bypassed && h('div', null, t('host_bypassed')),
+          hostDetail && h('div', null, hostDetail))
+        return uiCard(h(React.Fragment, null,
           h('div', { style: { fontSize: '12px' } },
             h('span', { style: { opacity: .7 } }, t('policy') + ' · '),
-            h('span', { style: { fontFamily: 'monospace' } }, data.policyId ?? '—')),
+            h('span', { style: { fontFamily: UI_MONO } }, (data.engineVersion ?? 'v1') + ' · ' + (data.policyId ?? '—'))),
           h('div', { style: { fontSize: '12px' } },
             h('span', { style: { opacity: .7 } }, t('routes_loaded') + ' '),
-            routes.length ? routeChips(routes) : h('span', null, t('routes_none'))),
-          pins.length > 0 && h('div', { style: { fontSize: '12px' } },
-            h('span', { style: { opacity: .7 } }, t('task_model') + ' '),
-            pins.map(([task, model], i) => h('span', { key: task, style: { fontFamily: 'monospace' } },
-              task + ' → ' + model + (i < pins.length - 1 ? ' · ' : '')))),
-          hostDetail && h('div', { style: { fontSize: '12px' } },
-            h('span', { style: { opacity: .7 } }, t('host_selection') + ' '),
-            data.respectHostAuthorization === false &&
-              h('span', { style: { opacity: .7 } }, t('host_bypassed') + ' '),
-            hostDetail))
+            routes.length ? routeChips(routes, t) : h('span', null, t('routes_none'))),
+          pins.length > 0 && h('div', { style: { fontSize: '12px', display: 'grid', gap: '6px' } },
+            h('div', { style: { opacity: .7 } }, t('task_model')),
+            pins.map(([task, model]) => policyBinding(task, model))),
+          h('div', { style: { fontSize: '12px', display: 'grid', gap: '4px' } },
+            h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' } },
+              h('span', { style: { opacity: .7 } }, t('host_selection')),
+              uiStatusDot(hostTone),
+              h('span', null, hostText),
+              hostTone === 'ok' && host.allowedRoutes.map((m, i) =>
+                React.cloneElement(uiChip(fmtPair(m)), { key: i }))),
+            (hostDetail || bypassed) && disclosure(t('details'), hostDetails))),
+        { gap: 4 })
       }
 
       function eventCells(row) {
@@ -355,7 +932,7 @@ window.__ModuleLoader__.load({
             action = t('started')
             break
           case 'delegation-turn':
-            if (row.turn != null) event = interp(t('turn_n'), { n: row.turn })
+            if (row.turn != null) event = uiInterp(t('turn_n'), { n: row.turn })
             break
           case 'privacy-block':
             action = t('blocked')
@@ -375,39 +952,37 @@ window.__ModuleLoader__.load({
           const day = formatDate(row.time, 'day')
           if (day !== previousDay) {
             body.push(h('tr', { key: 'day-' + i }, h('td', { colSpan: columns.length,
-              style: { padding: '10px', fontWeight: 600, background: 'rgba(128,128,128,.08)' } }, day)))
+              style: { padding: '10px', fontWeight: 600, background: UI.surface } }, day)))
             previousDay = day
           }
           const { event, action, model } = eventCells(row)
           const failed = failureOutcomes.has(row.outcome)
-          body.push(h('tr', { key: row.id ?? 'row-' + i, style: { borderBottom: divider } },
-            h('td', { style: cellStyle, title: (stale ? t('stale_policy') + ' · ' + row.policyId + ' — ' : '') + formatDate(row.time) },
+          body.push(h('tr', { key: row.id ?? 'row-' + i, style: { borderBottom: '1px solid ' + UI.border } },
+            h('td', { style: uiTableCell, title: (stale ? t('stale_policy') + ' · ' + row.policyId + ' — ' : '') + formatDate(row.time) },
               h('span', null, stale && h('span', { title: t('stale_policy') + ' · ' + row.policyId,
-                style: { marginRight: '5px', opacity: .55, fontSize: '11px' } }, '◌'), formatDate(row.time, 'time'))),
-            allSessions && h('td', { style: cellStyle }, sessionCell(row.sessionId, sessionTitles)),
-            h('td', { style: cellStyle }, event),
-            h('td', { style: { ...cellStyle, width: '100%', minWidth: '16ch', whiteSpace: 'normal', overflowWrap: 'anywhere', fontFamily: 'monospace' } }, model),
-            h('td', { style: { ...cellStyle, color: row.kind === 'privacy-block' ? FAIL : undefined } }, action),
-            h('td', { style: { ...cellStyle, color: failed ? FAIL : undefined } },
-              row.outcome ?? '—', row.retry && h('div', null, t('retry'))),
-            h('td', { style: numberStyle, title: String(row.usage?.totalTokens ?? '') }, fmtTokens(row.usage?.totalTokens)),
-            h('td', { style: numberStyle }, fmtMs(row.elapsedMs))))
+                style: { marginRight: '5px', opacity: .55, fontSize: '12px' } }, '◌'), formatDate(row.time, 'time'))),
+            allSessions && h('td', { style: uiTableCell }, uiSessionCell(row.sessionId, sessionTitles)),
+            h('td', { style: uiTableCell }, event),
+            h('td', { style: { ...uiTableCell, width: '100%', minWidth: '16ch', whiteSpace: 'normal', overflowWrap: 'anywhere', fontFamily: UI_MONO, fontSize: '12px' } }, model),
+            h('td', { style: { ...uiTableCell, color: row.kind === 'privacy-block' ? UI.fail : undefined } }, action),
+            h('td', { style: { ...uiTableCell, color: failed ? UI.fail : undefined } },
+              failed
+                ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } }, uiStatusDot('fail'), row.outcome ?? '—')
+                : (row.outcome ?? '—'),
+              row.retry && h('div', null, t('retry'))),
+            h('td', { style: uiTableNum, title: String(row.usage?.totalTokens ?? '') }, uiFmtTokens(row.usage?.totalTokens)),
+            h('td', { style: uiTableNum }, uiFmtMs(row.elapsedMs))))
         }
         return h('div', { style: { maxWidth: '100%', overflowX: 'auto' } },
           h('table', { 'aria-label': t('tab_label'), style: { width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' } },
             h('thead', null, h('tr', null, columns.map(key => h('th', { key, scope: 'col',
-              style: key === 'col_tokens' || key === 'col_elapsed' ? numberStyle : cellStyle }, t(key))))),
+              style: key === 'col_tokens' || key === 'col_elapsed' ? uiTableNum : uiTableCell }, t(key))))),
             h('tbody', null, body)))
       }
 
       function toggle(label, active, onClick, key) {
-        return h('button', { key, type: 'button', 'aria-pressed': active, onClick,
-          style: { ...btnStyle, fontWeight: active ? 600 : 400, background: active ? 'rgba(128,128,128,.15)' : 'transparent' } }, label)
-      }
-
-      function countBlock(label, value, title) {
-        return h('div', { title }, h('strong', { style: { fontSize: '18px' } }, value),
-          h('div', { style: { fontSize: '12px' } }, label))
+        const button = uiBtn(label, onClick, { active })
+        return key == null ? button : React.cloneElement(button, { key })
       }
 
       const toolbar = { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }
@@ -428,7 +1003,8 @@ window.__ModuleLoader__.load({
         const [cursors, setCursors] = useState([])
         const [revision, setRevision] = useState(0)
         const [result, setResult] = useState(null)
-        const [outcomeError, setOutcomeError] = useState(null)
+        const [outcome, setOutcome] = useState({})
+        const [selectedId, setSelectedId] = useState(null)
         const params = new URLSearchParams()
         if (sessionId) params.set('sessionId', sessionId)
         if (selected.length) params.set('kind', selected.join(','))
@@ -439,31 +1015,49 @@ window.__ModuleLoader__.load({
           async function load() {
             try {
               const res = await fetch('/model-routing/state?' + query, { signal: controller.signal })
+              if (res.status === 401 || res.status === 403) {
+                if (!controller.signal.aborted) setResult({ error: t('owner_required'), query, revision, owner: true })
+                return
+              }
               if (!res.ok) throw new Error('HTTP ' + res.status)
               const data = await res.json()
               if (!controller.signal.aborted) setResult({ data, query, revision })
             } catch (err) {
-              if (!controller.signal.aborted) setResult({ error: String(err?.message ?? err), query, revision })
+              if (controller.signal.aborted) return
+              setResult(prev => ({ error: String(err?.message ?? err), query, revision,
+                data: prev?.query === query ? prev.data : null }))
             }
           }
           load()
           return () => controller.abort()
         }, [query, revision])
 
+        // Visible-only polling (>= 10s) refreshes the decisions list while the tab
+        // is on screen; it pauses when hidden and clears on unmount.
+        useEffect(() => {
+          if (typeof document === 'undefined' || typeof document.visibilityState !== 'string') return undefined
+          const timer = setInterval(() => { if (document.visibilityState === 'visible') setRevision(n => n + 1) }, 30000)
+          return () => clearInterval(timer)
+        }, [])
+
         const current = result?.query === query
         const loading = !current || result.revision !== revision
-        const data = result?.data
+        const data = result?.data ?? null
+        const error = current ? result.error : null
+        const owner = current && result.owner === true
+        const stale = current && !owner && error != null && data != null
         const summary = data?.summary
         const rows = current ? data?.rows : null
         const byKind = summary?.byKind ?? {}
         const kinds = [...new Set([...Object.keys(byKind), ...selected])]
-        const delegationEvents = Object.entries(byKind).reduce((sum, [kind, n]) => sum + (kind.startsWith('delegation-') ? n : 0), 0)
         const matches = selected.length ? selected.reduce((sum, kind) => sum + (byKind[kind] ?? 0), 0) : summary?.total
         function toggleKind(kind) {
           setCursors([])
           setSelected(prev => prev.includes(kind) ? prev.filter(k => k !== kind) : [...prev, kind])
         }
+        function refresh() { setCursors([]); setRevision(n => n + 1) }
         async function recordOutcome(recommendationId, verdict) {
+          setOutcome(o => ({ ...o, [recommendationId]: { status: 'pending', verdict } }))
           try {
             const res = await fetch('/model-routing/outcome', {
               method: 'POST',
@@ -471,53 +1065,93 @@ window.__ModuleLoader__.load({
               body: JSON.stringify({ recommendationId, verdict }),
             })
             if (!res.ok) throw new Error('HTTP ' + res.status)
-            setOutcomeError(null)
+            setOutcome(o => ({ ...o, [recommendationId]: { status: 'saved', verdict } }))
           } catch (err) {
-            setOutcomeError(String(err?.message ?? err))
+            setOutcome(o => ({ ...o, [recommendationId]: { status: 'failed', verdict, error: String(err?.message ?? err) } }))
           }
           setRevision(n => n + 1)
         }
-        const taskOutcomes = data?.taskOutcomes
-        const outcomesSummary = taskOutcomes && Object.keys(taskOutcomes).length > 0
+
+        const decisions = data?.delegations ?? []
+        const totalLoaded = decisions.length
+        const recommendedCount = decisions.filter(d => d.route).length
+        const launchedCount = decisions.filter(d => d.childRequestedModel).length
+        const respondedCount = decisions.filter(d => d.executed).length
+        const selectedItem = selectedId ? decisions.find(d => (d.recommendationId ?? d.eventId) === selectedId) : null
+
+        const funnel = uiMetrics([
+          { key: 'recommended', label: t('funnel_recommended'), value: String(recommendedCount),
+            hint: uiInterp(t('funnel_recommended_hint'), { n: totalLoaded }) },
+          { key: 'launched', label: t('funnel_launched'), value: String(launchedCount),
+            hint: uiInterp(t('funnel_launched_hint'), { n: recommendedCount }) },
+          { key: 'responded', label: t('funnel_responded'), value: String(respondedCount),
+            hint: uiInterp(t('funnel_responded_hint'), { n: launchedCount }) },
+        ])
+
+        const outcomesSummary = data?.taskOutcomes && Object.keys(data.taskOutcomes).length > 0
           ? h('div', { style: { display: 'grid', gap: '4px', padding: '10px',
-              border: divider, borderRadius: '8px', background: 'rgba(128,128,128,.05)' } },
+              border: '1px solid ' + UI.border, borderRadius: '8px', background: UI.surface } },
               h('div', { style: { fontSize: '12px', fontWeight: 600, opacity: .8 } }, t('outcomes_by_task')),
-              Object.entries(taskOutcomes).map(([task, o]) => h('div', { key: task,
-                style: { fontSize: '12px', fontFamily: 'monospace' } },
+              Object.entries(data.taskOutcomes).map(([task, o]) => h('div', { key: task,
+                style: { fontSize: '12px', fontFamily: UI_MONO } },
                 task + ' · ' + o.samples + ' ' + t('samples') + ' · ' + t('accepted') + ' ' + o.accepted + '/' + o.samples +
                   ' · ' + Math.round(o.acceptRate * 100) + '% ' + t('accept_rate'))))
           : null
 
-        return h('div', { style: { padding: '16px', minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: '14px' } },
-          h('div', { style: toolbar }, scopeControls,
-            h('button', { type: 'button', disabled: loading, onClick: () => { setCursors([]); setRevision(n => n + 1) },
-              style: { ...btnStyle, marginLeft: 'auto' } }, t(loading ? 'refreshing' : 'refresh'))),
-          current && result.error && h('div', { role: 'alert', style: { color: FAIL } }, t('cannot_reach') + ' · ' + result.error),
-          outcomeError && h('div', { role: 'alert', style: { color: FAIL } }, outcomeError),
-          data && policyStatus(data),
-          summary && h('div', { style: { ...toolbar, gap: '24px' } },
-            countBlock(t('total'), summary.total),
-            byKind.shadow > 0 && countBlock(t('observed'), byKind.shadow),
-            byKind.auxiliary > 0 && countBlock(t('auxiliary'), byKind.auxiliary),
-            delegationEvents > 0 && countBlock(t('delegations'), delegationEvents),
-            byKind['privacy-block'] > 0 && countBlock(t('blocks'), byKind['privacy-block']),
-            countBlock(t('tokens'), fmtTokens(summary.totalTokens), t('usage_hint')),
-            summary.lastActivityAt && countBlock(t('last_activity'), formatDate(summary.lastActivityAt))),
-          outcomesSummary,
-          data?.delegations?.length > 0 && delegationPanel(data.delegations, data?.sessionTitles, recordOutcome),
+        const decisionsBlock = h('div', { style: { display: 'grid', gap: '8px', minWidth: 0 } },
+          uiSectionTitle(t('decisions_title'), h('span', { style: { fontSize: '12px', color: UI.text2 } },
+            uiInterp(t('loaded_scope'), { n: totalLoaded }))),
+          decisionList(decisions, data?.sessionTitles, outcome, recordOutcome, selectedId, setSelectedId))
+
+        const observedBlock = h('div', { style: { display: 'grid', gap: '8px', minWidth: 0 } },
+          uiSectionTitle(t('observed_calls')),
           (kinds.length > 1 || selected.length > 0) && h('div', { style: toolbar },
-            toggle(t('all'), !selected.length, () => { setSelected([]); setCursors([]) }),
+            toggle(t('all'), !selected.length, () => { setSelected([]); setCursors([]) }, '__all__'),
             kinds.map(kind => toggle(kindLabel(kind) + ' ' + (byKind[kind] ?? 0), selected.includes(kind), () => toggleKind(kind), kind))),
           rows && (rows.length ? eventTable(rows, !sessionId, data?.policyId, data?.sessionTitles) : h('div', null,
             t(selected.length ? 'no_matches' : 'no_records'),
-            !selected.length && data.routesConfigured === 0 && h('div', null, t('no_routes_hint')))),
-          rows && h('small', null, interp(t('showing'), { count: rows.length, total: matches })),
+            !selected.length && data?.routesConfigured === 0 && h('div', null, t('no_routes_hint')))),
+          rows && h('small', null, uiInterp(t('showing'), { count: rows.length, total: matches })),
           (cursors.length > 0 || data?.nextCursor != null) && h('div', { style: toolbar },
-            h('button', { type: 'button', style: btnStyle, disabled: loading || !cursors.length,
-              onClick: () => setCursors(prev => prev.slice(0, -1)) }, t('newer')),
-            h('button', { type: 'button', style: btnStyle, disabled: loading || data?.nextCursor == null,
-              onClick: () => setCursors(prev => [...prev, data.nextCursor]) }, t('older'))),
-          data?.databasePath && h('small', { style: { overflowWrap: 'anywhere', opacity: .7 } }, t('database') + ' · ' + data.databasePath))
+            uiBtn(t('newer'), () => setCursors(prev => prev.slice(0, -1)), { disabled: loading || !cursors.length }),
+            uiBtn(t('older'), () => setCursors(prev => [...prev, data.nextCursor]), { disabled: loading || data?.nextCursor == null })))
+
+        const empty = current && data != null && decisions.length === 0 && (!rows || rows.length === 0)
+
+        return h('div', { style: { padding: '16px', minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: '14px' } },
+          h(uiPageHeader, {
+            title: t('tab_label'),
+            subtitle: t('decisions_subtitle'),
+            actions: h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+              scopeControls,
+              uiBtn(t(loading ? 'refreshing' : 'refresh'), refresh, { disabled: loading })),
+          }),
+          owner
+            ? h('div', { style: { display: 'grid', gap: '10px', justifyItems: 'start' } },
+                uiErrorBox(t('owner_required')), uiBtn(t('feedback_retry'), refresh))
+            : h(uiAsyncState, {
+                loading, error, empty, hasData: data != null, stale,
+                onRetry: refresh,
+                labels: { loading: t('refreshing'), error: t('cannot_reach'), retry: t('feedback_retry'),
+                  stale: t('stale'), staleError: t('stale_error'), empty: t('no_records') },
+              },
+                h(React.Fragment, null,
+                  funnel,
+                  decisionsBlock,
+                  data && policyStatus(data),
+                  data?.learning?.length > 0 && disclosure(t('learning'), data.learning.map(r =>
+                    h('div', { key: JSON.stringify([r.endpoint, r.task, r.revision]) },
+                      r.endpoint + ' · ' + r.revision + ' · ' + r.task + ' · ' + t('accepted') + ' ' + r.accepted + '/' + r.samples))),
+                  outcomesSummary,
+                  observedBlock,
+                  data?.databasePath && h('small', { style: { overflowWrap: 'anywhere', opacity: .7 } },
+                    t('database') + ' · ' + data.databasePath))),
+          h(uiDetailDrawer, {
+            open: !!selectedItem, onClose: () => setSelectedId(null), width: 640,
+            title: selectedItem ? (selectedItem.summary ?? selectedItem.task ?? t('details')) : t('details'),
+            closeLabel: t('close'),
+            children: selectedItem ? decisionDetail(selectedItem, data?.sessionTitles, outcome, recordOutcome) : null,
+          }))
       }
 
       ctx.slots.inject('conversation.view', () => ctx.slots.register({
@@ -529,6 +1163,6 @@ window.__ModuleLoader__.load({
       }, RoutingTab))
     }
 
-    return { inject: ['slots', 'locale'], apply }
+    return { inject: ['slots', 'locale'], apply, __test: { classifyDecision } }
   },
 })

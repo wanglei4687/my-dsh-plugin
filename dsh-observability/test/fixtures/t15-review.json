@@ -1,0 +1,80 @@
+{
+  "sessionId": "sess-t15",
+  "turn": [
+    { "type": "turn/start", "data": { "turn": 1 } }
+  ],
+  "events": [
+    {
+      "schemaVersion": 1,
+      "eventId": "c0000000000000000000000000000001",
+      "traceId": "",
+      "spanId": "",
+      "sessionId": "sess-t15",
+      "source": "observability",
+      "spanKind": "review.result",
+      "kind": "review.recorded",
+      "occurredMs": 1765200000100,
+      "attributes": {
+        "reviewOfSpanId": "sp_c00000000000000000000001",
+        "targetRevision": "rev-t15-1",
+        "verdict": "pass",
+        "blockingCount": 0,
+        "advisoryCount": 1
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "c0000000000000000000000000000002",
+      "traceId": "",
+      "spanId": "",
+      "sessionId": "sess-t15",
+      "source": "observability",
+      "spanKind": "review.result",
+      "kind": "review.recorded",
+      "occurredMs": 1765200000200,
+      "attributes": {
+        "reviewOfSpanId": "sp_c00000000000000000000001",
+        "targetRevision": "rev-t15-2",
+        "verdict": "changes_requested",
+        "blockingCount": 1,
+        "advisoryCount": 0
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "c0000000000000000000000000000003",
+      "traceId": "",
+      "spanId": "",
+      "sessionId": "sess-t15",
+      "source": "observability",
+      "spanKind": "review.result",
+      "kind": "review.recorded",
+      "occurredMs": 1765200000300,
+      "attributes": {
+        "reviewOfSpanId": "sp_c00000000000000000000001",
+        "targetRevision": "rev-t15-3",
+        "verdict": "not_reviewed",
+        "blockingCount": 0,
+        "advisoryCount": 0
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "c0000000000000000000000000000004",
+      "traceId": "",
+      "spanId": "",
+      "sessionId": "sess-t15",
+      "source": "observability",
+      "spanKind": "review.result",
+      "kind": "review.recorded",
+      "occurredMs": 1765200000400,
+      "attributes": {
+        "reviewOfSpanId": "sp_c00000000000000000000001",
+        "targetRevision": "rev-t15-4",
+        "verdict": "unknown",
+        "blockingCount": 0,
+        "advisoryCount": 0
+      }
+    }
+  ]
+}

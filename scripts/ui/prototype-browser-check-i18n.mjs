@@ -1,0 +1,28 @@
+import fs from 'node:fs';
+import {spawn} from 'node:child_process';
+const C="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const url=new URL('../../docs/ui/plugin-information-prototype.html?lang=zh', import.meta.url).href;
+const p=spawn(C,['--headless=new','--no-sandbox','--disable-crash-reporter','--user-data-dir=/tmp/chr3','--remote-debugging-port=9333','--disable-gpu','--window-size=1500,900','about:blank'],{env:{...process.env,HOME:'/tmp/chrhome'},stdio:'ignore'});
+await new Promise(r=>setTimeout(r,3000));
+const tabs=await (await fetch('http://127.0.0.1:9333/json')).json();
+const ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+await new Promise(r=>ws.onopen=r);
+let id=0;const pend={};ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id&&pend[d.id]){pend[d.id](d);delete pend[d.id]}};
+const send=(method,params={})=>new Promise(r=>{const i=++id;pend[i]=r;ws.send(JSON.stringify({id:i,method,params}))});
+const ev=async e=>{const r=await send('Runtime.evaluate',{expression:e,awaitPromise:true,returnByValue:true});if(r.result.exceptionDetails)return 'ERR '+JSON.stringify(r.result.exceptionDetails.exception?.description||r.result.exceptionDetails);return r.result.result.value};
+const key=(type,k,code,extra={})=>send('Input.dispatchKeyEvent',{type,key:k,code,...extra});
+await send('Page.enable');await send('Page.navigate',{url});await new Promise(r=>setTimeout(r,1000));
+
+const out={};const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const shot=async n=>{const r=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync('/tmp/'+n+'.png',Buffer.from(r.result.data,'base64'))};
+await ev("window.__errs=[];addEventListener('error',e=>__errs.push(e.message))");
+await wait(800);out.pre=await ev("document.documentElement.lang");await wait(300);
+out.lang=await ev("document.documentElement.lang+' '+document.title+' '+document.querySelector('#lang').textContent");
+await shot('zh_memory');
+await ev("document.querySelector('[data-page=routing]').click()");await wait(200);await shot('zh_routing');
+await ev("document.querySelector('[data-decision=route3]').click()");await wait(300);await shot('zh_detail');
+out.openAfterLang=await ev("(()=>{return document.documentElement.lang+' open='+document.body.classList.contains('drawer')+' '+document.querySelector('[data-page=routing]').innerText})()");
+await ev("document.querySelector('[data-page=observability]').click()");await wait(200);await shot('zh_obs');
+out.focus=await ev("document.activeElement.tagName");
+out.errs=await ev("__errs");
+console.log(JSON.stringify(out,null,1));p.kill();process.exit(0);

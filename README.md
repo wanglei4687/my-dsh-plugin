@@ -175,7 +175,7 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 | `retentionDays` | `30` | Completed-turn retention |
 | `pricing` | pre-filled (see below) | Per-1M-token rates: `{ provider, model, currency, effectiveFrom, input, output, cacheRead?, cacheWrite? }` |
 
-The bundled patch ships `pricing` for the two models in use, effective `2026-12-06` (USD per 1M tokens): `deepseek-official/deepseek-v4-pro` (input `1.32`, cache read `0.044`, output `3.96`) and `moonshotai/kimi-k3` (input `3.00`, cache read `0.30`, output `15.00`). Rates are peak/upper-bound where the provider bills peak-vs-off-peak or TTL cache writes. See [Observability details](./dsh-observability/README.md#configured-pricing).
+The bundled patch ships one configured `pricing` entry, effective `2026-12-06` (USD per 1M tokens): `deepseek-official/deepseek-v4-pro` (input `1.32`, cache read `0.044`, output `3.96`). The unused legacy Kimi entry has been removed. Other models, including Kimi K3.1, have no bundled price estimate; cost remains unknown unless a provider-reported charge is available. See [Observability details](./dsh-observability/README.md#configured-pricing).
 
 ---
 
@@ -238,12 +238,12 @@ plugin_manager({
 - All local plugins follow the DSH 0.2.3-alpha.2 plugin protocol
 - Plugins are installed and configured via `cordis.patch.yml` configuration files
 - Each plugin has its own `package.json` and source code structure
-- Run local regression test suite with `npm test`
+- See the [documentation index](docs/README.md) for regression commands.
 
 ## Reference Documentation
 
 - [Airtable Plugin Details](./dsh-airtable/README.md)
 - [OpenRouter Plugin Details](./dsh-openrouter/README.md)
-- [Memory Plugin Architecture](./dsh-memory/docs/architecture.md)
-- [Model Routing Details](./dsh-model-routing/README.md)
-- [Observability Details](./dsh-observability/README.md)
+- [Memory Plugin Architecture](docs/plugins/memory.md)
+- [Model Routing](./dsh-model-routing/README.md) · [Implementation guide](docs/plugins/model-routing.md)
+- [Observability](./dsh-observability/README.md) · [Implementation guide](docs/plugins/observability.md)

@@ -1,0 +1,183 @@
+# DSH model routing architecture and operations
+
+The lead agent calls `select_subagent_model` before creating a child. The selector returns a provider/model pair and a recommendation marker. DSH owns child creation. Ordinary conversation streams, auxiliary dispatch and delegation selection have separate controls. Memory and Observability are optional sibling plugins. Routing owns its SQLite database and its Desktop view.
+
+## Decision paths
+
+| Configuration | Returned recommendation | Recorded comparison |
+| --- | --- | --- |
+| `engineVersion: v1` (default for existing configs) | Explicit task pin, edit-scope preference, then tier and optional Jev | Existing recommendation event |
+| `v2-shadow` (shipped bundle) | Same V1 path, including Jev when explicitly enabled | Local V2 evaluation over the same resolved endpoints. A scorer failure records a diagnostic and preserves V1. |
+| `v2-active` | V2 for tasks in `v2.activeTasks`, or all tasks when omitted | Actual V2 recommendation plus deterministic V1 baseline. The active comparator skips the remote Jev tie-breaker. Tasks outside the allowlist use the shadow path. |
+
+The independent `shadow` boolean controls stream observation. `routeAuxiliary` enables replacement of configured auxiliary streams. Neither flag activates V2 delegation. Switching back to V1 requires only a configuration reload. Existing rows and replay inputs remain readable.
+
+## From delegation to recommendation
+
+1. Validate the tool arguments. The caller provides a task, a summary (1–2,000 characters), a positive combined input/output token budget and boolean tool, image and locality requirements. An active request can additionally require structured output, an exact endpoint and a per-request USD ceiling.
+2. Inherit the parent locality policy. With `respectHostAuthorization: true`, intersect configured endpoints with the current host allowlist. In single-point mode the configured routes form the allowlist. **Disabled routes are excluded first** — `routes[].enabled === false` is checked before locality and before any adapter metadata lookup, so a disabled endpoint never reaches the main path, a strategy candidate, an eligible pool fallback, an auxiliary retry or a locality check. Omitted `enabled` defaults to `true`; a present value must be an explicit boolean. Then check locality, resolve each remaining eligible endpoint once, intersect runtime and configured context limits, check mandatory capabilities and record the first rejection. Explicitly denied image support takes precedence.
+3. Derive the task profile. The caller's task is authoritative unless it is `unknown`. Active V2 uses the inferred task to look up fixed model assignments and report pin status. Shadow mode retains the original V1 assignment. Bilingual summary rules, a supplied role and a continuation of the last decision in the same session/project can refine an unknown task. Explicit edit scope takes precedence over summary scope. The profile records secondary tasks, domain, risk, complexity, rule identifiers, confidence and inherited requirements.
+4. With `v2.semantic: true`, an active ambiguous non-private request may send its bounded summary directly to OpenRouter Decisions. The classifier has two fixed choice questions (task and complexity), a timeout and a confidence floor of 0.8 on **both** answers. Invalid choices, timeout, missing credentials or service failure preserve local classification. Caller cancellation propagates. Shadow comparisons remain local. The separate V1 Jev option asks for a specific model in a single eligible tier.
+5. Read endpoint health, latency, verified feedback and the last same-session decision from SQLite. Rank the resolved candidates. Persist the V1/V2 decision, exclusions, replay input and a stable `selection` snapshot together in the recommendation event before returning a pair. The `selection` snapshot carries `source`, `candidates`, `configuredStrategy`, `configuredFallback`, `actualStrategy`, `fallbackUsed`, `candidateRejections` and `poolRejections`; the V2 comparison also records the deterministic V1 `baselineSelection`. The owner-only state endpoint returns the full route list (each with an `enabled` default), plus `routesConfigured` and `routesEnabled` counts, and formats structured task/edit bindings without collapsing them. An empty active result stops delegation. The native child tool still performs its own validation.
+
+## Capability profiles and scores
+
+An endpoint is identified by its exact provider/model pair. For capability scores, use the first known value in this order: endpoint override, operator's shared canonical profile (`v2.profiles[canonicalModel]`), numeric provider metadata, a built-in profile, then the neutral prior of 50. `canonicalModel` can point another endpoint at a bundled profile, e.g. `deepseek-official/deepseek-v4-pro`. DSH 0.2.3-alpha.2 declares context limits, input modalities and reasoning effort in its resolver. Numeric capabilities, structured output and pricing are optional adapter extensions or operator inputs. Prices, live health and latency belong to the individual endpoint. Built-in scores for DeepSeek Flash and DeepSeek V4 Pro are editable policy estimates. All six shipped routes now declare complete endpoint capability priors with revision `allocation-2026-12-09`. These values express initial task allocation preferences and require outcome calibration. Kimi Pro and HighSpeed share quality priors. Missing capabilities in custom routes still use 50.
+
+Supported capabilities are `reasoning`, `planning`, `coding`, `debugging`, `review`, `research`, `tools`, `context`, `writing`, `instructions` and `design`. Values range from 0 to 100. A numeric tool proficiency score and the mandatory boolean tool support flag serve separate purposes. Each ranking records capability coverage and the source used for each dimension.
+
+Task quality is the weighted mean of capability scores. For edits, coding contributes 40%, tools 20%, debugging 15%, reasoning 10%, and planning, context and instruction following 5% each. Design uses design proficiency 40%, instruction following 20%, reasoning 20%, coding 10% and context 10%. Other task classes have their own weights in [intelligent-routing.js](../../dsh-model-routing/intelligent-routing.js). The combined score uses these defaults:
+
+| Complexity | Minimum quality | Quality | Cost | Latency | Reliability | Preference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Trivial | 50 | 25% | 35% | 25% | 10% | 5% |
+| Low | 60 | 35% | 30% | 20% | 10% | 5% |
+| Medium | 70 | 50% | 20% | 10% | 15% | 5% |
+| High | 80 | 70% | 7% | 5% | 13% | 5% |
+| Expert | 85 | 80% | 3% | 2% | 10% | 5% |
+
+The bundle overrides the trivial mix with 25/30/20/10/15 and low with 35/25/15/10/15. Giving the configured preference 15% lets a routine edit favor Flash even when timing and prices are unknown. The bundle also sets medium to 55/10/10/15/10, high to 70/5/5/10/10 and expert to 80/2/3/10/5 in quality/cost/latency/reliability/preference order. The quality threshold still applies.
+
+The threshold and tier floor apply to unpinned candidates. An eligible explicit task pin wins. A caller's strict endpoint requirement, authorization, locality, feature checks, capacity, cooldown and budget still constrain pinned routes. V2 treats a legacy `editModels` pin as a preference so a better-scoring endpoint can win; a strategy-object `editModels` is a hard constraint instead. Ties retain configuration order. If every endpoint fails a hard check or the minimum quality, inspect the exclusions in the decision detail.
+
+### Task binding strategies
+
+A `taskModel` entry (and a new-shape `editModels` entry) accepts either a legacy pin or a strategy object. A strategy object requires a non-empty `candidates` list (strings or `{ provider, model }`, strings split at the first `/`), a `strategy` of `priority` or `ranked`, and a `fallback` of `eligible` or `none`. Duplicate candidates, unknown enums, empty lists, missing route references and mixed legacy/object shapes are rejected at validation. A legacy pin with a missing route reference stays valid at config time and surfaces as `pin-not-configured` at runtime.
+
+| Mode | `priority` | `ranked` |
+| --- | --- | --- |
+| V1 | First candidate in configured order that satisfies the hard constraints. No tier/quality/rework gate. | First candidate in configured order (list order). |
+| V2 shadow / active | First candidate in configured order that satisfies all hard constraints (authorization, locality, features, capacity, cooldown, budget, strict endpoint, structured output). Tier, quality and rework thresholds are **not** applied to the candidates. | Score only the candidate subset with the full tier/quality/rework gates and hard constraints. Never treats the whole group as a pin. |
+
+A legacy single pin behaves as a one-candidate `priority` with `eligible` fallback in V1, while V2 retains the existing pin exemption (tier/quality/rework) with strict/structured/budget/cooldown still enforced.
+
+Fallback is computed only after every candidate is exhausted. `none` returns null and never selects from outside the candidate keys. `eligible` runs the current engine over the remaining enabled pool **excluding the candidate keys**, so a rejected or disabled candidate cannot re-enter from the pool. `strictModel` filters both the candidates and the pool-out fallback and cannot be bypassed. Without any binding, the existing tier/Jev path is unchanged.
+
+The persisted `selection.actualStrategy` records the method that was actually used to pick a candidate, not the configured fallback enum. In V1 both `priority` and `ranked` walk the candidate list in order, so the actual strategy is always `priority`; in V2 `priority` stays `priority`, `ranked` stays `ranked`, and a pool-out over the remaining enabled routes is `tier`. The `eligible`/`none` fallback setting is never reported as an actual strategy — when `fallback: none` exhausts its candidates, `actualStrategy` still records the strategy that was attempted (`priority` in V1, `priority` or `ranked` in V2) alongside `fallbackUsed: false` and a null route. `fallbackUsed` is `true` only when the candidates were exhausted and an eligible fallback (or a legacy pin pool-out) was attempted, even if that fallback then yields no route.
+
+The selector can accept `outputTokens` as a portion of the combined budget. It can also accept disjoint `cacheReadTokens` and `cacheWriteTokens`. Uncached input is the remaining token count. Multiply each count by its USD price per million tokens, sum, then divide by one million. Unknown pricing or a missing split leaves the price unknown. A hard budget excludes that candidate. When both request and configuration specify a budget, the lower ceiling wins. These are estimates for one generation, not monthly billing or spend reservations.
+
+For known values, cost efficiency is `100 / (1 + estimatedUsd / 0.05)`, and latency efficiency is `100 / (1 + meanElapsedMs / 3000)`. Reliability uses `100 × (successfulCalls + 1) / (calls + 2)`. Missing operational components score 50. An edit target, role or project match scores 100 for preference. Reusing the last same-task recommendation in the same session/project scores 75 unless marked for rework. All other preference scores are 50.
+
+## Configuration reference
+
+| Setting | Default and behavior |
+| --- | --- |
+| `v2.activeTasks` | Omitted enables all tasks in active mode. An empty list keeps every task on the shadow path. Explicit hard V2 tool arguments require an active task. |
+| `v2.thresholds`, `v2.weights` | Optional per-complexity overrides. A custom component mix must specify all five dimensions and sum to 100. |
+| `v2.maxCostUsd` | Optional ceiling per V2 proposal. Configure prices and supply token splits to use it. |
+| `v2.cooldownMs` | 60,000. A latest observed HTTP 429 or 5xx cools down the exact endpoint. A later successful observation clears the condition. |
+| `v2.semantic`, `semanticModel`, `semanticTimeoutMs` | Disabled, `typesafe/jev-1.14`, 3,000 ms. The maximum configured request timeout is 5,000 ms. The model must support the Decisions choice contract. |
+| `v2.learning`, `minSamples`, `halfLifeDays` | Disabled, 5, 30. Uses deduplicated owner verdicts for the same executed endpoint, model revision and task. |
+| `v2.escalation` | Disabled. A subsequent same-task delegation after verified rework uses at least the high quality floor and excludes the prior executed endpoint for unpinned candidates. It does not spawn a retry or replay a tool call. |
+| `taskModel` | Task → legacy pin (`provider/model` or `{ provider, model }`) or a strategy object `{ candidates, strategy: priority|ranked, fallback: eligible|none }`. See "Task binding strategies". |
+| `editModels` | `routine`/`complex` → legacy pin (V2 soft preference) or a strategy object (hard constraint in V2). A fixed `taskModel.edit` always wins and skips `editScope` inference. |
+| `routes[].enabled` | Omitted → `true`; a present value must be an explicit boolean. `false` excludes the route before any metadata lookup, everywhere. |
+| Route profile | Optional `canonicalModel`, `revision`, `capabilities`, `pricing`, `structuredOutput`, `roles`, `projects`. Change `revision` when the served model changes. Unversioned endpoints share the revision label `default`. |
+| Roles | `orchestrator`, `planner`, `executor`, `reviewer`, `verifier`, `researcher`, `summarizer`. Role and project are optional caller-supplied preference labels. |
+| Tasks | `chat`, `plan`, `edit`, `debug`, `review`, `verify`, `research`, `retrieval`, `summary`, `write`, `analyze`, `format`, `vision`, `design`, `unknown`. Legacy task names remain valid. |
+
+### Locality, authorization and endpoint availability
+
+The effective `localOnly` is the logical OR of the bundle setting, the required
+`select_subagent_model` argument and the inherited parent policy. A request
+with `localOnly: true` requires a route explicitly marked `local: true`.
+A request with `localOnly: false` permits remote candidates when the bundle and
+parent policy also permit them. This flag governs model inference. A remotely
+served model's agent can still operate on a local checkout. A child with an
+unverified delegation marker inherits a local-only restriction.
+
+With `respectHostAuthorization: true`, compare the exact provider/model pair
+with the host's current allowlist. The Routing policy view separates configured
+and enabled routes from host authorization and per-request eligibility. When a
+decision returns `no-eligible-route`, inspect `model-disabled`, `unauthorized`,
+`not-local` and the remaining capability or availability reasons before
+changing the binding. A null recommendation stops that delegation.
+
+### Updating task assignments
+
+Edit the [bundle configuration](../../dsh-model-routing/cordis.patch.yml) or
+the installation's effective configuration and reload the plugin. Use
+`routes[].enabled: false` to exclude a specific provider/model pair from new
+plugin decisions. Re-enabling it preserves historical records and replay. The
+host controls the main agent's model. The Routing UI exposes read-only policy
+details and records outcome feedback through its separate owner route.
+
+The shipped configuration includes priority candidates for `plan` and
+`design`, ranked candidates for `debug` and complex `edit`, and priority
+candidates for routine `edit`. `design` uses `fallback: none`. Under the
+shipped V2 shadow mode, V1 still selects in configured order. The V2 ranking
+is recorded separately for comparison. See the [archived proposal](../archive/multi-model-routing-proposal.md)
+for the original examples and the bundle for current candidates and weights.
+
+## Execution, feedback and replay
+
+| Field or event | Source and meaning |
+| --- | --- |
+| Requested | Configured target or caller's strict endpoint. |
+| Recommended | Route actually returned by the selector. The comparison stores its own mode and proposed endpoint. |
+| Child configuration | A linked child's own `subagent/descriptor` event reports the provider/model configured at start. |
+| Executed | A linked `assistant/message` reports `message.source.provider` and `message.source.model`. The pair is unknown when the source is missing. A provider can operate an upstream gateway. |
+| Verdict | The owner records Accepted or Needs rework in Desktop. An updated verdict supersedes the previous one for that recommendation. |
+
+Child linkage requires the persisted recommendation marker and matching parent. A missing or mismatched marker record on a tagged child restricts it to declared local endpoints. Repeated execution events deduplicate by child session, version and event sequence. Learning requires a completed turn and one distinct source endpoint/revision before the verdict. Multiple calls to the same endpoint contribute one owner sample. Mixed endpoints, missing sources and provider failures supply no quality verdict.
+
+The estimator examines recent feedback (up to 256 latest verdict events) and up to 32 recent operational events per eligible endpoint. An observation of age *d* days receives weight `0.5^(d / halfLifeDays)`. Once the configured minimum count is available, five prior observations at static quality are combined with time-weighted accepted/rework evidence. The Desktop detail shows sample count, coverage and component scores. The feedback panel groups eligible verdicts by reported endpoint, revision and task. Check the denominator before changing a policy.
+
+Replay runs offline against saved eligibility, profile, scoring inputs, timestamp and historical facts. New records carry `schemaVersion: 2` and a complete replay input (the full base-eligible pool, the normalized task binding, profile, facts, settings and timestamp) that the `recorded`/`learn`/`static` variants all feed through the same pure V2 selector. Records without `schemaVersion` keep the legacy single-pin `rank` path and are not re-interpreted by guessing at fields. A changed suggestion is a policy difference. Only execution and independent feedback can establish better output quality.
+
+```sh
+npm run replay -- "$HOME/.dsh/dsh-model-routing/routing.sqlite3" recorded
+npm run replay -- "$HOME/.dsh/dsh-model-routing/routing.sqlite3" learn
+```
+
+## Trace push
+
+At the end of the selector decision path, after the recommendation event has
+been persisted, the plugin publishes one `routing.decided` envelope to the
+optional `workflowTrace` service (`index.js`: `publishRoutingDecision`). The
+envelope carries `source: 'routing'`, `spanKind: 'routing.decision'`, and only
+the whitelisted attributes `decisionId`, `recommendationId`, `requestedModel`,
+`recommendedModel`, `mode`, and `reasonCode`, each mapped from a structured
+field. Raw persisted records are never forwarded: `task` and `summary` text stay
+out of the envelope. `traceId` and `spanId` are empty because ingesting
+observability resolves them from `sessionId`; without a session ID the push is
+skipped. The call is `ctx.get('workflowTrace')?.ingest(envelope)` inside
+`try`/`catch`, so a missing, failing, or rejecting service is silent and
+routing is unaffected. See [trace contract §5/§7](../trace-contract.md).
+
+## Streams, SQLite and recovery
+
+Delegation scoring is independent of the host's main conversation model. Auxiliary routing still handles text-only session titles, compaction and timeline reports when enabled. Eligibility exhaustion yields a terminal routing error. A 429 or 5xx before the first emitted chunk can try the next eligible endpoint. A forwarded chunk or cancellation ends retry eligibility. Image-bearing auxiliary requests follow the original stream and the linked child's locality check. Stream shadow observations record tier proposals separately.
+
+The SQLite file defaults to `~/.dsh/dsh-model-routing/routing.sqlite3`. Writes use WAL mode. A previous default database can be copied through a consistent SQLite snapshot and legacy JSONL is imported idempotently in batches. V2 adds an endpoint-history index and optional fields in existing event payloads. No table rewrite or separate database is required. Back up using SQLite's backup facility when the database is live. Old rows have no V2 comparison.
+
+The existing recommendation summary is limited to 120 characters. Replay snapshots contain normalized route metadata, declared project/role, scoring policy and derived historical facts. Raw conversation messages, classifier responses and API keys are excluded. The owner-only state endpoint returns paged events and session-scoped projections. Large replay inputs stay in SQLite.
+
+## Verification
+
+Run `npm test` from the plugin directory. Tests exercise V1 compatibility, shadow isolation, both authorization paths, pins and hard constraints, semantic failure and privacy, revision-scoped learning, rework, duplicate/mixed/missing execution, replay and rollback. The host fixture uses a temporary SQLite database and mock model adapters.
+
+Run `node benchmark.js` for a local 20-candidate benchmark. It warms up the registered selector for 50 calls and times 1,000 decisions, including metadata lookup against a mock adapter and writes to a temporary SQLite database. It also reports pure scoring time and isolated insertion of representative event payloads into another temporary database. These measurements exclude model generation, provider network latency and Desktop rendering.
+
+For Desktop acceptance, start in V2 shadow, delegate both pinned and unpinned tasks, then expand their decisions in Routing. Compare the child configuration with the reported execution after completion. Mark an outcome, inspect the sample count, replay it, and opt into active mode for specific tasks. Keep representative Chinese and English tasks with independently judged acceptable results to evaluate quality separately from deterministic routing regression tests.
+
+### Local verification on 2026-12-08
+
+At the 2026-12-08 baseline on macOS arm64, all 80 tests passed under both Node 26.14.0 and the Node 24.22.3 runtime bundled with DeepSeek Harness 0.2.3-alpha.2. One test exercises 100 combinations of ten English/Chinese task summaries and ten candidate/constraint scenarios. That baseline's shipped profile regression checked Flash for a README typo and Pro for a cross-module rollback change. Mock adapters supplied availability in these tests.
+
+| Bundled Node benchmark, 20 candidates, 1,000 measured decisions | P50 | P95 |
+| --- | ---: | ---: |
+| Pure ranking | 0.010 ms | 0.015 ms |
+| Isolated SQLite insert | 0.092 ms | 0.121 ms |
+| Registered selector including SQLite and mock adapter resolution | 0.361 ms | 0.448 ms |
+
+Desktop's bundled source was checked for the child descriptor fields, message model source, finish reasons and disjoint token counters. The verification did not install a new Desktop bundle, run a paid classifier request or evaluate the quality of generated answers.
+
+### Multi-model verification on 2026-12-09
+
+After the multi-model implementation and audit fixes, `npm test` passed 122/122 tests under Node 26.5.0 and `git diff --check` passed. A real YAML parser loaded the shipped patch and the existing `validateConfig` and `validateV2` validators accepted it; all six routes explicitly set `enabled: true`. The shipped profile regression now distinguishes V1/shadow list-order selection (Flash for routine edit, Pro for complex edit) from the default complex V2 ranked comparison (GPT). The audit regressions cover legacy pin pool-out, actual versus configured strategy, real candidate exclusions, old records and replay. These checks still use mock adapters and a temporary SQLite database; they do not constitute Desktop hot-load, visual DOM rendering or live provider verification.
+
+## Task target parsing
+
+String targets split at the first slash. For example, `openrouter-anthropic/anthropic/claude-sonnet-5.5` resolves to provider `openrouter-anthropic` and model `anthropic/claude-sonnet-5.5`. Object targets with separate `provider` and `model` strings are also accepted. Both fields must be nonempty strings without surrounding whitespace. The design task is registered in V1 and V2, including the selector's task enum and V2 semantic classification choices.

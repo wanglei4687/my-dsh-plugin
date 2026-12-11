@@ -1,0 +1,771 @@
+// Workflow Trace — host capture, contract v1 (docs/trace-contract.md).
+//
+// The host only exposes SessionEvent types (turn/start, assistant/message,
+// tool/call, ...) through `session/event`; there are no top-level turn events.
+// Everything here is instance scoped: two observability instances must never
+// share span/runtime state.
+import { randomBytes, randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
+
+export const TRACE_SCHEMA_VERSION = 1
+export const SPAN_KINDS = ['agent.run', 'subagent.run', 'model.call', 'routing.decision',
+  'memory.recall', 'memory.save', 'tool.call', 'review.result', 'integration.check']
+export const EVENT_KINDS = ['span.started', 'span.ended', 'routing.decided', 'model.requested',
+  'model.completed', 'memory.completed', 'review.recorded', 'trace.coverage']
+export const SPAN_STATUSES = ['running', 'completed', 'failed', 'cancelled', 'incomplete']
+export const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled', 'incomplete']
+export const SOURCES = ['runtime', 'routing', 'memory', 'observability']
+export const VERDICTS = ['pass', 'changes_requested', 'not_reviewed', 'unknown']
+
+const TERMINAL = new Set(TERMINAL_STATUSES)
+const ENVELOPE_KEYS = new Set(['schemaVersion', 'eventId', 'traceId', 'spanId', 'parentSpanId',
+  'sessionId', 'agentId', 'taskId', 'attempt', 'source', 'spanKind', 'kind', 'occurredMs',
+  'receivedAtMs', 'sequence', 'attributes'])
+const ATTRIBUTE_KEYS = {
+  'span.started': ['routine', 'targetPlugin', 'rootKind'],
+  'span.ended': ['status', 'durationMs', 'errorCode'],
+  'routing.decided': ['decisionId', 'recommendationId', 'requestedModel', 'recommendedModel',
+    'appliedModel', 'mode', 'reasonCode'],
+  'model.requested': ['invocationId', 'requestedModel', 'providerId'],
+  'model.completed': ['invocationId', 'executedModel', 'usage', 'outcome', 'failureCode', 'httpStatus'],
+  'memory.completed': ['operation', 'opId', 'callId', 'scope', 'resultCount', 'durationMs',
+    'outcome', 'reasonCode', 'mode', 'fallback'],
+  'review.recorded': ['reviewOfSpanId', 'targetRevision', 'verdict', 'blockingCount',
+    'advisoryCount', 'evidenceRef'],
+  'trace.coverage': ['source', 'state', 'reasonCode', 'droppedCount'],
+}
+const KIND_SPAN = {
+  'routing.decided': ['routing.decision'],
+  'model.requested': ['model.call'],
+  'model.completed': ['model.call'],
+  'memory.completed': ['memory.recall', 'memory.save'],
+  'review.recorded': ['review.result'],
+}
+// design §7 / contract §5, verbatim.
+const DENY = new Set(['prompt', 'arguments', 'content', 'preview', 'message', 'messages', 'text',
+  'systemprompt', 'response', 'body', 'headers', 'task', 'summary', 'apikey', 'key', 'secret',
+  'token', 'command', 'commandline', 'env', 'environment'])
+const USAGE_KEYS = ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens',
+  'cacheWriteTokens', 'reasoningTokens', 'totalEstimated']
+
+const TRACE_ID = /^[0-9a-f]{32}$/
+const SPAN_ID = /^sp_[0-9a-f]{24}$/
+const STABLE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+const IDENT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:+\/-]{0,159}$/
+const TURN_REASONS = {
+  completed: 'completed',
+  aborted: 'cancelled', interrupted: 'cancelled', forked: 'cancelled',
+  error: 'failed', 'max-tokens': 'failed', blocked: 'failed',
+}
+
+export function newTraceId() { return randomUUID().replace(/-/g, '') }
+export function newSpanId() { return 'sp_' + randomBytes(12).toString('hex') }
+export function newEventId() { return randomUUID().replace(/-/g, '') }
+
+function failure(reason) { return { ok: false, reason } }
+const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+function text(value, max = 256) {
+  return typeof value === 'string' && value.length > 0 && value.length <= max &&
+    !/[\u0000-\u001f\u007f]/.test(value)
+}
+function stable(value) { return typeof value === 'string' && STABLE.test(value) }
+function modelName(value) { return typeof value === 'string' && MODEL.test(value) }
+function count(value) { return Number.isSafeInteger(value) && value >= 0 }
+function optional(value, check) { return value === undefined || value === null || check(value) }
+
+function hasHome(value, home) {
+  if (typeof value === 'string') return value.includes(home)
+  if (Array.isArray(value)) return value.some(v => hasHome(v, home))
+  if (plain(value)) return Object.values(value).some(v => hasHome(v, home))
+  return false
+}
+function inspect(value, home) {
+  if (plain(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      if (DENY.has(key.toLowerCase())) return 'denylisted-field'
+      if (hasHome(item, home)) return 'home-path'
+      const nested = inspect(item, home)
+      if (nested) return nested
+    }
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      if (hasHome(item, home)) return 'home-path'
+      const nested = inspect(item, home)
+      if (nested) return nested
+    }
+  }
+  return null
+}
+
+function validateUsage(usage) {
+  if (!plain(usage)) return 'invalid-usage'
+  for (const key of Object.keys(usage)) if (!USAGE_KEYS.includes(key)) return 'unknown-usage-field'
+  for (const [key, value] of Object.entries(usage)) {
+    if (key === 'totalEstimated') { if (typeof value !== 'boolean') return 'invalid-usage' }
+    else if (!count(value)) return 'invalid-usage'
+  }
+  return null
+}
+
+function validateAttributes(kind, attributes, home) {
+  if (!plain(attributes)) return 'invalid-attributes'
+  const dirty = inspect(attributes, home)
+  if (dirty) return dirty
+  const allowed = ATTRIBUTE_KEYS[kind]
+  for (const key of Object.keys(attributes)) if (!allowed.includes(key)) return 'unknown-attribute'
+  const a = attributes
+  switch (kind) {
+    case 'span.started':
+      if (!optional(a.routine, v => text(v, 128))) return 'invalid-routine'
+      if (!optional(a.targetPlugin, v => text(v, 128))) return 'invalid-targetPlugin'
+      if (!optional(a.rootKind, v => v === 'turn' || v === 'workflow')) return 'invalid-rootKind'
+      return null
+    case 'span.ended':
+      if (!TERMINAL.has(a.status)) return 'invalid-status'
+      if (!optional(a.durationMs, count)) return 'invalid-durationMs'
+      if (!optional(a.errorCode, stable)) return 'invalid-errorCode'
+      return null
+    case 'routing.decided':
+      if (!stable(a.decisionId)) return 'invalid-decisionId'
+      if (!optional(a.recommendationId, v => text(v, 128))) return 'invalid-recommendationId'
+      if (!optional(a.requestedModel, modelName) || !optional(a.recommendedModel, modelName) ||
+          !optional(a.appliedModel, modelName)) return 'invalid-model'
+      if (!optional(a.mode, stable) || !optional(a.reasonCode, stable)) return 'invalid-code'
+      return null
+    case 'model.requested':
+      if (!text(a.invocationId, 64)) return 'invalid-invocationId'
+      if (!modelName(a.requestedModel)) return 'invalid-model'
+      if (!optional(a.providerId, stable)) return 'invalid-providerId'
+      return null
+    case 'model.completed':
+      if (!text(a.invocationId, 64)) return 'invalid-invocationId'
+      if (!(a.executedModel === null || modelName(a.executedModel))) return 'invalid-executedModel'
+      if (!['completed', 'error', 'aborted'].includes(a.outcome)) return 'invalid-outcome'
+      if (!optional(a.usage, v => validateUsage(v) === null)) return 'invalid-usage'
+      if (!optional(a.failureCode, stable)) return 'invalid-failureCode'
+      if (!optional(a.httpStatus, v => Number.isSafeInteger(v) && v >= 100 && v <= 599)) return 'invalid-httpStatus'
+      return null
+    case 'memory.completed':
+      if (!['recall', 'save'].includes(a.operation)) return 'invalid-operation'
+      if (!text(a.opId, 128)) return 'invalid-opId'
+      if (!optional(a.callId, v => text(v, 128))) return 'invalid-callId'
+      if (!optional(a.scope, v => text(v, 128))) return 'invalid-scope'
+      if (!optional(a.resultCount, count) || !optional(a.durationMs, count)) return 'invalid-count'
+      if (!['ok', 'zero', 'error', 'not-captured'].includes(a.outcome)) return 'invalid-outcome'
+      if (!optional(a.reasonCode, stable) || !optional(a.mode, stable)) return 'invalid-code'
+      if (!optional(a.fallback, v => typeof v === 'boolean')) return 'invalid-fallback'
+      return null
+    case 'review.recorded':
+      if (!SPAN_ID.test(a.reviewOfSpanId)) return 'invalid-reviewOfSpanId'
+      if (!text(a.targetRevision, 128)) return 'invalid-targetRevision'
+      if (!VERDICTS.includes(a.verdict)) return 'invalid-verdict'
+      if (!optional(a.blockingCount, count) || !optional(a.advisoryCount, count)) return 'invalid-count'
+      if (!optional(a.evidenceRef, v => text(v, 512))) return 'invalid-evidenceRef'
+      return null
+    case 'trace.coverage':
+      if (!SOURCES.includes(a.source)) return 'invalid-source'
+      if (!['degraded', 'unlinked', 'dropped', 'recovered'].includes(a.state)) return 'invalid-state'
+      if (!stable(a.reasonCode)) return 'invalid-reasonCode'
+      if (!optional(a.droppedCount, count)) return 'invalid-droppedCount'
+      return null
+    default:
+      return 'invalid-kind'
+  }
+}
+
+export function validateTraceEvent(input, { maxEventBytes = 16384 } = {}) {
+  try {
+    if (!plain(input)) return failure('not-object')
+    if (Buffer.byteLength(JSON.stringify(input), 'utf8') > maxEventBytes) return failure('too-large')
+    for (const key of Object.keys(input)) if (!ENVELOPE_KEYS.has(key)) return failure('unknown-field')
+    if (input.schemaVersion !== TRACE_SCHEMA_VERSION) return failure('schema-version')
+    if (!TRACE_ID.test(input.eventId)) return failure('invalid-eventId')
+    if (!TRACE_ID.test(input.traceId)) return failure('invalid-traceId')
+    if (!SPAN_ID.test(input.spanId)) return failure('invalid-spanId')
+    if (input.parentSpanId != null && !SPAN_ID.test(input.parentSpanId)) return failure('invalid-parentSpanId')
+    if (!IDENT.test(input.sessionId)) return failure('invalid-sessionId')
+    if (!optional(input.agentId, v => IDENT.test(v))) return failure('invalid-agentId')
+    if (!optional(input.taskId, v => IDENT.test(v))) return failure('invalid-taskId')
+    if (!optional(input.attempt, v => Number.isSafeInteger(v) && v >= 1 && v <= 1000000)) return failure('invalid-attempt')
+    if (!SOURCES.includes(input.source)) return failure('invalid-source')
+    if (!SPAN_KINDS.includes(input.spanKind)) return failure('invalid-spanKind')
+    if (!EVENT_KINDS.includes(input.kind)) return failure('invalid-kind')
+    if (!Number.isFinite(input.occurredMs) || input.occurredMs < 0) return failure('invalid-occurredMs')
+    // Cursors are (ms, id) pairs and cursorOf requires a safe integer, so a
+    // producer float must be rounded here, never stored as-is.
+    const occurredMs = Math.round(input.occurredMs)
+    if (!Number.isSafeInteger(occurredMs)) return failure('invalid-occurredMs')
+    if (!optional(input.receivedAtMs, v => Number.isFinite(v) && v >= 0)) return failure('invalid-receivedAtMs')
+    const receivedAtMs = input.receivedAtMs == null ? undefined : Math.round(input.receivedAtMs)
+    if (receivedAtMs != null && !Number.isSafeInteger(receivedAtMs)) return failure('invalid-receivedAtMs')
+    if (!optional(input.sequence, v => Number.isSafeInteger(v) && v >= 0)) return failure('invalid-sequence')
+    const expected = KIND_SPAN[input.kind]
+    if (expected && !expected.includes(input.spanKind)) return failure('span-kind-mismatch')
+    const home = homedir()
+    const attributes = input.attributes ?? {}
+    const bad = validateAttributes(input.kind, attributes, home)
+    if (bad) return failure(bad)
+    const value = { ...input, occurredMs, attributes }
+    if (value.parentSpanId == null || value.parentSpanId === '') delete value.parentSpanId
+    if (receivedAtMs != null) value.receivedAtMs = receivedAtMs
+    if (value.receivedAtMs == null) value.receivedAtMs = Date.now()
+    if (Buffer.byteLength(JSON.stringify(value), 'utf8') > maxEventBytes) return failure('too-large')
+    return { ok: true, value }
+  } catch {
+    return failure('invalid')
+  }
+}
+
+function safeName(value, max = 128) {
+  if (typeof value !== 'string') return undefined
+  const value2 = value.trim()
+  return value2.length > 0 && value2.length <= max && /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$/.test(value2)
+    ? value2 : undefined
+}
+function pair(value) {
+  if (!plain(value)) return undefined
+  const provider = value.provider, model = value.model
+  if (typeof provider !== 'string' || typeof model !== 'string' || !provider || !model) return undefined
+  return { provider, model: provider + '/' + model }
+}
+function reasonKind(reason) {
+  if (typeof reason === 'string') return reason
+  if (plain(reason) && typeof reason.kind === 'string') return reason.kind
+  return 'unknown'
+}
+function usageOf(usage) {
+  if (!plain(usage)) return undefined
+  const out = {}
+  for (const key of USAGE_KEYS) {
+    if (key === 'totalEstimated') { if (typeof usage[key] === 'boolean') out[key] = usage[key] }
+    else if (Number.isSafeInteger(usage[key]) && usage[key] >= 0) out[key] = usage[key]
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/**
+ * Create the instance-scoped projector for the host trace pipeline.
+ * `emit` is the bounded writer trace queue; it returns false when the queue is full.
+ */
+export function createTraceCapture(emit, counters = {}, config = {}) {
+  const maxEventBytes = config.maxEventBytes ?? 16384
+  const bufferLimit = 64
+  const bufferTtl = 30000
+  const runtimes = new Map()
+  const bySession = new WeakMap()
+  const unresolved = new Set()
+  const buffered = []
+  const producerPending = []
+  const routines = new Map()
+  let bad = 0
+
+  function invalid() {
+    bad++
+    if (typeof counters === 'object' && counters) counters.traceInvalid = bad
+  }
+  function publish(event) {
+    let result
+    try { result = validateTraceEvent(event, { maxEventBytes }) }
+    catch { result = { ok: false } }
+    if (!result.ok) { invalid(); return false }
+    try { return emit(result.value) !== false } catch { invalid(); return false }
+  }
+  function envelope(runtime, { spanId, spanKind, kind, at, parentSpanId, attempt, source = 'runtime', attributes = {}, sequence }) {
+    const event = {
+      schemaVersion: TRACE_SCHEMA_VERSION,
+      eventId: newEventId(),
+      traceId: runtime.traceId,
+      spanId,
+      sessionId: runtime.sid,
+      source,
+      spanKind,
+      kind,
+      occurredMs: Math.max(0, Math.round(at)),
+      receivedAtMs: Date.now(),
+      attributes,
+    }
+    if (parentSpanId) event.parentSpanId = parentSpanId
+    if (runtime.agentId) event.agentId = runtime.agentId
+    if (attempt != null) event.attempt = attempt
+    if (sequence != null) event.sequence = sequence
+    return event
+  }
+  function coverage(runtime, state, reasonCode, at, droppedCount = 1) {
+    if (!runtime.traceId || !runtime.runSpanId) return
+    publish(envelope(runtime, {
+      spanId: runtime.runSpanId, spanKind: runtime.parentSid ? 'subagent.run' : 'agent.run',
+      kind: 'trace.coverage', at,
+      parentSpanId: runtime.runParentSpan, source: 'observability',
+      attributes: { source: 'observability', state, reasonCode, droppedCount },
+    }))
+  }
+
+  function sessionIdOf(session) { const id = session?.header?.id ?? session?.id; return id == null ? null : String(id) }
+  function runtimeFor(session) {
+    let runtime = bySession.get(session)
+    if (runtime) return runtime
+    const sid = sessionIdOf(session)
+    if (!sid || !IDENT.test(sid)) return null
+    const parent = session.header?.parentSession
+    runtime = {
+      sid, session,
+      parentSid: typeof parent === 'string' && IDENT.test(parent) ? parent : null,
+      agentId: typeof session.header?.agentId === 'string' && IDENT.test(session.header.agentId) ? session.header.agentId : undefined,
+      routine: routines.get(sid),
+      traceId: null, runSpanId: null, lastRunSpanId: null, runParentSpan: undefined,
+      runStartedAt: null, turn: null, step: null, requested: null,
+      calls: new Map(), tools: new Map(), attempts: new Map(),
+      ended: null, bufferCount: 0, bufferedAt: 0, lastSeq: null,
+    }
+    bySession.set(session, runtime)
+    runtimes.set(sid, runtime)
+    return runtime
+  }
+
+  function startRun(runtime, at) {
+    runtime.runSpanId = newSpanId()
+    runtime.runStartedAt = at
+    runtime.ended = null
+    const spanKind = runtime.parentSid ? 'subagent.run' : 'agent.run'
+    const attributes = runtime.routine ? { routine: runtime.routine } : {}
+    publish(envelope(runtime, {
+      spanId: runtime.runSpanId, spanKind, kind: 'span.started', at,
+      parentSpanId: runtime.runParentSpan, attributes,
+    }))
+  }
+  function enqueue(runtime, at, action) {
+    if (!unresolved.has(runtime)) { action(); return }
+    buffered.push({ runtime, at, action })
+    runtime.bufferCount++
+    if (runtime.bufferCount > bufferLimit) orphan(runtime, at)
+  }
+  function replay(runtime) {
+    const mine = buffered.filter(item => item.runtime === runtime)
+    for (const item of mine) {
+      const index = buffered.indexOf(item)
+      if (index >= 0) buffered.splice(index, 1)
+    }
+    runtime.bufferCount = 0
+    for (const item of mine) {
+      try { item.action() } catch { invalid() }
+    }
+  }
+  function flushProducer(runtime) {
+    for (let i = producerPending.length - 1; i >= 0; i--) {
+      const pending = producerPending[i]
+      if (pending.event.sessionId !== runtime.sid || !runtime.traceId) continue
+      producerPending.splice(i, 1)
+      emitProducer(pending.event, runtime)
+    }
+  }
+  function attach(runtime, traceId, parentSpanId, at) {
+    unresolved.delete(runtime)
+    runtime.traceId = traceId
+    runtime.runParentSpan = parentSpanId
+    startRun(runtime, runtime.runStartedAt ?? at)
+    replay(runtime)
+    flushProducer(runtime)
+  }
+  function orphan(runtime, at) {
+    if (!unresolved.delete(runtime)) return
+    runtime.traceId = newTraceId()
+    runtime.runParentSpan = undefined
+    startRun(runtime, runtime.runStartedAt ?? at)
+    coverage(runtime, 'unlinked', 'parent-unresolved', at, 1)
+    replay(runtime)
+    flushProducer(runtime)
+  }
+  function sweep(now = Date.now()) {
+    for (const runtime of [...unresolved]) {
+      if (now - (runtime.bufferedAt || now) > bufferTtl) orphan(runtime, now)
+    }
+    for (let i = producerPending.length - 1; i >= 0; i--) {
+      const pending = producerPending[i]
+      if (now - pending.at > bufferTtl) {
+        producerPending.splice(i, 1)
+        orphanProducer(pending.event)
+      }
+    }
+  }
+
+  function closeCalls(runtime, status, at) {
+    for (const call of [...runtime.calls.values()]) {
+      publish(envelope(runtime, {
+        spanId: call.spanId, spanKind: 'model.call', kind: 'span.ended', at,
+        parentSpanId: runtime.runSpanId, attempt: call.attempt,
+        attributes: {
+          status,
+          ...(at >= call.startedAt ? { durationMs: at - call.startedAt } : {}),
+          ...(status === 'failed' ? { errorCode: 'turn-closed' } : {}),
+        },
+      }))
+    }
+    runtime.calls.clear()
+    for (const tool of [...runtime.tools.values()]) {
+      publish(envelope(runtime, {
+        spanId: tool.spanId, spanKind: 'tool.call', kind: 'span.ended', at,
+        parentSpanId: runtime.runSpanId,
+        attributes: { status, ...(at >= tool.startedAt ? { durationMs: at - tool.startedAt } : {}) },
+      }))
+    }
+    runtime.tools.clear()
+  }
+  function closeRun(runtime, status, at, reasonCode) {
+    if (!runtime.runSpanId) return
+    if (runtime.ended && runtime.ended !== 'incomplete') return
+    closeCalls(runtime, status === 'completed' ? 'cancelled' : status, at)
+    const durationMs = runtime.runStartedAt != null && at >= runtime.runStartedAt ? at - runtime.runStartedAt : undefined
+    publish(envelope(runtime, {
+      spanId: runtime.runSpanId,
+      spanKind: runtime.parentSid ? 'subagent.run' : 'agent.run',
+      kind: 'span.ended', at, parentSpanId: runtime.runParentSpan,
+      attributes: { status, ...(durationMs != null ? { durationMs } : {}), ...(reasonCode ? { errorCode: reasonCode } : {}) },
+    }))
+    runtime.ended = status
+    runtime.lastRunSpanId = runtime.runSpanId
+    runtime.runSpanId = null
+  }
+
+  function onTurnStart(runtime, turn, at) {
+    if (runtime.turn != null && turn < runtime.turn) return
+    runtime.turn = turn
+    runtime.step = null
+    runtime.requested = null
+    runtime.attempts.clear()
+    runtime.calls.clear()
+    runtime.tools.clear()
+    runtime.ended = null
+    runtime.runStartedAt = at
+    runtime.runParentSpan = undefined
+    runtime.runSpanId = null
+    runtime.traceId = null
+    runtime.bufferedAt = Date.now()
+    if (!runtime.parentSid) {
+      runtime.traceId = newTraceId()
+      startRun(runtime, at)
+      flushProducer(runtime)
+      return
+    }
+    const parent = runtimes.get(runtime.parentSid)
+    const parentSpan = parent?.runSpanId ?? parent?.lastRunSpanId
+    if (parent?.traceId && parentSpan) attach(runtime, parent.traceId, parentSpan, at)
+    else { unresolved.add(runtime); runtime.bufferedAt = Date.now() }
+  }
+  function onTurnEnd(runtime, turn, reason, at) {
+    if (runtime.turn == null || turn !== runtime.turn) return
+    const kind = reasonKind(reason)
+    const status = TURN_REASONS[kind] ?? 'incomplete'
+    const action = () => {
+      if (status === 'incomplete') coverage(runtime, 'degraded', 'turn-reason-unknown', at, 1)
+      closeRun(runtime, status, at, status === 'incomplete' ? 'turn-reason-unknown' : undefined)
+    }
+    if (runtime.traceId) action()
+    else enqueue(runtime, at, action)
+  }
+
+  function pickCall(runtime, turn, step) {
+    let found = null
+    for (const call of runtime.calls.values()) if (call.turn === turn && call.step === step) found = call
+    return found
+  }
+  function openModel(runtime, turn, step, at, source) {
+    const key = turn + ':' + step
+    // Each assistant/attempt opens its own model.call (attempt column); a retry
+    // inside the same step therefore produces sibling attempt spans.
+    const attempt = (runtime.attempts.get(key) ?? 0) + 1
+    runtime.attempts.set(key, attempt)
+    const call = { spanId: newSpanId(), key, turn, step, attempt, startedAt: at, source }
+    runtime.calls.set(call.spanId, call)
+    publish(envelope(runtime, {
+      spanId: call.spanId, spanKind: 'model.call', kind: 'span.started', at,
+      parentSpanId: runtime.runSpanId, attempt, attributes: {},
+    }))
+    return call
+  }
+  function startAttempt(runtime, turn, step, at) {
+    const open = pickCall(runtime, turn, step)
+    if (!open) { openModel(runtime, turn, step, at, 'attempt'); return }
+    if (open.source === 'stream') { open.source = 'attempt'; return }
+    // A fresh assistant/attempt while another attempt is still open means the
+    // previous attempt failed without an assistant/message (retry).
+    publish(envelope(runtime, {
+      spanId: open.spanId, spanKind: 'model.call', kind: 'span.ended', at,
+      parentSpanId: runtime.runSpanId, attempt: open.attempt,
+      attributes: { status: 'failed', durationMs: Math.max(0, at - open.startedAt),
+        errorCode: 'attempt-superseded' },
+    }))
+    runtime.calls.delete(open.spanId)
+    openModel(runtime, turn, step, at, 'attempt')
+  }
+  function onAttempt(runtime, d, at) {
+    const turn = d.turn, step = d.step
+    if (!Number.isSafeInteger(turn) || !Number.isSafeInteger(step)) return
+    if (runtime.turn != null && turn !== runtime.turn) return
+    // An attempt opens the model span; the matching assistant/message closes it.
+    // A failed attempt without a message is settled by step/end or turn/end.
+    const action = () => { startAttempt(runtime, turn, step, at) }
+    if (runtime.traceId) action()
+    else enqueue(runtime, at, action)
+  }
+  function onMessage(runtime, d, e, at) {
+    const turn = d.turn, step = d.step
+    if (!Number.isSafeInteger(turn) || !Number.isSafeInteger(step)) return
+    if (runtime.turn != null && turn !== runtime.turn) return
+    const action = () => {
+      const call = pickCall(runtime, turn, step) ?? openModel(runtime, turn, step, at)
+      const invocationId = e.seq != null ? String(e.seq) : null
+      const source = pair(d.message?.source)
+      const executedModel = source?.model ?? null
+      const usage = usageOf(d.usage)
+      if (invocationId) {
+        if (runtime.requested) {
+          publish(envelope(runtime, {
+            spanId: call.spanId, spanKind: 'model.call', kind: 'model.requested', at,
+            parentSpanId: runtime.runSpanId, attempt: call.attempt,
+            attributes: {
+              invocationId,
+              requestedModel: runtime.requested.model,
+              ...(runtime.requested.provider && STABLE.test(runtime.requested.provider)
+                ? { providerId: runtime.requested.provider } : {}),
+            },
+          }))
+        }
+        publish(envelope(runtime, {
+          spanId: call.spanId, spanKind: 'model.call', kind: 'model.completed', at,
+          parentSpanId: runtime.runSpanId, attempt: call.attempt,
+          attributes: {
+            invocationId, executedModel,
+            outcome: d.interrupted ? 'aborted' : (d.message?.error ? 'error' : 'completed'),
+            ...(usage ? { usage } : {}),
+          },
+        }))
+      }
+      publish(envelope(runtime, {
+        spanId: call.spanId, spanKind: 'model.call', kind: 'span.ended', at,
+        parentSpanId: runtime.runSpanId, attempt: call.attempt,
+        attributes: {
+          status: d.interrupted ? 'cancelled' : (d.message?.error ? 'failed' : 'completed'),
+          ...(at >= call.startedAt ? { durationMs: at - call.startedAt } : {}),
+        },
+      }))
+      runtime.calls.delete(call.spanId)
+    }
+    if (runtime.traceId) action()
+    else enqueue(runtime, at, action)
+  }
+  function onToolCall(runtime, d, at) {
+    const callId = typeof d.callId === 'string' ? d.callId : null
+    if (!callId || !text(callId, 128)) return
+    if (runtime.turn != null && d.turn != null && d.turn !== runtime.turn) return
+    if (runtime.tools.has(callId)) return
+    const action = () => {
+      const routine = safeName(d.name)
+      const tool = { spanId: newSpanId(), callId, startedAt: at, turn: d.turn, step: d.step }
+      runtime.tools.set(callId, tool)
+      publish(envelope(runtime, {
+        spanId: tool.spanId, spanKind: 'tool.call', kind: 'span.started', at,
+        parentSpanId: runtime.runSpanId, attributes: routine ? { routine } : {},
+      }))
+    }
+    if (runtime.traceId) action()
+    else enqueue(runtime, at, action)
+  }
+  function onToolResult(runtime, d, at) {
+    const callId = typeof d.callId === 'string' ? d.callId
+      : typeof d.message?.toolCallId === 'string' ? d.message.toolCallId : null
+    if (!callId) return
+    if (runtime.turn != null && d.turn != null && d.turn !== runtime.turn) return
+    const action = () => {
+      let tool = runtime.tools.get(callId)
+      if (!tool) {
+        tool = { spanId: newSpanId(), callId, startedAt: at }
+        publish(envelope(runtime, {
+          spanId: tool.spanId, spanKind: 'tool.call', kind: 'span.started', at,
+          parentSpanId: runtime.runSpanId, attributes: {},
+        }))
+      }
+      const status = d.message?.isError || d.error ? 'failed' : 'completed'
+      publish(envelope(runtime, {
+        spanId: tool.spanId, spanKind: 'tool.call', kind: 'span.ended', at,
+        parentSpanId: runtime.runSpanId,
+        attributes: { status, durationMs: Math.max(0, at - tool.startedAt) },
+      }))
+      runtime.tools.delete(callId)
+    }
+    if (runtime.traceId) action()
+    else enqueue(runtime, at, action)
+  }
+
+  function sessionEvent(session, event) {
+    if (!event || typeof event.type !== 'string') return
+    sweep()
+    const runtime = runtimeFor(session)
+    if (!runtime) return
+    const at = Number.isFinite(event.time) ? event.time : Date.now()
+    if (Number.isSafeInteger(event.seq)) runtime.lastSeq = event.seq
+    const d = plain(event.data) ? event.data : {}
+    switch (event.type) {
+      case 'turn/start': {
+        if (Number.isSafeInteger(d.turn)) onTurnStart(runtime, d.turn, at)
+        return
+      }
+      case 'turn/end': {
+        if (Number.isSafeInteger(d.turn)) onTurnEnd(runtime, d.turn, d.reason, at)
+        return
+      }
+      case 'step/start': {
+        if (Number.isSafeInteger(d.step)) runtime.step = d.step
+        return
+      }
+      case 'step/end': {
+        if (runtime.calls.size) {
+          for (const call of [...runtime.calls.values()]) {
+            if (call.turn === d.turn && call.step === d.step) {
+              publish(envelope(runtime, {
+                spanId: call.spanId, spanKind: 'model.call', kind: 'span.ended', at,
+                parentSpanId: runtime.runSpanId, attempt: call.attempt,
+                attributes: { status: 'failed', durationMs: Math.max(0, at - call.startedAt), errorCode: 'step-closed' },
+              }))
+              runtime.calls.delete(call.spanId)
+            }
+          }
+        }
+        return
+      }
+      case 'request/context': {
+        const requested = pair(d)
+        if (requested) runtime.requested = requested
+        return
+      }
+      case 'request/header': {
+        const requested = pair(d.header?.config)
+        if (requested) runtime.requested = requested
+        return
+      }
+      case 'assistant/attempt': onAttempt(runtime, d, at); return
+      case 'assistant/message': onMessage(runtime, d, event, at); return
+      case 'tool/call': onToolCall(runtime, d, at); return
+      case 'tool/result': onToolResult(runtime, d, at); return
+      default: return
+    }
+  }
+
+  function stream(session, frame) {
+    if (!frame || frame.type !== 'start') return
+    if (!Number.isSafeInteger(frame.turn) || !Number.isSafeInteger(frame.step)) return
+    sweep()
+    const runtime = bySession.get(session)
+    if (!runtime) return
+    if (runtime.turn != null && frame.turn !== runtime.turn) return
+    const at = Date.now()
+    // frame.start only calibrates/creates the open model.call; assistant/attempt
+    // owns the attempt number so a stream frame never adds a phantom span.
+    const action = () => {
+      if (!pickCall(runtime, frame.turn, frame.step)) openModel(runtime, frame.turn, frame.step, at, 'stream')
+    }
+    if (runtime.traceId) action()
+    else enqueue(runtime, at, action)
+  }
+
+  function subagentStart(info) {
+    const sid = info?.id == null ? null : String(info.id)
+    if (!sid || !IDENT.test(sid)) return
+    const routine = safeName(info?.provider)
+    if (routine) {
+      routines.set(sid, routine)
+      const runtime = runtimes.get(sid)
+      if (runtime && !runtime.routine) runtime.routine = routine
+    }
+  }
+  function subagentEnd(info) {
+    const sid = info?.id == null ? null : String(info.id)
+    const runtime = sid ? runtimes.get(sid) : null
+    if (!runtime || !runtime.runSpanId) return
+    const at = Date.now()
+    const reason = info?.stopReason ?? info?.reason
+    const status = reason === 'completed' ? 'completed'
+      : reason === 'error' || reason === 'max-tokens' || reason === 'refusal' ? 'failed'
+        : 'cancelled'
+    const action = () => closeRun(runtime, status, at, 'subagent-end')
+    if (runtime.traceId) action()
+    else enqueue(runtime, at, action)
+  }
+
+  function resolveProducer(event, runtime) {
+    const copy = { ...event }
+    if (!copy.spanId) copy.spanId = newSpanId()
+    if (!copy.parentSpanId) {
+      const callId = copy.attributes?.callId
+      const tool = callId && runtime.tools.get(String(callId))
+      copy.parentSpanId = tool?.spanId ?? runtime.runSpanId ?? undefined
+    }
+    return copy
+  }
+  function emitProducer(event, runtime) {
+    const copy = resolveProducer(event, runtime)
+    copy.traceId = runtime.traceId
+    const result = validateTraceEvent(copy, { maxEventBytes })
+    if (!result.ok) { invalid(); return false }
+    return emit(result.value) !== false
+  }
+  function orphanProducer(event) {
+    const traceId = newTraceId(), spanId = event.spanId || newSpanId()
+    const copy = { ...event, traceId, spanId }
+    if (!copy.parentSpanId) delete copy.parentSpanId
+    const result = validateTraceEvent(copy, { maxEventBytes })
+    if (!result.ok) { invalid(); return }
+    emit(result.value)
+    publish({
+      schemaVersion: TRACE_SCHEMA_VERSION, eventId: newEventId(), traceId, spanId,
+      sessionId: copy.sessionId, source: 'observability', spanKind: copy.spanKind,
+      kind: 'trace.coverage', occurredMs: copy.occurredMs, receivedAtMs: Date.now(),
+      attributes: { source: 'observability', state: 'unlinked', reasonCode: 'producer-unresolved', droppedCount: 1 },
+    })
+  }
+  function ingest(event) {
+    sweep()
+    if (!plain(event)) return { accepted: false, reason: 'invalid' }
+    const copy = { ...event }
+    if (copy.schemaVersion == null) copy.schemaVersion = TRACE_SCHEMA_VERSION
+    if (!copy.eventId) copy.eventId = newEventId()
+    if (!copy.occurredMs && Number.isFinite(copy.time)) { copy.occurredMs = copy.time; delete copy.time }
+    if (!copy.attributes) copy.attributes = {}
+    if (copy.parentSpanId === '') delete copy.parentSpanId
+    const sid = typeof copy.sessionId === 'string' ? copy.sessionId : null
+    const runtime = sid ? runtimes.get(sid) : null
+    if (!copy.traceId) {
+      if (runtime?.traceId) {
+        copy.traceId = runtime.traceId
+        const resolved = resolveProducer(copy, runtime)
+        copy.spanId = resolved.spanId
+        copy.parentSpanId = resolved.parentSpanId
+      } else {
+        if (producerPending.length >= bufferLimit) {
+          const dropped = producerPending.shift()
+          if (dropped) orphanProducer(dropped.event)
+        }
+        producerPending.push({ event: copy, at: Date.now() })
+        return { accepted: true }
+      }
+    } else if (!copy.spanId) {
+      copy.spanId = newSpanId()
+      if (runtime?.traceId === copy.traceId && copy.spanKind !== 'agent.run' && copy.spanKind !== 'subagent.run') {
+        const callId = copy.attributes?.callId
+        const tool = callId && runtime.tools.get(String(callId))
+        copy.parentSpanId = tool?.spanId ?? runtime.runSpanId ?? undefined
+      }
+    }
+    const result = validateTraceEvent(copy, { maxEventBytes })
+    if (!result.ok) {
+      invalid()
+      if (runtime?.traceId) coverage(runtime, 'dropped', result.reason, Date.now(), 1)
+      return { accepted: false, reason: result.reason }
+    }
+    return emit(result.value) === false
+      ? { accepted: false, reason: 'queue-full' }
+      : { accepted: true }
+  }
+
+  return { sessionEvent, stream, subagentStart, subagentEnd, ingest, sweep, stats: () => ({ invalid: bad }) }
+}

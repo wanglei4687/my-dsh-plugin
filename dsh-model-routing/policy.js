@@ -1,6 +1,6 @@
 export const taskTiers = new Map([
   ['retrieval', 'cheap'], ['format', 'cheap'], ['summary', 'cheap'],
-  ['edit', 'mid'], ['plan', 'frontier'], ['review', 'frontier'], ['unknown', 'frontier'],
+  ['edit', 'mid'], ['design', 'frontier'], ['plan', 'frontier'], ['review', 'frontier'], ['unknown', 'frontier'],
 ])
 
 export const tiers = ['cheap', 'mid', 'frontier']
@@ -10,10 +10,65 @@ export const defaultAuxiliaryTiers = { 'session-title': 'cheap', compaction: 'ch
 // shorthand or a { provider, model } object. Returns { provider, model } or
 // null for any invalid shape so callers can treat a bad pin as "no pin".
 export function parseTaskTarget(target) {
-  const pair = typeof target === 'string' ? target.split('/')
+  const separator = typeof target === 'string' ? target.indexOf('/') : -1
+  const pair = typeof target === 'string'
+    ? (separator > 0 ? [target.slice(0, separator), target.slice(separator + 1)] : [])
     : (target && typeof target === 'object' ? [target.provider, target.model] : [])
-  if (pair.length !== 2 || !pair[0] || !pair[1]) return null
+  if (pair.length !== 2 || !pair.every(value => typeof value === 'string' && value.trim() === value && value.length)) return null
   return { provider: pair[0], model: pair[1] }
+}
+
+// Normalize a task→model binding. Legacy string or { provider, model } pins become
+// { kind:'pin', provider, model }. New multi-model strategy objects become
+// { kind:'strategy', candidates:[{provider,model}], strategy, fallback }. Any other
+// shape — including mixing pin fields with strategy fields, empty or duplicate
+// candidates, or unknown enum values — returns null. String candidates split at the
+// first '/' only, so a model id with extra slashes is preserved verbatim.
+export function parseTaskBinding(target) {
+  if (target === undefined || target === null) return null
+  if (typeof target === 'string') {
+    const pair = parseTaskTarget(target)
+    return pair ? { kind: 'pin', ...pair } : null
+  }
+  if (typeof target !== 'object' || Array.isArray(target)) return null
+  const isPinShape = target.provider !== undefined || target.model !== undefined
+  const isStrategyShape = target.candidates !== undefined || target.strategy !== undefined || target.fallback !== undefined
+  if (isPinShape && isStrategyShape) return null
+  if (isStrategyShape) {
+    if (!Array.isArray(target.candidates) || !target.candidates.length) return null
+    if (!['priority', 'ranked'].includes(target.strategy)) return null
+    if (!['eligible', 'none'].includes(target.fallback)) return null
+    const seen = new Set()
+    const candidates = []
+    for (const candidate of target.candidates) {
+      const pair = parseTaskTarget(candidate)
+      if (!pair) return null
+      const key = pair.provider + '/' + pair.model
+      if (seen.has(key)) return null
+      seen.add(key)
+      candidates.push(pair)
+    }
+    return { kind: 'strategy', candidates, strategy: target.strategy, fallback: target.fallback }
+  }
+  const pair = parseTaskTarget(target)
+  return pair ? { kind: 'pin', ...pair } : null
+}
+
+// Render a task binding for the state endpoint: pins become 'provider/model'
+// strings, strategies become { candidates:[...strings], strategy, fallback }.
+export function formatTaskBinding(target) {
+  if (typeof target === 'string') return target
+  if (target && typeof target === 'object' && !Array.isArray(target)) {
+    if (Array.isArray(target.candidates)) {
+      return {
+        candidates: target.candidates.map(c => typeof c === 'string' ? c
+          : (c && c.provider && c.model ? c.provider + '/' + c.model : c)),
+        strategy: target.strategy, fallback: target.fallback,
+      }
+    }
+    if (target.provider && target.model) return target.provider + '/' + target.model
+  }
+  return target
 }
 
 export function validateConfig(config) {
@@ -27,27 +82,48 @@ export function validateConfig(config) {
       if (!Object.hasOwn(defaultAuxiliaryTiers, purpose) || !tiers.includes(tier)) throw Error('Invalid auxiliary purpose or tier: ' + purpose)
     }
   }
-  if (config.taskModel !== undefined) {
-    const map = config.taskModel
-    if (!map || typeof map !== 'object' || Array.isArray(map)) throw Error('Invalid taskModel')
-    for (const [task, target] of Object.entries(map)) {
-      if (!taskTiers.has(task)) throw Error('Invalid taskModel task: ' + task)
-      if (!parseTaskTarget(target)) throw Error('Invalid taskModel target for ' + task)
-    }
-  }
-  const keys = new Set()
+  // Validate routes first so strategy candidate references can be resolved against them.
+  const routeKeys = new Set()
   if (!Array.isArray(config.routes)) throw Error('routes must be an array')
   for (const r of config.routes) {
     if (!r || ![r.provider, r.model].every(s => typeof s === 'string' && s.trim() === s && s.length)
         || r.provider === 'routing' || !['cheap', 'mid', 'frontier'].includes(r.tier)) throw Error('Invalid router candidate')
     const key = JSON.stringify([r.provider, r.model])
-    if (keys.has(key)) throw Error('Duplicate route ' + key)
-    keys.add(key)
+    if (routeKeys.has(key)) throw Error('Duplicate route ' + key)
+    routeKeys.add(key)
+    if (r.enabled !== undefined && typeof r.enabled !== 'boolean') throw Error('Invalid enabled')
     for (const capability of ['tools', 'local', 'images']) {
       if (r[capability] !== undefined && typeof r[capability] !== 'boolean') throw Error('Invalid ' + capability)
     }
     if (r.description !== undefined && typeof r.description !== 'string') throw Error('Invalid route description')
     if (r.contextWindow !== undefined && !(Number.isSafeInteger(r.contextWindow) && r.contextWindow > 0)) throw Error('Invalid contextWindow')
+  }
+  const checkStrategyRefs = (binding, what, task) => {
+    if (binding.kind !== 'strategy') return
+    for (const c of binding.candidates) {
+      if (!routeKeys.has(JSON.stringify([c.provider, c.model]))) {
+        throw Error('Invalid ' + what + ' candidate' + (task ? ' for ' + task : '') + ': ' + c.provider + '/' + c.model)
+      }
+    }
+  }
+  if (config.taskModel !== undefined) {
+    const map = config.taskModel
+    if (!map || typeof map !== 'object' || Array.isArray(map)) throw Error('Invalid taskModel')
+    for (const [task, target] of Object.entries(map)) {
+      if (!taskTiers.has(task) && !['debug','verify','write','analyze','research','vision','chat'].includes(task)) throw Error('Invalid taskModel task: ' + task)
+      const binding = parseTaskBinding(target)
+      if (!binding) throw Error('Invalid taskModel target for ' + task)
+      checkStrategyRefs(binding, 'taskModel', task)
+    }
+  }
+  if (config.editModels !== undefined) {
+    const models = config.editModels
+    if (!models || Object.keys(models).some(k => !['routine', 'complex'].includes(k))) throw Error('Invalid editModels')
+    const routine = parseTaskBinding(models.routine)
+    const complex = parseTaskBinding(models.complex)
+    if (!routine || !complex) throw Error('Invalid editModels')
+    checkStrategyRefs(routine, 'editModels', 'routine')
+    checkStrategyRefs(complex, 'editModels', 'complex')
   }
 }
 
@@ -78,6 +154,13 @@ export function taskPin(pool, task, taskModel) {
   const pair = parseTaskTarget(target)
   if (!pair) return undefined
   return pool.find(r => r.provider === pair.provider && r.model === pair.model)
+}
+
+// The caller can supply scope explicitly when the summary is ambiguous.
+export function editScope(summary) {
+  const multiModule = /跨(?:多个|[一二三四五六七八九十两0-9]+个?)?(?:模块|服务)|多模块|\b(?:cross[- ]|multi[- ])(?:module|service)|\bacross (?:multiple|several|two|three|\d+) (?:modules|services)/i
+  const migration = /(?:数据(?:库)?|表结构|模式)迁移|\b(?:database|schema|data) migration\b/i
+  return multiModule.test(summary) || migration.test(summary) ? 'complex' : 'routine'
 }
 
 // Fixed text density shared with @deepseek-ai/dsh-token-meter/estimate (CHARS_PER_TOKEN).
@@ -119,10 +202,7 @@ export function shadowRequirements(options, localOnly, estimateInput) {
     images, localOnly, tools: Boolean(options.tools?.length) }
 }
 
-export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch, record) {
-  signal?.throwIfAborted()
-  const pinned = taskPin(pool, args.task, args.taskModel)
-  if (pinned) return { reason: 'task-rule', route: pinned }
+async function tierRule(pool, args, useJev, getKey, signal, send, record) {
   const rule = choose(pool, args.task)
   if (!rule) return { reason: 'no-eligible-route', route: null }
   const candidates = pool.filter(r => r.tier === rule.tier)
@@ -161,4 +241,40 @@ export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch
       outcome: 'jev-unavailable' })
     return { reason: 'jev-unavailable', route: rule }
   }
+}
+
+// Select the first candidate (in configured order) that survives the pool's hard
+// constraints, then compute fallback only once all candidates are exhausted. Both
+// priority and ranked behave identically in V1 (list order). Returns a `selection`
+// descriptor so the caller can persist a stable audit trail.
+async function strategyRoute(pool, args, binding, useJev, getKey, signal, send, record) {
+  const { candidates, strategy, fallback } = binding
+  const base = { source: 'strategy', candidates: candidates.map(c => ({ ...c })),
+    configuredStrategy: strategy, configuredFallback: fallback }
+  for (const candidate of candidates) {
+    const route = pool.find(r => r.provider === candidate.provider && r.model === candidate.model)
+    // V1 always walks the candidate list in configured order regardless of the
+    // declared strategy, so the actual selection strategy is `priority` — even
+    // when the binding was configured as `ranked`.
+    if (route) return { reason: 'task-rule', route,
+      selection: { ...base, actualStrategy: 'priority', fallbackUsed: false } }
+  }
+  // `none` is a fallback enum, not a selection strategy: report the strategy that
+  // was actually attempted (list order in V1) rather than the fallback setting.
+  if (fallback === 'none') return { reason: 'no-eligible-route', route: null,
+    selection: { ...base, actualStrategy: 'priority', fallbackUsed: false } }
+  const keys = new Set(candidates.map(c => c.provider + '/' + c.model))
+  const rest = pool.filter(r => !keys.has(r.provider + '/' + r.model))
+  const decision = await tierRule(rest, args, useJev, getKey, signal, send, record)
+  return { ...decision, selection: { ...base, actualStrategy: 'tier', fallbackUsed: true } }
+}
+
+export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch, record) {
+  signal?.throwIfAborted()
+  const binding = parseTaskBinding(args.taskModel?.[args.task])
+  if (binding?.kind === 'strategy') return strategyRoute(pool, args, binding, useJev, getKey, signal, send, record)
+  const pinned = binding?.kind === 'pin'
+    ? pool.find(r => r.provider === binding.provider && r.model === binding.model) : undefined
+  if (pinned) return { reason: 'task-rule', route: pinned }
+  return tierRule(pool, args, useJev, getKey, signal, send, record)
 }

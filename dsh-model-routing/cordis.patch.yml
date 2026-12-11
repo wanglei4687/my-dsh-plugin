@@ -2,42 +2,135 @@
     - id: model-routing
       name: '@local/dsh-model-routing'
       config:
-        # false = single-point mode: the routes below are the selection pool and
-        # the host subagent-model selection setting is not consulted (it may be
-        # disabled). true (default) = intersect with the host allowed list.
-        respectHostAuthorization: false
+        # Select only routes enabled in the host's subagent allowedModels.
+        respectHostAuthorization: true
         enabled: true
         databasePath: "~/.dsh/dsh-model-routing/routing.sqlite3"
+        engineVersion: v2-shadow
+        v2:
+          learning: false
+          escalation: false
+          semantic: false
+          # Favor the configured edit preference for bounded tasks even with no price or latency data.
+          weights:
+            trivial: { quality: 25, cost: 30, latency: 20, reliability: 10, preference: 15 }
+            low: { quality: 35, cost: 25, latency: 15, reliability: 10, preference: 15 }
+            medium: { quality: 55, cost: 10, latency: 10, reliability: 15, preference: 10 }
+            high: { quality: 70, cost: 5, latency: 5, reliability: 10, preference: 10 }
+            expert: { quality: 80, cost: 2, latency: 3, reliability: 10, preference: 5 }
         shadow: true
         localOnly: false
         jev: false
-        # Explicit task→model pins (string shorthand 'provider/model' or { provider, model }).
-        # A pinned model still must satisfy the request (authorized, tools/images, context).
-        # Unpinned tasks fall back to the tier rule (frontier candidates in config order).
+        # Task bindings. A legacy pin is 'provider/model' or { provider, model }; a
+        # multi-candidate binding is { candidates, strategy: priority|ranked, fallback:
+        # eligible|none }. priority picks the first candidate that satisfies the hard
+        # constraints (no tier/quality/rework gate); ranked scores only the candidates.
+        # eligible falls back to the remaining enabled pool once candidates are exhausted.
         taskModel:
-          plan: moonshotai/kimi-k3
+          plan:
+            candidates:
+              - moonshotai/kimi-k3.1-pro
+              - moonshotai/kimi-k3.1-pro-highspeed
+              - openrouter/openai/gpt-6.2-sol
+            strategy: priority
+            fallback: eligible
+          design:
+            candidates:
+              - openrouter-anthropic/anthropic/claude-sonnet-5.5
+              - openrouter/openai/gpt-6.2-sol
+              - moonshotai/kimi-k3.1-pro
+            strategy: priority
+            fallback: none
+          debug:
+            candidates:
+              - openrouter/openai/gpt-6.2-sol
+              - deepseek-official/deepseek-v4-pro
+              - openrouter-anthropic/anthropic/claude-sonnet-5.5
+            strategy: ranked
+            fallback: eligible
           review: deepseek-official/deepseek-v4-pro
-          edit: deepseek-official/deepseek-flash
+          vision: openrouter/openai/gpt-6.2-sol
+          summary: moonshotai/kimi-k3.1-pro-highspeed
+          research: moonshotai/kimi-k3.1-pro
+          write: openrouter-anthropic/anthropic/claude-sonnet-5.5
+          retrieval: deepseek-official/deepseek-flash
+          format: deepseek-official/deepseek-flash
           unknown: deepseek-official/deepseek-v4-pro
+        # A fixed taskModel.edit takes precedence over these two preferences.
+        editModels:
+          routine:
+            candidates:
+              - deepseek-official/deepseek-flash
+              - moonshotai/kimi-k3.1-pro-highspeed
+            strategy: priority
+            fallback: eligible
+          complex:
+            candidates:
+              - deepseek-official/deepseek-v4-pro
+              - openrouter/openai/gpt-6.2-sol
+              - openrouter-anthropic/anthropic/claude-sonnet-5.5
+            strategy: ranked
+            fallback: eligible
+        # Scores are editable task-allocation priors, not benchmark measurements.
+        # Endpoint pricing and latency come from provider metadata or observations.
         routes:
           - provider: deepseek-official
             model: deepseek-v4-pro
+            enabled: true
+            revision: allocation-2026-12-09
+            capabilities: { reasoning: 93, coding: 92, instructions: 88, tools: 84, debugging: 91, planning: 83, review: 93, context: 87, writing: 82, research: 80, design: 75 }
             tier: frontier
             tools: true
             images: false
             contextWindow: 1000000
             description: "DeepSeek V4 Pro flagship MoE reasoning, 1M-token context, text-only"
-          - provider: moonshotai
-            model: kimi-k3
-            tier: frontier
-            tools: true
-            images: true
-            contextWindow: 1000000
-            description: "Kimi K3 flagship thinking model, 1M-token context, native vision"
           - provider: deepseek-official
             model: deepseek-flash
+            enabled: true
+            revision: allocation-2026-12-09
+            capabilities: { reasoning: 73, coding: 80, instructions: 84, tools: 80, debugging: 68, planning: 65, review: 65, context: 75, writing: 76, research: 70, design: 65 }
             tier: frontier
             tools: true
             images: false
             contextWindow: 1000000
             description: "DeepSeek Flash low-latency frontier model, 1M-token context, text-only"
+          - provider: moonshotai
+            model: kimi-k3.1-pro
+            enabled: true
+            revision: allocation-2026-12-09
+            capabilities: { reasoning: 89, coding: 85, instructions: 90, tools: 85, debugging: 82, planning: 93, review: 86, context: 94, writing: 90, research: 92, design: 85 }
+            tier: frontier
+            tools: true
+            images: true
+            contextWindow: 1048576
+            description: "Kimi K3.1 Pro, text and image input"
+          - provider: moonshotai
+            model: kimi-k3.1-pro-highspeed
+            enabled: true
+            revision: allocation-2026-12-09
+            capabilities: { reasoning: 89, coding: 85, instructions: 90, tools: 85, debugging: 82, planning: 93, review: 86, context: 94, writing: 90, research: 92, design: 85 }
+            tier: frontier
+            tools: true
+            images: true
+            contextWindow: 1048576
+            description: "Kimi K3.1 Pro HighSpeed, text and image input"
+          - provider: openrouter
+            model: openai/gpt-6.2-sol
+            enabled: true
+            revision: allocation-2026-12-09
+            capabilities: { reasoning: 92, coding: 92, instructions: 92, tools: 92, debugging: 94, planning: 88, review: 91, context: 90, writing: 86, research: 86, design: 86 }
+            tier: frontier
+            tools: true
+            images: true
+            contextWindow: 1050000
+            description: "GPT-6.2 Sol via OpenRouter, text and image input"
+          - provider: openrouter-anthropic
+            model: anthropic/claude-sonnet-5.5
+            enabled: true
+            revision: allocation-2026-12-09
+            capabilities: { reasoning: 90, coding: 91, instructions: 94, tools: 90, debugging: 88, planning: 90, review: 90, context: 90, writing: 94, research: 86, design: 94 }
+            tier: frontier
+            tools: true
+            images: true
+            contextWindow: 1000000
+            description: "Claude Sonnet 5.5 via OpenRouter Anthropic, text and image input"

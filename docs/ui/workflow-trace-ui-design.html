@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflow Trace Tree — UI 图标与显示设计稿 v1</title>
+<style>
+  /* ===== 主题 token（与 scripts/ui/shared-ui-kit.js 对齐，hex 为 fallback 演示值） ===== */
+  :root {
+    --ok: #30a46c; --fail: #e5484d; --warn: #f5a623; --idle: #687076; --accent: #3e63dd;
+    --text: #1c2024; --text2: rgba(90,90,90,.8);
+    --border: rgba(128,128,128,.28); --borderStrong: rgba(128,128,128,.45);
+    --surface: rgba(128,128,128,.07); --bg: #f7f7f8; --card: #ffffff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --text: #e8eaed; --text2: rgba(180,180,180,.75);
+      --border: rgba(128,128,128,.32); --borderStrong: rgba(128,128,128,.5);
+      --surface: rgba(128,128,128,.1); --bg: #151618; --card: #1d1f22;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font: 13px/1.5 -apple-system, "SF Pro", "PingFang SC", sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+  .wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 28px; }
+  h1 { font-size: 18px; } h2 { font-size: 15px; margin-bottom: 4px; }
+  .sec-desc { font-size: 12px; color: var(--text2); margin-bottom: 10px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+
+  /* ===== kit 原语复刻 ===== */
+  .btn { font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--borderStrong); background: transparent; color: inherit; cursor: pointer; }
+  .btn.active { font-weight: 600; background: var(--surface); }
+  .chip { display: inline-block; padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 10px; border: 1px solid var(--borderStrong); font-size: 12px; font-family: var(--mono); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.ok { background: var(--ok); } .dot.fail { background: var(--fail); } .dot.warn { background: var(--warn); } .dot.idle { background: var(--idle); } .dot.accent { background: var(--accent); }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+  .metric-v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .metric-l { font-size: 12px; color: var(--text2); }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th { text-align: left; font-weight: 500; color: var(--text2); padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--mono); }
+  .icon { width: 14px; height: 14px; vertical-align: -2.5px; color: var(--text2); flex: none; }
+
+  /* ===== trace 树 ===== */
+  .trow { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+  .trow:hover { background: var(--surface); }
+  .trow.selected { outline: 1px solid var(--accent); }
+  .trow.failed { border-left: 2px solid var(--fail); padding-left: 6px; }
+  .trow .lbl { font-weight: 500; } .trow .sub { color: var(--text2); font-size: 12px; }
+  .trow .facts { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--text2); font-size: 12px; }
+  .children { margin-left: 17px; border-left: 1px solid var(--border); padding-left: 9px; display: grid; gap: 1px; }
+  .group { margin: 4px 0 4px 17px; border: 1px dashed var(--borderStrong); border-radius: 8px; padding: 6px 8px; }
+  .group-h { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text2); font-style: italic; margin-bottom: 3px; }
+  .collapsed-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; margin: 2px 0 2px 34px; border-radius: 10px; border: 1px solid var(--border); font-size: 12px; color: var(--text2); cursor: pointer; }
+  .collapsed-chip:hover { background: var(--surface); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .dot.running { background: var(--accent); animation: pulse 1.2s infinite; }
+
+  /* ===== 覆盖率条 ===== */
+  .cov { width: 64px; height: 5px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; display: inline-block; vertical-align: middle; }
+  .cov > i { display: block; height: 100%; }
+
+  /* ===== 详情抽屉 ===== */
+  .drawer-wrap { display: grid; grid-template-columns: 1fr 300px; gap: 12px; }
+  .drawer { border: 1px solid var(--border); border-radius: 8px; background: var(--card); padding: 12px; font-size: 12.5px; display: grid; gap: 8px; align-content: start; }
+  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; font-size: 12px; }
+  .kv dt { color: var(--text2); } .kv dd { font-variant-numeric: tabular-nums; word-break: break-all; }
+  .verdict { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; border: 1px solid; }
+  .verdict.pass { color: var(--ok); border-color: var(--ok); }
+  .verdict.changes { color: var(--warn); border-color: var(--warn); }
+  .verdict.unknown { color: var(--idle); border-color: var(--borderStrong); }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .gallery .g { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+  .gallery .g .icon { width: 18px; height: 18px; color: var(--text); }
+  .gallery .g small { color: var(--text2); display: block; font-family: var(--mono); font-size: 10.5px; }
+  .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .toolbar .spacer { flex: 1; }
+  select { font-size: 12px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--borderStrong); background: var(--card); color: inherit; }
+  .note { font-size: 11.5px; color: var(--text2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Workflow Trace Tree — UI 图标与显示设计稿 <span class="note">v1 · 与 scripts/ui/shared-ui-kit.js token 对齐 · 数据为虚构示例</span></h1>
+  </header>
+
+  <!-- ============ 1. 图标库 ============ -->
+  <section>
+    <h2>1 · Span 图标库（14px 内联 SVG，stroke=currentColor，跟随主题）</h2>
+    <p class="sec-desc">设计原则：线性 1.8px 圆角描边、单色（不抢状态色的戏）；状态一律用彩色圆点/徽章表达，图标只表达「种类」。</p>
+    <div class="card gallery">
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.2"/><path d="M5.5 19.5c.8-3.8 3.4-6 6.5-6s5.7 2.2 6.5 6"/></svg><div>代理运行<small>agent.run</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M7.8 7 15.5 11M7.8 17 15.5 13"/></svg><div>子代理<small>subagent.run</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg><div>模型调用<small>model.call</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.2 4.2 0 0 0-5.6 5L4 16.4V20h3.6l5.1-5.1a4.2 4.2 0 0 0 5-5.6l-2.6 2.6-2.1-2.1 2.7-2.5z"/></svg><div>工具调用<small>tool.call</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-7"/><path d="M12 14 6 8.5M12 14l6-5.5"/><path d="M4 4.5 6 8.5l4-.5M20 4.5 18 8.5l-4-.5"/></svg><div>路由决策<small>routing.decision</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.8 14.8 20 20"/><path d="M8 10.5h5M10.5 8v5" stroke-dasharray="0"/></svg><div>记忆召回<small>memory.recall</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5V12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5.5"/><path d="M5 12v6.5c0 1.4 3.1 2.5 7 2.5 1.5 0 2.9-.2 4-.5"/><path d="M17.5 16v5M15 18.5h5"/></svg><div>记忆写入<small>memory.save</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4.5" width="12" height="16" rx="2"/><path d="M9.5 4.5v-1h5v1"/><path d="m9.3 13.5 2 2 3.6-4.2"/></svg><div>评审结果<small>review.result</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 1 0-5.7-5.7L11.5 7.3"/><path d="M14 9.5a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 1 0 5.7 5.7l1.3-1.3"/></svg><div>集成检查<small>integration.check</small></div></div>
+
+      <div class="g"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v18"/><path d="M6 8h5M6 14h9"/><circle cx="13.5" cy="8" r="2"/><circle cx="17.5" cy="14" r="2"/><circle cx="6" cy="20" r="1.6" fill="currentColor" stroke="none"/></svg><div>Trace 视图<small>tab 图标</small></div></div>
+
+    </div>
+  </section>
+
+  <!-- ============ 2. 状态 / verdict 映射 ============ -->
+  <section>
+    <h2>2 · 状态与 verdict 视觉映射</h2>
+    <p class="sec-desc">span.status 五色映射到 kit 状态色；verdict 用描边小徽章，与状态徽章视觉区分。</p>
+    <div class="card" style="display:grid;gap:10px">
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
+        <span class="badge"><span class="dot running"></span>running（呼吸动画）</span>
+        <span class="badge"><span class="dot ok"></span>completed</span>
+        <span class="badge"><span class="dot fail"></span>failed</span>
+        <span class="badge"><span class="dot idle"></span>cancelled</span>
+        <span class="badge"><span class="dot warn"></span>incomplete（stale 超时）</span>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <span class="verdict pass">✓ pass</span>
+        <span class="verdict changes">⚠ changes_requested</span>
+        <span class="verdict unknown">？ not_reviewed / unknown</span>
+        <span class="note">— 未知评审绝不显示为通过（T15）</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. Trace 列表 ============ -->
+  <section>
+    <h2>3 · Traces 列表视图</h2>
+    <p class="sec-desc">列：状态+根代理 / 开始时间（相对）/ 时长 / span 数 / 子代理 / 实际模型摘要 / 证据覆盖 / verdict。过滤：结果、时间窗、会话；游标分页（updatedAt+traceId）。</p>
+    <div class="card">
+      <div class="toolbar">
+        <button class="btn">Overview</button><button class="btn">Timeline</button><button class="btn">Capture status</button><button class="btn active" aria-pressed="true">Traces</button>
+        <span class="spacer"></span>
+        <select><option>全部结果</option><option>completed</option><option>failed</option><option>incomplete</option></select>
+        <select><option>24 小时</option><option>7 天</option><option>30 天</option></select>
+        <select><option>全部会话</option><option>当前会话</option></select>
+        <button class="btn">刷新</button>
+        <span class="note">更新于 21:35:02</span>
+      </div>
+      <table>
+        <thead><tr><th>Trace</th><th>开始</th><th class="num">时长</th><th class="num">Spans</th><th class="num">子代理</th><th>实际模型</th><th>证据覆盖</th><th>评审</th></tr></thead>
+        <tbody>
+          <tr style="cursor:pointer">
+            <td><span class="badge"><span class="dot ok"></span><b>优化三个插件的显示</b></span><br><span class="mono" style="font-size:11px;color:var(--text2)">lead · 4f3a…9c2e</span></td>
+            <td>13 分钟前</td><td class="num">25m 12s</td><td class="num">38</td><td class="num">6</td>
+            <td><span class="chip">kimi-k3</span><span class="chip">deepseek-flash ×3</span><span class="chip">deepseek-v4-pro ×3</span></td>
+            <td><span class="cov"><i style="width:92%;background:var(--ok)"></i></span> <span class="num">92%</span></td>
+            <td><span class="verdict pass">✓ pass</span></td>
+          </tr>
+          <tr style="cursor:pointer">
+            <td><span class="badge"><span class="dot fail"></span><b>修复 routing 测试</b></span><br><span class="mono" style="font-size:11px;color:var(--text2)">lead · 8b11…04af</span></td>
+            <td>2 小时前</td><td class="num">4m 03s</td><td class="num">17</td><td class="num">2</td>
+            <td><span class="chip">kimi-k3</span><span class="chip">deepseek-flash ×2</span></td>
+            <td><span class="cov"><i style="width:64%;background:var(--warn)"></i></span> <span class="num">64%</span></td>
+            <td><span class="verdict unknown">？ not_reviewed</span></td>
+          </tr>
+          <tr style="cursor:pointer">
+            <td><span class="badge"><span class="dot running"></span><b>批量迁移文档</b></span><br><span class="mono" style="font-size:11px;color:var(--text2)">lead · c77d…e518</span></td>
+            <td>刚刚</td><td class="num">1m 48s</td><td class="num">9</td><td class="num">1</td>
+            <td><span class="chip">kimi-k3</span></td>
+            <td><span class="cov"><i style="width:41%;background:var(--warn)"></i></span> <span class="num">41%</span></td>
+            <td><span class="verdict unknown">？ not_reviewed</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center">
+        <span class="note">显示 3 / 128 条 trace</span>
+        <span><button class="btn" disabled>上一页</button> <button class="btn">下一页</button></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. 树视图（任务分组模式） ============ -->
+  <section>
+    <h2>4 · Trace 详情 — 树视图（任务分组模式，默认）</h2>
+    <p class="sec-desc">合成任务组用<b>虚线框+斜体标签</b>标示（仅是展示对象，不是伪造 span）；低级 model/tool/memory 调用默认折叠为摘要 chip，点击展开。</p>
+    <div class="card">
+      <div class="toolbar">
+        <button class="btn">← 返回列表</button>
+        <span class="badge" style="font-size:13px"><span class="dot ok"></span><b>优化三个插件的显示</b></span>
+        <span class="verdict pass">✓ pass</span>
+        <span class="note">20:47 开始 · 25m 12s · 38 spans</span>
+        <span class="spacer"></span>
+        <button class="btn active" aria-pressed="true">任务分组</button>
+        <button class="btn">运行时父子</button>
+      </div>
+
+      <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.2"/><path d="M5.5 19.5c.8-3.8 3.4-6 6.5-6s5.7 2.2 6.5 6"/></svg><span class="lbl">lead</span><span class="badge"><span class="dot ok"></span>completed</span><span class="facts"><span>3 个子代理并行</span><span class="num">25m 12s</span></span></div>
+
+      <div class="group">
+        <div class="group-h">◇ 路由决策（合成分组 · 6 项）</div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-7"/><path d="M12 14 6 8.5M12 14l6-5.5"/><path d="M4 4.5 6 8.5l4-.5M20 4.5 18 8.5l-4-.5"/></svg><span class="lbl">obs-edit → deepseek-flash</span><span class="badge"><span class="dot ok"></span>applied</span><span class="facts"><span>reason: task-rule</span><span class="num">12ms</span></span></div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-7"/><path d="M12 14 6 8.5M12 14l6-5.5"/><path d="M4 4.5 6 8.5l4-.5M20 4.5 18 8.5l-4-.5"/></svg><span class="lbl">memory-review → deepseek-v4-pro</span><span class="badge"><span class="dot ok"></span>applied</span><span class="facts"><span>reason: task-rule</span><span class="num">9ms</span></span></div>
+        <div class="collapsed-chip">▸ 展开其余 4 项路由决策</div>
+      </div>
+
+      <div class="group">
+        <div class="group-h">◇ 执行（合成分组 · 子代理 6）</div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M7.8 7 15.5 11M7.8 17 15.5 13"/></svg><span class="lbl">obs-edit</span><span class="badge"><span class="dot ok"></span>completed</span><span class="chip">deepseek-flash</span><span class="facts"><span>12 工具 · 3 模型</span><span class="num">6m 01s</span></span></div>
+        <div class="collapsed-chip">▸ 15 个低级调用（12 工具 · 3 模型）</div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M7.8 7 15.5 11M7.8 17 15.5 13"/></svg><span class="lbl">routing-edit</span><span class="badge"><span class="dot ok"></span>completed</span><span class="chip">deepseek-flash</span><span class="facts"><span class="num">5m 40s</span></span></div>
+        <div class="collapsed-chip">▸ 11 个低级调用（9 工具 · 2 模型）</div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M7.8 7 15.5 11M7.8 17 15.5 13"/></svg><span class="lbl">obs-review</span><span class="badge"><span class="dot ok"></span>completed</span><span class="chip">deepseek-v4-pro</span><span class="facts"><span class="num">6m 07s</span></span></div>
+        <div class="collapsed-chip">▸ 13 个低级调用（11 工具 · 2 模型）</div>
+      </div>
+
+      <div class="group">
+        <div class="group-h">◇ 记忆（合成分组 · 3 项）</div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.8 14.8 20 20"/></svg><span class="lbl">memory_recall</span><span class="badge"><span class="dot ok"></span>completed</span><span class="facts"><span>hits 3 · global</span><span class="num">84ms</span></span></div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5V12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5.5"/><path d="M5 12v6.5c0 1.4 3.1 2.5 7 2.5 1.5 0 2.9-.2 4-.5"/><path d="M17.5 16v5M15 18.5h5"/></svg><span class="lbl">memory_save</span><span class="badge"><span class="dot ok"></span>completed</span><span class="facts"><span>scope project</span><span class="num">122ms</span></span></div>
+      </div>
+
+      <div class="group">
+        <div class="group-h">◇ 评审（合成分组 · 3 项）</div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4.5" width="12" height="16" rx="2"/><path d="M9.5 4.5v-1h5v1"/><path d="m9.3 13.5 2 2 3.6-4.2"/></svg><span class="lbl">obs-review 报告</span><span class="badge"><span class="dot ok"></span>completed</span><span class="verdict pass">✓ pass</span><span class="facts"><span>r7 · head 3f2a1c</span></span></div>
+        <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4.5" width="12" height="16" rx="2"/><path d="M9.5 4.5v-1h5v1"/><path d="m9.3 13.5 2 2 3.6-4.2"/></svg><span class="lbl">routing-review 报告</span><span class="badge"><span class="dot ok"></span>completed</span><span class="verdict changes">⚠ changes_requested</span><span class="facts"><span>r5 · 2 nit</span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5. 运行时父子视图 + 详情抽屉 ============ -->
+  <section>
+    <h2>5 · 运行时父子视图 + 详情抽屉</h2>
+    <p class="sec-desc">同一 trace 切到运行时视图：严格按事件证据的 parentSpanId 渲染，无合成框；点击行打开右侧详情抽屉。失败行左侧红色边条。</p>
+    <div class="drawer-wrap">
+      <div class="card" style="padding:8px">
+        <div class="trow"><span style="width:14px;text-align:center;color:var(--text2)">▾</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.2"/><path d="M5.5 19.5c.8-3.8 3.4-6 6.5-6s5.7 2.2 6.5 6"/></svg><span class="lbl">lead</span><span class="badge"><span class="dot ok"></span>completed</span><span class="facts"><span class="num">25m 12s</span></span></div>
+        <div class="children">
+          <div class="trow"><span style="width:14px;text-align:center;color:var(--text2)">▾</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M7.8 7 15.5 11M7.8 17 15.5 13"/></svg><span class="lbl">obs-edit</span><span class="badge"><span class="dot ok"></span>completed</span><span class="chip">deepseek-flash</span><span class="facts"><span class="num">6m 01s</span></span></div>
+          <div class="children">
+            <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg><span class="lbl">模型调用</span><span class="sub mono">deepseek-flash</span><span class="facts"><span>in 12.4k · out 3.1k</span><span class="num">41.2s</span></span></div>
+            <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.2 4.2 0 0 0-5.6 5L4 16.4V20h3.6l5.1-5.1a4.2 4.2 0 0 0 5-5.6l-2.6 2.6-2.1-2.1 2.7-2.5z"/></svg><span class="lbl mono">edit</span><span class="sub">client.js</span><span class="facts"><span class="num">38ms</span></span></div>
+            <div class="trow failed"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.2 4.2 0 0 0-5.6 5L4 16.4V20h3.6l5.1-5.1a4.2 4.2 0 0 0 5-5.6l-2.6 2.6-2.1-2.1 2.7-2.5z"/></svg><span class="lbl mono">bash</span><span class="sub">npm test（exit 1，重试后通过）</span><span class="badge"><span class="dot fail"></span>failed</span><span class="facts"><span class="num">30.1s</span></span></div>
+            <div class="trow"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.8 14.8 20 20"/></svg><span class="lbl">memory_recall</span><span class="facts"><span>hits 3</span><span class="num">84ms</span></span></div>
+          </div>
+          <div class="trow"><span style="width:14px;text-align:center;color:var(--text2)">▸</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M7.8 7 15.5 11M7.8 17 15.5 13"/></svg><span class="lbl">routing-edit</span><span class="badge"><span class="dot ok"></span>completed</span><span class="facts"><span class="num">5m 40s</span></span></div>
+          <div class="trow"><span style="width:14px;text-align:center;color:var(--text2)">▸</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M7.8 7 15.5 11M7.8 17 15.5 13"/></svg><span class="lbl">memory-edit</span><span class="badge"><span class="dot ok"></span>completed</span><span class="facts"><span class="num">3m 58s</span></span></div>
+        </div>
+      </div>
+
+      <div class="drawer">
+        <div style="display:flex;align-items:center;gap:8px">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.2 4.2 0 0 0-5.6 5L4 16.4V20h3.6l5.1-5.1a4.2 4.2 0 0 0 5-5.6l-2.6 2.6-2.1-2.1 2.7-2.5z"/></svg>
+          <b>tool.call · bash</b>
+          <span class="badge" style="margin-left:auto"><span class="dot fail"></span>failed</span>
+        </div>
+        <dl class="kv">
+          <dt>span_id</dt><dd class="mono">sp_7f2c91…</dd>
+          <dt>parent</dt><dd class="mono">sp_obs_edit_01</dd>
+          <dt>agent</dt><dd>obs-edit（deepseek-flash）</dd>
+          <dt>开始</dt><dd>20:53:12.441</dd>
+          <dt>时长</dt><dd>30.1s · attempt 1/2</dd>
+          <dt>exit_code</dt><dd class="mono">1</dd>
+          <dt>关联路由</dt><dd class="mono">rec_505f…（applied）</dd>
+          <dt>证据事件</dt><dd>span.started / span.ended / tool.result ×3</dd>
+        </dl>
+        <div class="note">参数与输出默认不落库（capture.toolArguments=false）。</div>
+        <div><button class="btn">查看事件序列</button> <button class="btn">复制 span ID</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6. 空态 / 未启用态 ============ -->
+  <section>
+    <h2>6 · 空态与未启用态</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="card" style="color:var(--text2);font-size:13px;padding:18px">暂无 trace 记录。发起一次对话后，这里会显示运行树。</div>
+      <div class="card" style="font-size:13px;display:grid;gap:8px;justify-items:start">
+        <b>Workflow Trace 未启用</b>
+        <span style="color:var(--text2)">trace 采集默认关闭（opt-in），不会记录任何 prompt、工具参数或记忆正文。</span>
+        <button class="btn">在设置中启用 workflowTrace.enabled</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 7. 设计规范速查 ============ -->
+  <section>
+    <h2>7 · 设计规范速查</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>语义</th><th>token / 值</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td>状态色</td><td class="mono">UI.ok / fail / warn / idle / accent</td><td>状态点、徽章、覆盖率条、失败行边条、running 呼吸点</td></tr>
+          <tr><td>次级文本</td><td class="mono">UI.text2</td><td>时间、ID、辅助事实、分组标签</td></tr>
+          <tr><td>等宽</td><td class="mono">UI_MONO · 11–12px</td><td>span ID、模型名、工具名、数字</td></tr>
+          <tr><td>描边/分隔</td><td class="mono">UI.border / borderStrong</td><td>树连接线、卡片、chip、虚线合成组框</td></tr>
+          <tr><td>底色</td><td class="mono">UI.surface</td><td>行悬停、active 按钮、覆盖率条底</td></tr>
+          <tr><td>字号阶梯</td><td class="mono">13 标题 / 12.5 树行 / 12 辅助 / 11 ID</td><td>与现有三视图一致</td></tr>
+          <tr><td>合成组标识</td><td>虚线框 + 斜体 11.5px + ◇ 前缀</td><td>与真实 span 行严格区分（设计文档 §3.6）</td></tr>
+          <tr><td>行高/间距</td><td class="mono">行 padding 5px 8px · 缩进 17px + 9px</td><td>密度与 dsh-memory 列表对齐</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ 实施状态 ============ -->
+  <section id="impl-status">
+    <h2>实施状态（2026-12-08）</h2>
+    <p class="sec-desc">设计稿已完成落地；本块记录实现与设计稿的对照结论（设计正文保持原样）。</p>
+    <div class="card" style="display:grid;gap:8px">
+      <div><span class="badge"><span class="dot ok"></span>已实现</span> 落地于 <code class="mono">dsh-observability/client.js</code> 的 <b>Traces</b> 标签页：列表、任务分组 / 运行时双树、300px 详情抽屉、opt-in 空态。</div>
+      <div><span class="badge"><span class="dot ok"></span>核对通过</span> 与设计稿一致的项（图标、状态与 verdict 映射、双视图、抽屉、空态、en/zh locale parity）经 trace-ui-review 逐节核对通过。</div>
+      <div><span class="badge"><span class="dot warn"></span>已知偏差</span> ① 列表首列显示 sessionId 短码，而非人类可读的会话标题（需额外数据源，后续迭代）；② token / 时长单位未 i18n，沿用既有 <code class="mono">uiFmtMs</code> 风格。</div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

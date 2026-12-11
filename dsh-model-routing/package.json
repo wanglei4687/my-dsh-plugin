@@ -6,7 +6,7 @@
   "description": "Policy-based subagent model selection and shadow routing telemetry for DSH.",
   "engines": { "dsh": "^0.2.3-alpha.2" },
   "exports": { ".": "./index.js", "./client": "./client.js", "./package.json": "./package.json", "./cordis.patch.yml": "./cordis.patch.yml" },
-  "files": ["index.js", "policy.js", "auxiliary.js", "routing-store.js", "client.js", "cordis.patch.yml", "README.md"],
-  "scripts": { "test": "node --test test/*.test.js" },
+  "files": ["index.js", "policy.js", "intelligent-routing.js", "replay.js", "benchmark.js", "auxiliary.js", "routing-store.js", "client.js", "cordis.patch.yml", "README.md"],
+  "scripts": { "replay": "node replay.js", "test": "node --test test/*.test.js" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "client": { "platform": "web", "immediately": true } }
 }

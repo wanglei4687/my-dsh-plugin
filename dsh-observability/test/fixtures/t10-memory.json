@@ -1,0 +1,48 @@
+{
+  "sessionId": "sess-t10",
+  "turn": [
+    { "type": "turn/start", "data": { "turn": 1 } },
+    { "type": "step/start", "data": { "turn": 1, "step": 1 } },
+    { "type": "tool/call", "data": { "turn": 1, "step": 1, "callId": "call-t10-recall", "name": "memory_recall" } }
+  ],
+  "events": [
+    {
+      "schemaVersion": 1,
+      "eventId": "a0000000000000000000000000000001",
+      "traceId": "",
+      "spanId": "",
+      "sessionId": "sess-t10",
+      "source": "memory",
+      "spanKind": "memory.recall",
+      "kind": "memory.completed",
+      "occurredMs": 1765200000100,
+      "attributes": {
+        "operation": "recall",
+        "opId": "op-t10-recall",
+        "callId": "call-t10-recall",
+        "scope": "project",
+        "resultCount": 3,
+        "durationMs": 4,
+        "outcome": "ok"
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "a0000000000000000000000000000002",
+      "traceId": "",
+      "spanId": "",
+      "sessionId": "sess-t10",
+      "source": "memory",
+      "spanKind": "memory.save",
+      "kind": "memory.completed",
+      "occurredMs": 1765200000200,
+      "attributes": {
+        "operation": "save",
+        "opId": "op-t10-save",
+        "scope": "user",
+        "outcome": "ok",
+        "fallback": false
+      }
+    }
+  ]
+}

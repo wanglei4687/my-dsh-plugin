@@ -9,9 +9,404 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useState, useEffect, useCallback } = React
+    const { useState, useEffect, useRef, useCallback } = React
 
     const NS = 'dsh-plugin-memory'
+
+    // ---- inlined from scripts/ui/shared-ui-kit.js — edit the canonical file, then re-sync ----
+
+// ---- DSH plugin UI kit (Phase 1) ----
+// Canonical source. Inline this file verbatim into each plugin client.
+// Scope: h, React, useState, useEffect, useRef must be in scope.
+// No imports, JSX, fixed brand palette, or factory-level side effects.
+
+// ---- theme tokens ----
+
+const UI = {
+  ok: 'var(--dsw-alias-state-success-primary, #30a46c)',
+  fail: 'var(--dsw-alias-state-error-primary, #e5484d)',
+  warn: 'var(--dsw-alias-state-warn-primary, #f5a623)',
+  idle: 'var(--dsw-alias-state-idle-primary, #687076)',
+  accent: 'var(--dsw-alias-brand-primary, #3e63dd)',
+  accentSoft: 'color-mix(in srgb, var(--dsw-alias-brand-primary, #3e63dd) 12%, transparent)',
+  text: 'var(--dsw-alias-label-primary, CanvasText)',
+  text2: 'var(--dsw-alias-label-secondary, rgba(128,128,128,.75))',
+  border: 'var(--dsw-alias-border-l1, rgba(128,128,128,.28))',
+  borderStrong: 'var(--dsw-alias-border-l2, rgba(128,128,128,.45))',
+  surface: 'var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06))',
+  bg: 'var(--dsw-alias-bg-base, Canvas)',
+}
+const UI_MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+
+// ---- formatting helpers ----
+
+function uiInterp(template, params) {
+  return String(template).replace(/\{(\w+)\}/g, (_, k) =>
+    params && params[k] != null ? String(params[k]) : `{${k}}`)
+}
+function uiFmtNum(n) {
+  return Number.isFinite(n) ? n.toLocaleString() : '—'
+}
+function uiFmtTokens(v) {
+  if (v == null || !Number.isFinite(v)) return '—'
+  if (v >= 1e6) return (v / 1e6).toFixed(v % 1e6 === 0 ? 0 : 1) + 'M'
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'k'
+  return String(v)
+}
+function uiFmtMs(v) {
+  if (v == null || !Number.isFinite(v)) return '—'
+  if (v < 1000) return Math.round(v) + 'ms'
+  return (v / 1000).toFixed(1) + 's'
+}
+function uiFmtTime(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString()
+}
+function uiFmtDate(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
+}
+function uiFmtRelative(iso, labels) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  const s = Math.max(0, (Date.now() - d.getTime()) / 1000)
+  if (s < 60) return labels?.justNow ?? 'just now'
+  if (s < 3600) return uiInterp(labels?.min ?? '{n}m ago', { n: Math.floor(s / 60) })
+  if (s < 86400) return uiInterp(labels?.hour ?? '{n}h ago', { n: Math.floor(s / 3600) })
+  return uiInterp(labels?.day ?? '{n}d ago', { n: Math.floor(s / 86400) })
+}
+function uiShortId(id, n) {
+  if (!id) return '—'
+  const max = n ?? 26
+  return id.length > max ? id.slice(0, Math.max(1, max - 1)) + '…' : id
+}
+
+// ---- primitives ----
+
+const uiBtnStyle = {
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+  fontSize: '13px', fontFamily: 'inherit', lineHeight: 1.35, minHeight: '36px',
+  padding: '6px 12px', borderRadius: '8px', cursor: 'pointer',
+  border: '1px solid ' + UI.borderStrong, background: 'transparent', color: 'inherit',
+}
+function uiBtn(label, onClick, opts) {
+  const o = opts || {}
+  return h('button', {
+    type: 'button', onClick, disabled: o.disabled, title: o.title,
+    'aria-label': o.ariaLabel, 'aria-pressed': o.active == null ? undefined : !!o.active,
+    'aria-expanded': o.expanded == null ? undefined : !!o.expanded,
+    style: { ...uiBtnStyle,
+      background: o.active ? UI.accentSoft : (o.background ?? 'transparent'),
+      color: o.active ? UI.accent : o.color,
+      borderColor: o.active ? UI.accent : undefined,
+      opacity: o.disabled ? .45 : 1,
+      cursor: o.disabled ? 'default' : 'pointer',
+      ...o.style },
+  }, label)
+}
+function uiCard(children, opts) {
+  const o = opts || {}
+  return h('div', {
+    role: o.role, 'aria-label': o.ariaLabel,
+    style: {
+      padding: o.padding ?? '16px', borderRadius: '12px',
+      border: '1px solid ' + UI.border, background: o.background ?? UI.surface,
+      display: 'flex', flexDirection: 'column', gap: o.gap ?? 12,
+      minWidth: 0, ...o.style,
+    },
+  }, children)
+}
+function uiSectionTitle(label, right) {
+  return h('div', {
+    style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  },
+    h('span', { style: { fontSize: '14px', fontWeight: 600 } }, label),
+    right ?? null)
+}
+function uiMetric(label, value, opts) {
+  const o = opts || {}
+  return h('div', { title: o.title, style: { minWidth: 0 } },
+    h('div', { style: { fontSize: '12px', color: UI.text2 } }, label),
+    h('div', { style: { fontSize: '22px', fontWeight: 650, lineHeight: 1.25, marginTop: '4px',
+      fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } }, value ?? '—'),
+    o.hint ? h('div', { style: { fontSize: '12px', color: UI.text2, marginTop: '4px' } }, o.hint) : null)
+}
+function uiChip(text, opts) {
+  const o = opts || {}
+  return h('span', {
+    title: o.title,
+    style: {
+      display: 'inline-flex', alignItems: 'center', minHeight: '24px',
+      padding: '2px 8px', borderRadius: '999px', fontSize: '12px', lineHeight: 1.35,
+      border: '1px solid ' + UI.border, background: UI.surface, color: o.color,
+      maxWidth: '100%', overflowWrap: 'anywhere', ...o.style,
+    },
+  }, text)
+}
+function uiStatusColor(status) {
+  return status === 'ok' ? UI.ok : status === 'fail' ? UI.fail
+    : status === 'warn' ? UI.warn : UI.idle
+}
+function uiStatusDot(status) {
+  const color = uiStatusColor(status)
+  return h('span', {
+    'aria-hidden': 'true',
+    style: {
+      display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%',
+      background: color, flexShrink: 0,
+    },
+  })
+}
+function uiStatusBadge(status, label) {
+  return h('span', {
+    style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px',
+      color: uiStatusColor(status), whiteSpace: 'nowrap' },
+  }, uiStatusDot(status), label)
+}
+function uiEmpty(text) {
+  return h('div', {
+    style: {
+      padding: '32px 16px', textAlign: 'center', color: UI.text2, fontSize: '13px',
+      border: '1px dashed ' + UI.border, borderRadius: '12px',
+    },
+  }, text)
+}
+function uiErrorBox(text) {
+  return h('div', {
+    role: 'alert',
+    style: {
+      fontSize: '13px', color: UI.fail, padding: '12px', borderRadius: '8px',
+      border: '1px solid ' + UI.fail, overflowWrap: 'anywhere',
+    },
+  }, text)
+}
+function uiLoading(text) {
+  return h('div', { role: 'status', style: { fontSize: '13px', color: UI.text2, padding: '8px 0' } }, text)
+}
+// Two-line session cell: title on top, truncated monospace ID below, full ID on hover.
+function uiSessionCell(id, titles) {
+  if (!id) return '—'
+  const title = titles && titles[id]
+  return h('span', { title: id, style: { display: 'block', maxWidth: '26ch', overflow: 'hidden' } },
+    h('span', {
+      style: {
+        display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', fontSize: '12px',
+        textOverflow: 'ellipsis', fontWeight: title ? 500 : 400, opacity: title ? 1 : .55,
+      },
+    }, title ?? '—'),
+    h('span', {
+      style: {
+        display: 'block', fontFamily: UI_MONO, fontSize: '12px', opacity: .55,
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      },
+    }, id))
+}
+
+// ---- Phase 1 page composition ----
+
+function uiPageHeader({ title, subtitle, actions, meta }) {
+  return h('header', { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
+    gap: '16px', flexWrap: 'wrap', minWidth: 0 } },
+    h('div', { style: { minWidth: 0, flex: '1 1 320px' } },
+      h('h1', { style: { margin: 0, fontSize: '28px', lineHeight: 1.2, fontWeight: 650,
+        overflowWrap: 'anywhere' } }, title),
+      subtitle ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '13px', lineHeight: 1.5,
+        overflowWrap: 'anywhere' } }, subtitle) : null,
+      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px' } }, meta) : null),
+    actions ? h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, actions) : null)
+}
+
+function uiMetrics(items) {
+  return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,180px),1fr))',
+    gap: '12px', minWidth: 0 } },
+    (items ?? []).slice(0, 3).map((item, index) => h('div', {
+      key: item.key ?? index,
+      title: item.title,
+      style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
+        background: UI.surface, minWidth: 0 },
+    },
+      h('div', { style: { color: UI.text2, fontSize: '12px' } }, item.label),
+      h('div', { style: { color: item.tone ? uiStatusColor(item.tone) : UI.text, fontSize: '26px', lineHeight: 1.2,
+        fontWeight: 650, marginTop: '6px', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } },
+        item.value ?? '—'),
+      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px' } }, item.hint) : null)))
+}
+
+function uiSegmented({ label, value, options, onChange, disabled }) {
+  return h('div', { role: 'group', 'aria-label': label, style: { display: 'inline-flex', alignItems: 'center',
+    flexWrap: 'wrap', gap: '2px', padding: '2px', border: '1px solid ' + UI.border, borderRadius: '10px',
+    minHeight: '36px' } },
+    (options ?? []).map(option => h('button', {
+      key: option.value, type: 'button', disabled: disabled || option.disabled,
+      'aria-pressed': value === option.value, onClick: () => onChange(option.value),
+      style: { ...uiBtnStyle, minHeight: '36px', padding: '5px 10px', border: 'none', borderRadius: '7px',
+        background: value === option.value ? UI.accentSoft : 'transparent',
+        color: value === option.value ? UI.accent : UI.text2,
+        opacity: disabled || option.disabled ? .45 : 1,
+        cursor: disabled || option.disabled ? 'default' : 'pointer' },
+    }, option.label, option.count == null ? null : ' · ' + option.count)))
+}
+
+function uiSearch({ value, onCommit, label, placeholder, disabled }) {
+  const [draft, setDraft] = useState(value ?? '')
+  const [composing, setComposing] = useState(false)
+  const callback = useRef(onCommit)
+  callback.current = onCommit
+  useEffect(() => { if (!composing) setDraft(value ?? '') }, [value])
+  useEffect(() => {
+    if (disabled || composing || draft === (value ?? '')) return undefined
+    const timer = setTimeout(() => callback.current?.(draft), 180)
+    return () => clearTimeout(timer)
+  }, [draft, value, disabled, composing])
+  const commit = () => { if (!composing) callback.current?.(draft) }
+  return h('label', { style: { display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 'min(100%,220px)',
+    flex: '1 1 260px', color: UI.text2, fontSize: '12px' } },
+    label,
+    h('input', {
+      type: 'search', value: draft, disabled, placeholder, 'aria-label': label,
+      onChange: event => setDraft(event.target.value),
+      onCompositionStart: () => { setComposing(true) },
+      onCompositionEnd: event => { setComposing(false); setDraft(event.target.value) },
+      onBlur: commit,
+      onKeyDown: event => {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); commit() }
+        if (event.key === 'Escape' && draft && !event.isComposing) {
+          event.stopPropagation(); setDraft(''); callback.current?.('')
+        }
+      },
+      style: { width: '100%', boxSizing: 'border-box', minHeight: '36px', padding: '6px 10px',
+        border: '1px solid ' + UI.borderStrong, borderRadius: '8px', background: UI.bg, color: UI.text,
+        font: 'inherit', fontSize: '14px', opacity: disabled ? .45 : 1 },
+    }))
+}
+
+function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, ariaLabel }) {
+  return h('div', { role: 'listitem', style: { minWidth: 0 } },
+    h('button', {
+      type: 'button', onClick: onOpen, 'aria-label': ariaLabel, 'aria-haspopup': 'dialog',
+      'aria-expanded': !!selected,
+      style: { width: '100%', minHeight: '56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center',
+        gap: '12px', padding: '12px 14px', textAlign: 'left', font: 'inherit', color: UI.text,
+        border: '1px solid ' + (selected ? UI.accent : UI.border), borderRadius: '10px',
+        background: selected ? UI.accentSoft : 'transparent', cursor: 'pointer' },
+    },
+      leading ?? null,
+      h('span', { style: { display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 auto', minWidth: 0 } },
+        h('span', { style: { fontSize: '14px', fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' } }, title),
+        meta ? h('span', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.45, overflowWrap: 'anywhere' } }, meta) : null),
+      status ? h('span', { style: { flex: '0 1 auto', fontSize: '12px', minWidth: 0 } }, status) : null,
+      trailing ?? null))
+}
+
+// Render as h(uiDetailDrawer, props), not as a direct function call.
+// Desktop (>=900px) is non-modal; narrow viewports are modal and trap focus.
+function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width }) {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
+  const rootRef = useRef(null)
+  const titleRef = useRef(null)
+  const returnFocus = useRef(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
+    const media = window.matchMedia('(max-width: 899px)')
+    const update = () => setMobile(media.matches)
+    update()
+    if (media.addEventListener) media.addEventListener('change', update)
+    else media.addListener?.(update)
+    return () => {
+      if (media.removeEventListener) media.removeEventListener('change', update)
+      else media.removeListener?.(update)
+    }
+  }, [])
+  useEffect(() => {
+    if (!open) return undefined
+    returnFocus.current = document.activeElement
+    titleRef.current?.focus()
+    return () => {
+      const target = returnFocus.current
+      setTimeout(() => {
+        if (target?.isConnected && typeof target.focus === 'function') target.focus()
+        else if (fallbackFocusRef?.current?.isConnected) fallbackFocusRef.current.focus()
+      }, 0)
+    }
+  }, [open])
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = event => {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault(); event.stopPropagation(); closeRef.current?.(); return
+      }
+      if (event.key !== 'Tab' || !mobile || !rootRef.current) return
+      const items = [...rootRef.current.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+        .filter(node => node.getClientRects().length > 0)
+      if (!items.length) { event.preventDefault(); titleRef.current?.focus(); return }
+      const first = items[0], last = items[items.length - 1], active = document.activeElement
+      const indexed = items.includes(active)
+      if (event.shiftKey && (active === first || !indexed)) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && (active === last || !indexed)) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [open, mobile])
+  if (!open) return null
+  return h('div', {
+    ref: rootRef, role: 'dialog', 'aria-modal': mobile ? 'true' : undefined,
+    'aria-label': typeof title === 'string' ? title : closeLabel ?? 'Details',
+    style: { position: 'fixed', zIndex: 1000, top: 0, right: 0, bottom: 0,
+      width: mobile ? '100%' : 'min(' + (width ?? 520) + 'px,100vw)', boxSizing: 'border-box',
+      display: 'flex', flexDirection: 'column', background: UI.bg, color: UI.text,
+      borderLeft: mobile ? 'none' : '1px solid ' + UI.borderStrong,
+      boxShadow: mobile ? 'none' : '-12px 0 32px rgba(0,0,0,.16)' },
+  },
+    h('div', { style: { display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '16px',
+      borderBottom: '1px solid ' + UI.border, flexShrink: 0 } },
+      h('h2', { ref: titleRef, tabIndex: -1, style: { margin: 0, flex: 1, minWidth: 0, fontSize: '20px',
+        lineHeight: 1.35, overflowWrap: 'anywhere', outline: 'none' } }, title),
+      uiBtn(closeLabel ?? 'Close', () => closeRef.current?.(), { ariaLabel: closeLabel ?? 'Close' })),
+    h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px' } }, children))
+}
+
+function uiAsyncState({ loading, error, empty, hasData, stale, onRetry, labels, children }) {
+  const text = labels ?? {}
+  const retry = onRetry ? uiBtn(text.retry ?? 'Retry', onRetry) : null
+  if (loading && !hasData) {
+    return h('div', { 'aria-busy': 'true' }, uiLoading(text.loading ?? 'Loading…'),
+      [0, 1, 2].map(i => h('div', { key: i, 'aria-hidden': 'true', style: { height: '56px', marginTop: '8px',
+        borderRadius: '10px', background: UI.surface, border: '1px solid ' + UI.border } })))
+  }
+  if (error && !hasData) return h('div', { style: { display: 'grid', gap: '10px', justifyItems: 'start' } },
+    uiErrorBox((text.error ?? 'Load failed') + (typeof error === 'string' ? ' · ' + error : '')), retry)
+  return h(React.Fragment, null,
+    error || stale ? h('div', { role: 'alert', style: { display: 'flex', gap: '10px', alignItems: 'center',
+      flexWrap: 'wrap', padding: '10px 12px', border: '1px solid ' + UI.warn, borderRadius: '8px',
+      color: UI.warn, fontSize: '13px' } },
+      h('span', null, error ? (text.staleError ?? 'Refresh failed; showing stale data') + ' · ' + error : (text.stale ?? 'Data may be stale')), retry) : null,
+    loading && hasData ? uiLoading(text.refreshing ?? text.loading ?? 'Refreshing…') : null,
+    empty ? uiEmpty(text.empty ?? 'No records in this scope.') : children)
+}
+
+// ---- table styles ----
+
+const uiTableCell = { padding: '9px 10px', verticalAlign: 'top', whiteSpace: 'nowrap', fontSize: '12px' }
+const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
+
+    // Local warning-tone variant of the kit's uiErrorBox (the kit ships no warn box).
+    function uiWarnBox(text) {
+      return h('div', {
+        role: 'alert',
+        style: {
+          fontSize: '13px',
+          color: UI.warn,
+          padding: '8px 10px',
+          borderRadius: '6px',
+          border: '1px solid ' + UI.warn,
+        },
+      }, text)
+    }
 
     const en = {
       panel_title: 'Memory Status',
@@ -28,6 +423,8 @@ window.__ModuleLoader__.load({
       created: 'Created',
       updated: 'Updated',
       expiry: 'Expiry / archive',
+      expires_at: 'Expires at',
+      archived_at: 'Archived at',
       source_message: 'Source message ID',
       by_project: 'By project',
       by_session: 'By session',
@@ -58,6 +455,12 @@ window.__ModuleLoader__.load({
       no_records: 'No records.',
       no_memories: 'No memories yet.',
       runtime_checks: 'Runtime checks',
+      checks_all_passed: '{passed}/{total} checks passed',
+      global_status: 'Global memory status',
+      rel_just_now: 'just now',
+      rel_min: '{n}m ago',
+      rel_hour: '{n}h ago',
+      rel_day: '{n}d ago',
       check_sqlite: 'SQLite',
       check_sqlite_vec: 'sqlite-vec',
       check_model: 'Model configuration',
@@ -134,46 +537,108 @@ window.__ModuleLoader__.load({
       last_successful_read: 'Last successful read at {time}',
       conflict_groups: 'Conflict groups',
       conflict_hint: '{count} group(s) have multiple active versions — resolve with memory_restore + rollback: true',
+      owner_required: 'Owner access required',
+      search_loaded: 'Search loaded records',
+      search_placeholder: 'Content, tags, source, session, project, or ID',
+      loaded_records: 'Loaded {loaded} of {limit} record limit',
+      matching_records: '{matching} matching · {loaded} loaded',
+      no_matching_loaded: 'No matching loaded records.',
+      no_activity_scope: 'No activity in this scope.',
+      scope_all: 'Project + global',
+      status_all: 'Active + archived',
+      active_only: 'Active',
+      archived_only: 'Archived',
+      record_detail: 'Memory detail',
+      record_scope: 'Scope',
+      record_status: 'Status',
+      project_key: 'Project key',
+      close: 'Close',
+      retry: 'Retry',
+      loading: 'Loading memories…',
+      load_failed: 'Could not load memories',
+      refresh_failed: 'Refresh failed; showing the last successful data',
+      stale: 'Data may be stale',
+      recent_recall: 'Recent recall',
+      no_session: 'No conversation is selected.',
+      health: 'Health',
+      raw_identifiers: 'Identifiers and source',
+      phase2_server_search: 'Search covers only the records loaded by this page.',
+      controls: 'Memory controls',
+      controls_hint: 'Policy permissions; not evidence a save or recall ran.',
+      allowed: 'allowed',
+      not_allowed: 'not allowed',
+      unknown: 'Unknown',
+      history_note: 'Activity history is bounded and process-local; it resets on restart.',
     }
-
-    const OK = 'var(--dsw-alias-success, #30a46c)'
-    const FAIL = 'var(--dsw-alias-danger, #e5484d)'
-    const WARN = 'var(--dsw-alias-warning, #f5a623)'
 
     const CHECK_NAMES = ['check_sqlite', 'check_sqlite_vec', 'check_model', 'check_embedding']
 
-    const btnStyle = {
-      fontSize: '12px',
-      padding: '4px 10px',
-      borderRadius: '6px',
-      border: '1px solid rgba(128,128,128,.35)',
-      background: 'transparent',
-      color: 'inherit',
-      cursor: 'pointer',
-    }
-
-    function interp(template, params) {
-      return String(template).replace(/\{(\w+)\}/g, (_, k) =>
-        params && params[k] != null ? String(params[k]) : `{${k}}`,
-      )
-    }
-
-    function fmtTime(iso) {
-      if (!iso) return '—'
-      const d = new Date(iso)
-      return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString()
-    }
-
-    function fmtDate(iso) {
-      if (!iso) return '—'
-      const d = new Date(iso)
-      return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
-    }
-
     async function fetchJson(url, options) {
       const res = await fetch(url, options)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (!res.ok) {
+        const error = new Error(`HTTP ${res.status}`)
+        error.status = res.status
+        throw error
+      }
       return res.json()
+    }
+
+    // ---- Phase 1 record helpers (pure; exposed via __test for contract tests) ----
+
+    const RECORD_LIMIT = 2000
+    const STALE_MS = 5 * 60 * 1000
+
+    function uiPreview(text, n) {
+      const s = typeof text === 'string' ? text : ''
+      const chars = [...s]
+      const max = n ?? 120
+      return chars.length <= max ? s : chars.slice(0, max - 1).join('') + '…'
+    }
+
+    // A record is archived when archivedAt is set or its expiry has passed.
+    function recordArchived(record, sampledAt) {
+      if (record?.archivedAt) return true
+      if (record?.expiresAt && sampledAt && record.expiresAt <= sampledAt) return true
+      return false
+    }
+
+    function isStale(sampledAt, now) {
+      if (!sampledAt) return false
+      const d = new Date(sampledAt)
+      if (Number.isNaN(d.getTime())) return false
+      return (now ?? Date.now()) - d.getTime() > STALE_MS
+    }
+
+    // Search across already-loaded records only: content, tags, id, sessionId,
+    // sourceMessageId, projectKey. scope = 'all'|'project'|'global';
+    // status = 'all'|'active'|'archived'. Missing fields never fabricate a match.
+    function filterRecords(records, opts) {
+      const list = Array.isArray(records) ? records : []
+      const q = (opts?.query ?? '').trim().toLowerCase()
+      const scope = opts?.scope ?? 'all'
+      const status = opts?.status ?? 'all'
+      const sampledAt = opts?.sampledAt ?? null
+      return list.filter(record => {
+        if (!record || typeof record !== 'object') return false
+        const isProject = !!record.projectKey
+        if (scope === 'project' && !isProject) return false
+        if (scope === 'global' && isProject) return false
+        const archived = recordArchived(record, sampledAt)
+        if (status === 'active' && archived) return false
+        if (status === 'archived' && !archived) return false
+        if (q) {
+          const hay = [
+            record.content,
+            Array.isArray(record.tags) ? record.tags.join(' ') : record.tags,
+            record.id,
+            record.sessionId,
+            record.sourceMessageId,
+            record.projectKey,
+          ].filter(v => v != null).map(v => String(v).toLowerCase()).join('\n')
+          if (!hay.includes(q)) return false
+        }
+        return true
+      })
     }
 
     function apply(ctx) {
@@ -209,17 +674,12 @@ window.__ModuleLoader__.load({
         if (status === 'fail') return '✗'
         return '?'
       }
-      function statusColor(status) {
-        if (status === 'ok') return OK
-        if (status === 'fail') return FAIL
-        return WARN
-      }
       function summaryGlyph(code) {
-        if (code === 'readable') return { g: '✓', c: OK }
+        if (code === 'readable') return { g: '✓', c: UI.ok }
         if (code === 'cannot_connect' || code === 'schema_mismatch' || code === 'embedding_failed') {
-          return { g: '✗', c: FAIL }
+          return { g: '✗', c: UI.fail }
         }
-        return { g: '?', c: WARN }
+        return { g: '?', c: UI.warn }
       }
       function summaryHint(code) {
         if (code === 'cannot_connect') return t('hint_cannot_connect')
@@ -227,17 +687,10 @@ window.__ModuleLoader__.load({
         return null
       }
 
-      function countBlock(label, value) {
-        return h('div', null,
-          h('div', { style: { fontSize: '20px', fontWeight: 600 } }, value == null ? '—' : String(value)),
-          h('div', { style: { fontSize: '12px', opacity: .7 } }, label),
-        )
-      }
-
       function checkDetailText(c, idx) {
         if (c.status === 'ok') {
           if (idx === 0) return t('detail_connected')
-          if (idx === 1) return interp(t('detail_installed'), { version: c.version ?? '' })
+          if (idx === 1) return uiInterp(t('detail_installed'), { version: c.version ?? '' })
           if (idx === 2) return t('detail_matches')
           return t('detail_last_ok')
         }
@@ -253,7 +706,7 @@ window.__ModuleLoader__.load({
 
       function renderCheck(c, idx) {
         const glyph = statusGlyph(c.status)
-        const color = statusColor(c.status)
+        const color = uiStatusColor(c.status)
         return h('div', {
           key: CHECK_NAMES[idx],
           style: { padding: '6px 0', borderBottom: '1px solid rgba(128,128,128,.18)' },
@@ -262,7 +715,7 @@ window.__ModuleLoader__.load({
             h('span', { style: { color, width: '14px', textAlign: 'center', fontWeight: 600 } }, glyph),
             h('span', { style: { fontWeight: 500 } }, t(CHECK_NAMES[idx])),
             c.observedAt
-              ? h('span', { style: { marginLeft: 'auto', fontSize: '11px', opacity: .55 } }, fmtTime(c.observedAt))
+              ? h('span', { style: { marginLeft: 'auto', fontSize: '12px', opacity: .55 } }, uiFmtTime(c.observedAt))
               : null,
           ),
           h('div', { style: { fontSize: '12px', opacity: .7, paddingLeft: '22px', marginTop: '2px' } },
@@ -274,7 +727,7 @@ window.__ModuleLoader__.load({
       function modelRow(label, value, diff) {
         return h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '16px', fontSize: '12px' } },
           h('span', { style: { opacity: .7, whiteSpace: 'nowrap' } }, label),
-          h('span', { style: { wordBreak: 'break-all', textAlign: 'right', color: diff ? WARN : undefined } }, value),
+          h('span', { style: { wordBreak: 'break-all', textAlign: 'right', color: diff ? UI.warn : undefined } }, value),
         )
       }
 
@@ -286,12 +739,10 @@ window.__ModuleLoader__.load({
         const modelDiffer = model.storedModel != null && model.storedModel !== model.configuredModel
         const revisionDiffer = model.storedRevision != null && model.observedRevision != null && model.storedRevision !== model.observedRevision
 
-        return h('div', { style: { borderTop: '1px solid rgba(128,128,128,.18)', paddingTop: '8px' } },
-          h('button', {
-            type: 'button',
-            onClick: toggle,
-            style: { ...btnStyle, border: 'none', padding: '4px 0', fontWeight: 600, fontSize: '13px' },
-          }, (expanded ? '▾ ' : '▸ ') + t('model_details')),
+        return h('div', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '8px' } },
+          uiBtn((expanded ? '▾ ' : '▸ ') + t('model_details'), toggle, {
+            style: { border: 'none', padding: '4px 0', fontWeight: 600, fontSize: '13px' },
+          }),
           expanded
             ? h('div', { style: { marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' } },
                 modelRow(t('provider'), providerLabel, false),
@@ -307,13 +758,14 @@ window.__ModuleLoader__.load({
 
       function modeLabel(mode) {
         if (mode === 'hybrid' || mode === 'semantic' || mode === 'keyword') return t('mode_' + mode)
-        return mode ?? null
+        // An unavailable mode is "Unknown" (design §4): never omit mode evidence.
+        return t('unknown')
       }
 
       function eventOutcome(ev) {
         if (ev.outcome === 'failed') {
           const reason = 'event_reason_' + (ev.reasonCode ?? 'unknown')
-          return h('span', { style: { color: FAIL } }, '✗ ' + t(reason))
+          return h('span', { style: { color: UI.fail } }, '✗ ' + t(reason))
         }
         if (ev.tool === 'memory_search') {
           const mode = modeLabel(ev.mode)
@@ -321,19 +773,19 @@ window.__ModuleLoader__.load({
             ? ' · ' + mode + (ev.fallback === true ? ' ' + t('fell_back') : '')
             : ''
           return h('span', null,
-            h('span', { style: { color: OK } }, '✓ '),
-            interp(t('hits'), { count: ev.hitCount ?? 0 }),
+            h('span', { style: { color: UI.ok } }, '✓ '),
+            uiInterp(t('hits'), { count: ev.hitCount ?? 0 }),
             suffix
-              ? h('span', { style: { opacity: .6, fontSize: '11px' } }, suffix)
+              ? h('span', { style: { opacity: .6, fontSize: '12px' } }, suffix)
               : null,
           )
         }
         let text
         if (ev.tool === 'memory_save') text = `${ev.action ?? 'saved'} · ID ${ev.memoryId ?? '?'}`
-        else if (ev.tool === 'memory_update') text = interp(t('updated_id'), { id: ev.memoryId ?? '?' })
+        else if (ev.tool === 'memory_update') text = uiInterp(t('updated_id'), { id: ev.memoryId ?? '?' })
         else if (ev.tool === 'memory_delete') text = t('deleted')
         else text = t('outcome_ok')
-        return h('span', null, h('span', { style: { color: OK } }, '✓ '), text)
+        return h('span', null, h('span', { style: { color: UI.ok } }, '✓ '), text)
       }
 
       function scopeLabel(scope) {
@@ -364,16 +816,16 @@ window.__ModuleLoader__.load({
         if (ls.outcome !== 'ok') {
           const reason = t('event_reason_' + (ls.reasonCode ?? 'unknown'))
           return h('div', { style: { fontSize: '13px' } },
-            h('span', { style: { color: FAIL, fontWeight: 600 } }, '✗ '),
+            h('span', { style: { color: UI.fail, fontWeight: 600 } }, '✗ '),
             t('last_search') + ' · ' + reason,
           )
         }
-        const text = interp(t('last_search_summary'), {
-          mode: modeLabel(ls.mode) ?? '—',
+        const text = uiInterp(t('last_search_summary'), {
+          mode: modeLabel(ls.mode),
           n: ls.hitCount ?? 0,
           p: ls.projectHits ?? 0,
           g: ls.globalHits ?? 0,
-          time: fmtTime(ls.at),
+          time: uiFmtTime(ls.at),
         })
         const topHits = Array.isArray(ls.topHits) ? ls.topHits : []
         const rows = topHits.map(th => {
@@ -384,7 +836,7 @@ window.__ModuleLoader__.load({
           },
             h('div', null, line),
             expanded
-              ? h('div', { style: { fontSize: '11px', opacity: .6, fontFamily: 'monospace', marginTop: '1px' } },
+              ? h('div', { style: { fontSize: '12px', opacity: .6, fontFamily: 'monospace', marginTop: '1px' } },
                   `${t('id')} ${th.id} · ${t('hit_score')} ${hitScoreLabel(th.score)} · ${t('hit_source')} ${th.sourceMessageId ?? '—'}`)
               : null,
           )
@@ -393,11 +845,9 @@ window.__ModuleLoader__.load({
           h('div', null,
             text + (ls.fallback === true ? ' ' + t('fell_back') : ''),
             topHits.length
-              ? h('button', {
-                  type: 'button',
-                  onClick: () => setExpanded(e => !e),
-                  style: { ...btnStyle, border: 'none', padding: '0 6px', marginLeft: '6px', fontSize: '11px' },
-                }, (expanded ? '▾ ' : '▸ ') + t('top_hits'))
+              ? uiBtn((expanded ? '▾ ' : '▸ ') + t('top_hits'), () => setExpanded(e => !e), {
+                  style: { border: 'none', padding: '0 6px', marginLeft: '6px', fontSize: '12px' },
+                })
               : null,
           ),
           rows,
@@ -409,12 +859,21 @@ window.__ModuleLoader__.load({
         if (list.length === 0) {
           return h('div', { style: { fontSize: '13px', opacity: .7, padding: '8px 0' } }, t('no_activity'))
         }
+        const relLabels = {
+          justNow: t('rel_just_now'),
+          min: t('rel_min'),
+          hour: t('rel_hour'),
+          day: t('rel_day'),
+        }
         return h('div', { style: { display: 'flex', flexDirection: 'column' } },
           list.map((ev, i) => h('div', {
             key: i,
             style: { display: 'flex', gap: '12px', alignItems: 'baseline', fontSize: '12px', padding: '4px 0' },
           },
-            h('span', { style: { opacity: .6, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } }, fmtTime(ev.at)),
+            h('span', {
+              title: uiFmtDate(ev.at),
+              style: { opacity: .6, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
+            }, uiFmtRelative(ev.at, relLabels)),
             h('span', { style: { fontFamily: 'monospace' } }, ev.tool),
             eventOutcome(ev),
           )),
@@ -432,13 +891,14 @@ window.__ModuleLoader__.load({
         const model = snap?.model ?? null
         const modelNeedsAttention = checks.some(c => c?.reasonCode === 'config_mismatch' || c?.reasonCode === 'revision_unverified')
         const showModel = expanded || modelNeedsAttention
+        const checksAllOk = checks.length > 0 && checks.every(c => c?.status === 'ok')
         const sg = summaryGlyph(code)
 
         return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
           error
-            ? h('div', { style: { fontSize: '13px', color: FAIL, padding: '8px 10px', borderRadius: '6px', border: `1px solid ${FAIL}` } },
+            ? uiErrorBox(
                 t('cannot_reach') +
-                  (snap ? ' · ' + interp(t('last_successful_read'), { time: fmtTime(snap.sampledAt) }) : '') +
+                  (snap ? ' · ' + uiInterp(t('last_successful_read'), { time: uiFmtTime(snap.sampledAt) }) : '') +
                   ' · ' + error,
               )
             : null,
@@ -457,18 +917,18 @@ window.__ModuleLoader__.load({
 
           inventory
             ? h('div', { style: { display: 'flex', gap: '32px', flexWrap: 'wrap' } },
-                countBlock(t('total_memories'), inventory.total),
-                countBlock(t('global_memories'), inventory.global),
-                countBlock(t('project_memories'), inventory.project),
-                countBlock(t('active_memories'), inventory.active),
-                countBlock(t('archived_memories'), inventory.archived),
+                uiMetric(t('total_memories'), inventory.total),
+                uiMetric(t('global_memories'), inventory.global),
+                uiMetric(t('project_memories'), inventory.project),
+                uiMetric(t('active_memories'), inventory.active),
+                uiMetric(t('archived_memories'), inventory.archived),
               )
             : null,
 
           inventory
             ? h('div', { style: { fontSize: '13px' } },
                 h('span', { style: { opacity: .7 } }, t('last_content_update') + ': '),
-                h('span', null, inventory.lastUpdatedAt ? fmtDate(inventory.lastUpdatedAt) : t('no_records')),
+                h('span', null, inventory.lastUpdatedAt ? uiFmtDate(inventory.lastUpdatedAt) : t('no_records')),
               )
             : null,
 
@@ -477,14 +937,109 @@ window.__ModuleLoader__.load({
             : null,
 
           Array.isArray(snap?.conflictGroups) && snap.conflictGroups.length
-            ? h('div', { style: { fontSize: '13px', color: WARN, padding: '8px 10px', borderRadius: '6px', border: `1px solid ${WARN}` } },
-                t('conflict_groups') + ' · ' + interp(t('conflict_hint'), { count: snap.conflictGroups.length }))
+            ? uiWarnBox(t('conflict_groups') + ' · ' + uiInterp(t('conflict_hint'), { count: snap.conflictGroups.length }))
             : null,
 
-          h('div', { style: { fontWeight: 600, fontSize: '13px', marginTop: '6px' } }, t('runtime_checks')),
-          checks.map((c, i) => renderCheck(c, i)),
+          checksAllOk
+            ? h('details', { style: { marginTop: '6px' } },
+                h('summary', { style: { fontSize: '13px', fontWeight: 600, cursor: 'pointer' } },
+                  h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '4px' } },
+                    uiStatusDot('ok'),
+                    h('span', null, uiInterp(t('checks_all_passed'), { passed: checks.length, total: checks.length })),
+                  ),
+                ),
+                h('div', { style: { marginTop: '6px' } }, checks.map((c, i) => renderCheck(c, i))),
+              )
+            : h('div', null,
+                h('div', { style: { fontWeight: 600, fontSize: '13px', marginTop: '6px' } }, t('runtime_checks')),
+                checks.map((c, i) => renderCheck(c, i)),
+              ),
 
           model ? renderModelDetails(model, showModel, () => setExpanded(e => !e)) : null,
+        )
+      }
+
+      // ---- record detail body (labels localized; user data rendered verbatim) ----
+
+      function detailField(label, value, opts) {
+        const o = opts || {}
+        return h('div', { style: { display: 'grid', gap: '3px', minWidth: 0 } },
+          h('div', { style: { fontSize: '12px', color: UI.text2 } }, label),
+          h('div', {
+            style: {
+              fontSize: o.mono ? '13px' : '14px',
+              lineHeight: 1.5,
+              overflowWrap: 'anywhere',
+              fontFamily: o.mono ? UI_MONO : undefined,
+            },
+          }, value == null || value === '' ? '—' : value))
+      }
+
+      function renderRecordDetail(record, data) {
+        if (!record) return null
+        const titles = data?.sessionTitles ?? {}
+        const paths = {}
+        for (const p of (Array.isArray(data?.byProject) ? data.byProject : [])) {
+          if (p?.projectKey != null) paths[p.projectKey] = p.path
+        }
+        const scope = record.projectKey ? 'project' : 'global'
+        const archived = recordArchived(record, data?.sampledAt)
+        const tags = Array.isArray(record.tags) ? record.tags : []
+
+        return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '18px' } },
+          h('div', null,
+            h('div', { style: { fontSize: '12px', color: UI.text2, marginBottom: '6px' } }, t('content')),
+            h('div', { style: { fontSize: '15px', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } },
+              record.content ?? '—'),
+          ),
+          h('div', null,
+            h('div', { style: { fontSize: '12px', color: UI.text2, marginBottom: '6px' } }, t('tags')),
+            tags.length
+              ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } },
+                  tags.map(tag => h(React.Fragment, { key: tag }, uiChip(tag))))
+              : h('div', { style: { fontSize: '13px', opacity: .6 } }, '—'),
+          ),
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '16px' } },
+            detailField(t('record_scope'), scopeLabel(scope)),
+            detailField(t('record_status'), archived ? t('archived_only') : t('active_only')),
+          ),
+          h('div', null,
+            h('div', { style: { fontSize: '12px', color: UI.text2, marginBottom: '6px', fontWeight: 600 } }, t('raw_identifiers')),
+            h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+              detailField(t('id'), String(record.id ?? '—'), { mono: true }),
+              detailField(t('project_key'), record.projectKey ?? '—', { mono: true }),
+              record.projectKey && paths[record.projectKey]
+                ? detailField(t('project'), paths[record.projectKey], { mono: true })
+                : null,
+              detailField(t('session'), record.sessionId ? uiSessionCell(record.sessionId, titles) : '—'),
+              detailField(t('source_message'), record.sourceMessageId ?? '—', { mono: true }),
+            ),
+          ),
+          h('div', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '12px', display: 'flex', flexWrap: 'wrap', gap: '16px' } },
+            detailField(t('created'), record.createdAt ? uiFmtDate(record.createdAt) : '—'),
+            detailField(t('updated'), record.updatedAt ? uiFmtDate(record.updatedAt) : '—'),
+            detailField(t('expires_at'), record.expiresAt ? uiFmtDate(record.expiresAt) : '—'),
+            detailField(t('archived_at'), record.archivedAt ? uiFmtDate(record.archivedAt) : '—'),
+          ),
+        )
+      }
+
+      // ---- read-only policy controls (from /memory-status/web.controls) ----
+
+      function renderControls(controls) {
+        const c = controls ?? {}
+        const onOff = (v) => (v === true ? t('on') : v === false ? t('off') : '—')
+        const allow = (v) => (v === true ? t('allowed') : v === false ? t('not_allowed') : '—')
+        const row = (label, value) => h('div', {
+          style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '16px', fontSize: '13px', padding: '6px 0' },
+        },
+          h('span', { style: { color: UI.text2 } }, label),
+          h('span', { style: { fontWeight: 600, whiteSpace: 'nowrap' } }, value))
+        return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+          h('div', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.5 } }, t('controls_hint')),
+          row(t('enabled'), onOff(c.enabled)),
+          row(t('autoSave'), onOff(c.autoSave)),
+          row(t('autoRecall'), allow(c.autoRecall)),
         )
       }
 
@@ -494,49 +1049,153 @@ window.__ModuleLoader__.load({
           window.open('/memory-status/dashboard', '_blank', 'noopener,noreferrer')
         }
         return h('section', null,
-          h('button', { type: 'button', style: btnStyle, onClick: openPage },
-            t('open_dashboard')))
+          uiBtn(t('open_dashboard'), openPage))
       }
 
       // ---- StatusPage (main panel, reached from the sidebar) ----
 
       function StatusPage() {
         useLocaleTick()
-        const [snap, setSnap] = useState(null)
+        const [data, setData] = useState(null)
         const [loading, setLoading] = useState(true)
         const [error, setError] = useState(null)
+        const [ownerDenied, setOwnerDenied] = useState(false)
+        const [scope, setScope] = useState('all')
+        const [status, setStatus] = useState('all')
+        const [query, setQuery] = useState('')
+        const [selected, setSelected] = useState(null)
         const [expanded, setExpanded] = useState(false)
+        const abortRef = useRef(null)
 
         const load = useCallback(async () => {
+          abortRef.current?.abort()
+          const controller = new AbortController()
+          abortRef.current = controller
           setLoading(true)
           try {
-            setSnap(await fetchJson('/memory-status/snapshot'))
+            const res = await fetchJson('/memory-status/web?limit=' + RECORD_LIMIT, { signal: controller.signal })
+            if (controller.signal.aborted) return
+            setData(res)
             setError(null)
+            setOwnerDenied(false)
           } catch (err) {
-            setSnap(null)
-            setError(String(err?.message ?? err))
+            if (controller.signal.aborted || err?.name === 'AbortError') return
+            if (err?.status === 401 || err?.status === 403) {
+              setOwnerDenied(true)
+              setData(null)
+              setError(null)
+            } else {
+              setError(String(err?.message ?? err))
+            }
           } finally {
-            setLoading(false)
+            if (!controller.signal.aborted) setLoading(false)
           }
         }, [])
 
-        useEffect(() => { load() }, [load])
+        useEffect(() => { load(); return () => abortRef.current?.abort() }, [load])
 
-        return h('div', { style: { padding: '20px', maxWidth: '760px', display: 'flex', flexDirection: 'column', gap: '14px' } },
-          h('div', { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' } },
-            h('div', null,
-              h('div', { style: { fontWeight: 600, fontSize: '16px' } }, t('panel_title')),
-              h('div', { style: { fontSize: '12px', opacity: .6, marginTop: '2px' } },
-                t('current_database') + ' · ' + t('all_projects') + ' · ' + interp(t('sampled_at'), { time: snap ? fmtTime(snap.sampledAt) : '—' }),
-              ),
-            ),
-            h('div', { style: { display: 'flex', gap: '8px' } },
-              h('button', { type: 'button', onClick: load, disabled: loading, style: btnStyle }, loading ? t('refreshing') : t('refresh')),
-            ),
-          ),
+        const memories = Array.isArray(data?.memories) ? data.memories : []
+        const sampledAt = data?.sampledAt ?? null
+        const filtered = filterRecords(memories, { query, scope, status, sampledAt })
+        const stale = data ? isStale(sampledAt) : false
+        const inventory = data?.inventory ?? null
+        const projectCount = memories.filter(m => m?.projectKey).length
+        const globalCount = memories.length - projectCount
+        const activeCount = memories.filter(m => !recordArchived(m, sampledAt)).length
+        const archivedCount = memories.length - activeCount
+        const hasFilters = query.trim() !== '' || scope !== 'all' || status !== 'all'
+        const emptyLabel = hasFilters ? t('no_matching_loaded') : t('no_activity_scope')
+        const relLabels = { justNow: t('rel_just_now'), min: t('rel_min'), hour: t('rel_hour'), day: t('rel_day') }
 
+        const actions = h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
           h(Dashboard),
-          h(StatusBody, { snap, error, expanded, setExpanded }),
+          uiBtn(loading ? t('refreshing') : t('refresh'), load, { disabled: loading }))
+
+        if (ownerDenied) {
+          return h('div', { style: { padding: '20px', maxWidth: '760px', display: 'flex', flexDirection: 'column', gap: '14px' } },
+            h(uiPageHeader, { title: t('panel_title'), actions }),
+            uiErrorBox(t('owner_required')),
+            uiBtn(t('retry'), load))
+        }
+
+        const scopeOptions = [
+          { value: 'all', label: t('scope_all'), count: memories.length },
+          { value: 'project', label: t('scope_project'), count: projectCount },
+          { value: 'global', label: t('scope_global'), count: globalCount },
+        ]
+        const statusOptions = [
+          { value: 'all', label: t('status_all'), count: memories.length },
+          { value: 'active', label: t('active_only'), count: activeCount },
+          { value: 'archived', label: t('archived_only'), count: archivedCount },
+        ]
+        const rows = filtered.map(record => {
+          const archived = recordArchived(record, sampledAt)
+          const scopeText = scopeLabel(record.projectKey ? 'project' : 'global')
+          const tagText = Array.isArray(record.tags) && record.tags.length ? record.tags.join(', ') : ''
+          const meta = [scopeText, tagText, uiFmtRelative(record.updatedAt || record.createdAt, relLabels)].filter(Boolean).join(' · ')
+          return h(React.Fragment, { key: record.id },
+            uiListRow({
+              title: uiPreview(record.content, 120),
+              meta,
+              status: h('span', { style: { fontSize: '12px', color: archived ? UI.idle : UI.ok, whiteSpace: 'nowrap' } },
+                archived ? t('archived_only') : t('active_only')),
+              trailing: h('span', { style: { fontFamily: UI_MONO, fontSize: '12px', opacity: .55, whiteSpace: 'nowrap' } }, '#' + record.id),
+              onOpen: () => setSelected(record),
+              selected: selected?.id === record.id,
+              ariaLabel: [uiPreview(record.content, 120), scopeText, archived ? t('archived_only') : t('active_only')].join(' · '),
+            }))
+        })
+
+        return h('div', { style: { padding: '20px', maxWidth: '1120px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' } },
+          h(uiPageHeader, {
+            title: t('panel_title'),
+            meta: (data?.databasePath ? data.databasePath + ' · ' : '') + uiInterp(t('sampled_at'), { time: uiFmtTime(sampledAt) }),
+            actions,
+          }),
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end' } },
+            h(uiSegmented, { label: t('record_scope'), value: scope, options: scopeOptions, onChange: setScope, disabled: loading && !data }),
+            h(uiSegmented, { label: t('record_status'), value: status, options: statusOptions, onChange: setStatus, disabled: loading && !data }),
+            h(uiSearch, { label: t('search_loaded'), placeholder: t('search_placeholder'), value: query, onCommit: setQuery, disabled: loading && !data }),
+          ),
+          h('div', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.5 } },
+            uiInterp(t('loaded_records'), { loaded: memories.length, limit: RECORD_LIMIT }),
+            query.trim()
+              ? ' · ' + uiInterp(t('matching_records'), { matching: filtered.length, loaded: memories.length }) + ' · ' + t('phase2_server_search')
+              : ' · ' + t('phase2_server_search')),
+          inventory
+            ? uiMetrics([
+                { key: 'total', label: t('total_memories'), value: inventory.total },
+                { key: 'active', label: t('active_memories'), value: inventory.active },
+                { key: 'archived', label: t('archived_memories'), value: inventory.archived },
+              ])
+            : null,
+          h(uiAsyncState, {
+              loading, error, empty: filtered.length === 0, hasData: !!data, stale, onRetry: load,
+              labels: {
+                loading: t('loading'), error: t('load_failed'), staleError: t('refresh_failed'),
+                stale: t('stale'), refreshing: t('refreshing'), empty: emptyLabel, retry: t('retry'),
+              },
+            },
+            h('div', { role: 'list', style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, rows)),
+          data
+            ? h('details', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '12px' } },
+                h('summary', { style: { fontSize: '13px', fontWeight: 600, cursor: 'pointer' } }, t('health')),
+                h('div', { style: { marginTop: '10px' } },
+                  h(StatusBody, { snap: data, error: null, expanded, setExpanded })))
+            : null,
+          data
+            ? h('details', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '12px' } },
+                h('summary', { style: { fontSize: '13px', fontWeight: 600, cursor: 'pointer' } }, t('controls')),
+                h('div', { style: { marginTop: '10px', maxWidth: '520px' } },
+                  renderControls(data.controls)))
+            : null,
+          h(uiDetailDrawer, {
+            open: !!selected,
+            onClose: () => setSelected(null),
+            title: t('record_detail'),
+            closeLabel: t('close'),
+            children: renderRecordDetail(selected, data),
+          }),
         )
       }
 
@@ -548,60 +1207,120 @@ window.__ModuleLoader__.load({
         const [act, setAct] = useState(null)
         const [loading, setLoading] = useState(true)
         const [error, setError] = useState(null)
+        const [ownerDenied, setOwnerDenied] = useState(false)
         const [snap, setSnap] = useState(null)
         const [snapError, setSnapError] = useState(null)
         const [expanded, setExpanded] = useState(false)
+        const abortRef = useRef(null)
+        const keyRef = useRef(null)
+        const loadedKeyRef = useRef(null)
 
         const load = useCallback(async () => {
-          if (sessionId == null) { setLoading(false); return }
+          if (sessionId == null) {
+            abortRef.current?.abort()
+            loadedKeyRef.current = null
+            setLoading(false)
+            setAct(null)
+            setSnap(null)
+            setError(null)
+            setSnapError(null)
+            setOwnerDenied(false)
+            return
+          }
+          abortRef.current?.abort()
+          const controller = new AbortController()
+          abortRef.current = controller
+          const key = sessionId
+          keyRef.current = key
+          // Clear only when switching to a different session; keep good data
+          // on a same-session refresh failure.
+          if (loadedKeyRef.current !== key) {
+            setAct(null)
+            setSnap(null)
+            setError(null)
+            setSnapError(null)
+            setOwnerDenied(false)
+          }
           setLoading(true)
           const sessionUrl = '/memory-status/session?sessionId=' + encodeURIComponent(sessionId)
           const results = await Promise.allSettled([
-            fetchJson(sessionUrl),
-            fetchJson('/memory-status/snapshot'),
+            fetchJson(sessionUrl, { signal: controller.signal }),
+            fetchJson('/memory-status/snapshot', { signal: controller.signal }),
           ])
+          if (controller.signal.aborted || keyRef.current !== key) return
           const actRes = results[0]
           const snapRes = results[1]
-          setError(actRes.status === 'fulfilled' ? null : String(actRes.reason?.message ?? actRes.reason))
-          setSnapError(snapRes.status === 'fulfilled' ? null : String(snapRes.reason?.message ?? snapRes.reason))
-          setAct(actRes.status === 'fulfilled' ? actRes.value : null)
-          setSnap(snapRes.status === 'fulfilled' ? snapRes.value : null)
+          const ownerStatus =
+            (actRes.status === 'rejected' && (actRes.reason?.status === 401 || actRes.reason?.status === 403)) ||
+            (snapRes.status === 'rejected' && (snapRes.reason?.status === 401 || snapRes.reason?.status === 403))
+          if (ownerStatus) {
+            setOwnerDenied(true)
+            setAct(null)
+            setSnap(null)
+            setError(null)
+            setSnapError(null)
+          } else {
+            setOwnerDenied(false)
+            setError(actRes.status === 'fulfilled' ? null : String(actRes.reason?.message ?? actRes.reason))
+            setSnapError(snapRes.status === 'fulfilled' ? null : String(snapRes.reason?.message ?? snapRes.reason))
+            if (actRes.status === 'fulfilled') setAct(actRes.value)
+            if (snapRes.status === 'fulfilled') setSnap(snapRes.value)
+            loadedKeyRef.current = key
+          }
           setLoading(false)
         }, [sessionId])
 
-        useEffect(() => { load() }, [load])
+        useEffect(() => { load(); return () => abortRef.current?.abort() }, [load])
 
-        const code = act?.readiness ?? null
-        const sg = summaryGlyph(code)
-
-        return h('div', { style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' } },
-          h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-            code ? h('span', { style: { color: sg.c, fontWeight: 600 } }, sg.g) : null,
-            code ? h('span', { style: { fontSize: '14px', fontWeight: 600 } }, t('summary_' + code)) : null,
-            h('span', { style: { marginLeft: 'auto', display: 'flex', gap: '8px' } },
-              h('button', { type: 'button', onClick: load, disabled: loading, style: btnStyle }, loading ? t('refreshing') : t('refresh')),
-            ),
-          ),
-
+        const actions = h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
           h(Dashboard),
-          error ? h('div', { style: { fontSize: '13px', color: FAIL } }, t('cannot_reach') + ' · ' + error) : null,
+          uiBtn(loading ? t('refreshing') : t('refresh'), load, { disabled: loading }))
 
-          h('div', { style: { fontWeight: 600, fontSize: '13px' } }, t('this_conversation')),
-          h('div', { style: { display: 'flex', gap: '32px', flexWrap: 'wrap', alignItems: 'flex-start' } },
-            countBlock(t('memories_saved_here'), act?.savedCount),
-            countBlock(t('memory_tool_calls'), act?.callCount),
-            h('div', null,
-              h('div', { style: { fontSize: '12px', opacity: .7 } }, t('last_activity')),
-              h('div', { style: { fontSize: '15px', fontWeight: 600 } }, act?.lastActivityAt ? fmtTime(act.lastActivityAt) : '—'),
-            ),
-          ),
-          h(LastSearch, { ls: act?.lastSearch }),
+        if (sessionId == null) {
+          return h('div', { style: { padding: '16px' } },
+            h(uiPageHeader, { title: t('this_conversation') }),
+            uiEmpty(t('no_session')))
+        }
 
-          h('div', { style: { fontWeight: 600, fontSize: '13px', marginTop: '6px' } }, t('recent_activity')),
-          renderEvents(act?.events),
+        if (ownerDenied) {
+          return h('div', { style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' } },
+            h(uiPageHeader, { title: t('this_conversation'), actions }),
+            uiErrorBox(t('owner_required')),
+            uiBtn(t('retry'), load))
+        }
 
-          h('div', { style: { borderTop: '1px solid rgba(128,128,128,.18)', paddingTop: '12px', marginTop: '4px' } },
-            h(StatusBody, { snap, error: snapError, expanded, setExpanded })),
+        return h('div', { style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' } },
+          h(uiPageHeader, {
+            title: t('this_conversation'),
+            meta: h('span', { title: sessionId, style: { fontFamily: UI_MONO } }, uiShortId(sessionId, 48)),
+            actions,
+          }),
+          h(uiAsyncState, {
+              loading, error, empty: false, hasData: !!act, stale: false, onRetry: load,
+              labels: {
+                loading: t('loading'), error: t('load_failed'), staleError: t('refresh_failed'),
+                stale: t('stale'), refreshing: t('refreshing'), retry: t('retry'),
+              },
+            },
+            h(React.Fragment, null,
+              h('div', { style: { fontWeight: 600, fontSize: '13px' } }, t('recent_recall')),
+              h(LastSearch, { ls: act?.lastSearch }),
+
+              h('div', { style: { fontWeight: 600, fontSize: '13px', marginTop: '6px' } }, t('recent_activity')),
+              h('div', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.5, marginBottom: '2px' } }, t('history_note')),
+              renderEvents(act?.events),
+
+              uiMetrics([
+                { key: 'saved', label: t('memories_saved_here'), value: act?.savedCount },
+                { key: 'calls', label: t('memory_tool_calls'), value: act?.callCount },
+                { key: 'last', label: t('last_activity'), value: act?.lastActivityAt ? uiFmtTime(act.lastActivityAt) : '—' },
+              ]),
+
+              h('details', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '12px', marginTop: '4px' } },
+                h('summary', { style: { fontSize: '13px', fontWeight: 600, cursor: 'pointer' } }, t('global_status')),
+                h('div', { style: { marginTop: '10px' } },
+                  h(StatusBody, { snap, error: snapError, expanded, setExpanded }))),
+            )),
         )
       }
 
@@ -644,6 +1363,6 @@ window.__ModuleLoader__.load({
       }, MemoryTab))
     }
 
-    return { inject: ['slots', 'locale'], apply }
+    return { inject: ['slots', 'locale'], apply, __test: { filterRecords, recordArchived, isStale, fetchJson } }
   },
 })

@@ -1,6 +1,7 @@
+import { classify, refine, roles, selectV2, tasks, validateV2 } from './intelligent-routing.js'
 import { randomUUID, createHash } from 'node:crypto'
 import { homedir } from 'node:os'
-import { defaultAuxiliaryTiers, hasImageContent, parseTaskTarget, pickRoute, taskTiers, tiers, validateConfig } from './policy.js'
+import { defaultAuxiliaryTiers, editScope, formatTaskBinding, hasImageContent, parseTaskBinding, parseTaskTarget, pickRoute, taskTiers, tiers, validateConfig } from './policy.js'
 import { auxiliary, resolvePool, streamPool } from './auxiliary.js'
 import { openRoutingStore, routingStoragePaths } from './routing-store.js'
 
@@ -43,9 +44,48 @@ async function delegationContext(ctx, session, lookup) {
   return { localOnly: issued.localOnly, pinned: issued.localOnly, recommendationId: tag[1] }
 }
 
+// Workflow Trace producer (docs/trace-contract.md §5/§7). A routing decision is
+// instantaneous, so one routing.decided event carries the whole span. Only the
+// whitelisted metadata is mapped explicitly: the persisted record's task and
+// summary text must never be copied into an envelope. Unknown trace/span ids are
+// legal for producers; ingest resolves them from sessionId. The trace service is
+// optional — missing, throwing, or rejecting services must not affect routing.
+function publishRoutingDecision(ctx, fields) {
+  const { decisionEventId, recommendationId, requestedModel, route, reason, mode, sessionId } = fields
+  // Without a sessionId ingest cannot attribute the event to an active trace.
+  if (typeof sessionId !== 'string' || !sessionId) return
+  const key = model => typeof model?.provider === 'string' && model.provider &&
+    typeof model.model === 'string' && model.model ? model.provider + '/' + model.model : null
+  const attributes = { decisionId: decisionEventId }
+  if (recommendationId) attributes.recommendationId = recommendationId
+  const requested = key(requestedModel)
+  if (requested) attributes.requestedModel = requested
+  const recommended = key(route)
+  if (recommended) attributes.recommendedModel = recommended
+  if (mode) attributes.mode = mode
+  if (reason) attributes.reasonCode = reason
+  const envelope = {
+    schemaVersion: 1,
+    eventId: randomUUID().replaceAll('-', ''),
+    traceId: '',
+    spanId: '',
+    sessionId,
+    source: 'routing',
+    spanKind: 'routing.decision',
+    kind: 'routing.decided',
+    occurredMs: Date.now(),
+    attributes,
+  }
+  try { ctx.get('workflowTrace')?.ingest(envelope) } catch { /* optional trace service */ }
+}
+
 export function apply(ctx, raw = {}) {
   const config = { routes: [], ...raw }
   validateConfig(config)
+  validateV2(config)
+  const engine = config.engineVersion ?? 'v1'
+  const settings = config.v2 ?? {}
+  const taskNames = engine === 'v1' ? [...taskTiers.keys()] : tasks
   if (config.enabled === false) return
   const policyId = createHash('sha256').update(JSON.stringify(config)).digest('hex').slice(0, 16)
   const { databasePath, legacyPath, previousPath } = routingStoragePaths(config, homedir())
@@ -87,22 +127,58 @@ export function apply(ctx, raw = {}) {
     return r ? { provider: r.provider, model: r.model,
       ...(r.contextVerified === false ? { contextVerified: false } : {}) } : null
   }
-  // Normalize the task→model pin target (the "specified model") so successful
-  // fallbacks still record which model was designated for the task.
-  function taskModelTarget(config, task) {
-    return parseTaskTarget(config.taskModel?.[task])
+  // Stable audit descriptor for a selection: which binding drove it, which strategy
+  // and fallback were configured vs actually used, and why each candidate and
+  // pool-out route was rejected. `base` is the partial selection already computed by
+  // pickRoute/selectV2; when absent (plain tier/pin decisions) it is synthesized.
+  function describeSelection(binding, base, reason, route, rejected, ranking) {
+    const candidates = binding?.kind === 'pin' ? [{ provider: binding.provider, model: binding.model }]
+      : binding?.kind === 'strategy' ? binding.candidates.map(c => ({ ...c })) : null
+    const keys = new Set((candidates ?? []).map(c => c.provider + '/' + c.model))
+    const full = base ?? {
+      source: binding?.kind === 'pin' ? 'pin' : binding?.kind === 'strategy' ? 'strategy' : 'tier',
+      candidates,
+      configuredStrategy: binding?.kind === 'pin' ? 'priority' : binding?.kind === 'strategy' ? binding.strategy : null,
+      configuredFallback: binding?.kind === 'pin' ? 'eligible' : binding?.kind === 'strategy' ? binding.fallback : null,
+      actualStrategy: binding?.kind === 'pin'
+        ? (reason === 'task-rule' ? 'priority' : 'tier')
+        : (reason === 'task-rule' || reason === 'v2-ranked' ? (binding?.strategy ?? 'priority') : 'tier'),
+      fallbackUsed: binding?.kind === 'pin' && reason !== 'task-rule',
+    }
+    // Only candidates with a real exclusion basis belong in candidateRejections:
+    // a hard-constraint rejection from resolvePool, a V2 ranking reason, or (for a
+    // legacy pin whose route reference is absent) pin-not-configured. Candidates
+    // that were merely eligible but not selected must not be fabricated as rejected.
+    const candidateRejections = (candidates ?? []).filter(c => !(route && route.provider === c.provider && route.model === c.model))
+      .flatMap(c => {
+        const r = rejected?.find(x => x.provider === c.provider && x.model === c.model)
+        if (r) return [{ provider: c.provider, model: c.model, reason: r.reason }]
+        const v = ranking?.find(x => x.provider === c.provider && x.model === c.model)
+        if (v?.reasons?.length) return [{ provider: c.provider, model: c.model, reason: v.reasons[0] }]
+        if (binding?.kind === 'pin') return [{ provider: c.provider, model: c.model, reason: 'pin-not-configured' }]
+        return []
+      })
+    const poolRejections = (rejected ?? []).filter(r => !keys.has(r.provider + '/' + r.model))
+      .map(r => ({ provider: r.provider, model: r.model, reason: r.reason }))
+    return { ...full, candidateRejections, poolRejections }
   }
-
   const routed = new WeakSet()
   const purposeTiers = config.auxiliaryTiers ?? defaultAuxiliaryTiers
   ctx.on('session/event', async (session, event) => {
     if (!session.isOwnSeq(event.seq)) return
-    if (event.type !== 'subagent/descriptor' && event.type !== 'turn/end') return
+    if (event.type !== 'subagent/descriptor' && event.type !== 'turn/end' &&
+        !(engine !== 'v1' && event.type === 'assistant/message')) return
     const policy = await delegationContext(ctx, session, lookup)
     if (!policy.recommendationId) return
     const link = { recommendationId: policy.recommendationId, sessionId: session.id,
       parentSessionId: session.header.parentSession ?? null }
-    if (event.type === 'turn/end') {
+    if (event.type === 'assistant/message') {
+      const source = event.data.message?.source
+      if (typeof source?.provider !== 'string' || !source.provider || typeof source.model !== 'string' || !source.model || !Number.isSafeInteger(event.seq)) return
+      const route = config.routes.find(r => r.provider === source.provider && r.model === source.model)
+      await record({ ...link, kind: 'delegation-executed', executed: pair(source), revision: route?.revision ?? 'default',
+        id: JSON.stringify([session.id, session.header.version ?? null, event.seq, 'execution']) })
+    } else if (event.type === 'turn/end') {
       await record({ ...link, kind: 'delegation-turn', turn: event.data.turn, outcome: event.data.reason.kind })
     } else {
       await record({ ...link, kind: 'delegation-start', requested: {
@@ -121,12 +197,13 @@ export function apply(ctx, raw = {}) {
     // original model instead of failing them with NO_ELIGIBLE_ROUTE. Pinned-child
     // locality below still applies to the passthrough.
     if (config.routeAuxiliary && floor && !hasImageContent(options)) {
-      const pool = await streamPool(ctx, options, config, localOnly, floor)
-      return yield* auxiliary(ctx, options, pool, routed, audit)
+      const auxiliaryRejected = []
+      const pool = await streamPool(ctx, options, config, localOnly, floor, auxiliaryRejected)
+      return yield* auxiliary(ctx, options, pool, routed, audit, auxiliaryRejected)
     }
     // A private child's original call (including authorization review) must itself be local.
     if ((policy.pinned || (policy.recommendationId && config.localOnly)) && !config.routes.some(r =>
-      r.local === true && r.provider === options.provider && r.model === options.model)) {
+      r.enabled !== false && r.local === true && r.provider === options.provider && r.model === options.model)) {
       await audit({ kind: 'privacy-block', sessionId: options.sessionId, purpose: options.purpose ?? null })
       yield { type: 'finish', reason: { kind: 'error', failure: {
         code: 'LOCAL_ROUTE_REQUIRED', message: 'The delegated task requires a declared local model.' } } }
@@ -134,11 +211,11 @@ export function apply(ctx, raw = {}) {
     }
     if (config.shadow === false && !policy.recommendationId) return yield* next()
     const start = Date.now()
-    let outcome = 'interrupted', usage = null
+    let outcome = 'interrupted', usage = null, httpStatus
     try {
       for await (const chunk of next()) {
         if (chunk.type === 'usage') usage = chunk.usage
-        if (chunk.type === 'finish') outcome = chunk.reason.kind
+        if (chunk.type === 'finish') { outcome = chunk.reason.kind; httpStatus = chunk.reason.failure?.status }
         yield chunk
       }
     } catch (error) {
@@ -164,7 +241,7 @@ export function apply(ctx, raw = {}) {
         }
         await audit({ kind: config.shadow === false ? 'delegation-call' : 'shadow', sessionId: options.sessionId ?? null,
           purpose: options.purpose ?? null, requested: pair(options), proposed, proposalReason,
-          ...(proposals ? { proposals } : {}), outcome, usage, elapsedMs })
+          ...(proposals ? { proposals } : {}), outcome, httpStatus, usage, elapsedMs })
       } catch (error) { console.warn('Model routing observation failed:', error.name) }
     }
   }, { global: true, prepend: true })
@@ -221,14 +298,17 @@ export function apply(ctx, raw = {}) {
             }
             json(res, 200, {
               ...state, databasePath, logFile: databasePath, truncated: false,
-              routesConfigured: config.routes.length,
+              routesConfigured: config.routes.length, routesEnabled: config.routes.filter(r => r.enabled !== false).length,
+              engineVersion: engine,
               policyId,
               respectHostAuthorization: config.respectHostAuthorization !== false,
               routes: config.routes.map(r => ({ provider: r.provider, model: r.model, tier: r.tier,
-                tools: r.tools === true, images: r.images === true, local: r.local === true,
+                tools: r.tools === true, images: r.images === true, local: r.local === true, enabled: r.enabled !== false,
                 contextWindow: r.contextWindow ?? null, description: r.description ?? null })),
               taskModel: Object.fromEntries(Object.entries(config.taskModel ?? {}).map(([task, t]) =>
-                [task, typeof t === 'string' ? t : `${t.provider}/${t.model}`])),
+                [task, formatTaskBinding(t)])),
+              editModels: config.taskModel?.edit ? null : Object.fromEntries(Object.entries(config.editModels ?? {}).map(([s, t]) =>
+                [s, formatTaskBinding(t)])),
               hostSelection,
               sessionTitles,
             })
@@ -271,17 +351,43 @@ export function apply(ctx, raw = {}) {
     name: 'select_subagent_model',
     description: 'Select an authorized concrete model for a child task before delegation. Supply its expected total context including output.',
     parameters: { type: 'object', additionalProperties: false, required: ['task', 'summary', 'tokens', 'tools', 'images', 'localOnly'],
-      properties: { task: { type: 'string', enum: [...taskTiers.keys()] }, summary: { type: 'string', description: 'Short task summary (1 to 2000 characters).' },
+      properties: { task: { type: 'string', enum: taskNames }, summary: { type: 'string', description: 'Short task summary (1 to 2000 characters).' },
+        ...(engine === 'v1' ? {} : {
+          role: { type: 'string', enum: roles }, project: { type: 'string', maxLength: 128 },
+          cacheReadTokens: { type: 'integer', minimum: 0 }, cacheWriteTokens: { type: 'integer', minimum: 0 },
+          outputTokens: { type: 'integer', minimum: 0, description: 'Expected output portion of the combined token budget.' },
+          ...(engine !== 'v2-active' ? {} : { maxCostUsd: { type: 'number', minimum: 0 }, structuredOutput: { type: 'boolean', description: 'Require declared structured output support.' },
+            strictModel: { type: 'object', additionalProperties: false, required: ['provider','model'],
+              properties: { provider: { type: 'string' }, model: { type: 'string' } }, description: 'Require this exact endpoint or return no route.' } }),
+        }),
+        editScope: { type: 'string', enum: ['routine', 'complex'], description: 'Optional for edits. Use complex for coupled changes across modules or a data migration. Use routine for focused changes such as a typo or documentation update.' },
         tokens: { type: 'integer', description: 'Positive combined input and output token budget.' }, tools: { type: 'boolean' }, images: { type: 'boolean' }, localOnly: { type: 'boolean' } } },
     output: { schema: { type: 'object' }, render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     isConcurrencySafe: () => true,
     async execute(args, exec) {
-      if (!taskTiers.has(args.task) || !Number.isSafeInteger(args.tokens) || args.tokens < 1 ||
+      if (!taskNames.includes(args.task) || !Number.isSafeInteger(args.tokens) || args.tokens < 1 ||
           typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > 2000 ||
           !['localOnly', 'tools', 'images'].every(k => typeof args[k] === 'boolean')) throw Error('Invalid delegation requirements')
+      if (args.editScope !== undefined && (args.task !== 'edit' || !['routine', 'complex'].includes(args.editScope))) {
+        throw Error('Invalid editScope')
+      }
+      const active = engine === 'v2-active' && (!settings.activeTasks || settings.activeTasks.includes(args.task))
+      if (args.maxCostUsd !== undefined && (!active || !Number.isFinite(args.maxCostUsd) || args.maxCostUsd < 0)) throw Error('Invalid maxCostUsd')
+      if ([args.cacheReadTokens,args.cacheWriteTokens].some(n => n !== undefined && !(Number.isSafeInteger(n) && n >= 0)) ||
+          ((args.cacheReadTokens ?? 0) + (args.cacheWriteTokens ?? 0) > 0 &&
+            (args.outputTokens == null || (args.cacheReadTokens ?? 0) + (args.cacheWriteTokens ?? 0) + args.outputTokens > args.tokens))) throw Error('Invalid cache token split')
+      if (args.strictModel !== undefined && (!active || typeof args.strictModel?.provider !== 'string' ||
+          !args.strictModel.provider || typeof args.strictModel.model !== 'string' || !args.strictModel.model)) throw Error('Invalid strictModel')
+      if (args.role != null && !roles.includes(args.role) ||
+          args.project != null && (typeof args.project !== 'string' || args.project.length > 128) ||
+          args.outputTokens != null && !(Number.isSafeInteger(args.outputTokens) && args.outputTokens >= 0 && args.outputTokens <= args.tokens) ||
+          args.structuredOutput !== undefined && (typeof args.structuredOutput !== 'boolean' || args.structuredOutput && !active)) throw Error('Invalid V2 routing requirements')
       const parentPolicy = await delegationContext(ctx, exec.agent?.session, lookup)
+      const scope = args.task === 'edit' && config.editModels && !config.taskModel?.edit
+        ? args.editScope ?? editScope(args.summary) : null
+      const taskModel = scope ? { edit: config.editModels[scope] } : config.taskModel
       const req = { ...args, localOnly: config.localOnly === true || args.localOnly || parentPolicy.localOnly,
-        taskModel: config.taskModel }
+        taskModel, withProfile: engine !== 'v1' }
       // respectHostAuthorization:false selects single-point mode: the configured
       // routes are the authorization list and the host subagent-model selection
       // setting is not consulted, so models are maintained in one place (here).
@@ -295,17 +401,67 @@ export function apply(ctx, raw = {}) {
       const rejected = []
       const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal, undefined, rejected)
       const jevLogicalId = randomUUID()
-      const decision = await pickRoute(pool, req, config.jev === true, async () => {
+      const getKey = async () => {
         const credentials = ctx.get('credentials')
         if (credentials) return (await credentials.resolve('OPENROUTER_API_KEY'))?.value
         return process.env.OPENROUTER_API_KEY
-      }, exec.signal, fetch, async dispatch => {
+      }
+      let decision = await pickRoute(pool, req, !active && config.jev === true, getKey, exec.signal, fetch, async dispatch => {
         await persist({ kind: 'auxiliary', purpose: 'model-decision', logicalId: jevLogicalId,
           sessionId: exec.agent?.session?.id ?? null, ...dispatch })
       })
+      const v1Binding = parseTaskBinding(taskModel?.[args.task])
+      const v1Selection = describeSelection(v1Binding, decision.selection, decision.reason, decision.route, rejected)
+      let comparison, replay
+      if (engine !== 'v1') {
+        try {
+          const facts = (await store()).facts(exec.agent?.session?.id, args.project, pool)
+          let profile = classify(req, facts.previous)
+          if (active) profile = await refine(profile, req, settings, getKey, exec.signal)
+          if (profile.semanticCall) {
+            await record({ kind: 'auxiliary', purpose: 'task-classification', logicalId: randomUUID(), attempt: 1,
+              sessionId: exec.agent?.session?.id ?? null, dispatched: { provider: 'openrouter', model: profile.semanticCall.model },
+              outcome: profile.semanticStatus ?? 'classified', decisionCostUsd: profile.semanticCall.costUsd })
+          }
+          exec.signal?.throwIfAborted()
+          // V2 binding: taskModel.edit (strategy or pin) takes precedence and is never in scope;
+          // a new editModels strategy is a hard constraint, but an OLD editModels pin stays a
+          // soft preference only (via preferredEdit) and never becomes a V2 pin.
+          let v2Binding = null
+          if (scope) {
+            const editBinding = parseTaskBinding(config.editModels[scope])
+            if (editBinding?.kind === 'strategy') v2Binding = editBinding
+          } else {
+            v2Binding = parseTaskBinding(config.taskModel?.[profile.task])
+          }
+          // Persist just the inputs needed for offline replay, never the summary.
+          const scoringRequest = { task: profile.task, tokens: req.tokens, outputTokens: req.outputTokens,
+            cacheReadTokens: args.cacheReadTokens, cacheWriteTokens: args.cacheWriteTokens, maxCostUsd: req.maxCostUsd,
+            structuredOutput: req.structuredOutput, strictModel: req.strictModel && pair(req.strictModel), taskModel: config.taskModel,
+            binding: v2Binding, preferredEdit: scope ? config.editModels[scope] : null }
+          const candidates = pool.map(({ provider, model, tier, revision, capabilities, pricing, canonicalModel,
+            roles, projects, images, structuredOutput, runtimeProfile }) => ({ provider, model, tier, revision,
+              capabilities, pricing, canonicalModel, roles, projects, images, structuredOutput, runtimeProfile }))
+          const relevant = new Set(candidates.map(r => r.provider + '/' + r.model))
+          facts.feedback = Object.fromEntries(Object.entries(facts.feedback).filter(([id]) => relevant.has(id))
+            .map(([id, samples]) => [id, samples.filter(s => s.task === profile.task)]))
+          replay = { schemaVersion: 2, candidates, request: scoringRequest, profile, facts, settings, now: Date.now() }
+          const ranked = selectV2(candidates, scoringRequest, profile, facts, settings, replay.now)
+          const v2Selection = describeSelection(v2Binding, ranked.selection, ranked.route ? 'v2-ranked' : 'v2-no-eligible-route', ranked.route, rejected, ranked.ranking)
+          comparison = { ...ranked, mode: active ? 'active' : 'shadow', baseline: pair(decision.route),
+            baselineSelection: v1Selection, selection: v2Selection, rejected }
+          if (active) decision = { route: ranked.route, reason: ranked.route ? 'v2-ranked' : 'v2-no-eligible-route' }
+        } catch (error) {
+          exec.signal?.throwIfAborted()
+          comparison = { mode: active ? 'active' : 'shadow', error: 'evaluation-unavailable', baseline: pair(decision.route),
+            baselineSelection: v1Selection, selection: v1Selection }
+          if (active) decision = { route: null, reason: 'v2-unavailable' }
+        }
+      }
       // Diagnose the task→model pin relative to the configured routes and the
       // resolved pool so the delegation detail can explain any override.
-      const requestedModel = taskModelTarget(config, args.task)
+      const requestedTask = active ? comparison?.profile?.task ?? args.task : args.task
+      const requestedModel = args.strictModel ?? parseTaskTarget((active ? config.taskModel : taskModel)?.[requestedTask])
       let pinStatus
       if (requestedModel) {
         const configured = config.routes.some(r => r.provider === requestedModel.provider && r.model === requestedModel.model)
@@ -314,14 +470,16 @@ export function apply(ctx, raw = {}) {
         if (!configured) pinStatus = 'pin-not-configured'
         else if (applied) pinStatus = 'applied'
         else pinStatus = rejected.find(r => r.provider === requestedModel.provider && r.model === requestedModel.model)?.reason
-          ?? 'pin-not-configured'
+          ?? comparison?.ranking?.find(r => r.provider === requestedModel.provider && r.model === requestedModel.model)?.reasons[0] ?? 'pin-not-configured'
       }
       const recommendationId = decision.route ? randomUUID() : null
       const decisionEventId = randomUUID()
-      const output = { reason: decision.reason, route: pair(decision.route), policyId, recommendationId,
+      const selection = active && comparison && !comparison.error ? comparison.selection : v1Selection
+      const output = { ...(active ? { engineVersion: engine } : {}), reason: decision.reason, route: pair(decision.route), policyId, recommendationId,
         decisionEventId, verdict: 'pending', task: args.summary.slice(0, 120),
         ...(exec.callId ? { toolCallId: exec.callId } : {}),
         ...(Number.isFinite(decision.decisionCostUsd) ? { decisionCostUsd: decision.decisionCostUsd } : {}),
+        ...(scope ? { editScope: scope, editScopeSource: args.editScope ? 'caller' : 'summary' } : {}),
         ...(pinStatus ? { pinStatus } : {}) }
       if (recommendationId) {
         output.descriptionPrefix = '[route-' + recommendationId + ']'
@@ -329,8 +487,10 @@ export function apply(ctx, raw = {}) {
       // The digest is capped at 120 characters here and in the persisted row;
       // the observability projection only keeps identifiers, never this text.
       await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation',
-        summary: output.task, ...output, task: args.task, rejected, requestedModel,
+        summary: output.task, ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), task: args.task, rejected, requestedModel,
         sessionId: exec.agent?.session?.id ?? null })
+      publishRoutingDecision(ctx, { decisionEventId, recommendationId, requestedModel, route: decision.route,
+        reason: decision.reason, mode: comparison?.mode, sessionId: exec.agent?.session?.id ?? null })
       return output
     },
   }))

@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 function transaction(db, fn) {
@@ -25,7 +25,7 @@ function estimate(patch, at, prices) {
   patch.cost = { amount, currency: rate.currency, source: 'estimate', since: rate.since }
 }
 
-export function openDatabase({ databasePath, profile, retentionDays, pricing }, run) {
+export function openDatabase({ databasePath, profile, retentionDays, pricing, trace }, run) {
   mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 })
   closeSync(openSync(databasePath, 'a', 0o600))
   const db = new DatabaseSync(databasePath)
@@ -60,6 +60,352 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
       CREATE INDEX IF NOT EXISTS events_span ON events(span);
       CREATE INDEX IF NOT EXISTS session_parent ON sessions(profile,parent);
     `)
+
+    // ---- Workflow Trace (contract v1) -------------------------------------
+    const traceConfig = trace ?? {}
+    const traceRetentionDays = traceConfig.retentionDays ?? retentionDays
+    const traceBudgetBytes = (traceConfig.budgetMiB ?? 256) * 1048576
+    // Existing databases predate trace tables; user_version=0 means "no
+    // migration has run". The whole migration is transactional and idempotent.
+    const version = db.prepare('PRAGMA user_version').get()?.user_version ?? 0
+    if (version < 1) {
+      transaction(db, () => {
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS trace_events (
+            event_id TEXT PRIMARY KEY,
+            trace_id TEXT NOT NULL,
+            span_id TEXT NOT NULL,
+            source TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            schema_version INTEGER NOT NULL,
+            occurred_ms INTEGER NOT NULL,
+            received_ms INTEGER NOT NULL,
+            payload_json TEXT NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_trace_events_trace
+            ON trace_events(trace_id, occurred_ms, event_id);
+
+          CREATE TABLE IF NOT EXISTS traces (
+            trace_id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            root_span_id TEXT,
+            root_kind TEXT NOT NULL DEFAULT 'turn',
+            started_ms INTEGER,
+            ended_ms INTEGER,
+            status TEXT NOT NULL,
+            coverage_json TEXT NOT NULL DEFAULT '{}',
+            updated_ms INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_traces_session
+            ON traces(session_id, updated_ms DESC, trace_id);
+          CREATE INDEX IF NOT EXISTS idx_traces_recent
+            ON traces(updated_ms DESC, trace_id);
+
+          CREATE TABLE IF NOT EXISTS trace_spans (
+            trace_id TEXT NOT NULL REFERENCES traces(trace_id) ON DELETE CASCADE,
+            span_id TEXT NOT NULL,
+            parent_span_id TEXT,
+            task_id TEXT,
+            agent_id TEXT,
+            kind TEXT NOT NULL,
+            routine TEXT,
+            attempt INTEGER,
+            status TEXT NOT NULL,
+            started_ms INTEGER,
+            ended_ms INTEGER,
+            attributes_json TEXT NOT NULL DEFAULT '{}',
+            PRIMARY KEY(trace_id, span_id)
+          );
+          CREATE INDEX IF NOT EXISTS idx_spans_parent
+            ON trace_spans(trace_id, parent_span_id, started_ms);
+          CREATE INDEX IF NOT EXISTS idx_spans_task
+            ON trace_spans(trace_id, task_id, attempt);
+        `)
+        db.exec('PRAGMA user_version=1')
+      })
+    }
+    const traceInsert = db.prepare(`INSERT INTO trace_events(event_id,trace_id,span_id,source,kind,
+      schema_version,occurred_ms,received_ms,payload_json) VALUES(?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(event_id) DO NOTHING`)
+    const traceExisting = db.prepare('SELECT payload_json FROM trace_events WHERE event_id=?')
+    const traceEnsure = db.prepare(`INSERT INTO traces(trace_id,session_id,root_span_id,root_kind,
+      started_ms,ended_ms,status,coverage_json,updated_ms) VALUES(?,?,?,?,?,NULL,'running','{}',?)
+      ON CONFLICT(trace_id) DO UPDATE SET
+        session_id=excluded.session_id,
+        updated_ms=max(traces.updated_ms,excluded.updated_ms),
+        started_ms=CASE WHEN traces.started_ms IS NULL THEN excluded.started_ms
+          ELSE min(traces.started_ms,excluded.started_ms) END,
+        root_span_id=coalesce(traces.root_span_id,excluded.root_span_id),
+        root_kind=CASE WHEN traces.root_span_id IS NULL AND excluded.root_span_id IS NOT NULL
+          THEN excluded.root_kind ELSE traces.root_kind END`)
+    const traceRoot = db.prepare('SELECT root_span_id,root_kind FROM traces WHERE trace_id=?')
+    const traceSetRoot = db.prepare(`UPDATE traces SET root_span_id=?,root_kind=?
+      WHERE trace_id=? AND root_span_id IS NULL`)
+    const traceSpan = db.prepare(`INSERT INTO trace_spans(trace_id,span_id,parent_span_id,task_id,
+      agent_id,kind,routine,attempt,status,started_ms,ended_ms,attributes_json)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(trace_id,span_id) DO UPDATE SET
+        parent_span_id=coalesce(trace_spans.parent_span_id,excluded.parent_span_id),
+        task_id=coalesce(trace_spans.task_id,excluded.task_id),
+        agent_id=coalesce(trace_spans.agent_id,excluded.agent_id),
+        routine=coalesce(trace_spans.routine,excluded.routine),
+        attempt=coalesce(trace_spans.attempt,excluded.attempt),
+        started_ms=CASE WHEN trace_spans.started_ms IS NULL THEN excluded.started_ms
+          WHEN excluded.started_ms IS NULL THEN trace_spans.started_ms
+          ELSE min(trace_spans.started_ms,excluded.started_ms) END,
+        ended_ms=coalesce(trace_spans.ended_ms,excluded.ended_ms),
+        status=CASE
+          WHEN trace_spans.status='running' AND excluded.status!='running' THEN excluded.status
+          WHEN trace_spans.status='incomplete' AND excluded.status IN ('completed','failed','cancelled')
+            THEN excluded.status
+          ELSE trace_spans.status END,
+        attributes_json=json_patch(trace_spans.attributes_json,excluded.attributes_json)`)
+    const traceParent = db.prepare(`SELECT parent_span_id FROM trace_spans
+      WHERE trace_id=? AND span_id=?`)
+    const traceSync = db.prepare(`UPDATE traces SET
+      status=CASE WHEN root_span_id IS NULL THEN status ELSE coalesce((
+        SELECT status FROM trace_spans WHERE trace_id=traces.trace_id AND span_id=traces.root_span_id),status) END,
+      started_ms=coalesce(started_ms,(SELECT started_ms FROM trace_spans
+        WHERE trace_id=traces.trace_id AND span_id=traces.root_span_id)),
+      ended_ms=coalesce((SELECT ended_ms FROM trace_spans
+        WHERE trace_id=traces.trace_id AND span_id=traces.root_span_id),ended_ms),
+      updated_ms=max(updated_ms,?) WHERE trace_id=?`)
+    const coverageGet = db.prepare('SELECT coverage_json FROM traces WHERE trace_id=?')
+    const coverageSet = db.prepare('UPDATE traces SET coverage_json=?,updated_ms=max(updated_ms,?) WHERE trace_id=?')
+
+    function recordCoverage(traceId, source, state, reasonCode, droppedCount, at) {
+      const row = coverageGet.get(traceId)
+      if (!row) return
+      let coverage = {}
+      try { coverage = JSON.parse(row.coverage_json) } catch { coverage = {} }
+      const key = [source, state, reasonCode].join('|')
+      coverage[key] = (coverage[key] ?? 0) + droppedCount
+      coverageSet.run(JSON.stringify(coverage), at, traceId)
+    }
+    function createsCycle(traceId, spanId, parentSpanId) {
+      let cursor = parentSpanId, hops = 0
+      while (cursor && hops++ < 128) {
+        if (cursor === spanId) return true
+        cursor = traceParent.get(traceId, cursor)?.parent_span_id ?? null
+      }
+      return Boolean(cursor)
+    }
+    function projectTrace(row, at) {
+      const { traceId, spanId, kind, spanKind, occurredMs } = row
+      const attributes = row.attributes ?? {}
+      const parentless = !row.parentSpanId
+      const rootKind = spanKind === 'agent.run' && attributes.rootKind === 'workflow' ? 'workflow' : 'turn'
+      traceEnsure.run(traceId, row.sessionId, null, rootKind, occurredMs, at)
+      if (parentless && (spanKind === 'agent.run' || !traceRoot.get(traceId)?.root_span_id)) {
+        traceSetRoot.run(spanId, rootKind, traceId)
+      }
+      if (kind === 'trace.coverage') {
+        recordCoverage(traceId, attributes.source ?? 'observability', attributes.state ?? 'degraded',
+          attributes.reasonCode ?? 'unknown', attributes.droppedCount ?? 1, at)
+        traceSync.run(at, traceId)
+        return
+      }
+      let status = 'running', endedMs = null
+      if (kind === 'span.ended') { status = attributes.status; endedMs = occurredMs }
+      else if (kind === 'routing.decided') { status = 'completed'; endedMs = occurredMs }
+      else if (kind === 'model.completed') {
+        status = attributes.outcome === 'completed' ? 'completed'
+          : attributes.outcome === 'aborted' ? 'cancelled' : 'failed'
+        endedMs = occurredMs
+      } else if (kind === 'memory.completed') {
+        status = attributes.outcome === 'error' ? 'failed' : 'completed'
+        endedMs = occurredMs
+      } else if (kind === 'review.recorded') { status = 'completed'; endedMs = occurredMs }
+      let parentSpanId = row.parentSpanId ?? null
+      if (parentSpanId === spanId) {
+        parentSpanId = null
+        recordCoverage(traceId, 'observability', 'unlinked', 'self-parent', 1, at)
+      } else if (parentSpanId && createsCycle(traceId, spanId, parentSpanId)) {
+        parentSpanId = null
+        recordCoverage(traceId, 'observability', 'unlinked', 'parent-cycle', 1, at)
+      }
+      const stored = { ...attributes }
+      delete stored.status
+      traceSpan.run(traceId, spanId, parentSpanId, row.taskId ?? null, row.agentId ?? null,
+        spanKind, attributes.routine ?? null, row.attempt ?? null, status, occurredMs, endedMs,
+        JSON.stringify(stored))
+      traceSync.run(at, traceId)
+    }
+
+    // Only newly inserted events are projected; conflicts stay idempotent but a
+    // different payload under the same eventId is a diagnostic, not an overwrite.
+    function writeTrace(rows) {
+      let inserted = 0, duplicate = 0, invalid = 0, unknown = 0
+      transaction(db, () => {
+        for (const row of rows) {
+          if (!row || typeof row !== 'object' || Array.isArray(row)) { invalid++; continue }
+          const at = Number.isFinite(row.receivedAtMs) ? row.receivedAtMs : Date.now()
+          const payload = JSON.stringify(row)
+          if (row.schemaVersion !== 1) {
+            unknown++
+            const result = traceInsert.run(String(row.eventId ?? ''), String(row.traceId ?? ''),
+              String(row.spanId ?? ''), String(row.source ?? 'runtime'), String(row.kind ?? 'span.started'),
+              Number(row.schemaVersion) || 0, Number(row.occurredMs) || 0, at, payload)
+            if (result.changes) {
+              inserted++
+              if (/^[0-9a-f]{32}$/.test(row.traceId) && typeof row.sessionId === 'string') {
+                traceEnsure.run(row.traceId, row.sessionId, null, 'turn', Number(row.occurredMs) || at, at)
+                recordCoverage(row.traceId, 'observability', 'degraded', 'unknown-schema', 1, at)
+                traceSync.run(at, row.traceId)
+              }
+            } else duplicate++
+            continue
+          }
+          if (!/^[0-9a-f]{32}$/.test(row.eventId) || !/^[0-9a-f]{32}$/.test(row.traceId) ||
+              !/^sp_[0-9a-f]{24}$/.test(row.spanId) || typeof row.sessionId !== 'string' || !row.sessionId) {
+            invalid++
+            continue
+          }
+          const result = traceInsert.run(row.eventId, row.traceId, row.spanId, row.source, row.kind,
+            1, row.occurredMs, at, payload)
+          if (result.changes === 0) {
+            duplicate++
+            const existing = traceExisting.get(row.eventId)
+            if (existing && existing.payload_json !== payload) {
+              traceEnsure.run(row.traceId, row.sessionId, null, 'turn', row.occurredMs, at)
+              recordCoverage(row.traceId, 'observability', 'dropped', 'duplicate-mismatch', 1, at)
+              traceSync.run(at, row.traceId)
+            }
+            continue
+          }
+          inserted++
+          projectTrace(row, at)
+        }
+      })
+      return { inserted, duplicate, invalid, unknown }
+    }
+
+    // Startup reconciliation: rows left running by a previous process become
+    // incomplete after the grace window; a late terminal event may still flip
+    // incomplete back to completed (never the reverse).
+    function traceStale(now = Date.now(), graceMs) {
+      const grace = Number.isFinite(graceMs) ? graceMs : (traceConfig.staleSpanGraceMs ?? 300000)
+      const cutoff = now - grace
+      const affected = new Set()
+      transaction(db, () => {
+        const spans = db.prepare(`SELECT trace_id,span_id FROM trace_spans
+          WHERE status='running' AND started_ms IS NOT NULL AND started_ms < ? LIMIT 5000`).all(cutoff)
+        const staleSpan = db.prepare(`UPDATE trace_spans SET status='incomplete'
+          WHERE trace_id=? AND span_id=? AND status='running'`)
+        for (const s of spans) { staleSpan.run(s.trace_id, s.span_id); affected.add(s.trace_id) }
+        const orphan = db.prepare(`SELECT trace_id FROM traces
+          WHERE status='running' AND root_span_id IS NULL AND updated_ms < ? LIMIT 2000`).all(cutoff)
+        const staleTrace = db.prepare(`UPDATE traces SET status='incomplete',updated_ms=max(updated_ms,?)
+          WHERE trace_id=? AND status='running'`)
+        for (const t of orphan) { staleTrace.run(now, t.trace_id); affected.add(t.trace_id) }
+        for (const traceId of affected) {
+          traceSync.run(now, traceId)
+          recordCoverage(traceId, 'observability', 'degraded', 'stale', 1, now)
+        }
+      })
+      return affected.size
+    }
+
+    // Retention is one transaction over trace_events + traces (spans cascade).
+    // The budget pass only removes non-active (older) traces.
+    function tracePrune(now = Date.now()) {
+      const before = now - traceRetentionDays * 86400000
+      let removed = 0
+      transaction(db, () => {
+        db.prepare(`DELETE FROM trace_events WHERE trace_id IN
+          (SELECT trace_id FROM traces WHERE updated_ms < ?)`).run(before)
+        removed = db.prepare('DELETE FROM traces WHERE updated_ms < ?').run(before).changes
+        let size = 0
+        try { size = statSync(databasePath).size } catch { return }
+        for (let pass = 0; pass < 200 && size > traceBudgetBytes; pass++) {
+          const ids = db.prepare(`SELECT trace_id FROM traces
+            WHERE status IN ('completed','failed','cancelled')
+            ORDER BY updated_ms ASC, trace_id ASC LIMIT 256`).all().map(r => r.trace_id)
+          if (!ids.length) break
+          const dropEvents = db.prepare('DELETE FROM trace_events WHERE trace_id=?')
+          const dropTrace = db.prepare('DELETE FROM traces WHERE trace_id=?')
+          for (const id of ids) { dropEvents.run(id); dropTrace.run(id) }
+          removed += ids.length
+          try { size = statSync(databasePath).size } catch { break }
+        }
+      })
+      return removed
+    }
+
+    const clean = value => typeof value === 'string' ? value.replace(/[^\w.:/+-]/g, '').slice(0, 128) : null
+    function cursorOf(value) {
+      if (typeof value !== 'string' || !value) return null
+      const index = value.indexOf(':')
+      if (index <= 0) throw Error('Invalid cursor')
+      const at = Number(value.slice(0, index)), id = value.slice(index + 1)
+      if (!Number.isSafeInteger(at) || at < 0 || !/^[0-9a-f]{32}$/.test(id)) throw Error('Invalid cursor')
+      return { at, id }
+    }
+    function coverageOf(json) {
+      try { return JSON.parse(json) } catch { return {} }
+    }
+    function traceShape(row) {
+      const spanCount = db.prepare('SELECT count(*) AS n FROM trace_spans WHERE trace_id=?').get(row.trace_id).n
+      return { traceId:row.trace_id, sessionId:row.session_id, rootSpanId:row.root_span_id,
+        rootKind:row.root_kind, status:row.status, startedMs:row.started_ms, endedMs:row.ended_ms,
+        durationMs:row.started_ms != null && row.ended_ms != null ? row.ended_ms - row.started_ms : null,
+        updatedMs:row.updated_ms, spanCount, coverage:coverageOf(row.coverage_json) }
+    }
+    function traces(options) {
+      const { from, to, status, sessionId } = options
+      const limit = options.limit ?? 50
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw Error('Invalid limit')
+      const args = [from, to]
+      const where = ['updated_ms BETWEEN ? AND ?']
+      if (status) { where.push('status=?'); args.push(status) }
+      if (sessionId) { where.push('session_id=?'); args.push(sessionId) }
+      const cursor = cursorOf(options.cursor)
+      if (cursor) {
+        where.push('(updated_ms < ? OR (updated_ms = ? AND trace_id < ?))')
+        args.push(cursor.at, cursor.at, cursor.id)
+      }
+      const page = db.prepare(`SELECT * FROM traces WHERE ${where.join(' AND ')}
+        ORDER BY updated_ms DESC,trace_id DESC LIMIT ?`).all(...args, limit + 1)
+      const more = page.length > limit
+      if (more) page.pop()
+      const last = page[page.length - 1]
+      return { traces:page.map(traceShape), more,
+        nextCursor:more && last ? last.updated_ms + ':' + last.trace_id : null,
+        window:{ from, to } }
+    }
+    function traceDetail(options) {
+      const row = db.prepare('SELECT * FROM traces WHERE trace_id=?').get(options.traceId)
+      if (!row) return null
+      const limit = options.limit ?? 50
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw Error('Invalid limit')
+      const cursor = options.cursor ? cursorOf(options.cursor) : null
+      const args = [options.traceId]
+      let clause = ''
+      if (cursor) { clause = ' AND (occurred_ms > ? OR (occurred_ms = ? AND event_id > ?))'; args.push(cursor.at, cursor.at, cursor.id) }
+      const events = db.prepare(`SELECT * FROM trace_events WHERE trace_id=?${clause}
+        ORDER BY occurred_ms,event_id LIMIT ?`).all(...args, limit + 1)
+      const more = events.length > limit
+      if (more) events.pop()
+      const last = events[events.length - 1]
+      const spans = db.prepare(`SELECT * FROM trace_spans WHERE trace_id=?
+        ORDER BY coalesce(started_ms,ended_ms),span_id LIMIT 501`).all(options.traceId)
+      const moreSpans = spans.length > 500
+      if (moreSpans) spans.pop()
+      return { ...traceShape(row), spans:spans.map(span => ({
+        spanId:span.span_id, parentSpanId:span.parent_span_id, taskId:span.task_id,
+        agentId:span.agent_id, kind:span.kind, routine:clean(span.routine), attempt:span.attempt,
+        status:span.status, startedMs:span.started_ms, endedMs:span.ended_ms,
+        durationMs:span.started_ms != null && span.ended_ms != null ? span.ended_ms - span.started_ms : null,
+        attributes:coverageOf(span.attributes_json),
+      })), moreSpans, events:events.map(event => {
+        let payload = {}
+        try { payload = JSON.parse(event.payload_json) } catch { payload = {} }
+        return { eventId:event.event_id, spanId:event.span_id, source:event.source, kind:event.kind,
+          occurredMs:event.occurred_ms, receivedAtMs:event.received_ms,
+          parentSpanId:payload.parentSpanId, attempt:payload.attempt,
+          attributes:payload.attributes ?? {} }
+      }), more, nextCursor:more && last ? last.occurred_ms + ':' + last.event_id : null }
+    }
+
     const session = db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(profile,sid,version)
       DO UPDATE SET last_ms=max(last_ms,excluded.last_ms),first_ms=min(first_ms,excluded.first_ms)`)
     const seen = db.prepare('SELECT 1 FROM events WHERE profile=? AND sid=? AND version=? AND source=? AND seq=?')
@@ -91,7 +437,8 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
     // Expire complete turns as a group. Foreign keys retire their events and evidence.
     function prune(now = Date.now()) {
       const before = now - retentionDays * 86400000
-      return transaction(db, () => {
+      const expiredTraces = tracePrune(now)
+      const removed = transaction(db, () => {
         const removed = db.prepare(`DELETE FROM spans WHERE pk IN (
           SELECT s.pk FROM spans s WHERE s.profile=? AND s.last_ms < ? AND NOT EXISTS (
             SELECT 1 FROM spans t WHERE t.profile=s.profile AND t.sid=s.sid AND t.version=s.version
@@ -100,6 +447,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
           SELECT 1 FROM spans s WHERE s.profile=sessions.profile AND s.sid=sessions.sid AND s.version=sessions.version)`).run(profile,before)
         return removed
       })
+      return removed + expiredTraces
     }
     // A migrated format can recycle seq. Prefer the newer format only inside
     // its observed interval; archived versions remain individually selectable.
@@ -251,12 +599,14 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing }, 
     }
     const coverage = db.prepare('SELECT min(first_ms) AS since,max(last_ms) AS through FROM sessions WHERE profile=?')
     function query(options) {
+      if (options.view === 'traces') return traces(options)
+      if (options.view === 'trace') return traceDetail(options)
       db.exec('BEGIN')
       try {
         const data = options.view === 'overview' ? overview(options) : rows(options)
         return { ...data, coverage:coverage.get(profile) }
       } finally { db.exec('COMMIT') }
     }
-    return { write, prune, query, close:() => db.close() }
+    return { write, writeTrace, traceStale, prune, query, close:() => db.close() }
   } catch (error) { db.close(); throw error }
 }

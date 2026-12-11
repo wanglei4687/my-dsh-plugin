@@ -71,7 +71,7 @@ function delegations(db, sessionId) {
   if (ids.length) {
     const marks = ids.map(() => '?').join(',')
     const children = db.prepare('SELECT recommendation_id AS recommendationId, kind, payload FROM routing_events' +
-      " WHERE recommendation_id IN (" + marks + ") AND kind IN ('delegation-start', 'delegation-turn', 'delegation-outcome')" +
+      " WHERE recommendation_id IN (" + marks + ") AND kind IN ('delegation-start', 'delegation-turn', 'delegation-outcome', 'delegation-executed')" +
       ' ORDER BY seq ASC').all(...ids)
     for (const child of children) {
       let bucket = byId.get(child.recommendationId)
@@ -79,6 +79,7 @@ function delegations(db, sessionId) {
       const row = JSON.parse(child.payload)
       if (child.kind === 'delegation-start') bucket.starts.push(row)
       else if (child.kind === 'delegation-turn') bucket.turns.push(row)
+      else if (child.kind === 'delegation-executed') bucket.executed = row.executed
       else bucket.outcomes.push(row)
     }
   }
@@ -95,11 +96,14 @@ function delegations(db, sessionId) {
       recommendationId: rec.recommendationId,
       task: recommendation.task ?? null,
       summary: recommendation.summary ?? null,
+      ...(recommendation.editScope ? { editScope: recommendation.editScope, editScopeSource: recommendation.editScopeSource } : {}),
       reason: recommendation.reason ?? null,
       route: recommendation.route ?? null,
+      ...(recommendation.v2 ? { v2: recommendation.v2, executed: bucket.executed ?? null } : {}),
       rejected: recommendation.rejected ?? [],
       requestedModel: recommendation.requestedModel ?? null,
       pinStatus: recommendation.pinStatus ?? null,
+      selection: recommendation.selection ?? null,
       time: rec.time ?? recommendation.time ?? null,
       policyId: recommendation.policyId ?? null,
       toolCallId: recommendation.toolCallId ?? null,
@@ -139,6 +143,98 @@ function taskOutcomes(db, sessionId) {
   }
   return Object.fromEntries([...byTask].map(([task, bucket]) =>
     [task, { samples: bucket.samples, accepted: bucket.accepted, acceptRate: bucket.samples ? bucket.accepted / bucket.samples : 0 }]))
+}
+
+function evidenceQueries(db) {
+  const executed = db.prepare(`SELECT DISTINCT json_extract(payload,'$.executed.provider') AS provider,
+    json_extract(payload,'$.executed.model') AS model, json_extract(payload,'$.revision') AS revision
+    FROM routing_events WHERE kind='delegation-executed' AND recommendation_id=? AND seq<?`)
+  const complete = db.prepare("SELECT json_extract(payload,'$.outcome') AS status FROM routing_events WHERE kind='delegation-turn' AND recommendation_id=? AND seq<? ORDER BY seq DESC LIMIT 1")
+  return { executed, complete }
+}
+
+function recentFeedback(db, executed, complete, sessionId) {
+  const feedback = Object.create(null)
+  const scope = sessionId ? ' AND session_id=?' : ''
+  const outcomes = db.prepare("SELECT seq,recommendation_id AS id,time,payload FROM routing_events WHERE kind='delegation-outcome'" +
+    scope + ' ORDER BY seq DESC LIMIT 256').all(...(sessionId ? [sessionId] : []))
+  const rec = db.prepare(`SELECT COALESCE(json_extract(payload,'$.v2.profile.task'),json_extract(payload,'$.task')) AS task
+    FROM routing_events WHERE kind='delegation-recommendation' AND recommendation_id=? ORDER BY seq DESC LIMIT 1`)
+  const seen = new Set()
+  for (const o of outcomes) {
+    if (seen.has(o.id)) continue
+    seen.add(o.id)
+    const attempts = executed.all(o.id, o.seq)
+    if (attempts.length !== 1 || complete.get(o.id, o.seq)?.status !== 'completed') continue
+    const r = rec.get(o.id)
+    if (!r) continue
+    const task = r.task
+    const {provider,model,revision} = attempts[0]
+    const bucket = feedback[provider + '/' + model] ??= []
+    const at = Date.parse(o.time), verdict = JSON.parse(o.payload).verdict
+    if (Number.isFinite(at) && ['accepted','rework'].includes(verdict)) bucket.push({ task, revision, at, verdict })
+  }
+  return feedback
+}
+
+// Bound history reads on the routing path. Only source-confirmed, unambiguous
+// child execution can receive owner feedback. Later edits supersede a verdict.
+function routingFacts(db, sessionId, project, pool) {
+  const endpoints = Object.create(null)
+  const recentCalls = db.prepare(`SELECT time, payload FROM routing_events
+    WHERE kind IN ('shadow','delegation-call','auxiliary') AND
+    COALESCE(json_extract(payload,'$.dispatched.provider'),json_extract(payload,'$.requested.provider'))=? AND
+    COALESCE(json_extract(payload,'$.dispatched.model'),json_extract(payload,'$.requested.model'))=?
+    ORDER BY seq DESC LIMIT 32`)
+  const calls = pool.flatMap(r => recentCalls.all(r.provider,r.model))
+  for (const item of calls) {
+    const row = JSON.parse(item.payload)
+    const route = row.dispatched ?? row.requested
+    if (!route?.provider || !route.model || !['stop','max-tokens','tool-calls','error'].includes(row.outcome)) continue
+    const id = route.provider + '/' + route.model
+    const stats = endpoints[id] ??= { calls: 0, ok: 0, duration: 0, timed: 0 }
+    if (!stats.calls && (row.httpStatus === 429 || row.httpStatus >= 500 && row.httpStatus < 600)) stats.failureAt = Date.parse(item.time)
+    stats.calls++
+    if (row.outcome !== 'error') {
+      stats.ok++
+      if (Number.isFinite(row.elapsedMs)) { stats.duration += row.elapsedMs; stats.timed++ }
+    }
+    stats.latencyMs = stats.timed ? stats.duration / stats.timed : null
+  }
+  const { executed, complete } = evidenceQueries(db)
+  const feedback = recentFeedback(db, executed, complete)
+  let previous = null
+  if (sessionId) {
+    const latest = db.prepare(`SELECT payload,recommendation_id AS id FROM routing_events WHERE session_id=?
+      AND kind='delegation-recommendation' ORDER BY seq DESC LIMIT 1`).get(sessionId)
+    if (latest) {
+      const r = JSON.parse(latest.payload)
+      if ((r.v2?.profile?.project ?? null) === (project ?? null)) {
+        const attempts = executed.all(latest.id, Number.MAX_SAFE_INTEGER)
+        const verdict = db.prepare("SELECT seq,payload FROM routing_events WHERE kind='delegation-outcome' AND recommendation_id=? ORDER BY seq DESC LIMIT 1").get(latest.id)
+        previous = { task: r.v2?.profile?.task ?? r.task, route: r.route,
+          executed: attempts.length === 1 ? attempts[0] : null,
+          verdict: verdict && attempts.length === 1 && executed.all(latest.id, verdict.seq).length === 1 && complete.get(latest.id, verdict.seq)?.status === 'completed' ? JSON.parse(verdict.payload).verdict : null }
+      }
+    }
+  }
+  return { endpoints, feedback, previous }
+}
+
+function learningSummary(db, sessionId) {
+  const { executed, complete } = evidenceQueries(db)
+  const feedback = recentFeedback(db, executed, complete, sessionId)
+  const rows = new Map()
+  for (const [endpoint, samples] of Object.entries(feedback)) {
+    for (const sample of samples) {
+      const key = JSON.stringify([endpoint,sample.revision,sample.task])
+      const row = rows.get(key) ?? { endpoint, revision: sample.revision, task: sample.task, samples: 0, accepted: 0 }
+      row.samples++
+      if (sample.verdict === 'accepted') row.accepted++
+      rows.set(key,row)
+    }
+  }
+  return [...rows.values()]
 }
 
 async function importLegacy(db, file, insert) {
@@ -228,6 +324,10 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
       );
       CREATE INDEX IF NOT EXISTS events_session ON routing_events(session_id, seq);
       CREATE INDEX IF NOT EXISTS events_session_kind ON routing_events(session_id, kind, seq);
+      CREATE INDEX IF NOT EXISTS events_observed_endpoint ON routing_events(
+        COALESCE(json_extract(payload,'$.dispatched.provider'),json_extract(payload,'$.requested.provider')),
+        COALESCE(json_extract(payload,'$.dispatched.model'),json_extract(payload,'$.requested.model')),seq)
+        WHERE kind IN ('shadow','delegation-call','auxiliary');
       CREATE INDEX IF NOT EXISTS events_kind ON routing_events(kind, seq);
       CREATE INDEX IF NOT EXISTS events_recommendation ON routing_events(recommendation_id)
         WHERE kind = 'delegation-recommendation';
@@ -247,6 +347,7 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
       WHERE recommendation_id = ? AND kind = 'delegation-recommendation' ORDER BY seq DESC LIMIT 1`)
     return {
       insert, close: () => db.close(),
+      facts: (sessionId, project, pool) => transaction(db, () => routingFacts(db, sessionId, project, pool)),
       lookup(id) {
         const found = recommendation.get(id)
         if (!found?.parent) return null
@@ -278,8 +379,8 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
           const page = db.prepare('SELECT seq, payload FROM routing_events' + where() + ' ORDER BY seq DESC LIMIT ?').all(...params, limit + 1)
           const hasMore = page.length > limit
           if (hasMore) page.pop()
-          return { summary, rows: page.map(r => JSON.parse(r.payload)), nextCursor: hasMore ? page.at(-1).seq : null,
-            delegations: delegations(db, sessionId), taskOutcomes: taskOutcomes(db, sessionId) }
+          return { summary, rows: page.map(r => { const row = JSON.parse(r.payload); delete row.replay; return row }), nextCursor: hasMore ? page.at(-1).seq : null,
+            learning: learningSummary(db, sessionId), delegations: delegations(db, sessionId), taskOutcomes: taskOutcomes(db, sessionId) }
         })
       },
     }

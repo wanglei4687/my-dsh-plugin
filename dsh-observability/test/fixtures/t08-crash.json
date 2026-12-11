@@ -1,0 +1,31 @@
+{
+  "sessionId": "sess-t08",
+  "traceId": "80000000000000000000000000000001",
+  "spanId": "sp_800000000000000000000001",
+  "start": {
+    "schemaVersion": 1,
+    "eventId": "80000000000000000000000000000002",
+    "traceId": "80000000000000000000000000000001",
+    "spanId": "sp_800000000000000000000001",
+    "sessionId": "sess-t08",
+    "source": "runtime",
+    "spanKind": "agent.run",
+    "kind": "span.started",
+    "occurredMs": 1765200000000,
+    "receivedAtMs": 1765200000000,
+    "attributes": {}
+  },
+  "lateEnd": {
+    "schemaVersion": 1,
+    "eventId": "80000000000000000000000000000003",
+    "traceId": "80000000000000000000000000000001",
+    "spanId": "sp_800000000000000000000001",
+    "sessionId": "sess-t08",
+    "source": "runtime",
+    "spanKind": "agent.run",
+    "kind": "span.ended",
+    "occurredMs": 1765200120000,
+    "receivedAtMs": 1765200120000,
+    "attributes": { "status": "completed", "durationMs": 120000 }
+  }
+}

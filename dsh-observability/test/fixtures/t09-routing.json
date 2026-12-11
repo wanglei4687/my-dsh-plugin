@@ -1,0 +1,25 @@
+{
+  "sessionId": "sess-t09",
+  "turn": [
+    { "type": "turn/start", "data": { "turn": 1 } }
+  ],
+  "event": {
+    "schemaVersion": 1,
+    "eventId": "90000000000000000000000000000001",
+    "traceId": "",
+    "spanId": "",
+    "sessionId": "sess-t09",
+    "source": "routing",
+    "spanKind": "routing.decision",
+    "kind": "routing.decided",
+    "occurredMs": 1765200000100,
+    "attributes": {
+      "decisionId": "decision-t09",
+      "requestedModel": "deepseek-official/deepseek-v4-pro",
+      "recommendedModel": "deepseek-official/deepseek-v4-flash",
+      "appliedModel": "deepseek-official/deepseek-v4-flash",
+      "mode": "auto",
+      "reasonCode": "cost-window"
+    }
+  }
+}

@@ -262,7 +262,7 @@ test('taskModel validates task names, target shapes and map type', () => {
   assert.throws(() => validateConfig({ routes: [], taskModel: [] }), /taskModel/)
   assert.throws(() => validateConfig({ routes: [], taskModel: { code: 'a/b' } }), /taskModel/)
   assert.throws(() => validateConfig({ routes: [], taskModel: { plan: 'a' } }), /taskModel/)
-  assert.throws(() => validateConfig({ routes: [], taskModel: { plan: 'a/b/c' } }), /taskModel/)
+  validateConfig({ routes: [], taskModel: { plan: 'a/b/c' } })
   assert.throws(() => validateConfig({ routes: [], taskModel: { plan: { provider: 'a' } } }), /taskModel/)
   validateConfig({ routes: [], taskModel: { plan: 'a/b', edit: { provider: 'c', model: 'd' } } })
 })
@@ -594,4 +594,98 @@ test('V07 auxiliary attempts are independent records; no replay after output, an
   assert.ok(shadowRows.every(r => r.kind === 'shadow'))
   assert.ok(shadowRows.every(r => r.attempt === undefined && r.dispatched === undefined && r.cost === undefined))
   assert.equal(shadow.calls.length, 2) // exactly the two original forwards, no shadow dispatch
+})
+
+test('V2 shadow, active, feedback, replay and rollback use the normal selector and one persisted database', async t => {
+  const other = { ...strong, model: 'other', capabilities: { review: 95, reasoning: 95, coding: 95, context: 95 } }
+  const first = { ...strong, capabilities: { review: 82, reasoning: 82, coding: 82, context: 82 } }
+  const routes = [first,other]
+  const databasePath = join(await mkdtemp(join(tmpdir(),'dsh-v2-integration-')), 'test.sqlite3')
+  t.after(() => rm(join(databasePath,'..'),{ recursive: true,force: true }))
+  const shadow = await fixture(t,{ databasePath,routes,engineVersion: 'v2-shadow',respectHostAuthorization: false })
+  const select = (f, extra = {}) => f.tool.execute({ ...args,...extra },{ agent: { session: f.root } })
+  const initial = await select(shadow)
+  assert.equal(initial.route.model,first.model)
+  const comparison = (await shadow.records())[0].v2
+  assert.equal(comparison.route.model,other.model)
+  assert.equal(comparison.mode,'shadow')
+  assert.equal(shadow.calls.length,0)
+
+  const active = await fixture(t,{ databasePath,routes,engineVersion: 'v2-active',respectHostAuthorization: false,
+    v2: { learning: true,minSamples: 1, escalation: true } })
+  const winner = await select(active)
+  assert.equal(winner.route.model,other.model)
+  const child = { id: 'child', header: { origin: 'subagent', parentSession: 'root', version: 1 }, isOwnSeq: () => true,
+    identity: { label: winner.descriptionPrefix + ' task', seq: 1 } }
+  for (let i = 0; i < 2; i++) await active.event(child,{ type: 'assistant/message', seq: 2, data: { message: { source: winner.route } } })
+  await active.event(child,{ type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } })
+  await active.postOutcome({ recommendationId: winner.recommendationId,verdict: 'accepted' })
+  await active.postOutcome({ recommendationId: winner.recommendationId,verdict: 'rework' })
+  const next = await select(active)
+  assert.equal(next.route.model,first.model)
+  const rows = await active.records()
+  assert.equal(rows.filter(r => r.kind === 'delegation-executed').length,1)
+  const scored = rows.find(r => r.id === next.decisionEventId).v2
+  assert.equal(scored.escalated,true)
+  const revised = scored.ranking.find(r => r.model === other.model)
+  assert.equal(revised.samples,1)
+  assert.equal(revised.learned,true)
+  assert.ok(revised.reasons.includes('rework-escalation'))
+  const { execFileSync } = await import('node:child_process')
+  const replayed = execFileSync(process.execPath,['replay.js',databasePath],{ encoding:'utf8' }).trim().split('\n').map(JSON.parse)
+  assert.equal(replayed.length,3)
+  assert.ok(replayed.every(r => !r.changed))
+  const rollback = await fixture(t,{ routes,databasePath,respectHostAuthorization: false,engineVersion: 'v1' })
+  assert.equal((await select(rollback)).route.model,first.model)
+  assert.equal((await rollback.records()).filter(r => r.v2).length,3)
+})
+
+test('V2 active allowlist, authorization, local-only, capacity and budget constrain fallback', async t => {
+  const f = await fixture(t,{ engineVersion: 'v2-active', v2: { activeTasks: ['review'], maxCostUsd: .1 },
+    routes: [{ ...strong, pricing: { input: 1, output: 1 } }], taskModel: { review: 'cloud/b' } })
+  const select = extra => f.tool.execute({ ...args,...extra },{ agent: { session: f.root } })
+  for (const x of [{},{ outputTokens: 100,localOnly: true },{ outputTokens: 100,tokens: 50000 },
+    { outputTokens: 100,images: true },{ outputTokens: 100,structuredOutput: true }]) assert.equal((await select(x)).route,null)
+  assert.equal((await select({ outputTokens: 100 })).route.model,'b')
+  assert.equal((await select({ task: 'plan' })).reason,'tier-rule')
+  f.authorize([])
+  assert.equal((await select({ outputTokens: 100 })).route,null)
+})
+
+test('linked stream health cools down only the endpoint that returned 429 and excludes it even when pinned', async t => {
+  const alternative = { ...strong, model: 'healthy', capabilities: { reasoning: 95, coding: 95, review: 95, context: 95 } }
+  const f = await fixture(t,{ engineVersion: 'v2-active',routes: [strong,alternative],respectHostAuthorization: false,
+    taskModel: { review: 'cloud/b' } },() => [failure])
+  await f.run({ sessionId: 'root',provider:'cloud',model:'b',messages:[] })
+  const out = await f.tool.execute(args,{ agent:{ session:f.root } })
+  assert.equal(out.route.model,'healthy')
+  assert.equal(out.pinStatus,'cooldown')
+})
+
+test('feedback with missing, mixed or unconfirmed execution contributes zero learning samples', async t => {
+  const f = await fixture(t,{ engineVersion:'v2-active',taskModel:{ review:'cloud/b' } })
+  for (const sources of [[],[strong,small]]) {
+    const result = await f.tool.execute(args,{ agent:{ session:f.root } })
+    const child = { id:'child-' + result.recommendationId,header:{ origin:'subagent',parentSession:'root' },isOwnSeq:()=>true,
+      identity:{ label:result.descriptionPrefix + ' task',seq:1 } }
+    for (const [i,source] of sources.entries()) await f.event(child,{ type:'assistant/message',seq:i+2,data:{ message:{ source } } })
+    await f.event(child,{ type:'turn/end',seq:10,data:{ turn:1,reason:{ kind:'completed' } } })
+    await f.postOutcome({ recommendationId:result.recommendationId,verdict:'accepted' })
+  }
+  const final = await f.tool.execute(args,{ agent:{ session:f.root } })
+  const row = (await f.records()).find(r => r.id === final.decisionEventId)
+  assert.ok(row.v2.ranking.every(r => r.samples === 0))
+})
+
+
+test('task targets retain provider-qualified model IDs and reject malformed objects', async () => {
+  const { parseTaskTarget, validateConfig } = await import('../policy.js')
+  assert.deepEqual(parseTaskTarget('openrouter-anthropic/anthropic/claude-sonnet-5.5'),
+    { provider: 'openrouter-anthropic', model: 'anthropic/claude-sonnet-5.5' })
+  assert.deepEqual(parseTaskTarget('openrouter/openai/gpt-6.2-sol'),
+    { provider: 'openrouter', model: 'openai/gpt-6.2-sol' })
+  for (const target of ['provider', '/model', 'provider/', { provider: 1, model: 'm' }, { provider: 'p', model: ' ' }]) {
+    assert.equal(parseTaskTarget(target), null)
+  }
+  validateConfig({ routes: [], taskModel: { design: { provider: 'p', model: 'vendor/model' } } })
 })

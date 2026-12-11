@@ -1,10 +1,64 @@
 # DSH model routing
 
-A local DSH Desktop plugin for baseline 0.2.3-alpha.2. The lead agent can select a concrete child model at delegation. An observation listener records how a tier policy would classify ordinary requests. Two optional features enable active routing for auxiliary calls and Jev-assisted child selection.
+A local DSH Desktop plugin that recommends a model for each delegated task and records how the recommendation compares with child execution. The bundle ships V2 in shadow mode. Existing installations without an engine setting use V1.
+
+## Try V2
+
+1. Load the updated plugin and set `engineVersion: v2-shadow` in its configuration. Delegate an edit with a short summary. Open **Routing → Delegations**, expand the decision, and compare the V1 recommendation with the V2 ranking.
+2. To let V2 choose for edits, use the settings below. A fixed `taskModel.edit` takes priority when eligible. Remove that pin if you want score-based selection. Keep the plan and review pins if you prefer fixed assignments.
+3. After a child completes, inspect its reported model, then mark **Accept** or **Needs rework**. Use the feedback panel and offline replay to inspect learning before enabling it for active traffic.
+
+```yaml
+engineVersion: v2-active
+v2:
+  activeTasks: [edit]
+  learning: false
+  escalation: false
+  semantic: false
+```
+
+| Mode | What the lead agent receives |
+| --- | --- |
+| `v1` | Existing task pin, edit preference, tier or optional Jev choice. This is also the rollback switch. |
+| `v2-shadow` | V1 result. SQLite records a local V2 comparison, candidate scores and exclusion reasons. |
+| `v2-active` | V2 recommendation for opted-in task classes. Tasks outside `activeTasks` follow the shadow path. |
+
+The bundled low and trivial weights give a legacy edit preference 15%. With the bundled profiles and no endpoint history, the default routine priority binding selects Flash for a typo. A cross-module refactor with rollback tests selects Pro in V1 list order, while the default complex V2 ranked comparison selects GPT. V2 uses task-specific capabilities, complexity, cost estimates, observed latency, reliability and role/project preferences. To calibrate an endpoint, add fields like these to its existing route. The numbers below illustrate the configuration format.
+
+```yaml
+revision: my-eval-1
+capabilities: { coding: 88, debugging: 84, reasoning: 86, tools: 90 }
+roles: [executor]
+projects: [dsh-model-routing]
+pricing: { input: 1.0, output: 3.0 }  # illustrative USD per million tokens
+```
+
+For example, delegate “refactor the SQLite migration across three modules and add rollback tests” as `edit`, with `tools: true`, the combined token budget and its expected output portion. The profile will identify coupled changes and rollback work. A missing price is displayed as unknown and a configured hard budget requires a known estimate. A hard tool, image, privacy or capacity constraint can exclude the highest-scoring model.
+
+V2 semantic classification is optional for ambiguous active requests. It requires an OpenRouter credential. Local-only requests and local shadow scoring use the built-in rules. The V1 `jev` flag selects a model within one tier. Set `v2.semantic` to classify tasks for the V2 scorer.
+
+For all controls, scoring weights, execution evidence, adaptive feedback and replay, see the [architecture and operations guide](../docs/plugins/model-routing.md).
 
 ## Install and configure
 
-Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundled Cordis patch ships two frontier routes — `deepseek-official/deepseek-v4-pro` (text-only) and `moonshotai/kimi-k3` (with vision) — plus `taskModel` pins for `plan`/`review` → `moonshotai/kimi-k3` and `edit`/`unknown` → `deepseek-official/deepseek-v4-pro`; replace these with models you have installed and authorized before use. For child selection, the default mode (`respectHostAuthorization: true`) intersects the configured routes with the Host `subagentModelSelection` authorization list: enable that setting, populate `allowedModels` with exact provider/model pairs, and enable `modelSelection` on the native subagent tool instance. With `respectHostAuthorization: false` the selector consults only the configured routes — a single point of configuration — and the host setting can stay disabled. Configure the LLM providers themselves in DSH.
+Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundled V1 baseline fixes planning to Kimi K3.1 Pro and review and unknown tasks to DeepSeek V4 Pro. For edits it prefers DeepSeek Flash for routine changes and DeepSeek V4 Pro for complex changes.
+
+The bundled assignments use the following initial policy.
+
+| Task | Preferred model |
+| --- | --- |
+| Plan, research | Kimi K3.1 Pro |
+| Review, complex edit, unknown | DeepSeek V4 Pro |
+| Routine edit, retrieval, format | DeepSeek Flash |
+| Design, write | Claude Sonnet 5.5 |
+| Debug, vision | GPT-6.2 Sol |
+| Summary | Kimi K3.1 Pro HighSpeed |
+
+All six routes carry editable capability scores under revision `allocation-2026-12-09`. These scores express initial task allocation preferences. They require calibration against your own outcomes. Kimi Pro and HighSpeed share quality scores, with endpoint latency measured separately. Prices are taken from declared metadata or explicit configuration. The bundle uses shadow mode, so the table's explicit task pins and edit preferences determine returned recommendations. V2 comparisons use the new profiles and weights. In active mode, a classified unknown task uses the inferred task's pin, including design.
+
+Design has a dedicated quality dimension. Pass `task: design` for visual and interaction design, and `images: true` when the child needs screenshots. A `designer` role also supports classification of unknown tasks. Review signals take precedence over design signals, and an explicit task always takes precedence over summary classification.
+
+The bundled pool has six frontier routes. Kimi K3.1 Pro, Kimi K3.1 Pro HighSpeed, GPT-6.2 Sol and Claude Sonnet 5.5 follow DeepSeek V4 Pro and DeepSeek Flash in fallback order. Child selection uses `respectHostAuthorization: true`. Enable host subagent model selection, list the exact provider/model pairs in `allowedModels`, and enable `modelSelection` on the native subagent tool instance. Configure credentials, reasoning effort, output limits and the main agent's default model in DSH.
 
 Edit the routing entry's config in the bundle patch before installation, or in the installed entry. Example configuration follows. Replace the illustrative model names, provider IDs and capability declarations with those of your own installations.
 
@@ -21,13 +75,23 @@ localOnly: false
 jev: false
 # false: the selector uses only the routes below (single-point configuration).
 # true (default): intersect with the host subagent-model selection allow-list.
-respectHostAuthorization: false
-# Pin a task class to one concrete model, independent of tier. Accepts the
-# 'provider/model' shorthand (or { provider, model }). The pinned model must
-# still satisfy the request; unpinned tasks fall back to the tier rule.
+respectHostAuthorization: true
+# A task binding is either a legacy pin — 'provider/model' or { provider, model }
+# — or a multi-candidate strategy object. A pin must still satisfy the request;
+# unpinned tasks fall back to the tier rule. A strategy object requires a
+# non-empty candidates list, `strategy: priority|ranked` and `fallback:
+# eligible|none`. Candidate strings split at the first '/' (a qualified model id
+# such as openrouter/openai/gpt-6.2-sol keeps its full model name). Duplicate or
+# unknown candidates are rejected; every referenced route must exist (it may be
+# disabled).
 taskModel:
-  plan: kimi/your-long-context-model
-  review: kimi/your-long-context-model
+  plan: kimi/your-long-context-model   # legacy single pin
+  review:
+    candidates:
+      - kimi/your-long-context-model
+      - deepseek/your-reasoning-model
+    strategy: priority
+    fallback: eligible
   edit: deepseek/your-reasoning-model
 routes:
   - provider: ollama
@@ -35,6 +99,7 @@ routes:
     tier: cheap
     local: true
     tools: true
+    enabled: true      # optional; omitted defaults to true and must be a boolean
     contextWindow: 32768
   - provider: deepseek
     model: your-reasoning-model
@@ -48,15 +113,42 @@ routes:
     description: Long-context document analysis
 ```
 
+`routes[].enabled` defaults to `true` when omitted and must be an explicit boolean when present. A disabled route is excluded **before** any adapter metadata lookup, so it can never be reached from the main path, a strategy candidate, an eligible pool fallback, an auxiliary retry or a locality check. Every exclusion records the reason `model-disabled` in the decision's rejected/selection snapshot.
+
 ## Delegation
 
 With configured routes, the plugin registers `select_subagent_model` and adds guidance for the lead agent to call it before the native subagent tool. The input includes a short summary, task class, combined token budget, and explicit tool, image and privacy requirements. Pass the returned provider and model to DSH and prepend the returned `descriptionPrefix` to the native subagent description. The child retains this marker in its durable descriptor. The router checks the recommendation ID against its own audit record and the child's parent session, including after a plugin restart. A null route means stop delegation. The host validates the selected pair again when starting the child. This guidance depends on the lead agent calling the selector. It cannot enforce policy on independently issued DSH calls.
 
 The Routing tab's delegation panel correlates a recommendation recorded in the parent session with the child session's `delegation-start` and `delegation-turn` events by `recommendationId`. A parent-scope view therefore shows the child's lifecycle — recommended (no start recorded yet), started, or the latest turn outcome such as `completed` — alongside the child session, the requested provider/model, the turn count and the last outcome. The recommendation record stores the task summary truncated to 120 characters for display in this panel.
 
-Retrieval, formatting and summary tasks start at the cheap tier, edits at mid, and planning, review and unknown tasks at frontier. Selection can move up to the first eligible higher tier. Configuration order breaks ties. An explicit `taskModel` pin overrides the tier rule entirely: a task mapped to a specific model resolves to that model whenever it remains eligible (authorized, capable, within context), and falls back to the tier rule when it is not. With the default `respectHostAuthorization: true`, only host-authorized routes qualify for delegation; with `false`, every configured route qualifies (subject to capability and context checks). Runtime context capacity and configured limits are intersected. Unknown required capabilities disqualify a route. Declare tool support and local endpoint ownership explicitly. Runtime image modality declarations take precedence over a configured positive claim.
+In V1, retrieval, formatting and summary tasks start at the cheap tier, edits at mid, and planning, review and unknown tasks at frontier. Selection can move up to the first eligible higher tier. Configuration order breaks ties. An explicit `taskModel` pin overrides the tier rule entirely: a task mapped to a specific model resolves to that model whenever it remains eligible (authorized, capable, within context), and falls back to the tier rule when it is not. A strategy object instead selects the first candidate in the configured `candidates` order that satisfies the path's hard constraints; `priority` and `ranked` both use list order in V1. When all candidates are exhausted, `fallback: eligible` runs the existing tier engine over the remaining **enabled** pool (excluding the candidate keys, so a rejected or disabled candidate never re-enters), and `fallback: none` returns null and stops delegation. The decision record's `actualStrategy` states what actually happened: `priority` for any V1 list-order selection (even a configured `ranked`), `priority`/`ranked` for V2, and `tier` for an eligible pool-out — a legacy pin that misses its target is also recorded as `tier` with `fallbackUsed: true`. The fallback enum (`eligible`/`none`) is never used as an `actualStrategy`; `none` still records the attempted candidate strategy. With the default `respectHostAuthorization: true`, only host-authorized routes qualify for delegation; with `false`, every configured route qualifies (subject to capability and context checks). Runtime context capacity and configured limits are intersected. Unknown required capabilities disqualify a route. Declare tool support and local endpoint ownership explicitly. Runtime image modality declarations take precedence over a configured positive claim.
 
-Set `jev: true` to use the OpenRouter Decisions API when multiple eligible candidates share the chosen tier. Supply the `OPENROUTER_API_KEY` Desktop credential. A process environment key is used only if the credentials service is absent. The request contains the task summary and candidate descriptions. The fixed Jev 1.14 decision model may choose an eligible candidate within five seconds. A missing key, error, invalid choice, or confidence below 0.7 falls back to configuration order. This threshold is an initial policy choice. Local-only tasks skip remote decisions. [Decisions API example](https://openrouter.ai/blog/insights/what-is-jev/)
+### Try edit routing
+
+`taskModel.edit` always takes precedence over `editModels` and never enters `editScope` inference. Without a `taskModel.edit`:
+
+- **V1** continues to use `editModels` as the fixed routine/complex binding (a pin, or a strategy object with candidates/strategy/fallback).
+- **V2** treats the *legacy* `editModels` pin as a soft `preferredEdit` score input, not a hard pin. A *strategy* object `editModels` is instead applied as a hard constraint in V2 comparison and active selection, exactly like a `taskModel` strategy.
+
+The bundled `editModels` use the new strategy shape:
+
+```yaml
+editModels:
+  routine:
+    candidates: [deepseek-official/deepseek-flash, moonshotai/kimi-k3.1-pro-highspeed]
+    strategy: priority
+    fallback: eligible
+  complex:
+    candidates: [deepseek-official/deepseek-v4-pro, openrouter/openai/gpt-6.2-sol, openrouter-anthropic/anthropic/claude-sonnet-5.5]
+    strategy: ranked
+    fallback: eligible
+```
+
+Ask the lead agent to delegate an edit with a concrete summary. In V1 and the returned shadow result, "Fix a typo in the README" selects Flash and "Refactor across three modules and add regression tests" selects Pro by list order. With the bundled profiles and no endpoint history, the default complex V2 comparison/active ranking selects GPT instead. When an installation uses a legacy edit pin, V2 weighs that preference alongside quality and other components. The selector accepts an optional `editScope` of `routine` or `complex`. Without it, a small English/Chinese summary matcher recognizes cross-module changes and data migrations and otherwise chooses routine. It can misread negation or a documentation reference. The lead agent can supply scope explicitly in those cases.
+
+Open **Routing → Delegations** and expand the decision to see scope, its source, the preferred model, the configured strategy/fallback, the actual strategy used, whether pool fallback ran, and per-candidate/pool rejection reasons alongside the recommendation after eligibility checks. If the preferred endpoint is unavailable, the configured fallback (or, for a legacy pin, the tier and optional Jev fallback) applies. These preferences apply only to delegated edits. An explicit `taskModel.edit` overrides both, including in installations that retain the old Flash pin. Remove that pin to try the split, or restore it to roll back.
+
+Set `jev: true` to use the OpenRouter Decisions API when multiple eligible candidates share the chosen tier. Supply the `OPENROUTER_API_KEY` Desktop credential. A process environment key is used only if the credentials service is absent. This V1 request contains the task summary and candidate descriptions. The fixed Jev 1.14 decision model may choose an eligible candidate within five seconds. A missing key, error, invalid choice, or confidence below 0.7 falls back to configuration order. This threshold is an initial policy choice. Local-only tasks skip remote decisions. [Decisions API example](https://openrouter.ai/blog/insights/what-is-jev/)
 
 ## Stream behavior and privacy scope
 
@@ -68,6 +160,19 @@ The plugin retries another eligible route on HTTP 429 or 5xx only before forward
 
 Local-only recommendations restrict their linked child's calls and nested selections to declared local routes. Unidentified sessions and unlinked children receive only local candidates for new plugin routing decisions. A lost or mismatched record for a tagged child also blocks original calls to undeclared or remote targets. Independent native delegations without the marker keep host control of ordinary calls. Configure the host separately for device-wide locality.
 
+## Trace push
+
+When Workflow Trace is enabled in `dsh-observability`, the selector pushes one
+`routing.decided` event after it has persisted a recommendation decision. The
+envelope uses `source: 'routing'` and `spanKind: 'routing.decision'`, and its
+attributes are an explicit whitelist: `decisionId`, `recommendationId`,
+`requestedModel`, `recommendedModel`, `mode`, and `reasonCode`. The task and
+summary text stored in the routing audit record are never copied. `traceId` and
+`spanId` stay empty for ingest to resolve from `sessionId`. The push is
+best-effort — `ctx.get('workflowTrace')?.ingest(envelope)` runs inside a
+`try`/`catch`, so a missing, throwing, or rejecting trace service never changes
+routing behavior. See the [trace contract](../docs/trace-contract.md).
+
 ## Audit and verification
 
 Routing uses SQLite through the DSH runtime's built-in `node:sqlite` module. Set `databasePath` in the model-routing plugin configuration to an absolute filename or a filename beginning with `~/`. The default is `~/.dsh/dsh-model-routing/routing.sqlite3`. For example, on macOS you can use `~/Library/Application Support/dsh-model-routing/routing.sqlite3`. Missing parent directories are created on first access. Changing the path opens the database at the new location. With a custom `logFile` and no explicit `databasePath`, the database uses that legacy filename plus `.sqlite3`.
@@ -78,4 +183,4 @@ On the first storage access, the plugin imports events from the configured `logF
 
 Each row has a unique ID and policy fingerprint. Shadow records capture the requested and hypothetical routes. Active auxiliary attempts share a logical ID and identify the actual adapter dispatch, outcome, elapsed time and available usage. Use `recommendationId` to join the selector decision, child start (including parent/child session IDs and initial route), model calls and turn outcomes. Use the session ID to distinguish multiple activations. DSH turn completion records operational status. Quality acceptance, external-provider activations, and actual billed costs require separate evidence. Keep the database available at the configured path when resuming linked sessions. A gateway may route an adapter request onward. Raw prompts and credentials are excluded; task summaries are stored truncated to 120 characters.
 
-Run `npm test` for local regression checks. For a Desktop smoke test, start with shadow enabled, send a normal message, and inspect a shadow row. Configure two authorized routes, ask the lead agent to delegate a read-only task, then compare the selector result with the native subagent tool arguments. To evaluate savings, compare matched tasks against a fixed strong model and record first-pass success, total cost including retries, and elapsed time.
+Run `npm test` for local regression checks, `node benchmark.js` to measure the selector, and `npm run replay -- /absolute/path/to/routing.sqlite3 static` to recompute saved decisions with learning disabled. For a Desktop smoke test, start with shadow enabled, send a normal message, and inspect a shadow row. Configure two authorized routes, ask the lead agent to delegate a read-only task, then compare the selector result with the native subagent tool arguments. To evaluate savings, compare matched tasks against a fixed strong model and record first-pass success, total cost including retries, and elapsed time.

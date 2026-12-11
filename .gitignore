@@ -44,3 +44,5 @@ yarn-error.log*
 .env.local
 # macOS Finder metadata
 .DS_Store
+
+.dsh-tmp

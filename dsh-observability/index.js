@@ -3,6 +3,7 @@ import { join, isAbsolute, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { createCapture, identifier } from './capture.js'
 import { createWriter } from './writer.js'
+import { createTraceCapture } from './capture-trace.js'
 
 export const name = 'local-observability'
 export const inject = ['sessions']
@@ -27,6 +28,38 @@ export function settings(raw, baseUrl = '') {
   return { databasePath:file.startsWith('~/') ? join(homedir(),file.slice(2)) : resolve(file), profile,retentionDays,pricing }
 }
 
+const traceDefaults = { queueSize:2048, batchSize:64, flushIntervalMs:250, retentionDays:30, budgetMiB:256,
+  maxEventBytes:16384, staleSpanGraceMs:300000, exportEnabled:false }
+function traceSettings(raw) {
+  if (raw == null) raw = {}
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw Error('Invalid workflowTrace config')
+  const integer = (key, low, high) => {
+    const value = raw[key] ?? traceDefaults[key]
+    if (!Number.isSafeInteger(value) || value < low || value > high) throw Error('Invalid workflowTrace.' + key)
+    return value
+  }
+  const enabled = raw.enabled ?? false
+  if (typeof enabled !== 'boolean') throw Error('Invalid workflowTrace.enabled')
+  const exportEnabled = raw.exportEnabled ?? traceDefaults.exportEnabled
+  if (typeof exportEnabled !== 'boolean' || exportEnabled) throw Error('Invalid workflowTrace.exportEnabled')
+  const queueSize = integer('queueSize',64,65536)
+  const batchSize = integer('batchSize',1,queueSize)
+  const flushIntervalMs = integer('flushIntervalMs',10,600000)
+  const retentionDays = integer('retentionDays',1,3650)
+  const budgetMiB = integer('budgetMiB',16,1048576)
+  const maxEventBytes = integer('maxEventBytes',1024,1048576)
+  const staleSpanGraceMs = integer('staleSpanGraceMs',1000,86400000)
+  const capture = raw.capture ?? {}
+  if (typeof capture !== 'object' || Array.isArray(capture)) throw Error('Invalid workflowTrace.capture')
+  const captureFlags = {}
+  for (const key of ['toolArguments','rawPrompts','rawResponses']) {
+    const value = capture[key] ?? false
+    if (typeof value !== 'boolean') throw Error('Invalid workflowTrace.capture.' + key)
+    captureFlags[key] = value
+  }
+  return { enabled, queueSize, batchSize, flushIntervalMs, retentionDays, budgetMiB, maxEventBytes,
+    staleSpanGraceMs, exportEnabled, capture:captureFlags }
+}
 function version() {
   const roots = [import.meta.url, process.argv[1]]
   if (process.resourcesPath) roots.push(join(process.resourcesPath,'app.asar/dsh/index.js'))
@@ -51,6 +84,41 @@ function queryOptions(url, view, retention) {
       (version !== null && (!sid || !version))) throw Error('Invalid filter')
   return {view,from,to,offset,version,sid,model}
 }
+function traceQuery(url, view) {
+  const p = url.searchParams
+  const limit = p.has('limit') ? Number(p.get('limit')) : 50
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw Error('Invalid limit')
+  const cursor = p.get('cursor') ?? undefined
+  if (view === 'trace') {
+    const traceId = p.get('traceId') ?? ''
+    if (!/^[0-9a-f]{32}$/.test(traceId)) throw Error('Invalid traceId')
+    return { view, traceId, cursor, limit }
+  }
+  const status = p.get('status') || undefined
+  if (status && !['running','completed','failed','cancelled','incomplete'].includes(status)) throw Error('Invalid status')
+  const sessionId = p.get('sessionId') || undefined
+  if (sessionId && !identifier(sessionId)) throw Error('Invalid sessionId')
+  const window = p.get('window') ?? '24h'
+  let from = 0
+  if (window !== 'all') {
+    const m = /^(\d{1,4})(m|h|d)$/.exec(window)
+    if (!m) throw Error('Invalid window')
+    from = Date.now() - Number(m[1]) * (m[2] === 'm' ? 60000 : m[2] === 'h' ? 3600000 : 86400000)
+  }
+  return { view, from, to:Date.now(), status, sessionId, cursor, limit }
+}
+// Labels reach the browser through JSON only; strip control characters and HTML
+// delimiters so a future renderer can never treat stored text as markup.
+function sanitize(value) {
+  if (typeof value === 'string') return value.replace(/[\u0000-\u001f]/g, ' ').replace(/[<>]/g, '').slice(0, 300)
+  if (Array.isArray(value)) return value.map(sanitize)
+  if (value && typeof value === 'object') {
+    const out = {}
+    for (const [k,v] of Object.entries(value)) out[k] = sanitize(v)
+    return out
+  }
+  return value
+}
 function projected(block, mode) {
   const raw = block?.values?.sessionStats
   if (!raw) return {mode:'history'}
@@ -60,7 +128,8 @@ function projected(block, mode) {
 }
 export function apply(ctx, raw = {}) {
   if (raw.enabled === false) return
-  const config = settings(raw, ctx.baseUrl), writer = createWriter(config)
+  const traceConfig = traceSettings(raw.workflowTrace)
+  const config = settings(raw, ctx.baseUrl), writer = createWriter({ ...config, trace:traceConfig })
   ctx.effect(() => () => writer.close(), 'observability: stop writer')
   const capture = createCapture(writer.push,writer.stats), global = {global:true}
   const observe = fn => (...args) => {
@@ -72,6 +141,23 @@ export function apply(ctx, raw = {}) {
   ctx.on('agent/error',observe(data => capture.note(data,'agent/error')),global)
   const requestError = observe(data => capture.note(data,'agent/request-error'))
   ctx.on('agent/request-error',(data,next) => { requestError(data); return next() },{global:true,prepend:true})
+
+  // Workflow trace is opt-in: with the switch off nothing is created or
+  // subscribed, so ctx.get('workflowTrace') stays undefined for producers.
+  let trace
+  if (traceConfig.enabled) {
+    trace = createTraceCapture(writer.pushTrace, writer.stats, traceConfig)
+    const observeTrace = fn => (...args) => {
+      try { fn(...args) } catch { writer.stats.trace.invalid++ }
+    }
+    const traceGlobal = { global:true }
+    ctx.on('session/event', observeTrace(trace.sessionEvent), traceGlobal)
+    ctx.on('agent/assistant-stream', observeTrace(trace.stream), traceGlobal)
+    ctx.on('subagent/start', observeTrace(trace.subagentStart), traceGlobal)
+    ctx.on('subagent/end', observeTrace(trace.subagentEnd), traceGlobal)
+    ctx.effect(() => ctx.provide('workflowTrace', { ingest:event => trace.ingest(event) }),
+      'observability: workflow trace ingest')
+  }
 
   const frames = new WeakMap()
   ctx.inject(['sessionProjections'], sub => sub.effect(() => sub.sessionProjections.onEventChanged((session,changes,seq) => {
@@ -114,6 +200,30 @@ export function apply(ctx, raw = {}) {
 
   const hostVersion = version()
   ctx.inject(['webServer'], sub => {
+    if (traceConfig.enabled) for (const view of ['traces','trace']) {
+      sub.effect(() => sub.webServer.register({
+        kind:'exact', path:'/observability/'+view, auth:'required',
+        handler:async (req,res,peer) => {
+          function reply(code,body) {
+            res.writeHead(code,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'})
+            res.end(JSON.stringify(sanitize(body)))
+          }
+          if (peer?.principal?.kind !== 'owner') return reply(403,{error:'Owner access required'})
+          if (req.method !== 'GET') return reply(405,{error:'GET required'})
+          let options
+          try { options = traceQuery(new URL(req.url,'http://localhost'),view) }
+          catch { return reply(400,{error:'Invalid filters'}) }
+          try {
+            const result = await writer.query(options)
+            if (!result) return reply(404,{error:'Trace not found'})
+            if (view === 'traces') return reply(200,result)
+            // TraceDetail per contract §8: { trace, spans[], coverage, events }.
+            const { spans = [], events = [], coverage, more, moreSpans, nextCursor, ...trace } = result
+            return reply(200,{ trace, spans, coverage, events, more, moreSpans, nextCursor })
+          } catch { return reply(503,{error:'Trace temporarily unavailable'}) }
+        },
+      }), 'observability: '+view)
+    }
     for (const view of ['overview','timeline','status']) {
       sub.effect(() => sub.webServer.register({
         kind:'exact', path:'/observability/'+view, auth:'required',

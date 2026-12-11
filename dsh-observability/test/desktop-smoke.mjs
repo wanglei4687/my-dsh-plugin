@@ -1,4 +1,7 @@
 // Run with the packaged Electron executable and ELECTRON_RUN_AS_NODE=1.
+// Under plain `node --test` (no Electron resources) this smoke has nothing to
+// boot; skip cleanly so the unit-test command stays green.
+if (process.resourcesPath === undefined) process.exit(0)
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdtemp, rm } from 'node:fs/promises'

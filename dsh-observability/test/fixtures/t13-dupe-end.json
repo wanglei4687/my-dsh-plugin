@@ -1,0 +1,43 @@
+{
+  "sessionId": "sess-t13",
+  "traceId": "d0000000000000000000000000000001",
+  "start": {
+    "schemaVersion": 1,
+    "eventId": "d0000000000000000000000000000002",
+    "traceId": "d0000000000000000000000000000001",
+    "spanId": "sp_d00000000000000000000001",
+    "sessionId": "sess-t13",
+    "source": "runtime",
+    "spanKind": "tool.call",
+    "kind": "span.started",
+    "occurredMs": 1765200000000,
+    "receivedAtMs": 1765200000000,
+    "attributes": { "routine": "read" }
+  },
+  "end": {
+    "schemaVersion": 1,
+    "eventId": "d0000000000000000000000000000003",
+    "traceId": "d0000000000000000000000000000001",
+    "spanId": "sp_d00000000000000000000001",
+    "sessionId": "sess-t13",
+    "source": "runtime",
+    "spanKind": "tool.call",
+    "kind": "span.ended",
+    "occurredMs": 1765200000010,
+    "receivedAtMs": 1765200000010,
+    "attributes": { "status": "completed", "durationMs": 10 }
+  },
+  "mismatch": {
+    "schemaVersion": 1,
+    "eventId": "d0000000000000000000000000000003",
+    "traceId": "d0000000000000000000000000000001",
+    "spanId": "sp_d00000000000000000000001",
+    "sessionId": "sess-t13",
+    "source": "runtime",
+    "spanKind": "tool.call",
+    "kind": "span.ended",
+    "occurredMs": 1765200000010,
+    "receivedAtMs": 1765200000010,
+    "attributes": { "status": "failed", "durationMs": 10 }
+  }
+}

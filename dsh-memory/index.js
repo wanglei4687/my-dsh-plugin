@@ -8,7 +8,7 @@ import { load as loadVec } from 'sqlite-vec'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { realpathSync } from 'node:fs'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 const execFileAsync = promisify(execFile)
 
@@ -592,12 +592,51 @@ export function apply(ctx, rawConfig) {
     }
   }
 
+  // ---- workflow trace producer (P4, contract docs/trace-contract.md §5) ----
+  // Metadata only: memory content, previews, queries and hit payloads never
+  // cross this boundary (the contract denylist rejects them).
+  function traceIdHex() { return randomUUID().replace(/-/g, '') }
+  function traceCallId(value) {
+    return typeof value === 'string' && value.length <= 180 && /^[\w.@:+-]+$/.test(value) ? value : undefined
+  }
+  function publishMemoryTrace({ sessionId, operation, opId, callId, scope, resultCount, durationMs, outcome, reasonCode, mode, fallback }) {
+    try {
+      const ingest = ctx.get?.('workflowTrace')?.ingest
+      if (typeof ingest !== 'function') return
+      // Explicit whitelist mapping (§5): never copy internal records wholesale.
+      const attributes = { operation, opId, outcome }
+      if (callId !== undefined) attributes.callId = callId
+      if (scope === 'global' || scope === 'project') attributes.scope = scope
+      if (Number.isSafeInteger(resultCount)) attributes.resultCount = resultCount
+      if (Number.isSafeInteger(durationMs)) attributes.durationMs = durationMs
+      if (typeof reasonCode === 'string' && reasonCode !== '') attributes.reasonCode = reasonCode
+      if (typeof mode === 'string' && mode !== '') attributes.mode = mode
+      if (typeof fallback === 'boolean') attributes.fallback = fallback
+      const event = {
+        schemaVersion: 1,
+        eventId: traceIdHex(),
+        traceId: '',
+        spanId: '',
+        source: 'memory',
+        spanKind: operation === 'recall' ? 'memory.recall' : 'memory.save',
+        kind: 'memory.completed',
+        occurredMs: Date.now(),
+        attributes,
+      }
+      if (sessionId != null) event.sessionId = sessionId
+      ingest(event)
+    } catch { /* trace is best-effort: a missing or failing service never affects the tool */ }
+  }
+
   function instrumentTool(tool) {
     const original = tool.execute
     const isWrite = tool.name !== 'memory_search'
+    const traceOperation = tool.name === 'memory_search' ? 'recall' : tool.name === 'memory_save' ? 'save' : null
     tool.execute = async function (args, exec) {
       const sessionId = exec?.agent?.session?.id != null ? String(exec.agent.session.id) : null
       const started = performance.now()
+      const opId = traceOperation === null ? null : traceIdHex()
+      const callId = traceCallId(exec?.callId)
       const trigger = args?.trigger
       const details = {
         trigger: trigger == null ? null : (['explicit', 'automatic'].includes(trigger) ? trigger : 'unknown'),
@@ -612,9 +651,31 @@ export function apply(ctx, rawConfig) {
         const result = await original(args, exec)
         details.durationMs = Math.round(performance.now() - started)
         recordSuccess(sessionId, tool.name, result, details)
+        if (traceOperation !== null) {
+          const hits = traceOperation === 'recall' && Array.isArray(result?.memories) ? result.memories.length : null
+          publishMemoryTrace({
+            sessionId,
+            operation: traceOperation,
+            opId,
+            callId,
+            scope: details.scope,
+            resultCount: hits,
+            durationMs: details.durationMs,
+            outcome: hits === 0 ? 'zero' : 'ok',
+            mode: traceOperation === 'recall' ? result?.mode : undefined,
+            fallback: traceOperation === 'recall' ? result?.fallback : undefined,
+          })
+        }
         return result
       } catch (err) {
-        recordEvent(sessionId, tool.name, 'failed', { ...details, durationMs: Math.round(performance.now() - started), reasonCode: failureReasonCode(err) })
+        const durationMs = Math.round(performance.now() - started)
+        const reasonCode = failureReasonCode(err)
+        recordEvent(sessionId, tool.name, 'failed', { ...details, durationMs, reasonCode })
+        if (traceOperation !== null) {
+          publishMemoryTrace({
+            sessionId, operation: traceOperation, opId, callId, scope: details.scope, durationMs, outcome: 'error', reasonCode,
+          })
+        }
         throw err
       }
     }
@@ -1062,6 +1123,7 @@ export function apply(ctx, rawConfig) {
       return {
         sampledAt,
         summary: existsSync(cfg.databasePath) ? 'cannot_connect' : 'awaiting_init',
+        databasePath: cfg.databasePath,
         inventory: null,
         checks: [
           { status: 'fail', reasonCode: 'connect_failed' },
@@ -1103,6 +1165,7 @@ export function apply(ctx, rawConfig) {
       return {
         sampledAt,
         summary: computeSummary(findings, modelCheck),
+        databasePath: cfg.databasePath,
         inventory,
         checks,
         model: buildModel(findings),
@@ -1120,6 +1183,7 @@ export function apply(ctx, rawConfig) {
           buildEmbeddingCheck(),
         ],
         model: buildModel(null),
+        databasePath: cfg.databasePath,
       }
     } finally {
       if (client) {
