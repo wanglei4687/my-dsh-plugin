@@ -2,7 +2,11 @@
 
 | Guide | Contents |
 | --- | --- |
+| [Three-plugin implementation plan](plugin-improvement-plan.md) | Prioritized fixes, reproduction cases, release gates and rollback for Memory, Model Routing and Observability |
+| [DSH execution prompt](plugin-improvement-prompt.md) | Copy into a lead session to run the plan with explicit locality checks, direct delegation and independent review |
+| [Workflow governance](plugins/workflow-governance.md) | Session budgets, execution signals, checkpoint recovery and routing advice |
 | [Memory](plugins/memory.md) | Storage, recall, tool permissions and dashboards |
+| [Memory redesign and research](plugins/memory-improvement-research.md) | Proposed agent workflow, pinned project rules, evidence, SQLite migrations and acceptance tests |
 | [Model Routing](plugins/model-routing.md) | Model eligibility, task bindings, V1/V2, audit and replay |
 | [Observability](plugins/observability.md) | Event capture, SQLite, cost and Workflow Trace |
 | [Workflow Trace contract](trace-contract.md) | Cross-plugin producer, storage and read contracts |

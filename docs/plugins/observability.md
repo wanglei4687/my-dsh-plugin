@@ -162,3 +162,6 @@ The survey prioritizes installable packages, maintainer-maintained code, and an 
 | LoongSuite Pilot | A DSH adapter writes local raw events; a separate daemon normalizes them and provides a cross-Agent dashboard and export. | Better when aggregating multiple Agents such as Codex and DSH on one machine. The extra cost is a daemon and local files containing raw content. [Maintainer's two-deployment comparison](https://www.alibabacloud.com/blog/deepseek-harness-a-practical-guide-to-comprehensive-observability_603771) |
 | LiteLLM Proxy | Takes model, tokens, spend, and similar records from model requests passing through the gateway, reconcilable per request. | Traffic already through LiteLLM can be reconciled. Direct provider connections, DSH tool execution, and local SQLite retrieval must be observed elsewhere. [Gateway usage logs](https://docs.litellm.ai/docs/proxy/cost_tracking) |
 
+## Workflow governance
+
+Open a session in Sessions for the retained workflow summary. Use `workflow_status` for aggregate signals during a run. See [Workflow governance](workflow-governance.md) for usage, limits and recovery.

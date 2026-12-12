@@ -143,3 +143,7 @@ Verification: JavaScript syntax and targeted Node checks passed. The checks comp
   link resolution and all three npm package dry runs passed. This pass covered
   automated regressions and packaging. Live DSH and browser visual acceptance
   remain pending.
+
+## 2026-12-12 — Workflow usage in Sessions
+
+The English and Chinese synthetic VM render checks passed for lead and child usage, advisory thresholds, old captures and truncation. Published locale dictionaries match the registered keys. The workflow panel reuses the owner timeline response. There is no per-child fetch during rendering. No installed Desktop screenshots, browser network measurement or physical keyboard checks were performed for this change.

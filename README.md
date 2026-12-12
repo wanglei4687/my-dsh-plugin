@@ -2,6 +2,8 @@
 
 A collection of local plugins for DeepSeek Harness (DSH), providing extended functionality and tool integrations.
 
+See [Workflow governance](docs/plugins/workflow-governance.md) for execution budgets, session usage, checkpoint recovery and routing advice.
+
 ## Installed Plugins
 
 | Plugin | Package | Version | Install source |
@@ -142,7 +144,8 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 
 **Features**:
 - **Candidate table** (`routes`): declarative `provider`/`model`/`tier`/capability entries
-- **Shadow mode** (`shadow: true`): records the recommendation that *would* have been made without switching models — the safe first step
+- **Delegation V2 shadow** (`engineVersion: v2-shadow`): returns the V1 delegation recommendation while recording the V2 candidate comparison; `v2-active` enables V2 only for opted-in task classes
+- **Stream shadow** (`shadow: true`): a separate auxiliary-stream control that records the hypothetical route without switching the original stream's model
 - **Task-tier mapping**: `retrieval`/`format`/`summary` → `cheap`, `edit` → `mid`, `plan`/`review`/`unknown` → `frontier`
 - **Delegation trace**: `delegation-recommendation → delegation-start → delegation-turn` rows link the suggested model to the child session's actual model
 - **Routing page**: shows the current `policyId`, loaded candidates, and host subagent-model authorization status (marked as bypassed when `respectHostAuthorization: false`)
@@ -151,7 +154,8 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 | Field | Default | Description |
 |---|---|---|
 | `routes` | `[]` | Candidate models: `{ provider, model, tier, tools?, images?, local?, contextWindow?, description? }` |
-| `shadow` | `true` | Record-only mode (no model switching) |
+| `engineVersion` | `v2-shadow` in the bundle; `v1` without a configured value | Delegation selector mode; shadow returns V1 and records V2, active uses V2 for opted-in tasks |
+| `shadow` | `true` | Auxiliary stream shadow only; do not confuse with delegation V2 shadow |
 | `localOnly` | `false` | Only route to local models |
 | `jev` | `false` | Judgment-of-efficiency-based variance (currently unused) |
 | `respectHostAuthorization` | `true` | `false` = selector uses only the configured routes (single-point configuration); `true` = intersect with the host subagent-model allow-list |

@@ -94,6 +94,15 @@ decision returns `no-eligible-route`, inspect `model-disabled`, `unauthorized`,
 `not-local` and the remaining capability or availability reasons before
 changing the binding. A null recommendation stops that delegation.
 
+#### Troubleshooting a blocked edit
+
+1. Check the active installation and the actual selector arguments. The repository bundle sets `localOnly: false` and declares no `local: true` routes. With that pool, effective local-only inference excludes every endpoint. A local checkout, SQLite file or local test command alone imposes no inference restriction.
+2. Check the calling session. An identified root adds no restriction. A linked child inherits the saved decision's locality. Missing session context, a missing or invalid marker, a missing saved decision or a parent mismatch restrict new selections to local routes. A missing diagnostic field means unknown. See [delegationContext](../../dsh-model-routing/index.js).
+3. Have the lead call the selector directly for each child. Pass the returned pair unchanged. Start the native description with the exact `descriptionPrefix`, one space and the task label. Preserve the original audit store across restarts. Never fabricate markers or relabel remote endpoints.
+4. If locality permits remote inference, inspect the effective edit binding, disabled endpoints, host authorization, tools, image support, context and budget. Distinguish a null recommendation from a later host refusal. Retry only after a relevant change with a fresh selection.
+
+The [R2 diagnostic contract](../plugin-improvement-plan.md#r2-locality-diagnostics) is proposed. Older clients may only expose a reason and partial decision evidence. Use the [execution prompt](../plugin-improvement-prompt.md) for this project's lead-only dispatch workflow.
+
 ### Updating task assignments
 
 Edit the [bundle configuration](../../dsh-model-routing/cordis.patch.yml) or
@@ -181,3 +190,7 @@ After the multi-model implementation and audit fixes, `npm test` passed 122/122 
 ## Task target parsing
 
 String targets split at the first slash. For example, `openrouter-anthropic/anthropic/claude-sonnet-5.5` resolves to provider `openrouter-anthropic` and model `anthropic/claude-sonnet-5.5`. Object targets with separate `provider` and `model` strings are also accepted. Both fields must be nonempty strings without surrounding whitespace. The design task is registered in V1 and V2, including the selector's task enum and V2 semantic classification choices.
+
+## Workflow governance
+
+Pass a stable `workId` to `select_subagent_model` for reuse checks. The optional `advice` field leaves the returned route and policy unchanged. See [Workflow governance](workflow-governance.md) for usage, limits and recovery.

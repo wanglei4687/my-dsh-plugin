@@ -73,3 +73,7 @@ The standalone page opens at the host origin in a new browser window. The JSON a
 ## Verification
 
 Run `node --test dsh-memory/test-memory-policy.mjs dsh-memory/test/*.test.js` from the repository root. The suites exercise tool policy, migration and lineage, dashboard permissions, loaded-record filtering and trace publication. `node dsh-memory/test-e2e.mjs` and `node dsh-memory/test/eval-zh.mjs` use an available embedding service and are useful for integration checks beyond the isolated tests.
+
+## Workflow governance
+
+The lead can use `workflow_checkpoint` to manage versioned project progress independently of embeddings. See [Workflow governance](workflow-governance.md) for usage, limits and recovery.
