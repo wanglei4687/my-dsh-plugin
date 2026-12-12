@@ -1,0 +1,29 @@
+{
+  "assignment": {
+    "s5-user-name": "train",
+    "s6-build-command": "train",
+    "s8-routing-policy": "train",
+    "s10-timezone": "train",
+    "s4-eval-endpoint": "dev",
+    "s7-offline-save": "dev",
+    "s11-sibling-plugin": "dev",
+    "s1-docs-language": "heldout",
+    "s2-deploy-failure": "heldout",
+    "s3-postgres-timeout": "heldout",
+    "s9-shop-cluster": "heldout",
+    "s12-retry-policy": "heldout",
+    "s13-cache-ttl": "heldout",
+    "s14-embedding-offline": "heldout",
+    "s15-abstain-diagnosis": "heldout",
+    "s16-shop-orders": "heldout",
+    "s17-rollout-stall": "heldout"
+  },
+  "counts": {
+    "train": 4,
+    "dev": 4,
+    "heldout": 20,
+    "trainQueries": 8,
+    "devQueries": 6,
+    "heldoutQueries": 28
+  }
+}

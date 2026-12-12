@@ -1,0 +1,26 @@
+{
+  "dataset": {
+    "nRecords": 36,
+    "nScenarios": 17,
+    "nQueries": 42,
+    "seed": "e1-authored-deterministic",
+    "now": "2026-12-12T00:00:00.000Z"
+  },
+  "split": {
+    "train": 4,
+    "dev": 3,
+    "heldout": 10,
+    "heldoutQueries": 28,
+    "devQueries": 6
+  },
+  "summaryCompression": {
+    "rawRecords": 36,
+    "consolidatedRecords": 28,
+    "recordReduction": 0.2222222222222222,
+    "rawCodeUnits": 2409,
+    "summaryCodeUnits": 2425,
+    "codeUnitReduction": -0.006641760066417701,
+    "summaries": 8,
+    "staleSummaries": 4
+  }
+}

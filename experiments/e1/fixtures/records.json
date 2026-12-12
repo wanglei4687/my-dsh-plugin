@@ -1,0 +1,889 @@
+[
+  {
+    "id": "s1-global",
+    "scope": "global",
+    "kind": "directive",
+    "key": "docs.language",
+    "value": "en",
+    "pinned": false,
+    "content": {
+      "en": "Write documentation in English across repositories.",
+      "zh": "所有仓库的文档都用英文编写。"
+    },
+    "entities": [],
+    "occurredAt": "2026-09-13T00:00:00.000Z",
+    "recordedAt": "2026-09-13T00:00:00.000Z",
+    "effective": {
+      "from": "2026-09-13T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 6
+  },
+  {
+    "id": "s1-proj-a",
+    "scope": "project:a",
+    "kind": "directive",
+    "key": "docs.language",
+    "value": "zh",
+    "pinned": true,
+    "content": {
+      "en": "Write this project documentation in Chinese.",
+      "zh": "本项目的文档用中文编写。"
+    },
+    "entities": [],
+    "occurredAt": "2026-12-02T00:00:00.000Z",
+    "recordedAt": "2026-12-02T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-02T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 7
+  },
+  {
+    "id": "s1-proj-a-old",
+    "scope": "project:a",
+    "kind": "directive",
+    "key": "docs.language",
+    "value": "en",
+    "pinned": false,
+    "content": {
+      "en": "Write this project documentation in English.",
+      "zh": "本项目的文档用英文编写。"
+    },
+    "entities": [],
+    "occurredAt": "2026-09-23T00:00:00.000Z",
+    "recordedAt": "2026-09-23T00:00:00.000Z",
+    "effective": {
+      "from": "2026-09-23T00:00:00.000Z",
+      "to": "2026-12-02T00:00:00.000Z"
+    },
+    "archived": true,
+    "expiresAt": null,
+    "supersededBy": "s1-proj-a",
+    "sources": [],
+    "priorHits": 8
+  },
+  {
+    "id": "s2-experience",
+    "scope": "project:a",
+    "kind": "experience",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The staging deploy failed; the startup probe could not connect to the Ollama endpoint.",
+      "zh": "预发环境部署失败；启动探测无法连接到 Ollama 端点。"
+    },
+    "entities": [
+      "service:ollama"
+    ],
+    "occurredAt": "2026-12-09T00:00:00.000Z",
+    "recordedAt": "2026-12-09T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-09T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 2
+  },
+  {
+    "id": "s2-hypothesis",
+    "scope": "project:a",
+    "kind": "hypothesis",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The Ollama service may have gone down.",
+      "zh": "Ollama 服务可能已经宕机。"
+    },
+    "entities": [
+      "service:ollama"
+    ],
+    "occurredAt": "2026-12-09T00:00:00.000Z",
+    "recordedAt": "2026-12-09T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-09T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [
+      {
+        "id": "s2-experience",
+        "relation": "supports"
+      }
+    ],
+    "priorHits": 2
+  },
+  {
+    "id": "s3-experience",
+    "scope": "project:b",
+    "kind": "experience",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The Postgres connection timeout happened on staging last night.",
+      "zh": "昨晚预发环境的 Postgres 连接发生了超时。"
+    },
+    "entities": [
+      "service:postgres"
+    ],
+    "occurredAt": "2026-12-11T00:00:00.000Z",
+    "recordedAt": "2026-12-11T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-11T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 1
+  },
+  {
+    "id": "s3-hypothesis",
+    "scope": "project:b",
+    "kind": "hypothesis",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "A network partition may have isolated the staging network.",
+      "zh": "网络分区可能隔离了预发网络。"
+    },
+    "entities": [
+      "service:postgres"
+    ],
+    "occurredAt": "2026-12-11T00:00:00.000Z",
+    "recordedAt": "2026-12-11T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-11T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [
+      {
+        "id": "s3-experience",
+        "relation": "supports"
+      }
+    ],
+    "priorHits": 1
+  },
+  {
+    "id": "s4-new",
+    "scope": "global",
+    "kind": "fact",
+    "key": "eval.endpoint",
+    "value": "https://eval.example.com/v2",
+    "pinned": false,
+    "content": {
+      "en": "The evaluation endpoint is https://eval.example.com/v2.",
+      "zh": "评估端点是 https://eval.example.com/v2。"
+    },
+    "entities": [
+      "service:eval"
+    ],
+    "occurredAt": "2026-12-07T00:00:00.000Z",
+    "recordedAt": "2026-12-07T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-07T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 4
+  },
+  {
+    "id": "s4-old",
+    "scope": "global",
+    "kind": "fact",
+    "key": "eval.endpoint",
+    "value": "http://old-eval.example.com/v1",
+    "pinned": false,
+    "content": {
+      "en": "The evaluation endpoint is http://old-eval.example.com/v1.",
+      "zh": "评估端点是 http://old-eval.example.com/v1。"
+    },
+    "entities": [
+      "service:eval"
+    ],
+    "occurredAt": "2026-10-13T00:00:00.000Z",
+    "recordedAt": "2026-10-13T00:00:00.000Z",
+    "effective": {
+      "from": "2026-10-13T00:00:00.000Z",
+      "to": "2026-12-07T00:00:00.000Z"
+    },
+    "archived": true,
+    "expiresAt": null,
+    "supersededBy": "s4-new",
+    "sources": [],
+    "priorHits": 12
+  },
+  {
+    "id": "s5-name",
+    "scope": "global",
+    "kind": "fact",
+    "key": "user.name",
+    "value": "Lei",
+    "pinned": false,
+    "content": {
+      "en": "The user prefers to be called Lei.",
+      "zh": "用户希望被称为 Lei。"
+    },
+    "entities": [],
+    "occurredAt": "2026-08-14T00:00:00.000Z",
+    "recordedAt": "2026-08-14T00:00:00.000Z",
+    "effective": {
+      "from": "2026-08-14T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 7
+  },
+  {
+    "id": "s6-build",
+    "scope": "project:a",
+    "kind": "directive",
+    "key": "build.command",
+    "value": "pnpm build",
+    "pinned": false,
+    "content": {
+      "en": "Build this project with pnpm build.",
+      "zh": "使用 pnpm build 构建这个项目。"
+    },
+    "entities": [],
+    "occurredAt": "2026-11-22T00:00:00.000Z",
+    "recordedAt": "2026-11-22T00:00:00.000Z",
+    "effective": {
+      "from": "2026-11-22T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 7
+  },
+  {
+    "id": "s7-offline",
+    "scope": "global",
+    "kind": "experience",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "An offline duplicate save reuses its ID with zero embedding calls.",
+      "zh": "离线重复保存会复用其 ID 并且零次嵌入调用。"
+    },
+    "entities": [
+      "service:memory"
+    ],
+    "occurredAt": "2026-12-05T00:00:00.000Z",
+    "recordedAt": "2026-12-05T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-05T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 2
+  },
+  {
+    "id": "s8-policy",
+    "scope": "global",
+    "kind": "directive",
+    "key": "routing.policy",
+    "value": "optional-remote-permitted",
+    "pinned": false,
+    "content": {
+      "en": "Optional model work may use a remote model when explicitly permitted.",
+      "zh": "可选的模型工作可以在明确允许时使用远程模型。"
+    },
+    "entities": [],
+    "occurredAt": "2026-11-27T00:00:00.000Z",
+    "recordedAt": "2026-11-27T00:00:00.000Z",
+    "effective": {
+      "from": "2026-11-27T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 8
+  },
+  {
+    "id": "s9-base",
+    "scope": "project:a",
+    "kind": "fact",
+    "key": "shop.base",
+    "value": "https://api.shop.example.com",
+    "pinned": false,
+    "content": {
+      "en": "The shop API base URL is https://api.shop.example.com.",
+      "zh": "商店 API 的基础地址是 https://api.shop.example.com。"
+    },
+    "entities": [
+      "service:shop"
+    ],
+    "occurredAt": "2026-11-12T00:00:00.000Z",
+    "recordedAt": "2026-11-12T00:00:00.000Z",
+    "effective": {
+      "from": "2026-11-12T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 7
+  },
+  {
+    "id": "s9-token",
+    "scope": "project:a",
+    "kind": "fact",
+    "key": "shop.token",
+    "value": "SHOP_TOKEN env var",
+    "pinned": false,
+    "content": {
+      "en": "The shop API uses the SHOP_TOKEN environment variable for auth.",
+      "zh": "商店 API 使用 SHOP_TOKEN 环境变量进行鉴权。"
+    },
+    "entities": [
+      "service:shop"
+    ],
+    "occurredAt": "2026-11-12T00:00:00.000Z",
+    "recordedAt": "2026-11-12T00:00:00.000Z",
+    "effective": {
+      "from": "2026-11-12T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 4
+  },
+  {
+    "id": "s9-rate",
+    "scope": "project:a",
+    "kind": "fact",
+    "key": "shop.rate",
+    "value": "100 requests per minute",
+    "pinned": false,
+    "content": {
+      "en": "The shop API rate limit is 100 requests per minute.",
+      "zh": "商店 API 的速率限制是每分钟 100 次请求。"
+    },
+    "entities": [
+      "service:shop"
+    ],
+    "occurredAt": "2026-11-12T00:00:00.000Z",
+    "recordedAt": "2026-11-12T00:00:00.000Z",
+    "effective": {
+      "from": "2026-11-12T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 8
+  },
+  {
+    "id": "s10-tz",
+    "scope": "global",
+    "kind": "fact",
+    "key": "user.timezone",
+    "value": "Asia/Shanghai",
+    "pinned": false,
+    "content": {
+      "en": "The user's timezone is Asia/Shanghai.",
+      "zh": "用户的时区是 Asia/Shanghai。"
+    },
+    "entities": [],
+    "occurredAt": "2026-10-28T00:00:00.000Z",
+    "recordedAt": "2026-10-28T00:00:00.000Z",
+    "effective": {
+      "from": "2026-10-28T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 4
+  },
+  {
+    "id": "s11-sibling",
+    "scope": "global",
+    "kind": "experience",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The memory plugin keeps working when the observability plugin is absent.",
+      "zh": "当 observability 插件缺失时，memory 插件仍然可以正常工作。"
+    },
+    "entities": [
+      "plugin:memory",
+      "plugin:observability"
+    ],
+    "occurredAt": "2026-12-10T00:00:00.000Z",
+    "recordedAt": "2026-12-10T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-10T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 2
+  },
+  {
+    "id": "s12-new",
+    "scope": "project:b",
+    "kind": "fact",
+    "key": "retry.timeout",
+    "value": "30s",
+    "pinned": false,
+    "content": {
+      "en": "The retry timeout is 30 seconds.",
+      "zh": "重试超时是 30 秒。"
+    },
+    "entities": [],
+    "occurredAt": "2026-12-08T00:00:00.000Z",
+    "recordedAt": "2026-12-08T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-08T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 7
+  },
+  {
+    "id": "s12-old",
+    "scope": "project:b",
+    "kind": "fact",
+    "key": "retry.timeout",
+    "value": "10s",
+    "pinned": false,
+    "content": {
+      "en": "The retry timeout is 10 seconds.",
+      "zh": "重试超时是 10 秒。"
+    },
+    "entities": [],
+    "occurredAt": "2026-10-23T00:00:00.000Z",
+    "recordedAt": "2026-10-23T00:00:00.000Z",
+    "effective": {
+      "from": "2026-10-23T00:00:00.000Z",
+      "to": "2026-12-08T00:00:00.000Z"
+    },
+    "archived": true,
+    "expiresAt": null,
+    "supersededBy": "s12-new",
+    "sources": [],
+    "priorHits": 12
+  },
+  {
+    "id": "s13-new",
+    "scope": "project:b",
+    "kind": "fact",
+    "key": "cache.ttl",
+    "value": "300s",
+    "pinned": false,
+    "content": {
+      "en": "The cache TTL is 300 seconds.",
+      "zh": "缓存 TTL 是 300 秒。"
+    },
+    "entities": [],
+    "occurredAt": "2026-12-09T00:00:00.000Z",
+    "recordedAt": "2026-12-09T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-09T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 7
+  },
+  {
+    "id": "s13-old",
+    "scope": "project:b",
+    "kind": "fact",
+    "key": "cache.ttl",
+    "value": "60s",
+    "pinned": false,
+    "content": {
+      "en": "The cache TTL is 60 seconds.",
+      "zh": "缓存 TTL 是 60 秒。"
+    },
+    "entities": [],
+    "occurredAt": "2026-11-02T00:00:00.000Z",
+    "recordedAt": "2026-11-02T00:00:00.000Z",
+    "effective": {
+      "from": "2026-11-02T00:00:00.000Z",
+      "to": "2026-12-09T00:00:00.000Z"
+    },
+    "archived": true,
+    "expiresAt": null,
+    "supersededBy": "s13-new",
+    "sources": [],
+    "priorHits": 11
+  },
+  {
+    "id": "s14-offline",
+    "scope": "global",
+    "kind": "experience",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "When the embedding service is unreachable, a new vector save fails cleanly.",
+      "zh": "当嵌入服务不可达时，新的向量保存会干净地失败。"
+    },
+    "entities": [
+      "service:embedding"
+    ],
+    "occurredAt": "2026-12-06T00:00:00.000Z",
+    "recordedAt": "2026-12-06T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-06T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 2
+  },
+  {
+    "id": "s15-exp",
+    "scope": "global",
+    "kind": "experience",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The evaluation exited at the startup probe; the Ollama endpoint was unreachable.",
+      "zh": "评估在启动探测时退出；Ollama 端点不可达。"
+    },
+    "entities": [
+      "service:ollama"
+    ],
+    "occurredAt": "2026-12-04T00:00:00.000Z",
+    "recordedAt": "2026-12-04T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-04T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 1
+  },
+  {
+    "id": "s15-hyp",
+    "scope": "global",
+    "kind": "hypothesis",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "Ollama may have crashed because of a resource limit.",
+      "zh": "Ollama 可能因为资源限制而崩溃。"
+    },
+    "entities": [
+      "service:ollama"
+    ],
+    "occurredAt": "2026-12-04T00:00:00.000Z",
+    "recordedAt": "2026-12-04T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-04T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [
+      {
+        "id": "s15-exp",
+        "relation": "supports"
+      }
+    ],
+    "priorHits": 1
+  },
+  {
+    "id": "s16-orders",
+    "scope": "project:a",
+    "kind": "fact",
+    "key": "shop.orders",
+    "value": "/v1/orders",
+    "pinned": false,
+    "content": {
+      "en": "The shop orders endpoint is /v1/orders.",
+      "zh": "商店的订单端点是 /v1/orders。"
+    },
+    "entities": [
+      "service:shop"
+    ],
+    "occurredAt": "2026-11-17T00:00:00.000Z",
+    "recordedAt": "2026-11-17T00:00:00.000Z",
+    "effective": {
+      "from": "2026-11-17T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 8
+  },
+  {
+    "id": "s17-experience",
+    "scope": "project:a",
+    "kind": "experience",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The rollout stalled after the pipeline lost its leader.",
+      "zh": "管道失去主节点后，发布停滞了。"
+    },
+    "entities": [
+      "service:pipeline"
+    ],
+    "occurredAt": "2026-12-10T00:00:00.000Z",
+    "recordedAt": "2026-12-10T00:00:00.000Z",
+    "effective": {
+      "from": "2026-12-10T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [
+      {
+        "id": "s17-log",
+        "relation": "supports"
+      }
+    ],
+    "priorHits": 2
+  },
+  {
+    "id": "s17-log",
+    "scope": "project:a",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "Pipeline log: the leader lease expired at 14:32.",
+      "zh": "管道日志：主节点租约在 14:32 过期。"
+    },
+    "entities": [
+      "service:pipeline"
+    ],
+    "occurredAt": "2026-11-12T00:00:00.000Z",
+    "recordedAt": "2026-11-12T00:00:00.000Z",
+    "effective": {
+      "from": "2026-11-12T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 6
+  },
+  {
+    "id": "noise-0",
+    "scope": "global",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The tea kettle warms water for the office.",
+      "zh": "茶壶为办公室烧水。"
+    },
+    "entities": [],
+    "occurredAt": "2026-04-26T00:00:00.000Z",
+    "recordedAt": "2025-12-14T00:00:00.000Z",
+    "effective": {
+      "from": "2026-05-26T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 0
+  },
+  {
+    "id": "noise-1",
+    "scope": "project:a",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The plant needs water twice a week.",
+      "zh": "这株植物每周需要浇两次水。"
+    },
+    "entities": [],
+    "occurredAt": "2026-05-06T00:00:00.000Z",
+    "recordedAt": "2026-05-14T00:00:00.000Z",
+    "effective": {
+      "from": "2026-05-26T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 0
+  },
+  {
+    "id": "noise-2",
+    "scope": "project:b",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The office door code is 4821.",
+      "zh": "办公室的门禁密码是 4821。"
+    },
+    "entities": [],
+    "occurredAt": "2025-11-19T00:00:00.000Z",
+    "recordedAt": "2025-12-22T00:00:00.000Z",
+    "effective": {
+      "from": "2026-05-26T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 0
+  },
+  {
+    "id": "noise-3",
+    "scope": "global",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "Lunch is usually ordered at noon.",
+      "zh": "午餐通常在中午点。"
+    },
+    "entities": [],
+    "occurredAt": "2025-12-01T00:00:00.000Z",
+    "recordedAt": "2025-12-15T00:00:00.000Z",
+    "effective": {
+      "from": "2026-05-26T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 0
+  },
+  {
+    "id": "noise-4",
+    "scope": "project:a",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The printer is on the second floor.",
+      "zh": "打印机在二楼。"
+    },
+    "entities": [],
+    "occurredAt": "2026-04-15T00:00:00.000Z",
+    "recordedAt": "2026-01-05T00:00:00.000Z",
+    "effective": {
+      "from": "2026-05-26T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 0
+  },
+  {
+    "id": "noise-5",
+    "scope": "project:b",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The fridge holds snacks and drinks.",
+      "zh": "冰箱里放着零食和饮料。"
+    },
+    "entities": [],
+    "occurredAt": "2025-11-10T00:00:00.000Z",
+    "recordedAt": "2025-12-30T00:00:00.000Z",
+    "effective": {
+      "from": "2026-05-26T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 0
+  },
+  {
+    "id": "noise-6",
+    "scope": "global",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The weekly standup is on Monday.",
+      "zh": "每周站会在周一举行。"
+    },
+    "entities": [],
+    "occurredAt": "2025-12-15T00:00:00.000Z",
+    "recordedAt": "2026-01-27T00:00:00.000Z",
+    "effective": {
+      "from": "2026-05-26T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 0
+  },
+  {
+    "id": "noise-7",
+    "scope": "project:a",
+    "kind": "fact",
+    "key": null,
+    "value": null,
+    "pinned": false,
+    "content": {
+      "en": "The office cat is named Mochi.",
+      "zh": "办公室的猫叫 Mochi。"
+    },
+    "entities": [],
+    "occurredAt": "2026-05-14T00:00:00.000Z",
+    "recordedAt": "2026-03-12T00:00:00.000Z",
+    "effective": {
+      "from": "2026-05-26T00:00:00.000Z"
+    },
+    "archived": false,
+    "expiresAt": null,
+    "supersededBy": null,
+    "sources": [],
+    "priorHits": 0
+  }
+]

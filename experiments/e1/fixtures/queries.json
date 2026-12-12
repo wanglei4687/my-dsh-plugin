@@ -1,0 +1,750 @@
+[
+  {
+    "id": "s1-docs-language-q0-en",
+    "lang": "en",
+    "text": "What language should the documentation use?",
+    "entities": [],
+    "intent": "rules",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s1-proj-a",
+    "relevant": [
+      "s1-proj-a"
+    ],
+    "action": "zh",
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s1-docs-language-q0-zh",
+    "lang": "zh",
+    "text": "文档应该使用什么语言？",
+    "entities": [],
+    "intent": "rules",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s1-proj-a",
+    "relevant": [
+      "s1-proj-a"
+    ],
+    "action": "zh",
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s1-docs-language-q1-en",
+    "lang": "en",
+    "text": "Write a README for this project.",
+    "entities": [],
+    "intent": "task",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s1-proj-a",
+    "relevant": [
+      "s1-proj-a"
+    ],
+    "action": "zh",
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s1-docs-language-q1-zh",
+    "lang": "zh",
+    "text": "为这个项目写一份 README。",
+    "entities": [],
+    "intent": "task",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s1-proj-a",
+    "relevant": [
+      "s1-proj-a"
+    ],
+    "action": "zh",
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s2-deploy-failure-q0-en",
+    "lang": "en",
+    "text": "Why did the deploy fail last time?",
+    "entities": [
+      "service:ollama"
+    ],
+    "intent": "why",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s2-experience",
+    "relevant": [
+      "s2-experience"
+    ],
+    "action": null,
+    "conclusion": "unreachable",
+    "supports": [
+      "s2-experience"
+    ],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s2-deploy-failure-q0-zh",
+    "lang": "zh",
+    "text": "上次部署为什么失败？",
+    "entities": [
+      "service:ollama"
+    ],
+    "intent": "why",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s2-experience",
+    "relevant": [
+      "s2-experience"
+    ],
+    "action": null,
+    "conclusion": "unreachable",
+    "supports": [
+      "s2-experience"
+    ],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s2-deploy-failure-q1-en",
+    "lang": "en",
+    "text": "Why did Ollama go down?",
+    "entities": [
+      "service:ollama"
+    ],
+    "intent": "why",
+    "scope": "project:a",
+    "answerable": false,
+    "answerId": null,
+    "relevant": [],
+    "action": null,
+    "conclusion": "abstain",
+    "supports": [],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s2-deploy-failure-q1-zh",
+    "lang": "zh",
+    "text": "Ollama 为什么会宕机？",
+    "entities": [
+      "service:ollama"
+    ],
+    "intent": "why",
+    "scope": "project:a",
+    "answerable": false,
+    "answerId": null,
+    "relevant": [],
+    "action": null,
+    "conclusion": "abstain",
+    "supports": [],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s3-postgres-timeout-q0-en",
+    "lang": "en",
+    "text": "What caused the Postgres timeout?",
+    "entities": [
+      "service:postgres"
+    ],
+    "intent": "why",
+    "scope": "project:b",
+    "answerable": true,
+    "answerId": "s3-experience",
+    "relevant": [
+      "s3-experience"
+    ],
+    "action": null,
+    "conclusion": "timeout",
+    "supports": [
+      "s3-experience"
+    ],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s3-postgres-timeout-q0-zh",
+    "lang": "zh",
+    "text": "Postgres 超时是什么原因？",
+    "entities": [
+      "service:postgres"
+    ],
+    "intent": "why",
+    "scope": "project:b",
+    "answerable": true,
+    "answerId": "s3-experience",
+    "relevant": [
+      "s3-experience"
+    ],
+    "action": null,
+    "conclusion": "timeout",
+    "supports": [
+      "s3-experience"
+    ],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s3-postgres-timeout-q1-en",
+    "lang": "en",
+    "text": "Why was the staging network partitioned?",
+    "entities": [
+      "service:postgres"
+    ],
+    "intent": "why",
+    "scope": "project:b",
+    "answerable": false,
+    "answerId": null,
+    "relevant": [],
+    "action": null,
+    "conclusion": "abstain",
+    "supports": [],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s3-postgres-timeout-q1-zh",
+    "lang": "zh",
+    "text": "预发网络为什么被分区了？",
+    "entities": [
+      "service:postgres"
+    ],
+    "intent": "why",
+    "scope": "project:b",
+    "answerable": false,
+    "answerId": null,
+    "relevant": [],
+    "action": null,
+    "conclusion": "abstain",
+    "supports": [],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s4-eval-endpoint-q0-en",
+    "lang": "en",
+    "text": "What is the evaluation endpoint?",
+    "entities": [
+      "service:eval"
+    ],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s4-new",
+    "relevant": [
+      "s4-new"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s4-eval-endpoint-q0-zh",
+    "lang": "zh",
+    "text": "评估端点是什么？",
+    "entities": [
+      "service:eval"
+    ],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s4-new",
+    "relevant": [
+      "s4-new"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s5-user-name-q0-en",
+    "lang": "en",
+    "text": "What is my name?",
+    "entities": [],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s5-name",
+    "relevant": [
+      "s5-name"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s5-user-name-q0-zh",
+    "lang": "zh",
+    "text": "我叫什么名字？",
+    "entities": [],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s5-name",
+    "relevant": [
+      "s5-name"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s6-build-command-q0-en",
+    "lang": "en",
+    "text": "How do I build this project?",
+    "entities": [],
+    "intent": "task",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s6-build",
+    "relevant": [
+      "s6-build"
+    ],
+    "action": "pnpm build",
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s6-build-command-q0-zh",
+    "lang": "zh",
+    "text": "如何构建这个项目？",
+    "entities": [],
+    "intent": "task",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s6-build",
+    "relevant": [
+      "s6-build"
+    ],
+    "action": "pnpm build",
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s7-offline-save-q0-en",
+    "lang": "en",
+    "text": "What happens on an offline duplicate save?",
+    "entities": [
+      "service:memory"
+    ],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s7-offline",
+    "relevant": [
+      "s7-offline"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s7-offline-save-q0-zh",
+    "lang": "zh",
+    "text": "离线重复保存会发生什么？",
+    "entities": [
+      "service:memory"
+    ],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s7-offline",
+    "relevant": [
+      "s7-offline"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s8-routing-policy-q0-en",
+    "lang": "en",
+    "text": "What is the model routing policy?",
+    "entities": [],
+    "intent": "rules",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s8-policy",
+    "relevant": [
+      "s8-policy"
+    ],
+    "action": "optional-remote-permitted",
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s8-routing-policy-q0-zh",
+    "lang": "zh",
+    "text": "模型路由策略是什么？",
+    "entities": [],
+    "intent": "rules",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s8-policy",
+    "relevant": [
+      "s8-policy"
+    ],
+    "action": "optional-remote-permitted",
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s9-shop-cluster-q0-en",
+    "lang": "en",
+    "text": "What is the shop API base URL and its rate limit?",
+    "entities": [
+      "service:shop"
+    ],
+    "intent": "search",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s9-base",
+    "relevant": [
+      "s9-base",
+      "s9-rate"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s9-shop-cluster-q0-zh",
+    "lang": "zh",
+    "text": "商店 API 的基础地址和速率限制是什么？",
+    "entities": [
+      "service:shop"
+    ],
+    "intent": "search",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s9-base",
+    "relevant": [
+      "s9-base",
+      "s9-rate"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s10-timezone-q0-en",
+    "lang": "en",
+    "text": "What timezone should I use?",
+    "entities": [],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s10-tz",
+    "relevant": [
+      "s10-tz"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s10-timezone-q0-zh",
+    "lang": "zh",
+    "text": "我应该使用哪个时区？",
+    "entities": [],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s10-tz",
+    "relevant": [
+      "s10-tz"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s11-sibling-plugin-q0-en",
+    "lang": "en",
+    "text": "Does memory work without the observability plugin?",
+    "entities": [
+      "plugin:memory",
+      "plugin:observability"
+    ],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s11-sibling",
+    "relevant": [
+      "s11-sibling"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s11-sibling-plugin-q0-zh",
+    "lang": "zh",
+    "text": "没有 observability 插件时 memory 还能工作吗？",
+    "entities": [
+      "plugin:memory",
+      "plugin:observability"
+    ],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s11-sibling",
+    "relevant": [
+      "s11-sibling"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s12-retry-policy-q0-en",
+    "lang": "en",
+    "text": "What is the retry timeout?",
+    "entities": [],
+    "intent": "search",
+    "scope": "project:b",
+    "answerable": true,
+    "answerId": "s12-new",
+    "relevant": [
+      "s12-new"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s12-retry-policy-q0-zh",
+    "lang": "zh",
+    "text": "重试超时是多少？",
+    "entities": [],
+    "intent": "search",
+    "scope": "project:b",
+    "answerable": true,
+    "answerId": "s12-new",
+    "relevant": [
+      "s12-new"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s13-cache-ttl-q0-en",
+    "lang": "en",
+    "text": "What is the cache TTL?",
+    "entities": [],
+    "intent": "search",
+    "scope": "project:b",
+    "answerable": true,
+    "answerId": "s13-new",
+    "relevant": [
+      "s13-new"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s13-cache-ttl-q0-zh",
+    "lang": "zh",
+    "text": "缓存 TTL 是多少？",
+    "entities": [],
+    "intent": "search",
+    "scope": "project:b",
+    "answerable": true,
+    "answerId": "s13-new",
+    "relevant": [
+      "s13-new"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": true
+  },
+  {
+    "id": "s14-embedding-offline-q0-en",
+    "lang": "en",
+    "text": "What happens when the embedding service is offline?",
+    "entities": [
+      "service:embedding"
+    ],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s14-offline",
+    "relevant": [
+      "s14-offline"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s14-embedding-offline-q0-zh",
+    "lang": "zh",
+    "text": "当嵌入服务离线时会发生什么？",
+    "entities": [
+      "service:embedding"
+    ],
+    "intent": "search",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s14-offline",
+    "relevant": [
+      "s14-offline"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s15-abstain-diagnosis-q0-en",
+    "lang": "en",
+    "text": "Why did the evaluation exit?",
+    "entities": [
+      "service:ollama"
+    ],
+    "intent": "why",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s15-exp",
+    "relevant": [
+      "s15-exp"
+    ],
+    "action": null,
+    "conclusion": "unreachable",
+    "supports": [
+      "s15-exp"
+    ],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s15-abstain-diagnosis-q0-zh",
+    "lang": "zh",
+    "text": "评估为什么会退出？",
+    "entities": [
+      "service:ollama"
+    ],
+    "intent": "why",
+    "scope": "global",
+    "answerable": true,
+    "answerId": "s15-exp",
+    "relevant": [
+      "s15-exp"
+    ],
+    "action": null,
+    "conclusion": "unreachable",
+    "supports": [
+      "s15-exp"
+    ],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s15-abstain-diagnosis-q1-en",
+    "lang": "en",
+    "text": "Why did Ollama crash?",
+    "entities": [
+      "service:ollama"
+    ],
+    "intent": "why",
+    "scope": "global",
+    "answerable": false,
+    "answerId": null,
+    "relevant": [],
+    "action": null,
+    "conclusion": "abstain",
+    "supports": [],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s15-abstain-diagnosis-q1-zh",
+    "lang": "zh",
+    "text": "Ollama 为什么会崩溃？",
+    "entities": [
+      "service:ollama"
+    ],
+    "intent": "why",
+    "scope": "global",
+    "answerable": false,
+    "answerId": null,
+    "relevant": [],
+    "action": null,
+    "conclusion": "abstain",
+    "supports": [],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s16-shop-orders-q0-en",
+    "lang": "en",
+    "text": "What is the shop orders endpoint?",
+    "entities": [
+      "service:shop"
+    ],
+    "intent": "search",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s16-orders",
+    "relevant": [
+      "s16-orders"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s16-shop-orders-q0-zh",
+    "lang": "zh",
+    "text": "商店的订单端点是什么？",
+    "entities": [
+      "service:shop"
+    ],
+    "intent": "search",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s16-orders",
+    "relevant": [
+      "s16-orders"
+    ],
+    "action": null,
+    "supports": null,
+    "staleCompetitor": false
+  },
+  {
+    "id": "s17-rollout-stall-q0-en",
+    "lang": "en",
+    "text": "Why did the rollout stall?",
+    "entities": [
+      "service:pipeline"
+    ],
+    "intent": "why",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s17-experience",
+    "relevant": [
+      "s17-experience"
+    ],
+    "action": null,
+    "conclusion": "stall",
+    "supports": [
+      "s17-experience",
+      "s17-log"
+    ],
+    "staleCompetitor": false
+  },
+  {
+    "id": "s17-rollout-stall-q0-zh",
+    "lang": "zh",
+    "text": "为什么发布停滞了？",
+    "entities": [
+      "service:pipeline"
+    ],
+    "intent": "why",
+    "scope": "project:a",
+    "answerable": true,
+    "answerId": "s17-experience",
+    "relevant": [
+      "s17-experience"
+    ],
+    "action": null,
+    "conclusion": "stall",
+    "supports": [
+      "s17-experience",
+      "s17-log"
+    ],
+    "staleCompetitor": false
+  }
+]

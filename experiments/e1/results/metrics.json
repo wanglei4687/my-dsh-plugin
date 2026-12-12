@@ -1,0 +1,710 @@
+{
+  "baseline": {
+    "heldout": {
+      "nQueries": 28,
+      "nAnswerable": 22,
+      "nUnsupported": 6,
+      "nEvidence": 8,
+      "recallAt1": 0.9090909090909091,
+      "recallAt5": 1,
+      "taskSuccess": 0.9090909090909091,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 3.3,
+        "meanLatencyMs": 2.8285714285714287,
+        "meanScoringOps": 23.285714285714285,
+        "meanShortlistOps": 23.285714285714285,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          20,
+          22
+        ],
+        "recall5": [
+          22,
+          22
+        ],
+        "taskSuccess": [
+          20,
+          22
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          8
+        ],
+        "stale": [
+          0,
+          22
+        ],
+        "unsupported": [
+          0,
+          6
+        ]
+      }
+    },
+    "dev": {
+      "nQueries": 6,
+      "nAnswerable": 6,
+      "nUnsupported": 0,
+      "nEvidence": 0,
+      "recallAt1": 1,
+      "recallAt5": 1,
+      "taskSuccess": 1,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 1.9,
+        "meanLatencyMs": 1.9000000000000001,
+        "meanScoringOps": 14,
+        "meanShortlistOps": 14,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          6,
+          6
+        ],
+        "recall5": [
+          6,
+          6
+        ],
+        "taskSuccess": [
+          6,
+          6
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          0
+        ],
+        "stale": [
+          0,
+          6
+        ],
+        "unsupported": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "entity-lookup": {
+    "heldout": {
+      "nQueries": 28,
+      "nAnswerable": 22,
+      "nUnsupported": 6,
+      "nEvidence": 8,
+      "recallAt1": 0.6363636363636364,
+      "recallAt5": 0.6363636363636364,
+      "taskSuccess": 0.6363636363636364,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 0.9,
+        "meanLatencyMs": 0.6928571428571427,
+        "meanScoringOps": 1.9285714285714286,
+        "meanShortlistOps": 1.9285714285714286,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          14,
+          22
+        ],
+        "recall5": [
+          14,
+          22
+        ],
+        "taskSuccess": [
+          14,
+          22
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          8
+        ],
+        "stale": [
+          0,
+          22
+        ],
+        "unsupported": [
+          0,
+          6
+        ]
+      }
+    },
+    "dev": {
+      "nQueries": 6,
+      "nAnswerable": 6,
+      "nUnsupported": 0,
+      "nEvidence": 0,
+      "recallAt1": 1,
+      "recallAt5": 1,
+      "taskSuccess": 1,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 0.7,
+        "meanLatencyMs": 0.6333333333333334,
+        "meanScoringOps": 1.3333333333333333,
+        "meanShortlistOps": 1.3333333333333333,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          6,
+          6
+        ],
+        "recall5": [
+          6,
+          6
+        ],
+        "taskSuccess": [
+          6,
+          6
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          0
+        ],
+        "stale": [
+          0,
+          6
+        ],
+        "unsupported": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "onehop-evidence": {
+    "heldout": {
+      "nQueries": 28,
+      "nAnswerable": 22,
+      "nUnsupported": 6,
+      "nEvidence": 8,
+      "recallAt1": 0.9090909090909091,
+      "recallAt5": 1,
+      "taskSuccess": 0.9090909090909091,
+      "evidenceCorrectness": 0.875,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 3.5,
+        "meanLatencyMs": 3.0285714285714276,
+        "meanScoringOps": 23.285714285714285,
+        "meanShortlistOps": 23.285714285714285,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 2
+      },
+      "counts": {
+        "recall1": [
+          20,
+          22
+        ],
+        "recall5": [
+          22,
+          22
+        ],
+        "taskSuccess": [
+          20,
+          22
+        ],
+        "evidenceCorrectness": [
+          7,
+          8
+        ],
+        "hypothesisContamination": [
+          0,
+          8
+        ],
+        "stale": [
+          0,
+          22
+        ],
+        "unsupported": [
+          0,
+          6
+        ]
+      }
+    },
+    "dev": {
+      "nQueries": 6,
+      "nAnswerable": 6,
+      "nUnsupported": 0,
+      "nEvidence": 0,
+      "recallAt1": 1,
+      "recallAt5": 1,
+      "taskSuccess": 1,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 2.1,
+        "meanLatencyMs": 2.1,
+        "meanScoringOps": 14,
+        "meanShortlistOps": 14,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          6,
+          6
+        ],
+        "recall5": [
+          6,
+          6
+        ],
+        "taskSuccess": [
+          6,
+          6
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          0
+        ],
+        "stale": [
+          0,
+          6
+        ],
+        "unsupported": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "reranker": {
+    "heldout": {
+      "nQueries": 28,
+      "nAnswerable": 22,
+      "nUnsupported": 6,
+      "nEvidence": 8,
+      "recallAt1": 0.8636363636363636,
+      "recallAt5": 1,
+      "taskSuccess": 0.8636363636363636,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 6.6,
+        "meanLatencyMs": 5.935714285714285,
+        "meanScoringOps": 42,
+        "meanShortlistOps": 23.285714285714285,
+        "meanRerankOps": 18.714285714285715,
+        "invocations": 28,
+        "extraOps": 524,
+        "fallbacks": 27,
+        "fallbackRate": 0.9642857142857143
+      },
+      "counts": {
+        "recall1": [
+          19,
+          22
+        ],
+        "recall5": [
+          22,
+          22
+        ],
+        "taskSuccess": [
+          19,
+          22
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          8
+        ],
+        "stale": [
+          0,
+          22
+        ],
+        "unsupported": [
+          0,
+          6
+        ]
+      }
+    },
+    "dev": {
+      "nQueries": 6,
+      "nAnswerable": 6,
+      "nUnsupported": 0,
+      "nEvidence": 0,
+      "recallAt1": 1,
+      "recallAt5": 1,
+      "taskSuccess": 1,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 4.3,
+        "meanLatencyMs": 4.3,
+        "meanScoringOps": 28,
+        "meanShortlistOps": 14,
+        "meanRerankOps": 14,
+        "invocations": 6,
+        "extraOps": 84
+      },
+      "counts": {
+        "recall1": [
+          6,
+          6
+        ],
+        "recall5": [
+          6,
+          6
+        ],
+        "taskSuccess": [
+          6,
+          6
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          0
+        ],
+        "stale": [
+          0,
+          6
+        ],
+        "unsupported": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "summary": {
+    "heldout": {
+      "nQueries": 28,
+      "nAnswerable": 22,
+      "nUnsupported": 6,
+      "nEvidence": 8,
+      "recallAt1": 0.9090909090909091,
+      "recallAt5": 1,
+      "taskSuccess": 0.9090909090909091,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0.625,
+      "staleRate": 0.36363636363636365,
+      "unsupportedRate": 1,
+      "cost": {
+        "p95LatencyMs": 2.8,
+        "meanLatencyMs": 2.3928571428571432,
+        "meanScoringOps": 18.928571428571427,
+        "meanShortlistOps": 18.928571428571427,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          20,
+          22
+        ],
+        "recall5": [
+          22,
+          22
+        ],
+        "taskSuccess": [
+          20,
+          22
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          5,
+          8
+        ],
+        "stale": [
+          8,
+          22
+        ],
+        "unsupported": [
+          6,
+          6
+        ]
+      }
+    },
+    "dev": {
+      "nQueries": 6,
+      "nAnswerable": 6,
+      "nUnsupported": 0,
+      "nEvidence": 0,
+      "recallAt1": 1,
+      "recallAt5": 1,
+      "taskSuccess": 1,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0.3333333333333333,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 1.7,
+        "meanLatencyMs": 1.7,
+        "meanScoringOps": 12,
+        "meanShortlistOps": 12,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          6,
+          6
+        ],
+        "recall5": [
+          6,
+          6
+        ],
+        "taskSuccess": [
+          6,
+          6
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          0
+        ],
+        "stale": [
+          2,
+          6
+        ],
+        "unsupported": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "hit-locality": {
+    "heldout": {
+      "nQueries": 28,
+      "nAnswerable": 22,
+      "nUnsupported": 6,
+      "nEvidence": 8,
+      "recallAt1": 0.8181818181818182,
+      "recallAt5": 1,
+      "taskSuccess": 0.8181818181818182,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0.045454545454545456,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 3.3,
+        "meanLatencyMs": 2.8285714285714287,
+        "meanScoringOps": 23.285714285714285,
+        "meanShortlistOps": 23.285714285714285,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          18,
+          22
+        ],
+        "recall5": [
+          22,
+          22
+        ],
+        "taskSuccess": [
+          18,
+          22
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          8
+        ],
+        "stale": [
+          1,
+          22
+        ],
+        "unsupported": [
+          0,
+          6
+        ]
+      }
+    },
+    "dev": {
+      "nQueries": 6,
+      "nAnswerable": 6,
+      "nUnsupported": 0,
+      "nEvidence": 0,
+      "recallAt1": 0.6666666666666666,
+      "recallAt5": 1,
+      "taskSuccess": 0.6666666666666666,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0.3333333333333333,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 1.9,
+        "meanLatencyMs": 1.9000000000000001,
+        "meanScoringOps": 14,
+        "meanShortlistOps": 14,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          4,
+          6
+        ],
+        "recall5": [
+          6,
+          6
+        ],
+        "taskSuccess": [
+          4,
+          6
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          0
+        ],
+        "stale": [
+          2,
+          6
+        ],
+        "unsupported": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "evidence-position": {
+    "heldout": {
+      "nQueries": 28,
+      "nAnswerable": 22,
+      "nUnsupported": 6,
+      "nEvidence": 8,
+      "recallAt1": 0.9090909090909091,
+      "recallAt5": 1,
+      "taskSuccess": 0.9090909090909091,
+      "evidenceCorrectness": 0,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 3.3,
+        "meanLatencyMs": 2.8285714285714287,
+        "meanScoringOps": 23.285714285714285,
+        "meanShortlistOps": 23.285714285714285,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          20,
+          22
+        ],
+        "recall5": [
+          22,
+          22
+        ],
+        "taskSuccess": [
+          20,
+          22
+        ],
+        "evidenceCorrectness": [
+          0,
+          8
+        ],
+        "hypothesisContamination": [
+          0,
+          8
+        ],
+        "stale": [
+          0,
+          22
+        ],
+        "unsupported": [
+          0,
+          6
+        ]
+      }
+    },
+    "dev": {
+      "nQueries": 6,
+      "nAnswerable": 6,
+      "nUnsupported": 0,
+      "nEvidence": 0,
+      "recallAt1": 1,
+      "recallAt5": 1,
+      "taskSuccess": 1,
+      "evidenceCorrectness": null,
+      "hypothesisContamination": 0,
+      "staleRate": 0,
+      "unsupportedRate": 0,
+      "cost": {
+        "p95LatencyMs": 1.9,
+        "meanLatencyMs": 1.9000000000000001,
+        "meanScoringOps": 14,
+        "meanShortlistOps": 14,
+        "meanRerankOps": 0,
+        "invocations": 0,
+        "extraOps": 0
+      },
+      "counts": {
+        "recall1": [
+          6,
+          6
+        ],
+        "recall5": [
+          6,
+          6
+        ],
+        "taskSuccess": [
+          6,
+          6
+        ],
+        "evidenceCorrectness": null,
+        "hypothesisContamination": [
+          0,
+          0
+        ],
+        "stale": [
+          0,
+          6
+        ],
+        "unsupported": [
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

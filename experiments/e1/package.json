@@ -1,0 +1,11 @@
+{
+  "name": "e1-offline-eval",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "E1 offline experimental evaluation of four optional memory-improvement treatments against one baseline (synthetic, deterministic, dependency-free).",
+  "scripts": {
+    "reproduce": "node run.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}
