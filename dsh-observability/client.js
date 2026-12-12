@@ -1103,7 +1103,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
     }
 
     // ---- workflow trace UI (Traces tab: list P3 + detail tree/drawer P5) ----
-    // Geometry follows docs/ui/workflow-trace-ui-design.html §1: 14px currentColor
+    // Trace icons use 14px currentColor
     // line icons (viewBox 24, stroke 1.8, round caps/joins); read API shapes
     // follow docs/trace-contract.md §8. No icon font, no new dependencies.
     const traceSpanOrder = (a,b) => (a.startedMs ?? 0)-(b.startedMs ?? 0) ||

@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-dev
-description: Develop, debug, review and verify my-dsh-plugin Memory, Model Routing and Observability changes, including Desktop registration failures, routing decisions, workflow telemetry and release checks. Use for this repository's DSH plugins and improvement plan.
+description: Develop, debug, review and verify my-dsh-plugin Memory, Model Routing and Observability changes, including Desktop registration failures, routing decisions, workflow telemetry and release checks. Use for this repository's DSH plugins.
 ---
 
 # DSH plugin development
@@ -17,7 +17,7 @@ Read the root AGENTS.md. Work from the repository root. Use the smallest verific
 | UI | Affected client.js and scripts/ui/shared-ui-kit.js | Verify visible state after 401/403 and stale requests, keyboard focus, translation keys and request volume |
 | Cross-plugin change | docs/trace-contract.md and docs/plugins/workflow-governance.md | Compare producer and consumer versions, test missing siblings and disabled or throwing services |
 
-Reproduce a defect before editing when feasible. Keep a regression that fails for the original reason. Verify public entry points and error paths. Update the corresponding guide with changed behavior. For significant UI changes record real observations separately from prototype or VM results in docs/ui/plugin-information-validation-log.md.
+Reproduce a defect before editing when feasible. Keep a regression that fails for the original reason. Verify public entry points and error paths. Update the corresponding guide with changed behavior. For UI changes follow the [Desktop acceptance checks](../../../docs/development.md#desktop-and-ui-acceptance). Report live observations separately from automated checks.
 
 ## Run checks
 
@@ -46,6 +46,6 @@ For Memory, tool registration runs before web route registration. Desktop reject
 
 ## Coordinate long work
 
-Follow docs/plugin-improvement-prompt.md when executing the full plan. Use direct lead delegation only when authorized and available. Assign disjoint file ownership and keep independent review separate from implementation. When DSH routing is available, select for each new dispatch, pass a stable workId, use the returned provider, model and descriptionPrefix, and verify the child actually ran. A null route stops that dispatch. Check configured, requested and inherited locality before retrying. Local tests alone do not require local inference.
+Keep the requested scope, a stable work ID and a short record of verified progress. Avoid retrying unchanged failures. Use direct lead delegation only when authorized and available. Assign disjoint file ownership and keep independent review separate from implementation. When DSH routing is available, select for each new dispatch, pass a stable workId, use the returned provider, model and descriptionPrefix, and verify the child actually ran. A null route stops that dispatch. Check configured, requested and inherited locality before retrying. Local tests alone do not require local inference.
 
 Use workflow_status at phase boundaries if available. On warnings check repeats, budget and prior work before continuing. Respect autoSave and autoRecall when using workflow_checkpoint. Use a project ledger when tools or writes are unavailable. Record affected files, passed and failed checks, blockers and next action. On resume compare the ledger with the working tree and revalidate pending work. A completed turn does not prove acceptance.

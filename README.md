@@ -84,41 +84,7 @@ See [Workflow governance](docs/plugins/workflow-governance.md) for execution bud
 
 ### 3. @local/dsh-plugin-memory
 
-**Description**: Local memory system based on SQLite + sqlite-vec, supporting FTS5 hybrid search, Ollama embedding vectors, and archiving capabilities.
-
-**Features**:
-- **Global and Project Scopes**: Personal preferences saved in `global`, repository conventions and project decisions saved in `project`
-- **Hybrid Retrieval**: By default uses RRF to merge FTS5 BM25 and vector cosine ranking
-- **Tools**:
-  - `memory_save`: Save durable facts (user preferences, personal info, project conventions, etc.)
-  - `memory_search`: Find memories using hybrid/semantic/keyword retrieval
-  - `memory_update`: Correct existing memory content
-  - `memory_delete`: Delete memories
-  - `memory_archive` / `memory_restore`: Manage archiving and restoration
-- **Status Monitoring**: Memory Status displays database, extension, model binding, and recent vector call status
-
-**Usage**:
-- In sessions, agents automatically call these tools to remember important information and retrieve historical memories
-- When manually saving memories, ensure content is self-contained and meaningful (1-512 characters)
-- Add up to 8 tags per memory (each 1-32 characters)
-- Write tools (`memory_save`, `memory_update`, `memory_delete`, `memory_archive`, `memory_restore`) require an explicit `trigger` (`explicit` for a direct user request, `automatic` for agent-initiated capture); omitting it fails the call instead of writing silently, so memories are only saved on a clear request
-
-**Configuration Options**:
-| Field | Default | Description |
-|---|---|---|
-| `databasePath` | `"~/Library/Application Support/dsh-memory/memory.sqlite3"` | SQLite database file path |
-| `embedding.baseUrl` | `http://127.0.0.1:11434/v1` | Ollama-compatible embedding service endpoint |
-| `embedding.model` | `qwen3-embedding:0.6b` | Embedding model name to use |
-| `embedding.dimensions` | `1024` | Vector dimensions |
-| `enabled` | `true` | Enable the memory plugin tools |
-| `autoSave` | `false` | Allow `automatic` writes (agent-initiated, without an explicit user request) |
-| `autoRecall` | `true` | Allow `automatic` searches |
-
-**Required Services**:
-- Running Ollama service (default `http://127.0.0.1:11434`)
-- `qwen3-embedding:0.6b` model installed
-
----
+Save project decisions and preferences, pin durable rules and inspect recalled evidence. The [Memory guide](docs/plugins/memory.md) covers visibility, storage, manual and automatic actions, history and troubleshooting.
 
 ### 4. billion-context
 
@@ -140,48 +106,11 @@ See [Workflow governance](docs/plugins/workflow-governance.md) for execution bud
 
 ### 5. @local/dsh-model-routing
 
-**Description**: Policy-based subagent model selection with routing telemetry. Records every delegation recommendation and the model actually used, so the candidate table can be tuned against real outcomes.
-
-**Features**:
-- **Candidate table** (`routes`): declarative `provider`/`model`/`tier`/capability entries
-- **Delegation V2 shadow** (`engineVersion: v2-shadow`): returns the V1 delegation recommendation while recording the V2 candidate comparison; `v2-active` enables V2 only for opted-in task classes
-- **Stream shadow** (`shadow: true`): a separate auxiliary-stream control that records the hypothetical route without switching the original stream's model
-- **Task-tier mapping**: `retrieval`/`format`/`summary` → `cheap`, `edit` → `mid`, `plan`/`review`/`unknown` → `frontier`
-- **Delegation trace**: `delegation-recommendation → delegation-start → delegation-turn` rows link the suggested model to the child session's actual model
-- **Routing page**: shows the current `policyId`, loaded candidates, and host subagent-model authorization status (marked as bypassed when `respectHostAuthorization: false`)
-
-**Configuration Options**:
-| Field | Default | Description |
-|---|---|---|
-| `routes` | `[]` | Candidate models: `{ provider, model, tier, tools?, images?, local?, contextWindow?, description? }` |
-| `engineVersion` | `v2-shadow` in the bundle; `v1` without a configured value | Delegation selector mode; shadow returns V1 and records V2, active uses V2 for opted-in tasks |
-| `shadow` | `true` | Auxiliary stream shadow only; do not confuse with delegation V2 shadow |
-| `localOnly` | `false` | Only route to local models |
-| `jev` | `false` | Judgment-of-efficiency-based variance (currently unused) |
-| `respectHostAuthorization` | `true` | `false` = selector uses only the configured routes (single-point configuration); `true` = intersect with the host subagent-model allow-list |
-| `databasePath` | `~/.dsh/dsh-model-routing/routing.sqlite3` | SQLite routing-event log |
-
----
+Call `select_subagent_model` before dispatch. The bundled shadow configuration returns a V1 recommendation and records a V2 comparison. See [Model Routing](docs/plugins/model-routing.md) for task bindings, locality checks, feedback and replay.
 
 ### 6. @local/dsh-observability
 
-**Description**: Local session diagnostics. Observes the durable session event feed and records a whitelisted scalar subset of turn/step/model/tool/error/subagent telemetry into a local SQLite database (WAL mode, `node:sqlite`).
-
-**Features**:
-- Owner-only HTTP routes: `GET /observability/overview` (turn/attempt/token/cost/latency stats), `GET /observability/timeline` (per-session span timeline with cross-span links), `GET /observability/status` (writer queue/drop/retention)
-- Cost estimation from configured `pricing` rates when the provider reports no explicit charge
-
-**Configuration Options**:
-| Field | Default | Description |
-|---|---|---|
-| `enabled` | `true` | Disable the whole plugin with `false` |
-| `databasePath` | `~/.dsh/dsh-observability/observability.sqlite3` | SQLite path |
-| `retentionDays` | `30` | Completed-turn retention |
-| `pricing` | pre-filled (see below) | Per-1M-token rates: `{ provider, model, currency, effectiveFrom, input, output, cacheRead?, cacheWrite? }` |
-
-The bundled patch ships one configured `pricing` entry, effective `2026-12-06` (USD per 1M tokens): `deepseek-official/deepseek-v4-pro` (input `1.32`, cache read `0.044`, output `3.96`). The unused legacy Kimi entry has been removed. Other models, including Kimi K3.1, have no bundled price estimate; cost remains unknown unless a provider-reported charge is available. See [Observability details](./dsh-observability/README.md#configured-pricing).
-
----
+Inspect session usage, costs, retries and child activity in Desktop. See [Observability](docs/plugins/observability.md) for capture settings and [Workflow governance](docs/plugins/workflow-governance.md) for budgets and recovery.
 
 ## Official Experimental Plugins
 
@@ -239,10 +168,7 @@ plugin_manager({
 
 ## Development Notes
 
-- All local plugins follow the DSH 0.2.3-alpha.2 plugin protocol
-- Plugins are installed and configured via `cordis.patch.yml` configuration files
-- Each plugin has its own `package.json` and source code structure
-- See the [documentation index](docs/README.md) for regression commands.
+Start with the [handbook](docs/README.md) and [development and verification guide](docs/development.md). Check the effective Desktop profile against the package bundle before diagnosing a missing tool or route.
 
 ## Reference Documentation
 

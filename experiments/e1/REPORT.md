@@ -1,7 +1,6 @@
 # E1 Offline Experimental Evaluation Report
 
-**Scope:** offline evaluation of the four primary memory-retrieval treatments named in
-`docs/plugin-improvement-plan.md:132` — **entity lookup, one-hop evidence, local reranker,
+**Scope:** offline evaluation of the four primary memory-retrieval treatments — **entity lookup, one-hop evidence, local reranker,
 background summarization** — each measured **separately** against a single shared lexical
 baseline. Two further ablations (**hit-locality prior, evidence-position routing**) are reported
 separately and are **not** part of the primary matrix. No treatment is stacked, and none is

@@ -1,6 +1,6 @@
 // E1 orchestrator: build the synthetic dataset, split it, and evaluate each of
 // the four PRIMARY treatments separately against the same baseline, plus two
-// EXTRA ablations. Primary (docs/plugin-improvement-plan.md:132): entity lookup,
+// EXTRA ablations. Primary: entity lookup,
 // one-hop evidence, local reranker, background summary. Extra ablations:
 // hit-locality prior, evidence-position routing.
 

@@ -2,6 +2,8 @@
 
 ## Inspect a run
 
+Call `workflow_status` with `{}` from the lead session. Check `available`, `truncated` and `limitedHistory` first. Compare workflow `signals` with `lead`, `activeChildren` and `childrenAtRisk`. If `inspectLoops` is true, inspect the repeated calls before retrying. If `pauseDelegation` is true, review the exhausted budget before launching more children. A `checkpoint` suggestion still requires a separate save operation.
+
 Open Observability → Sessions and select the lead session. The first unfiltered page shows a bilingual workflow panel above the timeline. Clear the model and format filters to restore it. The panel covers all retained dates for that session and its direct children. Each child row opens its session. It shares the existing owner-only timeline request. It does not require Workflow Trace.
 
 - Attempts include interrupted model attempts. Completed responses, retry starts, selection calls, valid recommendations, dispatch requests, actual child sessions and messages are separate counts. Messages alone cannot prove agent reuse.
@@ -32,7 +34,7 @@ execution:
   budget: { warningRatio: 0.75, criticalRatio: 0.90 }
 ```
 
-Warnings start at 75%, critical signals at 90% and limit signals at 100%. Context has its own thresholds. Check `workflow_status` with an empty object during a long run. It reads only the calling session and direct children. The agent receives aggregate signals without session IDs, prompts or tool arguments. Check for incomplete coverage before acting. A limit suggests pausing further delegation. The lead remains responsible for decisions. No automatic cancellation, compaction, billing cap or agent replacement is installed.
+Warnings start at 75%, critical signals at 90% and limit signals at 100%. Context has its own thresholds. It reads only the calling session and direct children. The agent receives aggregate signals without session IDs, prompts or tool arguments. Check for incomplete coverage before acting. A limit suggests pausing further delegation. The lead remains responsible for decisions. No automatic cancellation, compaction, billing cap or agent replacement is installed.
 
 ## Resume a task
 

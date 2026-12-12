@@ -5,7 +5,7 @@ Use the project skill [dsh-plugin-dev](.dsh/skills/dsh-plugin-dev/SKILL.md) for 
 ## Start with the working tree
 
 - Check `git status --short`, the relevant diff and untracked files. Preserve unrelated work. Follow narrower instructions in subprojects, especially `dsh-context/AGENTS.md`. Treat a local `deepseek-harness/` checkout as a reference.
-- Read the relevant guide under `docs/plugins/` and the affected entry point and tests. Use `docs/plugin-improvement-plan.md` for plan work and `docs/plugin-improvement-execution.md` for prior evidence. Recheck historical claims before resuming.
+- Read the relevant guide under `docs/plugins/` and the affected entry point and tests. Use the [development guide](docs/development.md) for verification and Desktop acceptance. Recheck prior findings against the current tree.
 - Use English for repository documentation. Match the user's language for progress and results. Keep English and Chinese UI text synchronized.
 
 ## Keep the plugins independently usable

@@ -38,25 +38,7 @@ per million tokens, effective `2026-12-06`:
 |---|---|---|---|---|
 | `deepseek-official` | `deepseek-v4-pro` | 1.32 | 0.044 | 3.96 |
 
-The unused legacy Kimi pricing entry has been removed. Kimi K3.1 Pro and
-Kimi K3.1 Pro HighSpeed remain configured as routing candidates; no replacement
-prices are assumed. Calls without a matching price entry or provider-reported
-charge retain unknown cost.
-
-`cacheWrite` is omitted, so it falls back to the input rate. Estimates are
-labeled with `source: "estimate"` and are kept separate from provider-reported
-charges. Existing rows are not retroactively re-estimated: cost is attached only
-when a model span is written.
-
-Known approximations:
-
-- **DeepSeek peak/off-peak.** `deepseek-v4-pro` bills peak and off-peak
-  separately (off-peak is half of peak; peak is UTC Mon–Fri 01:00–04:00 and
-  06:00–10:00 excluding Chinese public holidays). The flat `pricing` schema
-  stores only one rate, so the configured numbers are the **peak** rates — a
-  conservative upper bound that over-counts off-peak usage by up to 2×.
-
-Source: [DeepSeek Models & Pricing](https://api-docs.deepseek.com/quick_start/pricing/).
+See the [Observability guide](../docs/plugins/observability.md) for pricing coverage, estimates, workflow diagnostics and owner routes. The configured values are local estimates and can differ from billed charges.
 
 ## Workflow Trace (Traces tab)
 

@@ -14,6 +14,23 @@ The independent `shadow` boolean controls stream observation. `routeAuxiliary` e
 
 ## From delegation to recommendation
 
+For example, call `select_subagent_model` with these arguments for an authorized code change. Use a short, non-sensitive summary.
+
+```json
+{
+  "workId": "M1",
+  "task": "edit",
+  "editScope": "complex",
+  "summary": "Add regression coverage for checkpoint conflicts",
+  "tokens": 48000,
+  "tools": true,
+  "images": false,
+  "localOnly": false
+}
+```
+
+Selection returns a recommendation. The lead must still dispatch the child through the host with the returned provider, model and `descriptionPrefix`. Stop if `route` is null. Keep the work ID stable across related attempts and select again before each new dispatch. Use [workflow advice](workflow-governance.md) to check for existing work.
+
 1. Validate the tool arguments. The caller provides a task, a summary (1–2,000 characters), a positive combined input/output token budget and boolean tool, image and locality requirements. An active request can additionally require structured output, an exact endpoint and a per-request USD ceiling.
 2. Inherit the parent locality policy. With `respectHostAuthorization: true`, intersect configured endpoints with the current host allowlist. In single-point mode the configured routes form the allowlist. **Disabled routes are excluded first** — `routes[].enabled === false` is checked before locality and before any adapter metadata lookup, so a disabled endpoint never reaches the main path, a strategy candidate, an eligible pool fallback, an auxiliary retry or a locality check. Omitted `enabled` defaults to `true`; a present value must be an explicit boolean. Then check locality, resolve each remaining eligible endpoint once, intersect runtime and configured context limits, check mandatory capabilities and record the first rejection. Explicitly denied image support takes precedence.
 3. Derive the task profile. The caller's task is authoritative unless it is `unknown`. Active V2 uses the inferred task to look up fixed model assignments and report pin status. Shadow mode retains the original V1 assignment. Bilingual summary rules, a supplied role and a continuation of the last decision in the same session/project can refine an unknown task. Explicit edit scope takes precedence over summary scope. The profile records secondary tasks, domain, risk, complexity, rule identifiers, confidence and inherited requirements.
@@ -63,14 +80,14 @@ For known values, cost efficiency is `100 / (1 + estimatedUsd / 0.05)`, and late
 
 | Setting | Default and behavior |
 | --- | --- |
-| `v2.activeTasks` | Omitted enables all tasks in active mode. An empty list keeps every task on the shadow path. Explicit hard V2 tool arguments require an active task. |
+| `v2.activeTasks` | Omitted enables all tasks in active mode. The gate checks the submitted task before inference, so include `unknown` to activate inferred assignments. An empty list keeps every task on the shadow path. Explicit hard V2 tool arguments require an active task. |
 | `v2.thresholds`, `v2.weights` | Optional per-complexity overrides. A custom component mix must specify all five dimensions and sum to 100. |
 | `v2.maxCostUsd` | Optional ceiling per V2 proposal. Configure prices and supply token splits to use it. |
 | `v2.cooldownMs` | 60,000. A latest observed HTTP 429 or 5xx cools down the exact endpoint. A later successful observation clears the condition. |
 | `v2.semantic`, `semanticModel`, `semanticTimeoutMs` | Disabled, `typesafe/jev-1.14`, 3,000 ms. The maximum configured request timeout is 5,000 ms. The model must support the Decisions choice contract. |
 | `v2.learning`, `minSamples`, `halfLifeDays` | Disabled, 5, 30. Uses deduplicated owner verdicts for the same executed endpoint, model revision and task. |
 | `v2.escalation` | Disabled. A subsequent same-task delegation after verified rework uses at least the high quality floor and excludes the prior executed endpoint for unpinned candidates. It does not spawn a retry or replay a tool call. |
-| `taskModel` | Task → legacy pin (`provider/model` or `{ provider, model }`) or a strategy object `{ candidates, strategy: priority|ranked, fallback: eligible|none }`. See "Task binding strategies". |
+| `taskModel` | Task → legacy pin (`provider/model` or `{ provider, model }`) or a strategy object `{ candidates, strategy, fallback }`. See [task binding strategies](#task-binding-strategies). |
 | `editModels` | `routine`/`complex` → legacy pin (V2 soft preference) or a strategy object (hard constraint in V2). A fixed `taskModel.edit` always wins and skips `editScope` inference. |
 | `routes[].enabled` | Omitted → `true`; a present value must be an explicit boolean. `false` excludes the route before any metadata lookup, everywhere. |
 | Route profile | Optional `canonicalModel`, `revision`, `capabilities`, `pricing`, `structuredOutput`, `roles`, `projects`. Change `revision` when the served model changes. Unversioned endpoints share the revision label `default`. |
@@ -101,7 +118,7 @@ changing the binding. A null recommendation stops that delegation.
 3. Have the lead call the selector directly for each child. Pass the returned pair unchanged. Start the native description with the exact `descriptionPrefix`, one space and the task label. Preserve the original audit store across restarts. Never fabricate markers or relabel remote endpoints.
 4. If locality permits remote inference, inspect the effective edit binding, disabled endpoints, host authorization, tools, image support, context and budget. Distinguish a null recommendation from a later host refusal. Retry only after a relevant change with a fresh selection.
 
-The [R2 diagnostic contract](../plugin-improvement-plan.md#r2-locality-diagnostics) is proposed. Older clients may only expose a reason and partial decision evidence. Use the [execution prompt](../plugin-improvement-prompt.md) for this project's lead-only dispatch workflow.
+Read `diagnostics` (also returned as `executionState`). Compare `inputTask` with `task` and `editScope`, then check `engine`, `binding`, `candidates.total`, `candidates.eligible` and `candidates.excluded`. Inspect `locality.configured`, `requested`, `inherited`, `effective` and `inheritanceReason` together. Missing legacy fields are unknown. In shadow mode the V2 comparison can exclude a candidate selected by V1.
 
 ### Updating task assignments
 
@@ -116,8 +133,7 @@ The shipped configuration includes priority candidates for `plan` and
 `design`, ranked candidates for `debug` and complex `edit`, and priority
 candidates for routine `edit`. `design` uses `fallback: none`. Under the
 shipped V2 shadow mode, V1 still selects in configured order. The V2 ranking
-is recorded separately for comparison. See the [archived proposal](../archive/multi-model-routing-proposal.md)
-for the original examples and the bundle for current candidates and weights.
+is recorded separately for comparison.
 
 ## Execution, feedback and replay
 
@@ -135,9 +151,11 @@ The estimator examines recent feedback (up to 256 latest verdict events) and up 
 
 Replay runs offline against saved eligibility, profile, scoring inputs, timestamp and historical facts. New records carry `schemaVersion: 2` and a complete replay input (the full base-eligible pool, the normalized task binding, profile, facts, settings and timestamp) that the `recorded`/`learn`/`static` variants all feed through the same pure V2 selector. Records without `schemaVersion` keep the legacy single-pin `rank` path and are not re-interpreted by guessing at fields. A changed suggestion is a policy difference. Only execution and independent feedback can establish better output quality.
 
+From the repository root, set `ROUTING_REVIEW_DB` to a disposable, consistent snapshot of the routing database.
+
 ```sh
-npm run replay -- "$HOME/.dsh/dsh-model-routing/routing.sqlite3" recorded
-npm run replay -- "$HOME/.dsh/dsh-model-routing/routing.sqlite3" learn
+npm --prefix dsh-model-routing run replay -- "$ROUTING_REVIEW_DB" recorded
+npm --prefix dsh-model-routing run replay -- "$ROUTING_REVIEW_DB" learn
 ```
 
 ## Trace push
@@ -170,22 +188,6 @@ Run `npm test` from the plugin directory. Tests exercise V1 compatibility, shado
 Run `node benchmark.js` for a local 20-candidate benchmark. It warms up the registered selector for 50 calls and times 1,000 decisions, including metadata lookup against a mock adapter and writes to a temporary SQLite database. It also reports pure scoring time and isolated insertion of representative event payloads into another temporary database. These measurements exclude model generation, provider network latency and Desktop rendering.
 
 For Desktop acceptance, start in V2 shadow, delegate both pinned and unpinned tasks, then expand their decisions in Routing. Compare the child configuration with the reported execution after completion. Mark an outcome, inspect the sample count, replay it, and opt into active mode for specific tasks. Keep representative Chinese and English tasks with independently judged acceptable results to evaluate quality separately from deterministic routing regression tests.
-
-### Local verification on 2026-12-08
-
-At the 2026-12-08 baseline on macOS arm64, all 80 tests passed under both Node 26.14.0 and the Node 24.22.3 runtime bundled with DeepSeek Harness 0.2.3-alpha.2. One test exercises 100 combinations of ten English/Chinese task summaries and ten candidate/constraint scenarios. That baseline's shipped profile regression checked Flash for a README typo and Pro for a cross-module rollback change. Mock adapters supplied availability in these tests.
-
-| Bundled Node benchmark, 20 candidates, 1,000 measured decisions | P50 | P95 |
-| --- | ---: | ---: |
-| Pure ranking | 0.010 ms | 0.015 ms |
-| Isolated SQLite insert | 0.092 ms | 0.121 ms |
-| Registered selector including SQLite and mock adapter resolution | 0.361 ms | 0.448 ms |
-
-Desktop's bundled source was checked for the child descriptor fields, message model source, finish reasons and disjoint token counters. The verification did not install a new Desktop bundle, run a paid classifier request or evaluate the quality of generated answers.
-
-### Multi-model verification on 2026-12-09
-
-After the multi-model implementation and audit fixes, `npm test` passed 122/122 tests under Node 26.5.0 and `git diff --check` passed. A real YAML parser loaded the shipped patch and the existing `validateConfig` and `validateV2` validators accepted it; all six routes explicitly set `enabled: true`. The shipped profile regression now distinguishes V1/shadow list-order selection (Flash for routine edit, Pro for complex edit) from the default complex V2 ranked comparison (GPT). The audit regressions cover legacy pin pool-out, actual versus configured strategy, real candidate exclusions, old records and replay. These checks still use mock adapters and a temporary SQLite database; they do not constitute Desktop hot-load, visual DOM rendering or live provider verification.
 
 ## Task target parsing
 

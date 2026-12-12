@@ -41,7 +41,7 @@ For all controls, scoring weights, execution evidence, adaptive feedback and rep
 
 ## Install and configure
 
-Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundled V1 baseline fixes planning to Kimi K3.1 Pro and review and unknown tasks to DeepSeek V4 Pro. For edits it prefers DeepSeek Flash for routine changes and DeepSeek V4 Pro for complex changes.
+Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundle runs V2 in shadow mode. V1 selects in configured order. See the [routing guide](../docs/plugins/model-routing.md) for the effective bindings and fallback policy.
 
 The bundled assignments use the following initial policy.
 
@@ -54,7 +54,7 @@ The bundled assignments use the following initial policy.
 | Debug, vision | GPT-6.2 Sol |
 | Summary | Kimi K3.1 Pro HighSpeed |
 
-All six routes carry editable capability scores under revision `allocation-2026-12-09`. These scores express initial task allocation preferences. They require calibration against your own outcomes. Kimi Pro and HighSpeed share quality scores, with endpoint latency measured separately. Prices are taken from declared metadata or explicit configuration. The bundle uses shadow mode, so the table's explicit task pins and edit preferences determine returned recommendations. V2 comparisons use the new profiles and weights. In active mode, a classified unknown task uses the inferred task's pin, including design.
+All six routes carry editable capability scores under revision `allocation-2026-12-09`. These scores express initial task allocation preferences. They require calibration against your own outcomes. Kimi Pro and HighSpeed share quality scores, with endpoint latency measured separately. Prices are taken from declared metadata or explicit configuration. The bundle uses shadow mode, so the table shows the first choice before eligibility checks and fallback. V2 comparisons use the new profiles and weights. In active mode, a classified unknown task uses the inferred task's pin, including design.
 
 Design has a dedicated quality dimension. Pass `task: design` for visual and interaction design, and `images: true` when the child needs screenshots. A `designer` role also supports classification of unknown tasks. Review signals take precedence over design signals, and an explicit task always takes precedence over summary classification.
 

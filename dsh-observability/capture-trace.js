@@ -1,4 +1,4 @@
-// Workflow Trace — host capture, contract v1 (docs/trace-contract.md).
+// Workflow Trace — v1 capture and v1/v2 validation (docs/trace-contract.md).
 //
 // The host only exposes SessionEvent types (turn/start, assistant/message,
 // tool/call, ...) through `session/event`; there are no top-level turn events.
@@ -61,7 +61,7 @@ export const V2_KIND_SPAN = {
   'context.selected': ['context.selection'],
   'delivery.verified': ['delivery.verified'],
 }
-// design §7 / contract §5, verbatim.
+// See the event allowlist in docs/trace-contract.md.
 const DENY = new Set(['prompt', 'arguments', 'content', 'preview', 'message', 'messages', 'text',
   'systemprompt', 'response', 'body', 'headers', 'task', 'summary', 'apikey', 'key', 'secret',
   'token', 'command', 'commandline', 'env', 'environment'])

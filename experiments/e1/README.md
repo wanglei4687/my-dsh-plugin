@@ -1,7 +1,7 @@
 # E1 Offline Experimental Evaluation
 
 Deterministic, dependency-free offline evaluation of the four **primary** memory-improvement
-treatments from `docs/plugin-improvement-plan.md:132` — **entity lookup, one-hop evidence, local
+treatments — **entity lookup, one-hop evidence, local
 reranker, background summarization** — each compared **separately** against one shared lexical
 baseline. Two extra ablations (hit-locality prior, evidence-position routing) are reported
 separately and are **not** primary.
