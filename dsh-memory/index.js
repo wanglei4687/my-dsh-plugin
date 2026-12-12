@@ -1,3 +1,4 @@
+import { checkpointTool } from './checkpoints.js'
 import { openStore } from './storage-sqlite.js'
 import chineseLocale from './locale/zh.json' with { type: 'json' }
 import { homedir } from 'node:os'
@@ -87,6 +88,34 @@ function cplen(s) {
   return n
 }
 
+// ---------- M4 pinned-rule dynamic context ----------
+
+export const PINNED_RULES_LIMIT = 8
+export const PINNED_RULES_CODEPOINTS = 1024
+
+// Render a bounded, deterministic block of pinned key/value rules. `rows` are
+// already sorted project-first, then key, then stable id (see storage.pinnedRules).
+// Whole rules are dropped at the budget boundary; the omitted count is exposed.
+export function renderPinnedRulesBlock(rows, { limit = PINNED_RULES_LIMIT, budget = PINNED_RULES_CODEPOINTS } = {}) {
+  const header = 'Pinned project rules — your current request takes priority:'
+  let text = header
+  let delivered = 0
+  for (const r of rows) {
+    if (delivered >= limit) break
+    const scopeTag = r.scope === 'project' ? 'project' : 'global'
+    const line = `\n- ${r.recordKey} = ${r.recordValue} (#${r.id}, ${scopeTag})`
+    if (cplen(text + line) > budget) break
+    text += line
+    delivered++
+  }
+  const omitted = rows.length - delivered
+  if (omitted > 0) {
+    const tail = `\n(${omitted} more rule${omitted === 1 ? '' : 's'} omitted)`
+    if (cplen(text + tail) <= budget) text += tail
+  }
+  return { text: delivered === 0 ? '' : text, delivered, omitted }
+}
+
 function expiration(days) {
   if (days === undefined) return null
   if (!Number.isSafeInteger(days) || days < 1 || days > 36500) throw new Error('ttlDays must be an integer from 1 to 36500')
@@ -159,6 +188,183 @@ function normalizeSearch(args = {}) {
   return { query, limit, minScore, scope }
 }
 
+// Canonicalize a docs.language value to 'en' | 'zh' | null.
+export function canonicalLanguage(v) {
+  if (v == null || typeof v !== 'string') return null
+  const s = v.trim().toLowerCase()
+  if (s === 'en' || s === 'english' || s === '英文') return 'en'
+  if (s === 'zh' || s === 'chinese' || s === '中文' || s === 'zh-cn' || s === 'zh-tw') return 'zh'
+  return null
+}
+
+// Request language detection: a material share of CJK ideographs/kana classifies
+// as zh, otherwise en. A request-scoped heuristic, not a UI locale.
+export function detectLanguage(text) {
+  const s = typeof text === 'string' ? text : ''
+  let cjk = 0, total = 0
+  for (const ch of s) {
+    const cp = ch.codePointAt(0)
+    const isCjk = (cp >= 0x4e00 && cp <= 0x9fff) || (cp >= 0x3400 && cp <= 0x4dbf) ||
+      (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0x3040 && cp <= 0x30ff)
+    if (isCjk) cjk++
+    if (!/\s/.test(ch)) total++
+  }
+  return total > 0 && cjk / total >= 0.1 ? 'zh' : 'en'
+}
+
+// v4 directive language precedence: explicit current host message → same-scope
+// pinned rule → request language detection → default.
+export function resolveDirectiveLanguage({ explicit = null, pinned = null, request = null, fallback = 'en' } = {}) {
+  for (const v of [explicit, pinned, request]) {
+    const lang = canonicalLanguage(v)
+    if (lang) return lang
+  }
+  return canonicalLanguage(fallback) ?? 'en'
+}
+
+// Parse an ISO-8601 instant (with or without offset) to a UTC ISO string.
+function toInstant(v, name) {
+  if (typeof v !== 'string' || v.trim() === '') throw new Error(`${name} must be a non-empty ISO-8601 string`)
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) throw new Error(`${name} is not a valid ISO-8601 date`)
+  return d.toISOString()
+}
+
+// Canonical namespaced entity key: trim + NFC + lowercase (service:Ollama → service:ollama).
+function normalizeEntityKey(v) {
+  if (typeof v !== 'string' || v.trim() === '') throw new Error('entity must be a non-empty string')
+  return v.trim().normalize('NFC').toLowerCase()
+}
+
+function normalizeEntities(entities) {
+  if (entities === undefined || entities === null) return null
+  if (!Array.isArray(entities)) throw new Error('record.entities must be an array')
+  if (entities.length > 64) throw new Error('record.entities must have at most 64 entries')
+  const seen = new Set(), out = []
+  for (const e of entities) {
+    const k = normalizeEntityKey(e)
+    if (cplen(k) > 128) throw new Error('entity must be at most 128 characters')
+    if (!seen.has(k)) { seen.add(k); out.push(k) }
+  }
+  return out.length ? out : null
+}
+
+// v5 occurrence: a host-correlated occurrence supplies sessionId and exactly one
+// of messageId/toolResultId; the source kind is derived (message|tool_result),
+// never caller-supplied. An {occurredAt}-only occurrence (unkeyed) is allowed on
+// initial insert only — the store drops it on reuse.
+function normalizeOccurrence(occurrence) {
+  if (occurrence === undefined || occurrence === null) return null
+  if (typeof occurrence !== 'object' || Array.isArray(occurrence)) throw new Error('record.occurrence must be an object')
+  const allowed = ['sessionId', 'messageId', 'toolResultId', 'occurredAt']
+  for (const k of Object.keys(occurrence)) if (!allowed.includes(k)) throw new Error(`record.occurrence has unsupported field "${k}"`)
+  const { sessionId, messageId, toolResultId, occurredAt } = occurrence
+  const idCount = [messageId !== undefined, toolResultId !== undefined].filter(Boolean).length
+  if (idCount > 1) throw new Error('record.occurrence must supply at most one of messageId/toolResultId')
+  let sourceKind = null, sourceId = null
+  if (idCount === 1) {
+    if (sessionId == null || String(sessionId).trim() === '') throw new Error('a host-correlated occurrence requires sessionId')
+    if (messageId !== undefined) { sourceKind = 'message'; sourceId = String(messageId) }
+    else { sourceKind = 'tool_result'; sourceId = String(toolResultId) }
+    if (sourceId.trim() === '') throw new Error('occurrence source id must be non-empty')
+  } else if (sessionId !== undefined) {
+    throw new Error('record.occurrence sessionId requires a messageId or toolResultId')
+  }
+  let at = null
+  if (occurredAt !== undefined && occurredAt !== null) at = toInstant(occurredAt, 'record.occurrence.occurredAt')
+  if (idCount === 0 && at === null) throw new Error('record.occurrence must supply an id and/or occurredAt')
+  return { sourceKind, sourceId, sessionId: sessionId == null ? null : String(sessionId), occurredAt: at }
+}
+
+function normalizeSources(sources) {
+  if (sources === undefined || sources === null) return null
+  if (!Array.isArray(sources)) throw new Error('record.sources must be an array')
+  if (sources.length > 64) throw new Error('record.sources must have at most 64 entries')
+  const seen = new Set(), out = []
+  for (const s of sources) {
+    if (typeof s !== 'object' || s === null || Array.isArray(s)) throw new Error('each record.sources entry must be an object')
+    const id = s.id
+    if (id === undefined || id === null || id === '') throw new Error('each source must have a non-empty id')
+    const sid = String(id)
+    if (seen.has(sid)) throw new Error('each source id may appear at most once')
+    if (s.relation !== 'supports' && s.relation !== 'contradicts') throw new Error('source relation must be "supports" or "contradicts"')
+    seen.add(sid)
+    out.push({ id: sid, relation: s.relation })
+  }
+  return out.length ? out : null
+}
+
+function normalizeEffective(effective) {
+  if (effective === undefined || effective === null) return null
+  if (typeof effective !== 'object' || Array.isArray(effective)) throw new Error('record.effective must be an object')
+  const allowed = ['from', 'to']
+  for (const k of Object.keys(effective)) if (!allowed.includes(k)) throw new Error(`record.effective has unsupported field "${k}"`)
+  if (effective.from === undefined || effective.from === null) throw new Error('record.effective.from is required')
+  const from = toInstant(effective.from, 'record.effective.from')
+  let to = null
+  if (effective.to !== undefined && effective.to !== null) to = toInstant(effective.to, 'record.effective.to')
+  if (to !== null && !(from < to)) throw new Error('record.effective requires from < to')
+  const nowMs = Date.now()
+  if (new Date(from).getTime() > nowMs) throw new Error('record.effective.from must not be in the future')
+  if (to !== null && new Date(to).getTime() > nowMs) throw new Error('record.effective.to must not be in the future')
+  return { from, to }
+}
+
+// v5 typed record on memory_save. Allowlisted fields per kind; a directive's
+// identity is (scope, key, canonical value) and pinned is a metadata flag.
+// key+value must appear together (required for directive, optional pair for fact).
+export function normalizeRecord(record) {
+  if (record === undefined || record === null) return null
+  if (typeof record !== 'object' || Array.isArray(record)) throw new Error('record must be an object')
+  const allowed = ['kind', 'key', 'value', 'pinned', 'entities', 'occurrence', 'sources', 'effective']
+  for (const k of Object.keys(record)) if (!allowed.includes(k)) throw new Error(`record has unsupported field "${k}"`)
+  const kinds = ['directive', 'fact', 'experience', 'summary', 'hypothesis']
+  if (!kinds.includes(record.kind)) throw new Error(`record.kind must be one of ${kinds.join(', ')}`)
+  const kind = record.kind
+  const hasKey = record.key !== undefined
+  const hasValue = record.value !== undefined
+  if (kind === 'directive') {
+    if (!hasKey || !hasValue) throw new Error('a directive requires both key and value')
+  } else if (kind === 'fact') {
+    if (hasKey !== hasValue) throw new Error('a fact requires key and value together')
+  } else if (hasKey || hasValue) {
+    throw new Error(`${kind} records do not support key/value`)
+  }
+  let key = null, value = null
+  if (hasKey) {
+    if (typeof record.key !== 'string' || record.key.trim() === '') throw new Error('record.key must be a non-empty string')
+    key = record.key.trim()
+    if (cplen(key) > 128) throw new Error('record.key must be at most 128 characters')
+  }
+  if (hasValue) {
+    if (typeof record.value !== 'string' || record.value.trim() === '') throw new Error('record.value must be a non-empty string')
+    value = record.value.trim()
+    if (cplen(value) > 512) throw new Error('record.value must be at most 512 characters')
+    if (key === 'docs.language') { const lang = canonicalLanguage(value); if (lang) value = lang }
+  }
+  if (record.pinned !== undefined) {
+    if (typeof record.pinned !== 'boolean') throw new Error('record.pinned must be boolean')
+    if (kind !== 'directive') throw new Error('only directives support pinning')
+  }
+  const entities = normalizeEntities(record.entities)
+  const occurrence = normalizeOccurrence(record.occurrence)
+  const effective = normalizeEffective(record.effective)
+  let sources = null
+  if (record.sources !== undefined && record.sources !== null) {
+    if (kind !== 'summary' && kind !== 'hypothesis') throw new Error('only summary/hypothesis records support sources')
+    sources = normalizeSources(record.sources)
+    if (!sources.some(s => s.relation === 'supports')) throw new Error('a summary/hypothesis requires at least one "supports" source')
+  } else if (kind === 'summary' || kind === 'hypothesis') {
+    throw new Error('a summary/hypothesis requires sources')
+  }
+  return {
+    kind, key, value,
+    pinned: record.pinned === true,
+    pinnedSpecified: record.pinned !== undefined,
+    entities, occurrence, sources, effective,
+  }
+}
+
 function tagsUrl(baseUrl) {
   return baseUrl.replace(/\/v1$/, '/api/tags')
 }
@@ -228,10 +434,11 @@ async function resolveProjectInfo(exec) {
     return {
       key: createHash('sha256').update(`git:${normalizeReal(commonDir)}`).digest('hex'),
       path: lines[1] ? normalizeReal(lines[1]) : normalizeReal(cwd),
+      source: 'git',
     }
   } catch {
     const dir = normalizeReal(cwd)
-    return { key: createHash('sha256').update(`dir:${dir}`).digest('hex'), path: dir }
+    return { key: createHash('sha256').update(`dir:${dir}`).digest('hex'), path: dir, source: 'directory' }
   }
 }
 
@@ -531,15 +738,23 @@ export function apply(ctx, rawConfig) {
   const observation = {
     revision: null,
     embedding: { at: null, ok: null, source: null, reasonCode: null },
+    // Last per-session project-identity preparation (fallback/failure diagnostics).
+    preparation: { at: null, sessionId: null, ok: null, source: null },
   }
   const observe = {
     embedding(result) {
       observation.embedding = { at: new Date().toISOString(), ...result }
     },
+    preparation(sessionId, ok, source = null) {
+      observation.preparation = { at: new Date().toISOString(), sessionId: sessionId ?? null, ok, source }
+    },
   }
 
   // Per-session event log: sessionId -> events[] (newest first, capped).
   const SESSION_EVENT_LIMIT = 50
+  // Bound the number of distinct sessions tracked so a long-lived process does
+  // not grow the activity caches without limit across sessions.
+  const SESSION_CACHE_LIMIT = 200
   const sessionLog = new Map()
   // Most recent memory_search event per session (same shape as an events[] element).
   // Kept separate from sessionLog so it survives the SESSION_EVENT_LIMIT window.
@@ -557,14 +772,34 @@ export function apply(ctx, rawConfig) {
     if (!events) {
       events = []
       sessionLog.set(key, events)
+      // Evict the oldest tracked session (Map preserves insertion order) so the
+      // per-session caches stay bounded across sessions as well as within one.
+      if (sessionLog.size > SESSION_CACHE_LIMIT) {
+        const oldest = sessionLog.keys().next().value
+        sessionLog.delete(oldest)
+        sessionLastSearch.delete(oldest)
+      }
     }
     events.unshift(ev)
     if (events.length > SESSION_EVENT_LIMIT) events.length = SESSION_EVENT_LIMIT
     recentEvents.unshift({ at, sessionId: key, tool, outcome, ...extra })
     if (recentEvents.length > RECENT_LIMIT) recentEvents.length = RECENT_LIMIT
   }
+  // M4: prepared project identity, keyed by session id. Only a session whose
+  // `agent/pre-step` has resolved an identity (for its current cwd) can receive
+  // pinned-rule context; every other session is omitted so a shadowed global
+  // default can never surface for the wrong repository.
+  const preparedBySession = new Map()
   function recordSuccess(sessionId, tool, result, details) {
-    if (tool === 'memory_save' || tool === 'memory_update') {
+    if (tool === 'memory_save') {
+      if (result.status === 'conflict') {
+        recordEvent(sessionId, tool, 'ok', { ...details, action: 'conflict', candidateIds: (result.candidates ?? []).map(c => c.id) })
+      } else if (result.status === 'restore_required') {
+        recordEvent(sessionId, tool, 'ok', { ...details, memoryId: result.id, action: 'restore_required' })
+      } else {
+        recordEvent(sessionId, tool, 'ok', { ...details, memoryId: result.id, action: result.action })
+      }
+    } else if (tool === 'memory_update') {
       recordEvent(sessionId, tool, 'ok', { ...details, memoryId: result.id, action: result.action ?? 'updated' })
     } else if (tool === 'memory_search') {
       const memories = Array.isArray(result.memories) ? result.memories : []
@@ -573,7 +808,6 @@ export function apply(ctx, rawConfig) {
       const topHits = memories.slice(0, 3).map(m => ({
         id: m.id,
         scope: m.scope,
-        preview: previewOf(m.content),
         matchedBy: Array.isArray(m.matchedBy) ? m.matchedBy : [],
         score: m.score ?? null,
         sourceMessageId: m.sourceMessageId ?? null,
@@ -713,18 +947,56 @@ export function apply(ctx, rawConfig) {
     for (const off of agentListeners.get(agent) ?? []) off()
     agentListeners.delete(agent)
     sourceMessages.delete(agent)
+    const sid = agent?.session?.id
+    if (sid != null) preparedBySession.delete(String(sid))
+  }
+  // Best-effort per-session project-identity preparation, run before host rules
+  // are assembled for the step. Never sets a process-global "last project" —
+  // the entry is keyed by session id and cwd, so a stale identity can only
+  // resurface for its own session and only while its cwd is unchanged.
+  async function prepareSessionIdentity(agent) {
+    const sessionId = agent?.session?.id != null ? String(agent.session.id) : null
+    const cwd = agent?.session?.header?.cwd
+    const info = await resolveProjectInfo({ agent })
+    if (!info) {
+      if (sessionId != null) preparedBySession.delete(sessionId)
+      observe.preparation(sessionId, false, null)
+      return null
+    }
+    const entry = { key: info.key, path: info.path, cwd: typeof cwd === 'string' ? cwd : null, at: Date.now() }
+    if (sessionId != null) preparedBySession.set(sessionId, entry)
+    observe.preparation(sessionId, true, info.source)
+    return entry
   }
   ctx.on?.('agent/created', ({ agent }) => {
     detachAgent(agent)
     const claimed = agent.ctx.on('agent/inbox/claimed', ({ agent: sender, message }) => {
       if (sender !== agent) return
-      if (typeof message.id === 'string') sourceMessages.set(agent, message.id)
-      else sourceMessages.delete(agent)
+      // Only a genuine user message is accepted as pin/save provenance. Later
+      // plugin/system/assistant messages must neither overwrite nor erase the
+      // most recent preceding user source, so a non-user claim is ignored.
+      if (message?.source?.kind === 'user' && typeof message.id === 'string') {
+        sourceMessages.set(agent, message.id)
+      }
     })
     const stopping = agent.ctx.on('agent/turn-stopping', ({ agent: sender }) => {
       if (sender === agent) sourceMessages.delete(agent)
     })
-    agentListeners.set(agent, [claimed, stopping])
+    const prestep = agent.ctx.on('agent/pre-step', async (payload, next) => {
+      const sender = payload?.agent
+      const sessionId = sender?.session?.id != null ? String(sender.session.id) : null
+      const cwd = sender?.session?.header?.cwd
+      const prev = sessionId != null ? preparedBySession.get(sessionId) : undefined
+      // Re-resolve only on the first step or when the session's cwd changed.
+      if (!prev || prev.cwd !== cwd) {
+        try { await prepareSessionIdentity(sender) }
+        catch { if (sessionId != null) preparedBySession.delete(sessionId); observe.preparation(sessionId, false, 'error') }
+      }
+      // Preserve the machine's decision untouched so downstream fields such as
+      // `messages` and `startsRequestSeries` survive the waterfall.
+      return next()
+    })
+    agentListeners.set(agent, [claimed, stopping, prestep])
   })
   ctx.on?.('agent/disposed', ({ agent }) => { detachAgent(agent) })
   ctx.effect(() => () => {
@@ -758,17 +1030,97 @@ export function apply(ctx, rawConfig) {
             items: { type: 'string' },
             description: 'Optional labels; at most 8, each 1–32 characters after trimming.',
           },
+          record: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['directive', 'fact', 'experience', 'summary', 'hypothesis'], description: 'Typed record kind.' },
+              key: { type: 'string', description: 'Namespaced key, e.g. "docs.language". Required for directive; optional (paired with value) for fact.' },
+              value: { type: 'string', description: 'Canonical typed value. Required for directive; optional (paired with key) for fact.' },
+              pinned: { type: 'boolean', description: 'Pin this directive for automatic delivery. Requires an explicit trigger and a current user message.' },
+              entities: { type: 'array', items: { type: 'string' }, description: 'Canonical namespaced entity keys, e.g. "service:ollama".' },
+              occurrence: {
+                type: 'object',
+                properties: {
+                  sessionId: { type: 'string', description: 'Session of the occurrence; required with messageId/toolResultId.' },
+                  messageId: { type: 'string', description: 'Host message id of the occurrence.' },
+                  toolResultId: { type: 'string', description: 'ToolResultMessage id of the occurrence (not the tool-call id).' },
+                  occurredAt: { type: 'string', description: 'ISO-8601 real-world occurrence time.' },
+                },
+                additionalProperties: false,
+              },
+              sources: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: { id: { type: 'string' }, relation: { type: 'string', enum: ['supports', 'contradicts'] } },
+                  required: ['id', 'relation'],
+                  additionalProperties: false,
+                },
+                description: 'Evidence sources for summary/hypothesis records; requires at least one "supports".',
+              },
+              effective: {
+                type: 'object',
+                properties: { from: { type: 'string' }, to: { type: 'string' } },
+                required: ['from'],
+                additionalProperties: false,
+                description: 'Half-open effective interval [from, to).',
+              },
+            },
+            required: ['kind'],
+            additionalProperties: false,
+            description: 'Opt in to a structured typed record. Omit for a legacy free-text memory.',
+          },
         },
         required: ['content', 'scope'],
       },
       output: {
         schema: {
-          type: 'object',
-          properties: { id: { type: 'string' }, action: { enum: ['created', 'reused', 'superseded'], type: 'string' } },
-          required: ['id', 'action'],
-          additionalProperties: false,
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                status: { enum: ['stored'], type: 'string' },
+                id: { type: 'string' },
+                action: { enum: ['created', 'reused', 'superseded'], type: 'string' },
+              },
+              required: ['status', 'id', 'action'],
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: {
+                status: { enum: ['conflict'], type: 'string' },
+                candidates: {
+                  type: 'array',
+                  items: { type: 'object', properties: { id: { type: 'string' }, content: { type: 'string' } }, required: ['id', 'content'], additionalProperties: false },
+                },
+              },
+              required: ['status', 'candidates'],
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: {
+                status: { enum: ['restore_required'], type: 'string' },
+                id: { type: 'string' },
+              },
+              required: ['status', 'id'],
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: { id: { type: 'string' }, action: { enum: ['created', 'reused', 'superseded'], type: 'string' } },
+              required: ['id', 'action'],
+              additionalProperties: false,
+            },
+          ],
         },
         render(_args, value) {
+          if (value?.status === 'conflict') {
+            const names = (value.candidates ?? []).map(c => `#${c.id} "${c.content}"`).join(', ')
+            return [{ type: 'text', text: `Conflict: an incompatible value already exists for this key — ${names}` }]
+          }
+          if (value?.status === 'restore_required') return [{ type: 'text', text: `Memory #${value.id} is archived. Use memory_restore.` }]
           return [{ type: 'text', text: `Memory write: ${value.action} (id ${value.id})` }]
         },
       },
@@ -777,14 +1129,38 @@ export function apply(ctx, rawConfig) {
         const scope = normalizeScope(args?.scope)
         const tags = normalizeTags(args?.tags)
         const expiresAt = expiration(args.ttlDays)
+        const record = normalizeRecord(args?.record)
         const project = scope === 'project' ? await resolveProjectInfo(exec) : null
         if (scope === 'project' && !project) throw new Error('cannot determine the current project')
         const session = exec?.agent?.session?.id
         const sourceMessageId = sourceMessages.get(exec?.agent) ?? null
         const supersedesId = args.supersedesId === undefined ? null : normalizeId(args.supersedesId)
+        // A pinned directive is an explicit, user-attributable instruction, not an
+        // automatic capture; the tool can only verify the host provenance it sees.
+        if (record?.pinned) {
+          if (args.trigger !== 'explicit') throw new Error('a pinned directive requires an explicit trigger from a user request')
+          if (!sourceMessageId) throw new Error('a pinned directive requires a current user message')
+        }
+        // Preflight against the committed store before any provider call so
+        // duplicates, replays, archived records and known-invalid predecessors
+        // never pay for a digest or embedding. save() re-checks under
+        // BEGIN IMMEDIATE, so this early exit is only an optimisation over the
+        // transaction-time decision.
+        const st = ensureReady()
+        const decision = st.preflight(content, project, supersedesId, new Date().toISOString(), record)
+        if (record !== null) {
+          if (decision.decision === 'reused') return { status: 'stored', id: decision.id, action: 'reused' }
+          if (decision.decision === 'restore_required') return { status: 'restore_required', id: decision.id }
+          if (decision.decision === 'conflict') return { status: 'conflict', candidates: decision.candidates }
+        } else {
+          if (decision.decision === 'reused') return { id: decision.id, action: 'reused' }
+          if (decision.decision === 'restore_required') throw new Error('Memory #' + decision.id + ' is archived. Use memory_restore.')
+          if (decision.decision === 'conflict') throw new Error('same content already exists in this scope')
+        }
+        if (decision.decision === 'invalid_predecessor') throw new Error('active memory not found in this scope')
         const embedding = await embed(content)
-        return ensureReady().save(content, tags, embedding, project, session == null ? null : String(session), expiresAt,
-          { sourceType: args.trigger ?? null, messageId: sourceMessageId, supersedesId })
+        return st.save(content, tags, embedding, project, session == null ? null : String(session), expiresAt,
+          { sourceType: args.trigger ?? null, messageId: sourceMessageId, supersedesId, record })
       },
     },
     {
@@ -796,60 +1172,201 @@ export function apply(ctx, rawConfig) {
       parameters: {
         type: 'object',
         properties: {
+          intent: { type: 'string', enum: ['recall', 'search', 'rules', 'evidence'], description: '"recall"/"search" (default) search memories; "rules" looks up effective keyed directives; "evidence" expands one memory\'s evidence (one hop).' },
+          key: { type: 'string', description: 'For intent "rules": return only the effective directive for this key.' },
+          id: { type: 'string', description: 'For intent "evidence": the memory ID to expand.' },
           mode: { type: 'string', enum: ['hybrid', 'semantic', 'keyword'], description: 'Defaults to hybrid, or semantic when minScore is supplied.' },
-          archived: { type: 'boolean', description: 'Search only archived or expired memories.' },
+          archived: { type: 'boolean', description: 'Search only archived or expired memories. Not allowed with asOf.' },
           query: {
             type: 'string',
-            description: 'What to find, phrased as a natural-language query (1–512 characters after trimming).',
+            description: 'What to find, phrased as a natural-language query (1–512 characters after trimming). Optional for intent "rules"/"evidence".',
           },
           scope: {
             type: 'string',
             enum: ['global', 'project'],
             description: 'Limit to "global" or "project"; omit to search the current project plus global (or only global when no project is detected).',
           },
+          kind: { type: 'string', enum: ['directive', 'fact', 'experience', 'summary', 'hypothesis'], description: 'Optional: restrict to one typed record kind.' },
+          entity: { type: 'string', description: 'Optional: restrict to rows mapped to this canonical entity key (e.g. "service:ollama").' },
+          asOf: { type: 'string', description: 'Optional ISO-8601 instant for historical (effective-interval) retrieval. Not allowed with archived.' },
           limit: { type: 'integer', minimum: 1, maximum: 20, default: 5, description: 'Maximum results, 1–20.' },
           minScore: { type: 'number', minimum: -1, maximum: 1, description: 'Minimum cosine similarity for the vector channel (default 0.3). Keyword hits are independent.' },
         },
-        required: ['query'],
+        required: [],
       },
       output: {
         schema: {
-          type: 'object',
-          properties: {
-            memories: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string' },
-                  scope: { type: 'string' },
-                  content: { type: 'string' },
-                  tags: { type: 'array', items: { type: 'string' } },
-                  score: { oneOf: [{ type: 'number' }, { type: 'null' }], description: 'Cosine similarity, null for keyword mode.' },
-                  matchedBy: { type: 'array', items: { type: 'string' } },
-                  rrfScore: { type: 'number' },
-                  updatedAt: { type: 'string' },
-                  sourceType: { oneOf: [{ type: 'string' }, { type: 'null' }] },
-                  sourceMessageId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
-                  supersedesId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
-                  createdAt: { type: 'string' },
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                memories: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string' },
+                      scope: { type: 'string' },
+                      content: { type: 'string' },
+                      tags: { type: 'array', items: { type: 'string' } },
+                      score: { oneOf: [{ type: 'number' }, { type: 'null' }], description: 'Cosine similarity, null for keyword mode.' },
+                      matchedBy: { type: 'array', items: { type: 'string' } },
+                      rrfScore: { type: 'number' },
+                      updatedAt: { type: 'string' },
+                      sourceType: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      sourceMessageId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      supersedesId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      createdAt: { type: 'string' },
+                      kind: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      recordKey: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      recordValue: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      pinned: { type: 'boolean' },
+                    },
+                    required: ['id', 'scope', 'content', 'tags', 'score', 'createdAt'],
+                    additionalProperties: false,
+                  },
                 },
-                required: ['id', 'scope', 'content', 'tags', 'score', 'createdAt'],
-                additionalProperties: false,
+                mode: { type: 'string' },
+                fallback: { type: 'boolean' },
+                truncated: { type: 'boolean' },
+                returnedCount: { type: 'integer', description: 'Number of memories returned (0 = zero hits).' },
+                estimatedReturnedTokens: { type: 'integer', description: 'Rough token estimate of the rendered payload; 0 for zero hits.' },
               },
+              required: ['memories', 'truncated'],
+              additionalProperties: false,
             },
-            mode: { type: 'string' },
-            fallback: { type: 'boolean' },
-            truncated: { type: 'boolean' },
-            returnedCount: { type: 'integer', description: 'Number of memories returned (0 = zero hits).' },
-            estimatedReturnedTokens: { type: 'integer', description: 'Rough token estimate of the rendered payload; 0 for zero hits.' },
-          },
-          required: ['memories', 'truncated'],
-          additionalProperties: false,
+            {
+              type: 'object',
+              properties: {
+                intent: { enum: ['rules'], type: 'string' },
+                count: { type: 'integer' },
+                rules: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string' },
+                      scope: { type: 'string' },
+                      content: { type: 'string' },
+                      tags: { type: 'array', items: { type: 'string' } },
+                      createdAt: { type: 'string' },
+                      updatedAt: { type: 'string' },
+                      sourceType: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      sourceMessageId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      supersedesId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+                      kind: { type: 'string' },
+                      recordKey: { type: 'string' },
+                      recordValue: { type: 'string' },
+                      pinned: { type: 'boolean' },
+                    },
+                    required: ['id', 'scope', 'recordKey', 'recordValue', 'pinned'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ['intent', 'count', 'rules'],
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: {
+                intent: { enum: ['evidence'], type: 'string' },
+                id: { type: 'string' },
+                supporting: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string' },
+                      relation: { enum: ['supports'], type: 'string' },
+                      content: { type: 'string' },
+                      kind: { type: 'string' },
+                      scope: { type: 'string' },
+                    },
+                    required: ['id', 'relation', 'content', 'kind', 'scope'],
+                    additionalProperties: false,
+                  },
+                },
+                contradicting: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string' },
+                      relation: { enum: ['contradicts'], type: 'string' },
+                      content: { type: 'string' },
+                      kind: { type: 'string' },
+                      scope: { type: 'string' },
+                    },
+                    required: ['id', 'relation', 'content', 'kind', 'scope'],
+                    additionalProperties: false,
+                  },
+                },
+                sources: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string' },
+                      relation: { enum: ['supports', 'contradicts'], type: 'string' },
+                      content: { type: 'string' },
+                      kind: { type: 'string' },
+                      scope: { type: 'string' },
+                    },
+                    required: ['id', 'relation', 'content', 'kind', 'scope'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ['intent', 'id', 'supporting', 'contradicting', 'sources'],
+              additionalProperties: false,
+            },
+          ],
         },
-        render: renderSearch,
+        render(_args, value) {
+          if (Array.isArray(value?.rules)) {
+            if (value.rules.length === 0) return [{ type: 'text', text: 'No rules found' }]
+            const lines = value.rules.map(r =>
+              `[${r.scope}] ${r.recordKey} = ${r.recordValue}${r.pinned ? ' (pinned)' : ''} — id ${r.id}`)
+            return [{ type: 'text', text: lines.join('\n') }]
+          }
+          if (Array.isArray(value?.supporting)) {
+            const lines = []
+            for (const s of value.supporting) lines.push(`+ #${s.id} [${s.scope}] ${s.kind}: ${s.content}`)
+            for (const s of value.contradicting) lines.push(`− #${s.id} [${s.scope}] ${s.kind}: ${s.content}`)
+            return [{ type: 'text', text: lines.length ? lines.join('\n') : 'No evidence' }]
+          }
+          return renderSearch(_args, value)
+        },
       },
       async execute(args, exec) {
+        const intent = args.intent ?? 'recall'
+        if (!['recall', 'search', 'rules', 'evidence'].includes(intent)) throw new Error('intent must be "recall", "search", "rules" or "evidence"')
+        if (intent === 'rules') {
+          let scope = args.scope
+          let projectKey = null
+          if (scope === undefined || scope === 'project') {
+            const proj = await resolveProjectInfo(exec)
+            projectKey = proj === null ? null : proj.key
+            if (scope === undefined) scope = proj === null ? 'global' : 'project'
+            if (scope === 'project' && projectKey === null) throw new Error('cannot determine the current project')
+          } else {
+            scope = normalizeScope(scope)
+          }
+          const key = args.key === undefined ? null : (typeof args.key === 'string' && args.key.trim() !== '' ? args.key.trim() : null)
+          const limit = args.limit === undefined ? 20 : args.limit
+          if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new Error('limit must be an integer 1–20')
+          const rules = ensureReady().rules({ key, scope, projectKey, limit })
+          return { intent: 'rules', count: rules.length, rules }
+        }
+        if (intent === 'evidence') {
+          const id = normalizeId(args?.id)
+          const projectKey = (await resolveProjectInfo(exec))?.key ?? null
+          const asOf = args.asOf === undefined ? null : toInstant(args.asOf, 'asOf')
+          const result = ensureReady().evidence(id, projectKey, { asOf })
+          return { intent: 'evidence', ...result }
+        }
+        if (args.asOf !== undefined && args.archived === true) throw new Error('asOf and archived are mutually exclusive')
         const { query, limit, minScore, scope } = normalizeSearch(args)
         let projectKey = null
         if (scope === undefined || scope === 'project') {
@@ -860,6 +1377,14 @@ export function apply(ctx, rawConfig) {
         let mode = args.mode ?? (args.minScore === undefined ? 'hybrid' : 'semantic')
         if (!['semantic', 'hybrid', 'keyword'].includes(mode)) throw new Error('invalid search mode')
         if (args.archived !== undefined && typeof args.archived !== 'boolean') throw new Error('archived must be boolean')
+        const asOf = args.asOf === undefined ? null : toInstant(args.asOf, 'asOf')
+        let kind = null
+        if (args.kind !== undefined && args.kind !== null) {
+          if (!['directive', 'fact', 'experience', 'summary', 'hypothesis'].includes(args.kind)) throw new Error('invalid kind')
+          kind = args.kind
+        }
+        let entity = null
+        if (args.entity !== undefined && args.entity !== null) entity = normalizeEntityKey(args.entity)
         let vector = null
         let fallback = false
         if (mode !== 'keyword') {
@@ -872,6 +1397,7 @@ export function apply(ctx, rawConfig) {
         }
         return { ...buildSearchResult(ensureReady().search({
           query, scope, key: projectKey, mode, limit, minScore, vector, archived: args.archived ?? false,
+          asOf, kind, entity,
         })), mode, fallback }
       },
     },
@@ -907,32 +1433,99 @@ export function apply(ctx, rawConfig) {
     {
       name: 'memory_update',
       description:
-        'Correct an existing memory\'s content by its ID, keeping its scope, tags, source, and creation time. ' +
-        'Returns the same ID. Fails with "same content already exists in this scope" on a same-scope content conflict, ' +
+        'Correct an existing memory\'s content by its ID, pin/unpin a directive, or correct a fact/directive\'s effective interval. ' +
+        'Content updates keep scope, tags, source, and creation time and return the same ID. ' +
+        'Pin/unpin (pinned boolean) applies only to directives and requires an explicit user request. ' +
+        'Effective correction (effective object) is mutually exclusive with content and pinned and applies only to fact/directive records. ' +
+        'Fails with "same content already exists in this scope" on a same-scope content conflict, ' +
         'or "memory not found" when the ID is not visible.',
       parameters: {
         type: 'object',
         properties: {
           id: { type: 'string', description: 'The memory ID (decimal string) from memory_search or memory_save.' },
-          content: { type: 'string', description: 'New self-contained content (1–512 characters after trimming).' },
+          content: { type: 'string', description: 'New self-contained content (1–512 characters after trimming). Mutually exclusive with pinned and effective.' },
+          pinned: { type: 'boolean', description: 'Pin (true) or unpin (false) a directive. Mutually exclusive with content/effective; requires an explicit trigger.' },
+          effective: {
+            type: 'object',
+            properties: {
+              from: { type: 'string', description: 'Corrected interval start (ISO-8601).' },
+              to: { type: 'string', description: 'Corrected interval end (ISO-8601), optional.' },
+            },
+            required: ['from'],
+            additionalProperties: false,
+            description: 'Correct the effective interval of a fact/directive. Mutually exclusive with content and pinned.',
+          },
+          expectedFrom: { type: 'string', description: 'The currently-open interval start being corrected (stale mismatch → conflict).' },
         },
-        required: ['id', 'content'],
+        required: ['id'],
+        additionalProperties: false,
       },
       output: {
         schema: {
-          type: 'object',
-          properties: { id: { type: 'string', description: 'Decimal-string ID of the updated memory.' } },
-          required: ['id'],
-          additionalProperties: false,
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                id: { type: 'string', description: 'Decimal-string ID of the updated memory.' },
+                pinned: { type: 'boolean', description: 'Present when a pin/unpin was applied.' },
+              },
+              required: ['id'],
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                effective: {
+                  type: 'object',
+                  properties: { from: { type: 'string' }, to: { type: 'string' } },
+                  required: ['from'],
+                  additionalProperties: false,
+                },
+              },
+              required: ['id', 'effective'],
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: {
+                status: { enum: ['conflict'], type: 'string' },
+                currentFrom: { type: 'string' },
+              },
+              required: ['status'],
+              additionalProperties: false,
+            },
+          ],
         },
         render(_args, value) {
+          if (value?.status === 'conflict') {
+            return [{ type: 'text', text: `Effective-date conflict: current open interval starts at ${value.currentFrom ?? 'none'}` }]
+          }
+          if (value?.effective) {
+            return [{ type: 'text', text: `Effective interval corrected (id ${value.id}): ${value.effective.from} → ${value.effective.to ?? 'open'}` }]
+          }
+          if (typeof value.pinned === 'boolean') {
+            return [{ type: 'text', text: `Directive ${value.pinned ? 'pinned' : 'unpinned'} (id ${value.id})` }]
+          }
           return [{ type: 'text', text: `Memory updated (id ${value.id})` }]
         },
       },
       async execute(args, exec) {
         const id = normalizeId(args?.id)
-        const content = normalizeContent(args?.content)
         const projectKey = (await resolveProjectInfo(exec))?.key ?? null
+        if (args.pinned !== undefined) {
+          if (typeof args.pinned !== 'boolean') throw new Error('pinned must be boolean')
+          if (args.trigger !== 'explicit') throw new Error('pin and unpin require an explicit user request')
+          if (!sourceMessages.get(exec?.agent)) throw new Error('pin and unpin require a current user message')
+          return ensureReady().updatePin(id, projectKey, args.pinned)
+        }
+        if (args.effective !== undefined && args.effective !== null) {
+          if (args.content !== undefined || args.pinned !== undefined) throw new Error('effective is mutually exclusive with content and pinned')
+          const eff = normalizeEffective(args.effective)
+          const expectedFrom = args.expectedFrom === undefined || args.expectedFrom === null ? null : toInstant(args.expectedFrom, 'expectedFrom')
+          return ensureReady().updateEffective(id, projectKey, { expectedFrom, from: eff.from, to: eff.to })
+        }
+        const content = normalizeContent(args?.content)
         const vec = await embed(content)
         return ensureReady().update(id, projectKey, content, vec)
       },
@@ -1018,6 +1611,8 @@ export function apply(ctx, rawConfig) {
     if (tool.name !== 'memory_search') (tool.parameters.required ??= []).push('trigger')
     instrumentTool(tool)
   }
+
+  if (cfg.enabled) tools.push(checkpointTool(() => ensureReady().db,resolveProjectInfo,cfg))
 
   // ---- read-only snapshot / activity collection (bypasses ensureReady) ----
 
@@ -1107,7 +1702,7 @@ export function apply(ctx, rawConfig) {
 
   function computeSummary(findings, modelCheck) {
     if (!findings.tables.memories && !findings.tables.model) return 'awaiting_init'
-    if (findings.schemaVersion !== 3 || !findings.tables.memories || !findings.tables.model || !findings.tables.fts) return 'schema_mismatch'
+    if (findings.schemaVersion < 3 || findings.schemaVersion > 5 || !findings.tables.memories || !findings.tables.model || !findings.tables.fts) return 'schema_mismatch'
     if (modelCheck.status === 'fail') return 'schema_mismatch'
     if (observation.embedding.at != null && observation.embedding.ok === false) return 'embedding_failed'
     if (modelCheck.status === 'unverified') return 'unverified'
@@ -1192,6 +1787,48 @@ export function apply(ctx, rawConfig) {
     }
   }
 
+  // Resolve cached hit references (ids + ranking metadata) against current rows.
+  // Activity caches never store content; previews are filled from visible rows
+  // at read time, and missing/ineligible rows get a status instead. One bounded
+  // query serves every reference in the batch.
+  function resolveHitRefs(db, refs) {
+    if (!Array.isArray(refs) || refs.length === 0) return []
+    const now = new Date().toISOString()
+    const ids = refs.map(th => (th && th.id != null ? String(th.id) : null)).filter(id => id != null)
+    const byId = new Map()
+    if (ids.length) {
+      const rows = db.prepare(`SELECT CAST(id AS TEXT) AS id, content, archived_at AS archivedAt, expires_at AS expiresAt
+        FROM dsh_memories WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids)
+      for (const r of rows) byId.set(r.id, r)
+    }
+    return refs.map(th => {
+      if (!th || th.id == null) return th
+      const row = byId.get(String(th.id))
+      if (!row) return { ...th, status: 'removed' }
+      if (row.archivedAt) return { ...th, status: 'archived' }
+      if (row.expiresAt && row.expiresAt <= now) return { ...th, status: 'expired' }
+      return { ...th, preview: previewOf(row.content) }
+    })
+  }
+
+  // Resolve every cached hit reference across an events array in one pass.
+  function resolveActivityEvents(db, events) {
+    const refs = []
+    for (const ev of events) {
+      if (ev?.tool === 'memory_search' && Array.isArray(ev.topHits)) refs.push(...ev.topHits)
+    }
+    const resolved = resolveHitRefs(db, refs)
+    let cursor = 0
+    return events.map(ev => {
+      if (ev?.tool === 'memory_search' && Array.isArray(ev.topHits)) {
+        const slice = resolved.slice(cursor, cursor + ev.topHits.length)
+        cursor += ev.topHits.length
+        return { ...ev, topHits: slice }
+      }
+      return ev
+    })
+  }
+
   function lastSearchFrom(events) {
     const ev = events.find(e => e?.tool === 'memory_search')
     if (!ev) return null
@@ -1210,16 +1847,17 @@ export function apply(ctx, rawConfig) {
 
   async function collectSessionActivity(sessionId) {
     const sampledAt = new Date().toISOString()
-    const events = (sessionLog.get(sessionId) ?? []).slice()
-    const callCount = events.length
-    const lastActivityAt = events[0]?.at ?? null
-    const lastSearch = sessionLastSearch.get(sessionId) ?? lastSearchFrom(events) ?? null
+    const rawEvents = (sessionLog.get(sessionId) ?? []).slice()
+    const callCount = rawEvents.length
+    const lastActivityAt = rawEvents[0]?.at ?? null
+    const rawLastSearch = sessionLastSearch.get(sessionId) ?? lastSearchFrom(rawEvents) ?? null
 
     let client
     try {
       client = openReadonly()
     } catch {
-      return { sampledAt, readiness: 'cannot_connect', savedCount: null, callCount, lastActivityAt, lastSearch, events }
+      // Without a store we cannot resolve previews; cached refs carry ids only.
+      return { sampledAt, readiness: 'cannot_connect', savedCount: null, callCount, lastActivityAt, lastSearch: rawLastSearch, events: rawEvents }
     }
     try {
       const findings = gatherFindings(client)
@@ -1233,9 +1871,13 @@ export function apply(ctx, rawConfig) {
       }
       const modelCheck = buildModelCheck(findings, sampledAt)
       const readiness = computeSummary(findings, modelCheck)
+      const events = resolveActivityEvents(client, rawEvents)
+      const lastSearch = rawLastSearch
+        ? { ...rawLastSearch, topHits: resolveHitRefs(client, rawLastSearch.topHits ?? []) }
+        : null
       return { sampledAt, readiness, savedCount, callCount, lastActivityAt, lastSearch, events }
     } catch {
-      return { sampledAt, readiness: 'cannot_connect', savedCount: null, callCount, lastActivityAt, lastSearch, events }
+      return { sampledAt, readiness: 'cannot_connect', savedCount: null, callCount, lastActivityAt, lastSearch: rawLastSearch, events: rawEvents }
     } finally {
       if (client) {
         client.close()
@@ -1297,6 +1939,7 @@ export function apply(ctx, rawConfig) {
           FROM dsh_memories m LEFT JOIN dsh_memory_projects p ON p.project_key=m.project_key
           GROUP BY m.project_key,p.path,sourceSession ORDER BY lastUpdatedAt DESC, projectKey ASC NULLS LAST`).all()
         try { data.conflictGroups = readConflictGroups(client) } catch { data.conflictGroups = [] }
+        data.events = resolveActivityEvents(client, recentEvents)
       } catch (err) {
         ctx.logger?.warn?.(`memory: web page query failed: ${err?.message ?? err}`)
       } finally {
@@ -1341,6 +1984,31 @@ export function apply(ctx, rawConfig) {
       cfg.autoRecall ? 'Use automatic recall on demand.' : 'Search only on an explicit user request.',
     ].join('\n') : 'Conversational memory is disabled. Do not call memory tools.' }),
     'memory: system prompt',
+  )
+
+  // M4: optional dynamic context for effective pinned directives. The provider
+  // is synchronous (no Git/provider/LLM here): it only checks the identity a
+  // prior `agent/pre-step` prepared for this exact session and cwd, then reads
+  // current pins from SQLite. Any other situation contributes nothing.
+  ctx.effect(
+    () => ctx.systemPrompt.context?.({
+      name: 'memory:pinned-rules',
+      order: 230,
+      interpolate: false,
+      text: (assemble) => {
+        if (!cfg.enabled || !cfg.autoRecall) return ''
+        const sessionId = assemble?.session?.id != null ? String(assemble.session.id) : null
+        if (sessionId == null) return ''
+        const entry = preparedBySession.get(sessionId)
+        if (!entry) return ''
+        const cwd = assemble?.session?.header?.cwd
+        if (cwd !== entry.cwd) return ''
+        try {
+          return renderPinnedRulesBlock(store.pinnedRules(entry.key)).text
+        } catch { return '' }
+      },
+    }),
+    'memory: pinned rules context',
   )
 
   // Read-only status endpoints on the Host's own web server (no extra port).

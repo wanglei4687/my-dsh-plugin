@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
 import { DatabaseSync } from 'node:sqlite'
-import { apply } from './index.js'
+import { apply, canonicalLanguage, detectLanguage, resolveDirectiveLanguage, normalizeRecord,
+  renderPinnedRulesBlock, PINNED_RULES_LIMIT, PINNED_RULES_CODEPOINTS } from './index.js'
 import { openStore } from './storage-sqlite.js'
 
 test('memory policy, project boundaries, migration and dashboard routes', async t => {
@@ -52,8 +53,12 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   const legacy = new DatabaseSync(databasePath)
   legacy.exec('DROP INDEX IF EXISTS lineage')
   legacy.exec('DROP INDEX IF EXISTS memories_lineage')
-  for (const col of ['supersedes_id', 'source_message_id', 'source_type', 'lineage_id'])
+  legacy.exec('DROP INDEX IF EXISTS memories_key_global')
+  legacy.exec('DROP INDEX IF EXISTS memories_key_project')
+  for (const col of ['supersedes_id', 'source_message_id', 'source_type', 'lineage_id', 'kind', 'record_key', 'record_value', 'pinned'])
     legacy.exec('ALTER TABLE dsh_memories DROP COLUMN ' + col)
+  for (const tbl of ['dsh_memory_occurrences', 'dsh_memory_evidence', 'dsh_memory_intervals', 'dsh_memory_entities'])
+    legacy.exec('DROP TABLE IF EXISTS ' + tbl)
   legacy.exec('PRAGMA user_version=1')
   legacy.close()
   h = host()
@@ -66,10 +71,10 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   }
   const aBus = attach(a.agent)
   const bBus = attach(b.agent)
-  aBus.emit('agent/inbox/claimed', { agent: a.agent, message: { id: 'message-a' } })
-  bBus.emit('agent/inbox/claimed', { agent: b.agent, message: { id: 'message-b' } })
+  aBus.emit('agent/inbox/claimed', { agent: a.agent, message: { id: 'message-a', source: { kind: 'user' } } })
+  bBus.emit('agent/inbox/claimed', { agent: b.agent, message: { id: 'message-b', source: { kind: 'user' } } })
   // Nested scope dispatch can also reach ancestors.
-  aBus.emit('agent/inbox/claimed', { agent: b.agent, message: { id: 'message-b' } })
+  aBus.emit('agent/inbox/claimed', { agent: b.agent, message: { id: 'message-b', source: { kind: 'user' } } })
   aBus.emit('agent/turn-stopping', { agent: b.agent })
   const [first, duplicate] = await Promise.all([1, 2].map(() => save('shared decision', 'project', { trigger: 'explicit' })))
   assert.equal(first.id, duplicate.id)
@@ -559,9 +564,9 @@ test('v2→v3 migration groups lineage records and hides conflict groups (V03)',
     baseUrl: 'http://embedding.invalid/v1' }
   t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
 
-  // Empty DB migrates straight to v3.
+  // Empty DB migrates straight to v5.
   let store = openStore(databasePath)
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 3)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 5)
   assert.ok(store.db.prepare('PRAGMA table_info(dsh_memories)').all().some(c => c.name === 'lineage_id'))
   assert.ok(store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='memories_lineage'").get())
   store.db.close()
@@ -570,7 +575,13 @@ test('v2→v3 migration groups lineage records and hides conflict groups (V03)',
   const legacy = new DatabaseSync(databasePath)
   legacy.exec('DROP INDEX IF EXISTS lineage')
   legacy.exec('DROP INDEX IF EXISTS memories_lineage')
+  legacy.exec('DROP INDEX IF EXISTS memories_key_global')
+  legacy.exec('DROP INDEX IF EXISTS memories_key_project')
   legacy.exec('ALTER TABLE dsh_memories DROP COLUMN lineage_id')
+  for (const col of ['kind', 'record_key', 'record_value', 'pinned'])
+    legacy.exec('ALTER TABLE dsh_memories DROP COLUMN ' + col)
+  for (const tbl of ['dsh_memory_occurrences', 'dsh_memory_evidence', 'dsh_memory_intervals', 'dsh_memory_entities'])
+    legacy.exec('DROP TABLE IF EXISTS ' + tbl)
   legacy.exec('PRAGMA user_version=2')
   const ins = legacy.prepare(`INSERT INTO dsh_memories
     (content,tags,words,tag_words,embedding,project_key,created_at,updated_at,archived_at,supersedes_id)
@@ -595,7 +606,7 @@ test('v2→v3 migration groups lineage records and hides conflict groups (V03)',
   legacy.close()
 
   store = openStore(databasePath)
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 3)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 5)
   const lineage = id => store.db.prepare('SELECT lineage_id FROM dsh_memories WHERE id=?').get(id).lineage_id
   for (const id of [1, 2, 3, 4]) assert.equal(lineage(id), 1)
   for (const id of [5, 6]) assert.equal(lineage(id), 5)
@@ -605,7 +616,7 @@ test('v2→v3 migration groups lineage records and hides conflict groups (V03)',
 
   // Reopen is idempotent (no error, grouping unchanged).
   store = openStore(databasePath)
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 3)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 5)
   assert.equal(store.db.prepare('SELECT lineage_id FROM dsh_memories WHERE id=3').get().lineage_id, 1)
   store.db.close()
 
@@ -797,4 +808,1090 @@ test('status routes are owner-only and answer generic no-store 500 on failure', 
   assert.ok(!src.includes('json(res, 500, { error: String('))
   assert.ok(src.includes("'Could not load memory status'"))
   assert.ok(src.includes("'Could not load session activity'"))
+})
+
+// P1 regression: the health check must treat the current schema (v5) as
+// readable. It previously compared `schemaVersion !== 3`, so any v4/v5
+// database reported `schema_mismatch` forever. ensureReady migrates any v3/v4
+// file to v5 at boot, so the snapshot collector always observes v5 here; the
+// `< 3 || > 5` range (not `!== 3`) is what makes v3/v4/v5 all readable.
+test('snapshot summary is readable for the current v5 schema', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-snapver-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+  const tools = {}, routes = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {} },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on() {},
+    inject(keys, fn) { fn({ webServer: { register(r) { routes[r.path] = r }, getOrigin() { return '' } } }) },
+  }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+  // Bind the model (creates the model metadata row) so the summary can be 'readable'.
+  const p = join(dir, 'repo'); mkdirSync(p)
+  await tools['memory_save'].execute(
+    { content: 'schema readable', scope: 'project', trigger: 'explicit' },
+    { agent: { session: { id: 's', header: { cwd: p } } } })
+  const res = { status: 0, headers: {}, body: '',
+    writeHead(s, h) { this.status = s; this.headers = h }, end(b) { this.body = b } }
+  await routes['/memory-status/snapshot'].handler(
+    new Request('http://localhost/memory-status/snapshot'), res, { principal: { kind: 'owner' } })
+  assert.equal(res.status, 200)
+  assert.equal(JSON.parse(res.body).summary, 'readable')
+})
+
+test('M1: deleted marker never appears in fresh activity, web or dashboard from either session', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m1-delete-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  function host() {
+    const tools = {}, routes = {}, events = {}, disposers = []
+    const ctx = {
+      tools: { register(tool) { tools[tool.name] = tool } },
+      systemPrompt: { section() {} },
+      effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+      on(name, callback) { events[name] = callback },
+      inject(keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
+    }
+    apply(ctx, { databasePath, embedding })
+    return { tools, routes, events, close() { for (const fn of disposers.reverse()) fn() } }
+  }
+  let h = host()
+  t.after(() => h.close())
+  function session(name) {
+    const path = join(dir, name)
+    mkdirSync(path)
+    return { agent: { session: { id: name, header: { cwd: path } } } }
+  }
+  const a = session('a'), b = session('b')
+  const call = (tool, args, ctx = a) => h.tools['memory_' + tool].execute(args, ctx)
+  const owner = { principal: { kind: 'owner' } }
+  async function readSession(sessionId) {
+    const route = h.routes['/memory-status/session']
+    const res = { statusCode: 0, headers: {}, writeHead(s, hd) { this.statusCode = s; Object.assign(this.headers, hd) }, end(body) { this.body = body } }
+    await route.handler(new Request('http://localhost/memory-status/session?sessionId=' + sessionId), res, owner)
+    return JSON.parse(res.body)
+  }
+
+  const MARKER = 'stale marker ' + Math.random().toString(36).slice(2, 8)
+  const saved = await call('save', { content: MARKER, scope: 'global', trigger: 'explicit' }, a)
+  // Populate activity caches in both sessions.
+  await call('search', { query: 'marker', mode: 'keyword' }, a)
+  await call('search', { query: 'marker', mode: 'keyword' }, b)
+  await call('delete', { id: saved.id, trigger: 'explicit' }, a)
+
+  for (const sessionId of ['a', 'b']) {
+    const body = await readSession(sessionId)
+    assert.equal(JSON.stringify(body).includes(MARKER), false, `session ${sessionId} leaked deleted marker`)
+    const hit = body.lastSearch.topHits.find(th => th.id === saved.id)
+    assert.ok(hit, `expected a topHit ref for the deleted marker in session ${sessionId}`)
+    assert.equal(hit.status, 'removed')
+    assert.ok(!('preview' in hit))
+  }
+  const web = await h.routes['/memory-status/web'].resource(new Request('http://localhost/memory-status/web'), owner)
+  const webBody = await web.json()
+  assert.equal(JSON.stringify(webBody).includes(MARKER), false, 'web leaked deleted marker')
+  const dashRes = await h.routes['/memory-status/dashboard'].resource(new Request('http://localhost/memory-status/dashboard'), owner)
+  const html = await dashRes.text()
+  assert.equal(html.includes(MARKER), false, 'dashboard leaked deleted marker')
+
+  // Restart keeps the deletion (DB is source of truth; caches are process-local).
+  h.close()
+  h = host()
+  const web2 = await h.routes['/memory-status/web'].resource(new Request('http://localhost/memory-status/web'), owner)
+  assert.equal(JSON.stringify(await web2.json()).includes(MARKER), false, 'web leaked deleted marker after restart')
+})
+
+test('M1: activity resolves previews from current rows across edit/archive/expiry/failed delete', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m1-resolve-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  const tools = {}, routes = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {} },
+    effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+    on() {},
+    inject(keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
+  }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+  const proj = join(dir, 'proj')
+  mkdirSync(proj)
+  const a = { agent: { session: { id: 'a', header: { cwd: proj } } } }
+  const call = (tool, args, ctx = a) => tools['memory_' + tool].execute(args, ctx)
+  const owner = { principal: { kind: 'owner' } }
+  async function readSession() {
+    const res = { statusCode: 0, headers: {}, writeHead(s, hd) { this.statusCode = s; Object.assign(this.headers, hd) }, end(body) { this.body = body } }
+    await routes['/memory-status/session'].handler(new Request('http://localhost/memory-status/session?sessionId=a'), res, owner)
+    return JSON.parse(res.body)
+  }
+  const hitFor = (body, id) => body.lastSearch.topHits.find(th => th.id === id)
+
+  const OLD = 'old marker phrase', NEW = 'renamed marker phrase'
+  const saved = await call('save', { content: OLD, scope: 'global', trigger: 'explicit' }, a)
+  await call('search', { query: 'marker', mode: 'keyword' }, a)
+  // Edit: preview must reflect the current row content, not the cached text.
+  await call('update', { id: saved.id, content: NEW, trigger: 'explicit' }, a)
+  let body = await readSession()
+  assert.equal(hitFor(body, saved.id).preview, NEW)
+  assert.equal(JSON.stringify(body).includes(OLD), false, 'edit leaked old content')
+
+  // Archive: ineligible row gets a status, no preview.
+  await call('archive', { id: saved.id, trigger: 'explicit' }, a)
+  body = await readSession()
+  assert.equal(hitFor(body, saved.id).status, 'archived')
+  assert.ok(!('preview' in hitFor(body, saved.id)))
+
+  // Restore, then expire in the past: status becomes expired.
+  await call('restore', { id: saved.id, trigger: 'explicit' }, a)
+  const db = new DatabaseSync(databasePath)
+  db.prepare("UPDATE dsh_memories SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").run(saved.id)
+  db.close()
+  body = await readSession()
+  assert.equal(hitFor(body, saved.id).status, 'expired')
+})
+
+test('M1: failed deletion leaves the record visible in activity', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m1-faildelete-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  const tools = {}, routes = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {} },
+    effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+    on() {},
+    inject(keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
+  }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+  function session(name) {
+    const path = join(dir, name)
+    mkdirSync(path)
+    return { agent: { session: { id: name, header: { cwd: path } } } }
+  }
+  const a = session('a'), b = session('b')
+  const call = (tool, args, ctx = a) => tools['memory_' + tool].execute(args, ctx)
+  const owner = { principal: { kind: 'owner' } }
+  async function readSession(sessionId) {
+    const res = { statusCode: 0, headers: {}, writeHead(s, hd) { this.statusCode = s; Object.assign(this.headers, hd) }, end(body) { this.body = body } }
+    await routes['/memory-status/session'].handler(new Request('http://localhost/memory-status/session?sessionId=' + sessionId), res, owner)
+    return JSON.parse(res.body)
+  }
+
+  const content = 'surviving marker phrase'
+  const saved = await call('save', { content, scope: 'project', trigger: 'explicit' }, a)
+  await call('search', { query: 'marker', mode: 'keyword' }, a)
+  // A different project cannot delete it: the write fails and the row stays visible.
+  await assert.rejects(call('delete', { id: saved.id, trigger: 'explicit' }, b), /not found/)
+  const body = await readSession('a')
+  const hit = body.lastSearch.topHits.find(th => th.id === saved.id)
+  assert.equal(hit.preview, content)
+})
+
+test('M2: preflight avoids provider calls for duplicate/replay/archived/invalid predecessor', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m2-preflight-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({ data: [{ embedding: [1, 1] }] }) })
+
+  const tools = {}, routes = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {} },
+    effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+    on() {},
+    inject(keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
+  }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+  const a = { agent: { session: { id: 'a', header: { cwd: join(dir, 'a') } } } }
+  const call = (tool, args, ctx = a) => tools['memory_' + tool].execute(args, ctx)
+
+  const first = await call('save', { content: 'M2 duplicate', scope: 'global', trigger: 'explicit' })
+  assert.equal(calls, 1)
+  const replay = await call('save', { content: 'M2 duplicate', scope: 'global', trigger: 'explicit' })
+  assert.equal(replay.action, 'reused')
+  assert.equal(replay.id, first.id)
+  assert.equal(calls, 1, 'exact replay must not re-embed')
+  await assert.rejects(call('save', { content: 'M2 duplicate', scope: 'global', trigger: 'explicit', supersedesId: '999999' }), /same content/)
+  assert.equal(calls, 1, 'conflicting predecessor must not embed')
+  const arch = await call('save', { content: 'M2 archived', scope: 'global', trigger: 'explicit' })
+  assert.equal(calls, 2)
+  await call('archive', { id: arch.id, trigger: 'explicit' })
+  await assert.rejects(call('save', { content: 'M2 archived', scope: 'global', trigger: 'explicit' }), /archived/)
+  assert.equal(calls, 2, 'archived exact match must not embed')
+  await assert.rejects(call('save', { content: 'M2 invalid pred', scope: 'global', trigger: 'explicit', supersedesId: '999999' }), /not found/)
+  assert.equal(calls, 2, 'invalid predecessor must not embed')
+})
+
+test('M2: parallel first writes converge on one ID and one FTS entry', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m2-parallel-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const storeA = openStore(databasePath)
+  const storeB = openStore(databasePath)
+  t.after(() => { storeA.db.close(); storeB.db.close() })
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const now = new Date().toISOString()
+  // Both connections inspect before either writes: both decide insert.
+  assert.equal(storeA.preflight('M2 converge', null, null, now).decision, 'insert')
+  assert.equal(storeB.preflight('M2 converge', null, null, now).decision, 'insert')
+  const ra = storeA.save('M2 converge', [], emb, null, null, null)
+  const rb = storeB.save('M2 converge', [], emb, null, null, null)
+  assert.equal(ra.id, rb.id)
+  assert.deepEqual(new Set([ra.action, rb.action]), new Set(['created', 'reused']))
+  assert.equal(storeA.db.prepare('SELECT count(*) AS n FROM dsh_memories WHERE content=?').get('M2 converge').n, 1)
+  assert.equal(storeA.db.prepare('SELECT count(*) AS n FROM memory_fts WHERE rowid=?').get(ra.id).n, 1)
+})
+
+test('M2: injected insert failure after retirement rolls back the archive and keeps FTS', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m2-rollback-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const store = openStore(databasePath)
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const A = store.save('M2 rollback A', [], emb, null, null, null)
+  const B = store.save('M2 rollback B', [], emb, null, null, null, { supersedesId: A.id })
+  assert.equal(store.db.prepare('SELECT archived_at IS NOT NULL AS a FROM dsh_memories WHERE id=?').get(A.id).a, 1)
+  store.db.exec("CREATE TRIGGER fail_insert BEFORE INSERT ON dsh_memories BEGIN SELECT RAISE(ABORT, 'injected insert failure'); END")
+  assert.throws(() => store.save('M2 rollback C', [], emb, null, null, null, { supersedesId: B.id }), /injected/)
+  // B must remain active (the retirement was rolled back) and searchable.
+  assert.equal(store.db.prepare('SELECT archived_at IS NULL AS a FROM dsh_memories WHERE id=?').get(B.id).a, 1)
+  const rows = store.search({ query: 'rollback', scope: 'global', mode: 'keyword', limit: 10, minScore: 0, vector: null, archived: false })
+  assert.deepEqual(rows.map(r => r.id).sort(), [B.id])
+})
+
+test('M3: directive language canonicalization, detection and precedence', () => {
+  assert.equal(canonicalLanguage('English'), 'en')
+  assert.equal(canonicalLanguage(' 英文 '), 'en')
+  assert.equal(canonicalLanguage('中文'), 'zh')
+  assert.equal(canonicalLanguage('ZH-CN'), 'zh')
+  assert.equal(canonicalLanguage('klingon'), null)
+  assert.equal(canonicalLanguage(null), null)
+  assert.equal(detectLanguage('Write a README in English.'), 'en')
+  assert.equal(detectLanguage('请写一份中文说明文档。'), 'zh')
+  assert.equal(detectLanguage(''), 'en')
+  // Precedence: explicit host message > same-scope pinned rule > request detection > default.
+  assert.equal(resolveDirectiveLanguage({}), 'en')
+  assert.equal(resolveDirectiveLanguage({ explicit: 'English' }), 'en')
+  assert.equal(resolveDirectiveLanguage({ explicit: 'English', pinned: '中文' }), 'en')
+  assert.equal(resolveDirectiveLanguage({ explicit: 'klingon', pinned: '中文', request: 'en' }), 'zh')
+  assert.equal(resolveDirectiveLanguage({ pinned: 'zh', request: 'en' }), 'zh')
+  assert.equal(resolveDirectiveLanguage({ request: 'zh', fallback: 'en' }), 'zh')
+  assert.equal(resolveDirectiveLanguage({ explicit: 'klingon', fallback: '中文' }), 'zh')
+})
+
+test('M3: normalizeRecord validates the typed record allowlist (v4→v5)', () => {
+  const base = { entities: null, occurrence: null, sources: null, effective: null }
+  assert.deepEqual(normalizeRecord({ kind: 'directive', key: 'docs.language', value: 'English' }),
+    { kind: 'directive', key: 'docs.language', value: 'en', pinned: false, pinnedSpecified: false, ...base })
+  assert.deepEqual(normalizeRecord({ kind: 'directive', key: '  Style  ', value: ' concise ', pinned: true }),
+    { kind: 'directive', key: 'Style', value: 'concise', pinned: true, pinnedSpecified: true, ...base })
+  assert.equal(normalizeRecord(null), null)
+  assert.equal(normalizeRecord(undefined), null)
+  assert.throws(() => normalizeRecord({ kind: 'directive', key: 'k', value: 'v', extra: 1 }), /unsupported field/)
+  // v5: kinds beyond directive are now valid; fact requires key+value together.
+  assert.equal(normalizeRecord({ kind: 'fact', key: 'k', value: 'v' }).kind, 'fact')
+  assert.throws(() => normalizeRecord({ kind: 'fact', key: 'k' }), /together/)
+  assert.throws(() => normalizeRecord({ kind: 'fact', value: 'v' }), /together/)
+  assert.throws(() => normalizeRecord({ kind: 'experience', key: 'k' }), /do not support key\/value/)
+  assert.throws(() => normalizeRecord({ kind: 'summary', entities: ['a'] }), /requires sources/)
+  assert.throws(() => normalizeRecord({ kind: 'directive', key: '', value: 'v' }), /non-empty/)
+  assert.throws(() => normalizeRecord({ kind: 'directive', key: 'k', value: '' }), /non-empty/)
+  assert.throws(() => normalizeRecord({ kind: 'directive', key: 'k', value: 'v', pinned: 'yes' }), /boolean/)
+  // v5 field validation.
+  assert.throws(() => normalizeRecord({ kind: 'fact', entities: ['service:Ollama', 'service:ollama'], occurrence: { messageId: 'm1' } }), /sessionId/)
+  assert.deepEqual(normalizeRecord({ kind: 'fact', entities: ['service:Ollama'] }), { kind: 'fact', key: null, value: null, pinned: false, pinnedSpecified: false, entities: ['service:ollama'], occurrence: null, sources: null, effective: null })
+  assert.throws(() => normalizeRecord({ kind: 'summary', sources: [{ id: '1', relation: 'contradicts' }] }), /supports/)
+  assert.throws(() => normalizeRecord({ kind: 'fact', effective: { from: '2025-01-01', to: '2025-01-01' } }), /from < to/)
+})
+
+test('M3: v4 keyed directives — typed save, reuse, scope precedence, pin and provenance', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m3-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({ data: [{ embedding: [1, 1] }] }) })
+
+  const tools = {}, routes = {}, events = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {} },
+    effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+    on(name, cb) { events[name] = cb },
+    inject(keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
+  }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+
+  const mkSession = id => { const p = join(dir, id); mkdirSync(p); return { agent: { session: { id, header: { cwd: p } } } } }
+  const a = mkSession('a'), b = mkSession('b')
+  function attach(agent) {
+    const bus = new EventEmitter()
+    agent.ctx = { on(name, fn) { bus.on(name, fn); return () => bus.off(name, fn) } }
+    events['agent/created']({ agent })
+    return bus
+  }
+  const aBus = attach(a.agent), bBus = attach(b.agent)
+  const call = (tool, args, c = a) => tools['memory_' + tool].execute(args, c)
+
+  // Global pinned en directive, attributed to a current user message.
+  aBus.emit('agent/inbox/claimed', { agent: a.agent, message: { id: 'message-a1', source: { kind: 'user' } } })
+  const en = await call('save', { content: 'Write docs in English', scope: 'global', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: 'English', pinned: true } })
+  assert.equal(en.status, 'stored')
+  assert.equal(en.action, 'created')
+  assert.equal(calls, 1)
+
+  // Equivalent bilingual wording reuses the same ID (canonical docs.language).
+  const enReplay = await call('save', { content: 'Docs in 英文', scope: 'global', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: '英文', pinned: true } })
+  assert.equal(enReplay.status, 'stored')
+  assert.equal(enReplay.action, 'reused')
+  assert.equal(enReplay.id, en.id)
+  assert.equal(calls, 1, 'reused directive must not re-embed')
+
+  // rules intent returns typed metadata plus top-level legacy fields and versioned source.
+  const rulesA = await call('search', { intent: 'rules', key: 'docs.language', scope: 'global' })
+  assert.equal(rulesA.intent, 'rules')
+  assert.equal(rulesA.count, 1)
+  const rule = rulesA.rules[0]
+  assert.equal(rule.kind, 'directive')
+  assert.equal(rule.recordKey, 'docs.language')
+  assert.equal(rule.recordValue, 'en')
+  assert.equal(rule.pinned, true)
+  assert.equal(rule.sourceMessageId, 'message-a1')
+  for (const k of ['id', 'content', 'scope', 'tags', 'createdAt', 'updatedAt']) assert.ok(k in rule, 'missing legacy field ' + k)
+
+  // An unpinned project override shadows the pinned global rule for the same key.
+  const proj = await call('save', { content: '用中文写文档', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: '中文' } })
+  assert.equal(proj.status, 'stored')
+  const projRules = await call('search', { intent: 'rules', key: 'docs.language', scope: 'project' })
+  assert.equal(projRules.rules.length, 1)
+  assert.equal(projRules.rules[0].recordValue, 'zh')
+  assert.equal(projRules.rules[0].pinned, false)
+  // The global rule stays available for a different repository.
+  const bRules = await call('search', { intent: 'rules', key: 'docs.language', scope: 'project' }, b)
+  assert.equal(bRules.rules.length, 1)
+  assert.equal(bRules.rules[0].recordValue, 'en')
+  assert.equal(bRules.rules[0].pinned, true)
+
+  // Pin/unpin require an explicit (non-automatic) request and a current user message.
+  await assert.rejects(call('update', { id: proj.id, pinned: true, trigger: 'automatic' }), /disabled/)
+  await assert.rejects(call('update', { id: proj.id, pinned: true, trigger: 'explicit' }, b), /current user message/)
+  // Pinning a directive at save time also requires user provenance.
+  await assert.rejects(call('save', { content: 'Another pinned rule', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: '中文', pinned: true } }, b), /current user message/)
+  const pinned = await call('update', { id: proj.id, pinned: true, trigger: 'explicit' })
+  assert.equal(pinned.pinned, true)
+  const projRules2 = await call('search', { intent: 'rules', key: 'docs.language', scope: 'project' })
+  assert.equal(projRules2.rules[0].pinned, true)
+
+  // Confirmed replacement under the same key retires the predecessor (same-key CRUD).
+  const repl = await call('save', { content: 'Write docs in Chinese instead', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: '中文' }, supersedesId: proj.id })
+  assert.equal(repl.status, 'stored')
+  assert.equal(repl.action, 'superseded')
+  const projRules3 = await call('search', { intent: 'rules', key: 'docs.language', scope: 'project' })
+  assert.equal(projRules3.rules.length, 1)
+  assert.equal(projRules3.rules[0].id, repl.id)
+
+  // A conflicting value under the same key without a predecessor is reported, not merged.
+  const conflict = await call('save', { content: 'Actually use English here', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: 'English' } })
+  assert.equal(conflict.status, 'conflict')
+  assert.ok(conflict.candidates.length >= 1)
+})
+
+// P2 regression: only `source.kind === 'user'` establishes pin/save provenance.
+// Non-user messages never establish it, and later non-user messages never erase
+// the most recent preceding user source.
+test('M3: pin provenance accepts only user messages and is not erased by later non-user messages', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-pin-source-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  const tools = {}, events = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {} },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on(name, cb) { events[name] = cb },
+    inject() {},
+  }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+
+  const p = join(dir, 'repo'); mkdirSync(p)
+  const agent = { session: { id: 's', header: { cwd: p } } }
+  const bus = new EventEmitter()
+  agent.ctx = { on(name, fn) { bus.on(name, fn); return () => bus.off(name, fn) } }
+  events['agent/created']({ agent })
+  const call = (tool, args) => tools['memory_' + tool].execute(args, { agent })
+  const claim = (id, kind) => bus.emit('agent/inbox/claimed', { agent, message: { id, source: { kind } } })
+  const pinnedSave = () => call('save', { content: 'pinned', scope: 'global', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: 'English', pinned: true } })
+
+  // A plugin/system/assistant message does NOT establish provenance.
+  claim('plugin-1', 'plugin')
+  await assert.rejects(pinnedSave(), /current user message/)
+  claim('system-1', 'system')
+  await assert.rejects(pinnedSave(), /current user message/)
+  claim('assistant-1', 'assistant')
+  await assert.rejects(pinnedSave(), /current user message/)
+
+  // A genuine user message does establish provenance.
+  claim('user-1', 'user')
+  const saved = await pinnedSave()
+  assert.equal(saved.status, 'stored')
+
+  // A later non-user message must NOT erase that user source: the next pinned
+  // save still attributes to 'user-1'.
+  claim('system-2', 'system')
+  claim('plugin-2', 'plugin')
+  const saved2 = await call('save', { content: 'pinned2', scope: 'global', trigger: 'explicit',
+    record: { kind: 'directive', key: 'code.style', value: 'compact', pinned: true } })
+  assert.equal(saved2.status, 'stored')
+  const rules = await call('search', { intent: 'rules', scope: 'global' })
+  const byKey = Object.fromEntries(rules.rules.map(r => [r.recordKey, r.sourceMessageId]))
+  assert.equal(byKey['docs.language'], 'user-1')
+  assert.equal(byKey['code.style'], 'user-1')
+})
+
+test('M3: v3→v5 migration preserves legacy rows, IDs and adds typed+evidence schema', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m3-migrate-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const store = openStore(databasePath)
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  // Two legacy rows in distinct lineages, then rewind schema to v3.
+  const A = store.save('legacy A', [], emb, null, null, null)
+  const B = store.save('legacy B', [], emb, null, null, null, { supersedesId: A.id })
+  store.db.exec('DROP INDEX IF EXISTS memories_key_global')
+  store.db.exec('DROP INDEX IF EXISTS memories_key_project')
+  store.db.exec('ALTER TABLE dsh_memories DROP COLUMN kind')
+  store.db.exec('ALTER TABLE dsh_memories DROP COLUMN record_key')
+  store.db.exec('ALTER TABLE dsh_memories DROP COLUMN record_value')
+  store.db.exec('ALTER TABLE dsh_memories DROP COLUMN pinned')
+  for (const tbl of ['dsh_memory_occurrences', 'dsh_memory_evidence', 'dsh_memory_intervals', 'dsh_memory_entities'])
+    store.db.exec('DROP TABLE IF EXISTS ' + tbl)
+  store.db.exec('PRAGMA user_version=3')
+  store.db.close()
+
+  const reopened = openStore(databasePath)
+  t.after(() => reopened.db.close())
+  assert.equal(reopened.db.prepare('PRAGMA user_version').get().user_version, 5)
+  const cols = reopened.db.prepare('PRAGMA table_info(dsh_memories)').all().map(c => c.name)
+  for (const c of ['kind', 'record_key', 'record_value', 'pinned']) assert.ok(cols.includes(c), 'missing column ' + c)
+  const tables = reopened.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name)
+  for (const tbl of ['dsh_memory_occurrences', 'dsh_memory_evidence', 'dsh_memory_intervals', 'dsh_memory_entities'])
+    assert.ok(tables.includes(tbl), 'missing table ' + tbl)
+  // Original IDs and lineage boundaries are untouched; legacy rows stay untyped.
+  const rows = reopened.db.prepare('SELECT id, kind, record_key, record_value, pinned, lineage_id FROM dsh_memories ORDER BY id').all()
+  assert.deepEqual(rows.map(r => String(r.id)), [A.id, B.id])
+  assert.equal(rows[0].kind, null)
+  assert.equal(rows[0].record_key, null)
+  assert.equal(rows[0].record_value, null)
+  assert.equal(rows[0].pinned, 0)
+  assert.equal(String(rows[0].lineage_id), A.id)
+  assert.equal(String(rows[1].lineage_id), A.id)
+  assert.equal(reopened.db.prepare('SELECT count(*) AS n FROM dsh_memories').get().n, 2)
+})
+
+test('M4: renderPinnedRulesBlock bounds, ordering and omission count', () => {
+  const rule = (id, key, value, scope) => ({ id: String(id), recordKey: key, recordValue: value, scope })
+  assert.deepEqual(renderPinnedRulesBlock([]), { text: '', delivered: 0, omitted: 0 })
+  const one = renderPinnedRulesBlock([rule(1, 'k', 'v', 'project')])
+  assert.equal(one.delivered, 1)
+  assert.equal(one.omitted, 0)
+  assert.ok(one.text.startsWith('Pinned project rules'))
+  assert.ok(one.text.includes('- k = v (#1, project)'))
+  // The renderer preserves input order (storage pre-sorts project-first); verify both render.
+  const two = renderPinnedRulesBlock([rule(1, 'a', 'v1', 'global'), rule(2, 'b', 'v2', 'project')])
+  assert.equal(two.delivered, 2)
+  assert.ok(two.text.includes('- a = v1 (#1, global)'), two.text)
+  assert.ok(two.text.includes('- b = v2 (#2, project)'), two.text)
+  // limit=8 drops the 9th rule and reports the omitted count.
+  const nine = Array.from({ length: 9 }, (_, i) => rule(i + 1, 'k' + i, 'v', 'project'))
+  const r9 = renderPinnedRulesBlock(nine)
+  assert.equal(r9.delivered, 8)
+  assert.equal(r9.omitted, 1)
+  assert.ok(r9.text.includes('(1 more rule omitted)'), r9.text)
+  // A tiny budget drops whole rules at the boundary and returns empty when nothing fits.
+  const tight = renderPinnedRulesBlock([rule(1, 'k', 'value-that-pushes-over', 'project')], { budget: 40 })
+  assert.equal(tight.delivered, 0)
+  assert.equal(tight.text, '')
+  // Budget is counted in Unicode code points; a value just over the cap is dropped whole.
+  const wide = '文'.repeat(PINNED_RULES_CODEPOINTS)
+  const over = renderPinnedRulesBlock([rule(1, 'k', wide, 'project')])
+  assert.equal(over.delivered, 0)
+  assert.equal(over.omitted, 1)
+})
+
+test('M4: storage.pinnedRules returns effective pinned directives project-first', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-pinned-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const now = new Date().toISOString()
+  const ins = (project, key, value, pinned) => store.db.prepare(
+    `INSERT INTO dsh_memories (content, tags, embedding, words, tag_words, project_key, kind, record_key, record_value, pinned, created_at, updated_at)
+     VALUES (?, '[]', ?, '', '', ?, 'directive', ?, ?, ?, ?, ?)`)
+    .run('content ' + key, new Uint8Array([1, 1]), project, key, value, pinned ? 1 : 0, now, now)
+  // Project P: key 'style' pinned; key 'lang' pinned. Global: key 'style' pinned (shadowed),
+  // key 'global-only' pinned. Project P: key 'unpinned' with pinned=0 (excluded).
+  ins('P', 'style', 'compact', true)
+  ins('P', 'lang', 'zh', true)
+  ins(null, 'style', 'verbose', true)
+  ins(null, 'global-only', 'en', true)
+  ins('P', 'unpinned', 'x', false)
+  // Another project's pinned rule must not leak.
+  ins('Q', 'other', 'y', true)
+
+  const rows = store.pinnedRules('P')
+  const keys = rows.map(r => `${r.scope}:${r.recordKey}`)
+  // Project rules first, then global; the global 'style' is shadowed by project 'style'.
+  assert.deepEqual(keys, ['project:lang', 'project:style', 'global:global-only'], keys.join(','))
+  assert.deepEqual(rows.map(r => r.recordValue), ['zh', 'compact', 'en'])
+  assert.ok(rows.every(r => r.pinned === true))
+  // Unknown project yields only global pinned rules (no project rows).
+  assert.deepEqual(store.pinnedRules('NOPE').map(r => `${r.scope}:${r.recordKey}`), ['global:global-only', 'global:style'])
+})
+
+// P1 regression: precedence must resolve over the FULL directive set before the
+// pinned filter. A pinned GLOBAL `docs.language=en` shadowed by an unpinned
+// PROJECT `docs.language=zh` must OMIT that key entirely — it must never fall
+// back to delivering the global pinned en.
+test('M4: pinnedRules omits a key when an unpinned project directive shadows a pinned global one', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-pinned-shadow-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const now = new Date().toISOString()
+  const ins = (project, key, value, pinned) => store.db.prepare(
+    `INSERT INTO dsh_memories (content, tags, embedding, words, tag_words, project_key, kind, record_key, record_value, pinned, created_at, updated_at)
+     VALUES (?, '[]', ?, '', '', ?, 'directive', ?, ?, ?, ?, ?)`)
+    .run('content ' + key, new Uint8Array([1, 1]), project, key, value, pinned ? 1 : 0, now, now)
+  ins(null, 'docs.language', 'English', true) // pinned global
+  ins('P', 'docs.language', '中文', false)     // unpinned project override (shadows the global)
+  ins(null, 'code.style', 'compact', true)    // unrelated pinned global still delivers
+  ins('P', 'repo.mode', 'strict', true)       // unrelated pinned project still delivers
+
+  const rows = store.pinnedRules('P')
+  const keys = rows.map(r => `${r.scope}:${r.recordKey}`)
+  // docs.language is omitted entirely (its effective rule is the unpinned zh);
+  // code.style (global) and repo.mode (project) remain, project-first.
+  assert.deepEqual(keys, ['project:repo.mode', 'global:code.style'], keys.join(','))
+  assert.ok(!rows.some(r => r.recordKey === 'docs.language'))
+  // For a project with no override, the pinned global en DOES deliver.
+  assert.deepEqual(store.pinnedRules('Q').map(r => `${r.scope}:${r.recordKey}`),
+    ['global:code.style', 'global:docs.language'])
+})
+
+test('M4: dynamic pinned project context is session-scoped, bounded and preserves the pre-step decision', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m4ctx-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  const tools = {}, contexts = {}, events = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {}, context(reg) { contexts[reg.name] = reg } },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on(name, cb) { events[name] = cb },
+    inject(keys, fn) { fn({ webServer: { register() {}, getOrigin: () => 'http://localhost' } }) },
+  }
+  apply(ctx, { databasePath, embedding, enabled: true, autoRecall: true })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+
+  const handlers = new WeakMap()
+  const mkAgent = (id) => {
+    const p = join(dir, id); mkdirSync(p)
+    const agent = { session: { id, header: { cwd: p } } }
+    const reg = {}
+    agent.ctx = { on(name, fn) { reg[name] = fn; return () => { delete reg[name] } } }
+    events['agent/created']({ agent })
+    handlers.set(agent, reg)
+    return agent
+  }
+  const agentA = mkAgent('repoA'), agentB = mkAgent('repoB')
+  const regA = handlers.get(agentA), regB = handlers.get(agentB)
+  const call = (tool, args, agent) => tools['memory_' + tool].execute(args, { agent })
+  const setSource = (agent, reg, id) => reg['agent/inbox/claimed']({ agent, message: { id, source: { kind: 'user' } } })
+  const render = (agent) => contexts['memory:pinned-rules'].text({ session: agent.session })
+
+  // Save a global pinned rule (docs.language=en) and per-project pinned rules.
+  setSource(agentA, regA, 'msgA')
+  await call('save', { content: 'g', scope: 'global', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: 'English', pinned: true } }, agentA)
+  await call('save', { content: 'a', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'code.style', value: 'compact', pinned: true } }, agentA)
+  setSource(agentB, regB, 'msgB')
+  await call('save', { content: 'b', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'code.style', value: 'verbose', pinned: true } }, agentB)
+
+  // Before any pre-step, nothing is prepared: the context is omitted.
+  assert.equal(render(agentA), '')
+  assert.equal(render(agentB), '')
+
+  // Pre-step must return next()'s decision untouched (downstream fields survive).
+  const decision = { kind: 'enter', messages: [{ role: 'user', content: 'x' }], startsRequestSeries: true }
+  const preA = regA['agent/pre-step'], preB = regB['agent/pre-step']
+  assert.equal(typeof preA, 'function')
+  const outA = await preA({ agent: agentA }, async () => decision)
+  assert.equal(outA, decision) // strict identity: payload.preserve == next() result
+
+  const textA = render(agentA)
+  assert.ok(textA.includes('code.style = compact (#'), textA)
+  assert.ok(textA.includes('docs.language = en (#'), textA)
+  // Project rule precedes global rule.
+  assert.ok(textA.indexOf('code.style') < textA.indexOf('docs.language'), textA)
+
+  // Session B has not been prepared yet: omitted, and A's project rule does not leak.
+  assert.equal(render(agentB), '')
+  await preB({ agent: agentB }, async () => decision)
+  const textB = render(agentB)
+  assert.ok(textB.includes('code.style = verbose (#'), textB)
+  assert.ok(textB.includes('docs.language = en (#'), textB)
+  assert.ok(!textB.includes('compact'), textB) // A's project rule never leaks to B
+
+  // A cwd change invalidates the prepared identity until re-prepared. After
+  // re-preparing under the new cwd, only global rules (and any rules pinned in
+  // that new project) apply — the old project's rule must NOT resurface.
+  const moved = join(dir, 'repoA-moved'); mkdirSync(moved)
+  agentA.session.header.cwd = moved
+  assert.equal(render(agentA), '')
+  await preA({ agent: agentA }, async () => decision)
+  const textMoved = render(agentA)
+  assert.ok(textMoved.includes('docs.language = en (#'), textMoved)
+  assert.ok(!textMoved.includes('compact'), textMoved) // old repoA rule no longer applies
+
+  // Disposal clears the prepared identity for that session.
+  events['agent/disposed']({ agent: agentA })
+  assert.equal(render(agentA), '')
+  // B is unaffected by A's disposal.
+  assert.ok(render(agentB).includes('verbose'), render(agentB))
+})
+
+test('M4: pinned-rules context omitted when disabled or automatic recall off', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m4off-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mkHost = (cfg) => {
+    const contexts = {}
+    const ctx = {
+      tools: { register() {} },
+      systemPrompt: { section() {}, context(reg) { contexts[reg.name] = reg } },
+      effect(fn) { const d = fn(); if (d) d() },
+      on() {},
+      inject() {},
+    }
+    apply(ctx, { databasePath: join(dir, cfg.name + '.sqlite3'),
+      embedding: { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2, baseUrl: 'http://embedding.invalid/v1' },
+      ...cfg })
+    return contexts['memory:pinned-rules'].text
+  }
+  const session = { id: 'sess', header: { cwd: join(dir, 'x') } }
+  assert.equal(mkHost({ name: 'disabled', enabled: false })({ session }), '')
+  assert.equal(mkHost({ name: 'norecall', enabled: true, autoRecall: false })({ session }), '')
+})
+
+// pre-step model-input projection contract (synthetic capture).
+// The host's AgentLoop composes the model-facing runtime-context message as:
+//   assembly = systemPrompt.assemble({ ...assembleContextFor(agent, signal) })
+//   sections = renderContextSections(assembly)          // named, non-empty text
+//   message  = runtimeContext.project(sections)         // <system-reminder>…</system-reminder>
+// (verified against @deepseek-ai/dsh-agent-loop/lib/index.js:613–630, 766–772 and
+// @deepseek-ai/dsh-system-prompt/lib/index.js:344–375). This test reproduces that
+// render+project composition verbatim and asserts the pinned rule lands inside the
+// message the model consumes — "delivered at model input", not "applied by Desktop".
+test('M4: pre-step model-input projection contract (synthetic capture)', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m4project-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  const tools = {}, contexts = {}, events = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {}, context(reg) { contexts[reg.name] = reg } },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on(name, cb) { events[name] = cb },
+    inject() {},
+  }
+  apply(ctx, { databasePath, embedding, enabled: true, autoRecall: true })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+
+  const handlers = new WeakMap()
+  const mkAgent = (id) => {
+    const p = join(dir, id); mkdirSync(p)
+    const agent = { session: { id, header: { cwd: p } } }
+    const reg = {}
+    agent.ctx = { on(name, fn) { reg[name] = fn; return () => { delete reg[name] } } }
+    events['agent/created']({ agent })
+    handlers.set(agent, reg)
+    return agent
+  }
+  const agentA = mkAgent('repoA'), agentB = mkAgent('repoB')
+  const regA = handlers.get(agentA), regB = handlers.get(agentB)
+  const call = (tool, args, agent) => tools['memory_' + tool].execute(args, { agent })
+  const setSource = (agent, reg, id) => reg['agent/inbox/claimed']({ agent, message: { id, source: { kind: 'user' } } })
+
+  // Faithful reproduction of the host render+project composition. assemble
+  // resolves the registered context's text function against the assemble
+  // context (assembleContextFor returns { agent, session, scope }); render
+  // keeps non-empty sections; project wraps them in the runtime-context envelope.
+  const project = (reg, agent) => {
+    const assembleCtx = { agent, session: agent.session, scope: agent, signal: {} }
+    const text = reg.text(assembleCtx)
+    const sections = text.length > 0 ? [{ name: reg.name, text }] : []
+    if (sections.length === 0) return undefined // first snapshot with nothing to show
+    const body = sections.map(s => s.text).join('\n\n').replace(/<\/system-reminder\s*>/gi, tag => `<\\${tag.slice(1)}`)
+    return `<system-reminder>\nThe following information describes your current session:\n\n${body}\n</system-reminder>`
+  }
+
+  const decision = { kind: 'enter', messages: [{ role: 'user', content: 'x' }], startsRequestSeries: true }
+  const prepare = (agent, reg) => reg['agent/pre-step']({ agent }, async () => decision)
+
+  setSource(agentA, regA, 'msgA')
+  await call('save', { content: 'g', scope: 'global', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: 'English', pinned: true } }, agentA)
+  await call('save', { content: 'a', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'code.style', value: 'compact', pinned: true } }, agentA)
+  setSource(agentB, regB, 'msgB')
+  await call('save', { content: 'b', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'code.style', value: 'verbose', pinned: true } }, agentB)
+
+  // Target project's pinned rule is inside the model-facing message, wrapped in
+  // the host runtime-context envelope.
+  await prepare(agentA, regA)
+  const msgA = project(contexts['memory:pinned-rules'], agentA)
+  assert.ok(msgA.startsWith('<system-reminder>'), msgA)
+  assert.ok(msgA.endsWith('</system-reminder>'), msgA)
+  assert.ok(msgA.includes('code.style = compact (#'), msgA)
+  assert.ok(msgA.includes('docs.language = en (#'), msgA)
+
+  // Concurrent repo's projection carries only its own rule (plus global): no cross-repo leak.
+  await prepare(agentB, regB)
+  const msgB = project(contexts['memory:pinned-rules'], agentB)
+  assert.ok(msgB.includes('code.style = verbose (#'), msgB)
+  assert.ok(!msgB.includes('compact'), msgB)
+  assert.ok(msgB.includes('docs.language = en (#'), msgB)
+
+  // After removing the last pin, a fresh capture is empty (no runtime-context message).
+  const ids = await call('search', { intent: 'rules', scope: 'project' }, agentA)
+  for (const rule of ids.rules) {
+    setSource(agentA, regA, 'msgA-unpin')
+    await call('update', { id: rule.id, scope: 'project', trigger: 'explicit', pinned: false }, agentA)
+  }
+  assert.equal(project(contexts['memory:pinned-rules'], agentA), undefined)
+})
+
+// P1 capture regression: an unpinned project directive shadowing a pinned
+// global one must NOT leak the global pinned value into the model-facing
+// runtime-context message; the key is omitted entirely.
+test('M4: projection omits a key shadowed by an unpinned project override', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m4shadowcap-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+
+  const tools = {}, contexts = {}, events = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {}, context(reg) { contexts[reg.name] = reg } },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on(name, cb) { events[name] = cb },
+    inject() {},
+  }
+  apply(ctx, { databasePath, embedding, enabled: true, autoRecall: true })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+
+  const p = join(dir, 'repoP'); mkdirSync(p)
+  const agent = { session: { id: 'P', header: { cwd: p } } }
+  const reg = {}
+  agent.ctx = { on(name, fn) { reg[name] = fn; return () => { delete reg[name] } } }
+  events['agent/created']({ agent })
+  const call = (tool, args) => tools['memory_' + tool].execute(args, { agent })
+  const setSource = (id) => reg['agent/inbox/claimed']({ agent, message: { id, source: { kind: 'user' } } })
+
+  const project = () => {
+    const text = contexts['memory:pinned-rules'].text({ agent, session: agent.session, scope: agent, signal: {} })
+    if (text.length === 0) return undefined
+    const body = text.replace(/<\/system-reminder\s*>/gi, tag => `<\\${tag.slice(1)}`)
+    return `<system-reminder>\nThe following information describes your current session:\n\n${body}\n</system-reminder>`
+  }
+
+  setSource('m1')
+  await call('save', { content: 'g', scope: 'global', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: 'English', pinned: true } })
+  await call('save', { content: 'p', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'docs.language', value: '中文' } }) // unpinned override
+  await call('save', { content: 'c', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'code.style', value: 'compact', pinned: true } })
+
+  await reg['agent/pre-step']({ agent }, async () => ({ kind: 'enter', messages: [], startsRequestSeries: true }))
+  const msg = project()
+  assert.ok(msg, 'expected a non-empty projection')
+  assert.ok(msg.includes('code.style = compact (#'), msg)
+  assert.ok(!msg.includes('docs.language'), msg) // neither en nor zh for the shadowed key
+})
+
+test('M5: typed writes populate v5 side tables and filter by kind/entity', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m5typed-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const fact = store.save('ollama service is down', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'fact', key: 'service.status', value: 'down',
+      entities: ['service:Ollama'], effective: { from: '2024-01-01T00:00:00.000Z' },
+      occurrence: { sessionId: 'sess', toolResultId: 'tr1', occurredAt: '2024-01-01T00:05:00.000Z' } }) })
+  assert.equal(fact.status, 'stored')
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_entities').get().n, 1)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_intervals').get().n, 1)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_occurrences').get().n, 1)
+  assert.equal(store.db.prepare('SELECT source_kind FROM dsh_memory_occurrences').get().source_kind, 'tool_result')
+  assert.equal(store.db.prepare('SELECT entity_key FROM dsh_memory_entities').get().entity_key, 'service:ollama')
+  // kind filter narrows to the typed kind only.
+  const q = { query: 'ollama', scope: 'project', key: 'P', mode: 'keyword', limit: 10 }
+  assert.equal(store.search({ ...q, kind: 'fact' }).length, 1)
+  assert.equal(store.search({ ...q, kind: 'directive' }).length, 0)
+  // entity filter (canonical, already lowercased by normalizeEntities) + exact lookup.
+  assert.equal(store.search({ ...q, entity: 'service:ollama' }).length, 1)
+  assert.equal(store.entities('service:ollama', 'project', 'P').length, 1)
+  assert.equal(store.entities('service:ollama', 'project', 'Q').length, 0)
+})
+
+test('M5: evidence one-hop respects scope and invalidates derived on source delete', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m5evidence-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }, Q = { key: 'Q', path: '/q' }
+  const fact = store.save('ollama connection failed', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'fact', key: 'service.status', value: 'down' }) })
+  const contra = store.save('ollama recovered later', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'fact', key: 'incident.resolved', value: 'yes' }) })
+  const sum = store.save('conclusion: ollama was down', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'hypothesis', sources: [
+      { id: fact.id, relation: 'supports' }, { id: contra.id, relation: 'contradicts' }] }) })
+  assert.equal(sum.status, 'stored')
+  // hypothesis → cited sources (one hop, both directions of relation).
+  const ev = store.evidence(sum.id, 'P')
+  assert.deepEqual(ev.supporting.map(x => x.id), [fact.id])
+  assert.deepEqual(ev.contradicting.map(x => x.id), [contra.id])
+  assert.equal(ev.sources.length, 2)
+  // fact → citing derived records.
+  const back = store.evidence(fact.id, 'P')
+  assert.deepEqual(back.supporting.map(x => x.id), [sum.id])
+  // cross-project source is rejected at write time, not silently linked.
+  const factQ = store.save('q fact', [], emb, Q, null, null, { record: normalizeRecord({ kind: 'fact', key: 'q', value: 'x' }) })
+  assert.throws(() => store.save('bad summary', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'summary', sources: [{ id: factQ.id, relation: 'supports' }] }) }),
+    /not visible in this scope/)
+  // project → global reference is allowed (a global fact is visible to every project).
+  const gFact = store.save('global fact', [], emb, null, null, null, { record: normalizeRecord({ kind: 'fact', key: 'global.k', value: 'x' }) })
+  const sumG = store.save('summary of global', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'summary', sources: [{ id: gFact.id, relation: 'supports' }] }) })
+  assert.equal(sumG.status, 'stored')
+  assert.deepEqual(store.evidence(sumG.id, 'P').supporting.map(x => x.id), [gFact.id])
+  // hidden or missing id yields the same empty shape, never an error.
+  assert.deepEqual(store.evidence('99999', 'P'), { id: '99999', supporting: [], contradicting: [], sources: [] })
+  // deleting a source archives the derived hypothesis so its stale text is excluded.
+  store.remove(fact.id, 'P')
+  assert.ok(store.db.prepare('SELECT archived_at FROM dsh_memories WHERE id=?').get(sum.id).archived_at != null)
+  assert.equal(store.search({ query: 'conclusion', scope: 'project', key: 'P', mode: 'keyword', limit: 10 }).length, 0)
+})
+
+test('M5: asOf historical search ignores archive but never resurrects expiry; undated excluded', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m5asof-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const t1 = '2024-01-01T00:00:00.000Z', t2 = '2024-06-01T00:00:00.000Z'
+  const fact = store.save('shared decision dated', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'fact', key: 'k', value: 'v', effective: { from: t1 } }) })
+  store.save('shared decision undated', [], emb, P, null, null, { record: normalizeRecord({ kind: 'experience' }) })
+  const q = { query: 'shared', scope: 'project', key: 'P', mode: 'keyword', limit: 10 }
+  assert.equal(store.search({ ...q }).length, 2)           // current: both visible
+  assert.equal(store.search({ ...q, asOf: t2 }).length, 1) // asOf: undated excluded
+  assert.equal(store.search({ ...q, asOf: '2023-06-01T00:00:00.000Z' }).length, 0) // before interval start
+  // Archive removes current visibility but asOf still answers (archive is not deletion).
+  store.archive(fact.id, 'P')
+  assert.equal(store.search({ ...q }).length, 1)
+  assert.equal(store.search({ ...q, asOf: t2 }).length, 1)
+  // An expired row is never resurrected for an earlier asOf.
+  store.save('shared decision expired', [], emb, P, null, '2024-01-02T00:00:00.000Z', {
+    record: normalizeRecord({ kind: 'fact', key: 'k2', value: 'v', effective: { from: t1 } }) })
+  assert.equal(store.search({ ...q, asOf: t2 }).length, 1)
+})
+
+test('M5: effective-date correction closes and reopens intervals on the same ID (A→B→A)', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m5effective-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const t1 = '2024-01-01T00:00:00.000Z', t2 = '2024-06-01T00:00:00.000Z', t3 = '2024-09-01T00:00:00.000Z'
+  const fact = store.save('service status', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'fact', key: 'service.status', value: 'down', effective: { from: t1 } }) })
+  const r1 = store.updateEffective(fact.id, 'P', { expectedFrom: t1, from: t2 })
+  assert.deepEqual(r1, { id: fact.id, effective: { from: t2, to: null } })
+  const r2 = store.updateEffective(fact.id, 'P', { expectedFrom: t2, from: t3 })
+  assert.equal(r2.id, fact.id) // A→B→A reopens on the same stable ID, no new row
+  const rows = store.db.prepare('SELECT from_ts, to_ts FROM dsh_memory_intervals WHERE memory_id=? ORDER BY id').all(fact.id)
+  assert.deepEqual(rows.map(r => [r.from_ts, r.to_ts]), [[t1, t2], [t2, t3], [t3, null]])
+  // stale expectation conflicts rather than silently overwriting a moved interval.
+  const c = store.updateEffective(fact.id, 'P', { expectedFrom: t1, from: '2025-01-01T00:00:00.000Z' })
+  assert.equal(c.status, 'conflict')
+  assert.equal(c.currentFrom, t3)
+})
+
+// P2 regression: restore(rollback:true) must maintain effective intervals in the
+// same transaction — close the successor's open interval and reopen the restored
+// row's — so a later asOf never resurrects the archived successor.
+test('M5: restore rollback closes the successor interval and reopens the restored row', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m5rollbackinterval-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const t1 = '2024-01-01T00:00:00.000Z', t2 = '2024-06-01T00:00:00.000Z'
+  const A = store.save('service status A', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'fact', key: 'service.status', value: 'down', effective: { from: t1 } }) })
+  const B = store.save('service status B', [], emb, P, null, null, {
+    supersedesId: A.id,
+    record: normalizeRecord({ kind: 'fact', key: 'service.status', value: 'recovering', effective: { from: t2 } }) })
+  // A→B handoff: A's interval closed at t2, B's open from t2.
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_intervals WHERE memory_id=? AND to_ts IS NULL').get(A.id).n, 0)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_intervals WHERE memory_id=? AND to_ts IS NULL').get(B.id).n, 1)
+
+  const rb = store.restore(A.id, 'P', null, { rollback: true })
+  assert.equal(rb.restored, true)
+  assert.deepEqual(rb.superseded, [B.id])
+
+  // B archived and its open interval closed at the rollback instant.
+  assert.ok(store.db.prepare('SELECT archived_at FROM dsh_memories WHERE id=?').get(B.id).archived_at != null)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_intervals WHERE memory_id=? AND to_ts IS NULL').get(B.id).n, 0)
+  // A restored with a fresh OPEN interval from the rollback instant.
+  assert.equal(store.db.prepare('SELECT archived_at FROM dsh_memories WHERE id=?').get(A.id).archived_at, null)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_intervals WHERE memory_id=? AND to_ts IS NULL').get(A.id).n, 1)
+
+  // A later asOf returns the restored A and never the archived successor B.
+  const far = '2999-12-31T23:59:59.000Z'
+  const hist = store.search({ scope: 'project', key: 'P', mode: 'keyword', query: 'service status', limit: 20, asOf: far })
+  const histIds = hist.map(r => r.id)
+  assert.ok(histIds.includes(A.id), histIds.join(','))
+  assert.ok(!histIds.includes(B.id), histIds.join(','))
+})
+
+test('M5: occurrence provenance is host-correlated and reuse never multiplies', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m5occurrence-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const rec = () => normalizeRecord({ kind: 'experience', occurrence: { sessionId: 'sess', toolResultId: 'tr9', occurredAt: '2024-01-01T00:05:00.000Z' } })
+  const a = store.save('saw the failure', [], emb, P, null, null, { record: rec() })
+  assert.equal(a.status, 'stored')
+  const b = store.save('saw the failure', [], emb, P, null, null, { record: rec() })
+  assert.equal(b.status, 'stored'); assert.equal(b.action, 'reused')
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_occurrences').get().n, 1)
+  const o = store.db.prepare('SELECT source_kind, source_id, session_id FROM dsh_memory_occurrences').get()
+  assert.equal(o.source_kind, 'tool_result'); assert.equal(o.source_id, 'tr9'); assert.equal(o.session_id, 'sess')
+  // unkeyed (occurredAt-only) occurrences are insert-only: reuse adds no second row.
+  const c = store.save('unkeyed event', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'experience', occurrence: { occurredAt: '2024-02-01T00:00:00.000Z' } }) })
+  store.save('unkeyed event', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'experience', occurrence: { occurredAt: '2024-02-01T00:00:00.000Z' } }) })
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memory_occurrences WHERE memory_id=?').get(c.id).n, 1)
+})
+
+test('M5: legacy source_message_id migrates to a legacy_message occurrence', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m5legacy-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'test.sqlite3')
+  const store = openStore(path)
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  store.save('legacy provenance', [], emb, null, null, null, { sourceType: 'message', messageId: 'msg-42' })
+  for (const tbl of ['dsh_memory_occurrences', 'dsh_memory_evidence', 'dsh_memory_intervals', 'dsh_memory_entities'])
+    store.db.exec('DROP TABLE IF EXISTS ' + tbl)
+  store.db.exec('PRAGMA user_version=4')
+  store.db.close()
+  const reopened = openStore(path)
+  t.after(() => reopened.db.close())
+  const occ = reopened.db.prepare('SELECT source_kind, source_id, session_id, occurred_at FROM dsh_memory_occurrences').all()
+  assert.equal(occ.length, 1)
+  assert.equal(occ[0].source_kind, 'legacy_message')
+  assert.equal(occ[0].source_id, 'msg-42')
+  assert.equal(occ[0].session_id, null)
+  assert.equal(occ[0].occurred_at, null)
+})
+
+test('M5: invalid typed record combos fail before any provider call', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-m5invalid-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(join(dir, 'x'))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2, baseUrl: 'http://embedding.invalid/v1' }
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({ data: [{ embedding: [1, 1] }] }) })
+  const tools = {}, events = {}, disposers = []
+  const ctx = { tools: { register(x) { tools[x.name] = x } }, systemPrompt: { section() {} },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) }, on(n, cb) { events[n] = cb }, inject() {} }
+  apply(ctx, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+  const agent = { session: { id: 's', header: { cwd: join(dir, 'x') } } }
+  const save = (args) => tools.memory_save.execute(args, { agent })
+  const before = calls
+  await assert.rejects(save({ content: 'x', scope: 'project', trigger: 'explicit', record: { kind: 'summary' } }), /requires sources/)
+  await assert.rejects(save({ content: 'x', scope: 'project', trigger: 'explicit', record: { kind: 'directive', key: 'k' } }), /requires both key and value/)
+  await assert.rejects(save({ content: 'x', scope: 'project', trigger: 'explicit', record: { kind: 'experience', key: 'k', value: 'v' } }), /do not support key\/value/)
+  await assert.rejects(save({ content: 'x', scope: 'project', trigger: 'explicit', record: { kind: 'experience', occurrence: { sessionId: 's' } } }), /sessionId requires/)
+  await assert.rejects(save({ content: 'x', scope: 'project', trigger: 'explicit', record: { kind: 'fact', bogus: 1 } }), /unsupported field/)
+  await assert.rejects(save({ content: 'x', scope: 'project', trigger: 'explicit', record: { kind: 'fact', sources: [{ id: '1', relation: 'supports' }] } }), /only summary\/hypothesis/)
+  assert.equal(calls, before)
 })

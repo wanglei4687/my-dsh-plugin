@@ -225,3 +225,47 @@ test('non-recall/save tools publish nothing and eventIds are unique', async t =>
   assert.notEqual(captured[0].attributes.opId, captured[1].attributes.opId)
   assertNoLeak(captured, 'TRACE-ONLY-TWO-OPS')
 })
+
+test('workflow checkpoint is project scoped, optimistic and independent of embeddings', async t=>{
+  const host=makeHost(t)
+  const tool=host.tools.workflow_checkpoint
+  const run=(args,exec=makeExec(host.dir))=>tool.execute({trigger:'explicit',workflow:'improvement',...args},exec)
+  const save={action:'save',completed:['M1'],pending:['R1'],failed:['routing'],revision:0}
+  await assert.rejects(run({...save,trigger:'automatic'}),/disabled/)
+  await assert.rejects(run({...save,blocked:['M1']}),/Conflicting/)
+  await assert.rejects(run({...save,passed:['private body']}),/Invalid/)
+  const child=makeExec(host.dir)
+  child.agent.session.header.origin='subagent'
+  await assert.rejects(run(save,child),/lead/)
+  const result=await run(save)
+  assert.equal(result.next,'routing')
+  assert.equal(result.revalidate,true)
+  await assert.rejects(run(save),/changed/)
+  const resumed=await run({action:'read'},makeExec(host.dir,{sessionId:'next'}))
+  assert.deepEqual(result,resumed)
+  assert.equal((await run({action:'read'},makeExec(tmpdir()))).found,false)
+  assert.equal((await run({action:'delete',revision:1})).found,false)
+  await assert.rejects(run(save),/changed/)
+})
+
+test('Desktop registration accepts a typed object or a union of typed output branches', t => {
+  // DSH checks output schemas during tools.register, before mounting the web routes.
+  // The host stub used by the other tests does not perform this check.
+  const { tools } = makeHost(t)
+  function inspect(schema, path) {
+    if (schema.oneOf) {
+      assert.equal(Object.hasOwn(schema, 'type'), false, path + ' cannot declare both type and oneOf')
+      assert.ok(schema.oneOf.length >= 2, path)
+      schema.oneOf.forEach((branch, i) => inspect(branch, path + '.oneOf[' + i + ']'))
+    }
+    if (schema.properties) {
+      assert.equal(schema.type, 'object', path)
+      for (const [key, child] of Object.entries(schema.properties)) inspect(child, path + '.' + key)
+    }
+    if (schema.items) inspect(schema.items, path + '.items')
+  }
+  for (const tool of Object.values(tools)) inspect(tool.output.schema, tool.name)
+  for (const name of ['memory_save', 'memory_search', 'memory_update']) {
+    assert.ok(tools[name].output.schema.oneOf.every(branch => branch.type === 'object'))
+  }
+})
