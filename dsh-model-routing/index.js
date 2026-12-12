@@ -33,15 +33,27 @@ export async function resolveSessionTitles(ctx, ids) {
 }
 
 async function delegationContext(ctx, session, lookup) {
-  if (!session) return { localOnly: true }
-  if (session.header.origin !== 'subagent' && !session.header.delegationDepth) return { localOnly: false }
+  if (!session) return { localOnly: true, inheritedLocalityRequirement: true,
+    inheritanceReason: 'missing-session', inheritanceSource: 'unverified-child' }
+  if (session.header.origin !== 'subagent' && !session.header.delegationDepth) {
+    return { localOnly: false, inheritedLocalityRequirement: false, inheritanceReason: null, inheritanceSource: null }
+  }
   // Unknown child policy restricts new routing decisions even on resume.
   const identity = ctx.sessionProjections.snapshot(session, ['subagent']).values.subagent
   const tag = identity && session.isOwnSeq(identity.seq) && tagPattern.exec(identity.label ?? '')
-  if (!tag) return { localOnly: true }
+  if (!tag) return { localOnly: true, inheritedLocalityRequirement: true,
+    inheritanceReason: 'missing-marker', inheritanceSource: 'unverified-child' }
   const issued = await lookup(tag[1])
-  if (!issued || issued.parent !== session.header.parentSession) return { localOnly: true, pinned: true }
-  return { localOnly: issued.localOnly, pinned: issued.localOnly, recommendationId: tag[1] }
+  if (!issued) return { localOnly: true, pinned: true, inheritedLocalityRequirement: true,
+    inheritanceReason: 'missing-record', inheritanceSource: 'unverified-child' }
+  if (issued.parent !== session.header.parentSession) {
+    return { localOnly: true, pinned: true, inheritedLocalityRequirement: true,
+      inheritanceReason: 'parent-mismatch', inheritanceSource: 'unverified-child' }
+  }
+  return { localOnly: issued.localOnly, pinned: issued.localOnly, recommendationId: tag[1],
+    inheritedLocalityRequirement: issued.localOnly,
+    inheritanceReason: issued.localOnly ? 'issued-local' : null,
+    inheritanceSource: issued.localOnly ? 'parent' : null }
 }
 
 // Workflow Trace producer (docs/trace-contract.md §5/§7). A routing decision is
@@ -77,6 +89,18 @@ function publishRoutingDecision(ctx, fields) {
     attributes,
   }
   try { ctx.get('workflowTrace')?.ingest(envelope) } catch { /* optional trace service */ }
+}
+
+async function executionAdvice(ctx,sid) {
+  if (!sid) return null
+  let timer
+  try {
+    const service = ctx.get('workflowExecution')
+    if (typeof service?.inspect !== 'function') return null
+    return await Promise.race([service.inspect(sid), new Promise(resolve => {
+      timer = setTimeout(() => resolve(null),150)
+    })])
+  } catch { return null } finally { clearTimeout(timer) }
 }
 
 export function apply(ctx, raw = {}) {
@@ -349,9 +373,9 @@ export function apply(ctx, raw = {}) {
   if (!config.routes.length) return
   ctx.effect(() => ctx.tools.register({
     name: 'select_subagent_model',
-    description: 'Select an authorized concrete model for a child task before delegation. Supply its expected total context including output.',
+    description: 'Select an authorized concrete model for a child task before delegation. Supply its expected total context including output. Local tests alone do not require local inference. Keep mandatory localOnly restrictions. Check advisory signals before dispatch.',
     parameters: { type: 'object', additionalProperties: false, required: ['task', 'summary', 'tokens', 'tools', 'images', 'localOnly'],
-      properties: { task: { type: 'string', enum: taskNames }, summary: { type: 'string', description: 'Short task summary (1 to 2000 characters).' },
+      properties: { workId:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,47}$',description:'Stable non-sensitive work item ID for duplicate checks.'}, task: { type: 'string', enum: taskNames }, summary: { type: 'string', description: 'Short task summary (1 to 2000 characters).' },
         ...(engine === 'v1' ? {} : {
           role: { type: 'string', enum: roles }, project: { type: 'string', maxLength: 128 },
           cacheReadTokens: { type: 'integer', minimum: 0 }, cacheWriteTokens: { type: 'integer', minimum: 0 },
@@ -365,10 +389,11 @@ export function apply(ctx, raw = {}) {
     output: { schema: { type: 'object' }, render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     isConcurrencySafe: () => true,
     async execute(args, exec) {
+      if (args.workId !== undefined && (typeof args.workId !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(args.workId))) throw Error('Invalid workId')
       if (!taskNames.includes(args.task) || !Number.isSafeInteger(args.tokens) || args.tokens < 1 ||
           typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > 2000 ||
           !['localOnly', 'tools', 'images'].every(k => typeof args[k] === 'boolean')) throw Error('Invalid delegation requirements')
-      if (args.editScope !== undefined && (args.task !== 'edit' || !['routine', 'complex'].includes(args.editScope))) {
+      if (args.editScope !== undefined && (!['edit', 'unknown'].includes(args.task) || !['routine', 'complex'].includes(args.editScope))) {
         throw Error('Invalid editScope')
       }
       const active = engine === 'v2-active' && (!settings.activeTasks || settings.activeTasks.includes(args.task))
@@ -383,11 +408,19 @@ export function apply(ctx, raw = {}) {
           args.outputTokens != null && !(Number.isSafeInteger(args.outputTokens) && args.outputTokens >= 0 && args.outputTokens <= args.tokens) ||
           args.structuredOutput !== undefined && (typeof args.structuredOutput !== 'boolean' || args.structuredOutput && !active)) throw Error('Invalid V2 routing requirements')
       const parentPolicy = await delegationContext(ctx, exec.agent?.session, lookup)
+      // Capture the three locality inputs before the OR so the persisted snapshot and
+      // the returned diagnostics can report the source of any local-only requirement.
+      const locality = {
+        configured: config.localOnly === true,
+        requested: args.localOnly,
+        inherited: parentPolicy.localOnly,
+        effective: config.localOnly === true || args.localOnly || parentPolicy.localOnly,
+        inheritanceReason: parentPolicy.inheritanceReason ?? null,
+      }
       const scope = args.task === 'edit' && config.editModels && !config.taskModel?.edit
         ? args.editScope ?? editScope(args.summary) : null
       const taskModel = scope ? { edit: config.editModels[scope] } : config.taskModel
-      const req = { ...args, localOnly: config.localOnly === true || args.localOnly || parentPolicy.localOnly,
-        taskModel, withProfile: engine !== 'v1' }
+      const req = { ...args, localOnly: locality.effective, taskModel, withProfile: engine !== 'v1' }
       // respectHostAuthorization:false selects single-point mode: the configured
       // routes are the authorization list and the host subagent-model selection
       // setting is not consulted, so models are maintained in one place (here).
@@ -412,7 +445,7 @@ export function apply(ctx, raw = {}) {
       })
       const v1Binding = parseTaskBinding(taskModel?.[args.task])
       const v1Selection = describeSelection(v1Binding, decision.selection, decision.reason, decision.route, rejected)
-      let comparison, replay
+      let comparison, replay, history, v2EditScope = null
       if (engine !== 'v1') {
         try {
           const facts = (await store()).facts(exec.agent?.session?.id, args.project, pool)
@@ -426,10 +459,15 @@ export function apply(ctx, raw = {}) {
           exec.signal?.throwIfAborted()
           // V2 binding: taskModel.edit (strategy or pin) takes precedence and is never in scope;
           // a new editModels strategy is a hard constraint, but an OLD editModels pin stays a
-          // soft preference only (via preferredEdit) and never becomes a V2 pin.
+          // soft preference only (via preferredEdit) and never becomes a V2 pin. The edit scope
+          // is resolved from the FINAL task after classification/refinement, so an inferred
+          // edit (e.g. task 'unknown' → 'edit', or design/review that intends to produce
+          // changes) still applies editModels.
+          v2EditScope = profile.task === 'edit' && config.editModels && !config.taskModel?.edit
+            ? args.editScope ?? editScope(args.summary) : null
           let v2Binding = null
-          if (scope) {
-            const editBinding = parseTaskBinding(config.editModels[scope])
+          if (v2EditScope) {
+            const editBinding = parseTaskBinding(config.editModels[v2EditScope])
             if (editBinding?.kind === 'strategy') v2Binding = editBinding
           } else {
             v2Binding = parseTaskBinding(config.taskModel?.[profile.task])
@@ -438,7 +476,7 @@ export function apply(ctx, raw = {}) {
           const scoringRequest = { task: profile.task, tokens: req.tokens, outputTokens: req.outputTokens,
             cacheReadTokens: args.cacheReadTokens, cacheWriteTokens: args.cacheWriteTokens, maxCostUsd: req.maxCostUsd,
             structuredOutput: req.structuredOutput, strictModel: req.strictModel && pair(req.strictModel), taskModel: config.taskModel,
-            binding: v2Binding, preferredEdit: scope ? config.editModels[scope] : null }
+            binding: v2Binding, preferredEdit: v2EditScope ? config.editModels[v2EditScope] : null }
           const candidates = pool.map(({ provider, model, tier, revision, capabilities, pricing, canonicalModel,
             roles, projects, images, structuredOutput, runtimeProfile }) => ({ provider, model, tier, revision,
               capabilities, pricing, canonicalModel, roles, projects, images, structuredOutput, runtimeProfile }))
@@ -447,6 +485,12 @@ export function apply(ctx, raw = {}) {
             .map(([id, samples]) => [id, samples.filter(s => s.task === profile.task)]))
           replay = { schemaVersion: 2, candidates, request: scoringRequest, profile, facts, settings, now: Date.now() }
           const ranked = selectV2(candidates, scoringRequest, profile, facts, settings, replay.now)
+          // Compare learned and configured scores without changing the authorized selection.
+          if (Object.values(facts.feedback).some(rows => rows.length >= (settings.minSamples ?? 5))) {
+            const trial = selectV2(candidates,scoringRequest,profile,facts,{...settings,learning:true},replay.now)
+            const winner = trial.ranking.find(r => r.provider === trial.route?.provider && r.model === trial.route?.model)
+            if (winner?.learned && !winner.reasons.length) history = { model:pair(winner), samples:winner.samples, task:profile.task, revision:winner.revision, advisory:true }
+          }
           const v2Selection = describeSelection(v2Binding, ranked.selection, ranked.route ? 'v2-ranked' : 'v2-no-eligible-route', ranked.route, rejected, ranked.ranking)
           comparison = { ...ranked, mode: active ? 'active' : 'shadow', baseline: pair(decision.route),
             baselineSelection: v1Selection, selection: v2Selection, rejected }
@@ -475,19 +519,80 @@ export function apply(ctx, raw = {}) {
       const recommendationId = decision.route ? randomUUID() : null
       const decisionEventId = randomUUID()
       const selection = active && comparison && !comparison.error ? comparison.selection : v1Selection
+      // The FINAL task: V2 reports the classified/refined task, V1 keeps the caller task.
+      const effectiveTask = engine !== 'v1' ? (comparison?.profile?.task ?? args.task) : args.task
+      // The edit scope that actually executes: V2 derives it from the final task so an
+      // inferred edit still binds editModels; V1 keeps the caller-task scope.
+      const effectiveEditScope = engine !== 'v1' ? v2EditScope : scope
+      // First terminal exclusion per configured endpoint, counted by reason. `rejected`
+      // holds base-pool rejections (auth, locality, disabled, context, capability) and the
+      // V2 ranking carries the remaining hard-constraint reasons (cooldown, budget, etc.).
+      // Each configured endpoint is counted exactly once by its first terminal exclusion,
+      // so total === eligible + sum(excluded) even when a route trips several constraints.
+      const exclusionCounts = {}
+      for (const r of rejected) exclusionCounts[r.reason] = (exclusionCounts[r.reason] ?? 0) + 1
+      for (const row of comparison?.ranking ?? []) {
+        if (row.reasons?.length) exclusionCounts[row.reasons[0]] = (exclusionCounts[row.reasons[0]] ?? 0) + 1
+      }
+      const excludedTotal = Object.values(exclusionCounts).reduce((sum, n) => sum + n, 0)
+      // The engine whose decision is actually returned: shadow keeps the V1 winner (the V2
+      // comparison is stored separately in `v2`), active returns the V2 pick.
+      const returnedEngine = active ? 'v2' : 'v1'
+      const diagnostics = {
+        engine: returnedEngine,
+        task: effectiveTask,
+        inputTask: args.task,
+        ...(effectiveEditScope ? { editScope: effectiveEditScope, editScopeSource: args.editScope ? 'caller' : 'summary' } : {}),
+        binding: {
+          source: selection.source ?? null,
+          candidates: (selection.candidates ?? []).map(c => ({ provider: c.provider, model: c.model })),
+          strategy: selection.actualStrategy ?? null,
+          fallback: selection.configuredFallback ?? null,
+        },
+        strategy: selection.actualStrategy ?? null,
+        configuredStrategy: selection.configuredStrategy ?? null,
+        fallback: selection.configuredFallback ?? null,
+        fallbackUsed: selection.fallbackUsed ?? false,
+        ...(pinStatus ? { pinStatus } : {}),
+        recommended: pair(decision.route),
+        candidates: { total: config.routes.length, eligible: config.routes.length - excludedTotal, excluded: exclusionCounts },
+        locality,
+      }
       const output = { ...(active ? { engineVersion: engine } : {}), reason: decision.reason, route: pair(decision.route), policyId, recommendationId,
-        decisionEventId, verdict: 'pending', task: args.summary.slice(0, 120),
+        decisionEventId, verdict: 'pending', task: effectiveTask,
+        ...(args.task !== effectiveTask ? { requestTask: args.task } : {}),
+        summary: args.summary.slice(0, 120),
         ...(exec.callId ? { toolCallId: exec.callId } : {}),
         ...(Number.isFinite(decision.decisionCostUsd) ? { decisionCostUsd: decision.decisionCostUsd } : {}),
-        ...(scope ? { editScope: scope, editScopeSource: args.editScope ? 'caller' : 'summary' } : {}),
-        ...(pinStatus ? { pinStatus } : {}) }
+        ...(effectiveEditScope ? { editScope: effectiveEditScope, editScopeSource: args.editScope ? 'caller' : 'summary' } : {}),
+        ...(pinStatus ? { pinStatus } : {}),
+        requestLocalityRequirement: locality.effective,
+        inheritanceReason: parentPolicy.inheritanceReason ?? null,
+        inheritanceSource: parentPolicy.inheritanceSource ?? null,
+        inheritedLocalityRequirement: parentPolicy.inheritedLocalityRequirement ?? null,
+        executionState: diagnostics, diagnostics }
+      const sid = exec.agent?.session?.id
+      const usage = await executionAdvice(ctx,sid)
+      const guidance = {}
+      if (usage) guidance.usage = usage
+      if (history && output.route) guidance.history = history
+      if (locality.configured || locality.inherited) guidance.locality = 'mandatory-local-inference'
+      else if (locality.requested && !decision.route) guidance.locality = 'check-caller-requirement-local-tests-alone-do-not-require-local-inference'
+      if (args.workId) {
+        output.workId = args.workId
+        try {
+          const prior = (await store()).priorWork(sid,args.workId,effectiveTask,locality.effective,output.route)
+          if (prior) guidance.priorWork = prior
+        } catch { /* optional hint only */ }
+      }
+      if (Object.keys(guidance).length) output.advice = guidance
       if (recommendationId) {
         output.descriptionPrefix = '[route-' + recommendationId + ']'
       }
       // The digest is capped at 120 characters here and in the persisted row;
       // the observability projection only keeps identifiers, never this text.
       await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation',
-        summary: output.task, ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), task: args.task, rejected, requestedModel,
+        ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), rejected, requestedModel,
         sessionId: exec.agent?.session?.id ?? null })
       publishRoutingDecision(ctx, { decisionEventId, recommendationId, requestedModel, route: decision.route,
         reason: decision.reason, mode: comparison?.mode, sessionId: exec.agent?.session?.id ?? null })

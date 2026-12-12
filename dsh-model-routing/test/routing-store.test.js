@@ -185,3 +185,70 @@ test('outcome supersedes an earlier verdict for the same recommendation', async 
     recommendationId: 'rid-w', verdict: 'accepted', at: '2026-01-01T00:00:02.000Z' })
   assert.deepEqual(store.state({ sessionId: 'parent' }).taskOutcomes.edit, { samples: 1, accepted: 1, acceptRate: 1 })
 })
+
+test('legacy records report Unknown for missing locality diagnostics, never empty strings', async t => {
+  const f = await fixture(t)
+  const store = await f.open()
+  store.insert({ id: 'legacy-rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-legacy', task: 'review', summary: 'x', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, policyId: 'pol' })
+  const [d] = store.state({ sessionId: 'parent' }).delegations
+  assert.equal(d.requestLocalityRequirement, 'Unknown')
+  assert.equal(d.inheritanceReason, 'Unknown')
+  assert.equal(d.inheritanceSource, 'Unknown')
+  assert.equal(d.inheritedLocalityRequirement, 'Unknown')
+  assert.equal(d.executionState, 'Unknown')
+  assert.equal(d.diagnostics, 'Unknown')
+})
+
+test('present-but-null diagnostics stay null and are not masked to Unknown', async t => {
+  const f = await fixture(t)
+  const store = await f.open()
+  store.insert({ id: 'root-rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-root', task: 'review', summary: 'x', reason: 'tier-rule',
+    route: { provider: 'cloud', model: 'b' }, policyId: 'pol',
+    requestLocalityRequirement: false, inheritanceReason: null, inheritanceSource: null,
+    inheritedLocalityRequirement: false,
+    executionState: { task: 'review', recommended: null, exclusions: {},
+      locality: { configured: false, requested: false, inherited: false, effective: false } } })
+  const [d] = store.state({ sessionId: 'parent' }).delegations
+  assert.equal(d.requestLocalityRequirement, false)
+  assert.equal(d.inheritanceReason, null)
+  assert.equal(d.inheritanceSource, null)
+  assert.equal(d.inheritedLocalityRequirement, false)
+  assert.deepEqual(d.executionState.locality, { configured: false, requested: false, inherited: false, effective: false })
+  // diagnostics falls back to the persisted executionState when the newer key is absent
+  assert.deepEqual(d.diagnostics.locality, { configured: false, requested: false, inherited: false, effective: false })
+})
+
+test('an explicit diagnostics field is projected as-is and a null one is not masked', async t => {
+  const f = await fixture(t)
+  const store = await f.open()
+  store.insert({ id: 'root-rec', time: '2026-01-01T00:00:00.000Z', sessionId: 'parent', kind: 'delegation-recommendation',
+    recommendationId: 'rid-diag', task: 'edit', summary: 'x', reason: 'v2-no-eligible-route',
+    route: null, policyId: 'pol', requestLocalityRequirement: false,
+    diagnostics: { engine: 'v2', task: 'edit', inputTask: 'unknown', recommended: null,
+      candidates: { total: 2, eligible: 0, excluded: { 'model-disabled': 2 } },
+      locality: { configured: false, requested: false, inherited: false, effective: false, inheritanceReason: null } } })
+  const [d] = store.state({ sessionId: 'parent' }).delegations
+  assert.equal(d.task, 'edit')
+  assert.deepEqual(d.diagnostics, { engine: 'v2', task: 'edit', inputTask: 'unknown', recommended: null,
+    candidates: { total: 2, eligible: 0, excluded: { 'model-disabled': 2 } },
+    locality: { configured: false, requested: false, inherited: false, effective: false, inheritanceReason: null } })
+})
+
+test('prior work requires the same parent, work, task, locality and one confirmed child',async t=>{
+  const store=await (await fixture(t)).open()
+  const route={provider:'p',model:'a'}
+  const base={time:new Date().toISOString(),recommendationId:'rec'}
+  store.insert({...base,id:'r',kind:'delegation-recommendation',workId:'M1',task:'edit',localOnly:false,sessionId:'lead',route})
+  const prior=(sid='lead',local=false)=>store.priorWork(sid,'M1','edit',local,route)
+  assert.equal(prior(),null)
+  const child={...base,kind:'delegation-executed',executed:route,parentSessionId:'lead'}
+  store.insert({...child,id:'x',sessionId:'one'})
+  assert.equal(prior().recommendationId,'rec')
+  assert.equal(prior('other'),null)
+  assert.equal(prior('lead',true),null)
+  store.insert({...child,id:'y',sessionId:'two'})
+  assert.equal(prior(),null)
+})

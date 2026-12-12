@@ -632,7 +632,7 @@ test('V2 shadow, active, feedback, replay and rollback use the normal selector a
   assert.equal(revised.learned,true)
   assert.ok(revised.reasons.includes('rework-escalation'))
   const { execFileSync } = await import('node:child_process')
-  const replayed = execFileSync(process.execPath,['replay.js',databasePath],{ encoding:'utf8' }).trim().split('\n').map(JSON.parse)
+  const replayed = execFileSync(process.execPath,[join(import.meta.dirname,'..','replay.js'),databasePath],{ encoding:'utf8' }).trim().split('\n').map(JSON.parse)
   assert.equal(replayed.length,3)
   assert.ok(replayed.every(r => !r.changed))
   const rollback = await fixture(t,{ routes,databasePath,respectHostAuthorization: false,engineVersion: 'v1' })
@@ -688,4 +688,132 @@ test('task targets retain provider-qualified model IDs and reject malformed obje
     assert.equal(parseTaskTarget(target), null)
   }
   validateConfig({ routes: [], taskModel: { design: { provider: 'p', model: 'vendor/model' } } })
+})
+
+// ---------------------------------------------------------------------------
+// R2: locality provenance — configured / requested / inherited are captured
+// before the OR, exposed as requestLocalityRequirement + inheritanceReason /
+// inheritanceSource / inheritedLocalityRequirement, and wrapped into a bounded
+// JSON-safe executionState.
+// ---------------------------------------------------------------------------
+
+test('root delegation exposes null locality provenance and a bounded executionState', async t => {
+  const f = await fixture(t)
+  const out = await f.tool.execute({ ...args }, { agent: { session: f.root } })
+  assert.equal(out.requestLocalityRequirement, false)
+  assert.equal(out.inheritanceReason, null)
+  assert.equal(out.inheritanceSource, null)
+  assert.equal(out.inheritedLocalityRequirement, false)
+  assert.deepEqual(out.executionState.locality, { configured: false, requested: false, inherited: false, effective: false, inheritanceReason: null })
+  assert.equal(out.executionState.task, 'review')
+  assert.equal(out.executionState.recommended.model, 'b')
+})
+
+test('requested localOnly builds the effective requirement without a false inherited claim', async t => {
+  const f = await fixture(t)
+  const out = await f.tool.execute({ ...args, localOnly: true }, { agent: { session: f.root } })
+  assert.equal(out.requestLocalityRequirement, true)
+  assert.equal(out.inheritanceReason, null)
+  assert.equal(out.inheritedLocalityRequirement, false)
+  assert.deepEqual(out.executionState.locality, { configured: false, requested: true, inherited: false, effective: true, inheritanceReason: null })
+  assert.equal(out.route, null) // the only local route lacks tools
+})
+
+test('configured localOnly requires local routes without a caller request', async t => {
+  const f = await fixture(t, { localOnly: true })
+  const out = await f.tool.execute({ ...args }, { agent: { session: f.root } })
+  assert.equal(out.requestLocalityRequirement, true)
+  assert.equal(out.inheritanceReason, null)
+  assert.deepEqual(out.executionState.locality, { configured: true, requested: false, inherited: false, effective: true, inheritanceReason: null })
+  assert.equal(out.route, null)
+})
+
+test('a decision without a session inherits local with reason missing-session', async t => {
+  const f = await fixture(t)
+  const out = await f.tool.execute(args, {})
+  assert.equal(out.requestLocalityRequirement, true)
+  assert.equal(out.inheritanceReason, 'missing-session')
+  assert.equal(out.inheritanceSource, 'unverified-child')
+  assert.equal(out.inheritedLocalityRequirement, true)
+  assert.deepEqual(out.executionState.locality, { configured: false, requested: false, inherited: true, effective: true, inheritanceReason: 'missing-session' })
+})
+
+test('an unmarked child inherits local with reason missing-marker', async t => {
+  const f = await fixture(t)
+  const child = { id: 'child', header: { origin: 'subagent', parentSession: 'root' }, isOwnSeq: () => true,
+    identity: { label: 'no route tag', seq: 1 } }
+  f.sessions.set(child.id, child)
+  const out = await f.tool.execute(args, { agent: { session: child } })
+  assert.equal(out.inheritanceReason, 'missing-marker')
+  assert.equal(out.inheritanceSource, 'unverified-child')
+  assert.equal(out.requestLocalityRequirement, true)
+})
+
+test('a valid tag with no persisted record inherits local with reason missing-record', async t => {
+  const f = await fixture(t)
+  const child = { id: 'child', header: { origin: 'subagent', parentSession: 'root' }, isOwnSeq: () => true,
+    identity: { label: '[route-00000000-0000-4000-8000-000000000000] x', seq: 1 } }
+  f.sessions.set(child.id, child)
+  const out = await f.tool.execute(args, { agent: { session: child } })
+  assert.equal(out.inheritanceReason, 'missing-record')
+  assert.equal(out.inheritanceSource, 'unverified-child')
+  assert.equal(out.requestLocalityRequirement, true)
+})
+
+test('a cross-parent tag inherits local with reason parent-mismatch', async t => {
+  const f = await fixture(t)
+  const selected = await f.tool.execute(args, { agent: { session: f.root } })
+  const child = { id: 'child', header: { origin: 'subagent', parentSession: 'WRONG' }, isOwnSeq: () => true,
+    identity: { label: selected.descriptionPrefix + ' x', seq: 1 } }
+  f.sessions.set(child.id, child)
+  const out = await f.tool.execute(args, { agent: { session: child } })
+  assert.equal(out.inheritanceReason, 'parent-mismatch')
+  assert.equal(out.inheritanceSource, 'unverified-child')
+  assert.equal(out.requestLocalityRequirement, true)
+})
+
+test('a private child inherits local with reason issued-local and source parent', async t => {
+  const local = { ...strong, provider: 'local', local: true }
+  const f = await fixture(t, { routes: [strong, local] })
+  f.authorize([strong, local])
+  const selected = await f.tool.execute({ ...args, localOnly: true }, { agent: { session: f.root } })
+  const child = { id: 'child', header: { origin: 'subagent', parentSession: 'root' }, isOwnSeq: seq => seq >= 2,
+    identity: { label: selected.descriptionPrefix + ' x', seq: 2 } }
+  f.sessions.set(child.id, child)
+  const out = await f.tool.execute({ ...args, task: 'summary', tools: false }, { agent: { session: child } })
+  assert.equal(out.inheritanceReason, 'issued-local')
+  assert.equal(out.inheritanceSource, 'parent')
+  assert.equal(out.inheritedLocalityRequirement, true)
+  assert.equal(out.requestLocalityRequirement, true)
+})
+
+test('a null V1 decision exposes diagnostics with the returned engine and a candidates aggregate', async t => {
+  const f = await fixture(t, { engineVersion: 'v1', routes: [
+    { ...small, enabled: false }, { ...strong, enabled: false },
+  ] })
+  const out = await f.tool.execute(args, { agent: { session: f.root } })
+  assert.equal(out.route, null)
+  assert.equal(out.reason, 'no-eligible-route')
+  assert.equal(out.diagnostics.engine, 'v1')
+  assert.equal(out.diagnostics.task, 'review')
+  assert.equal(out.diagnostics.inputTask, 'review')
+  assert.equal(out.diagnostics.recommended, null)
+  assert.equal(out.diagnostics.binding.source, 'tier')
+  assert.equal(out.diagnostics.binding.strategy, 'tier')
+  assert.deepEqual(out.diagnostics.candidates, { total: 2, eligible: 0, excluded: { 'model-disabled': 2 } })
+})
+
+test('a null V2-shadow decision keeps the V1 engine in diagnostics with the V2 comparison separate', async t => {
+  const f = await fixture(t, { engineVersion: 'v2-shadow', routes: [
+    { ...small, enabled: false }, { ...strong, enabled: false },
+  ] })
+  const out = await f.tool.execute(args, { agent: { session: f.root } })
+  assert.equal(out.route, null)
+  assert.equal(out.reason, 'no-eligible-route')
+  assert.equal(out.diagnostics.engine, 'v1') // shadow returns the V1 winner, null here
+  assert.equal(out.diagnostics.task, 'review')
+  assert.deepEqual(out.diagnostics.candidates, { total: 2, eligible: 0, excluded: { 'model-disabled': 2 } })
+  const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
+  assert.equal(rec.v2.mode, 'shadow') // V2 comparison is stored separately, never merged
+  assert.equal(rec.v2.route, null)
 })

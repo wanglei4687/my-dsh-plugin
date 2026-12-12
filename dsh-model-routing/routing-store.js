@@ -95,6 +95,7 @@ function delegations(db, sessionId) {
       eventId: rec.eventId,
       recommendationId: rec.recommendationId,
       task: recommendation.task ?? null,
+      ...(recommendation.requestTask !== undefined ? { requestTask: recommendation.requestTask } : {}),
       summary: recommendation.summary ?? null,
       ...(recommendation.editScope ? { editScope: recommendation.editScope, editScopeSource: recommendation.editScopeSource } : {}),
       reason: recommendation.reason ?? null,
@@ -104,6 +105,16 @@ function delegations(db, sessionId) {
       requestedModel: recommendation.requestedModel ?? null,
       pinStatus: recommendation.pinStatus ?? null,
       selection: recommendation.selection ?? null,
+      // R2 locality diagnostics, read from the single persisted decision snapshot.
+      // A field absent from a legacy row is 'Unknown'; a present-but-null value
+      // (e.g. a root session with no inherited restriction) stays null.
+      requestLocalityRequirement: Object.hasOwn(recommendation, 'requestLocalityRequirement') ? recommendation.requestLocalityRequirement : 'Unknown',
+      inheritanceReason: Object.hasOwn(recommendation, 'inheritanceReason') ? recommendation.inheritanceReason : 'Unknown',
+      inheritanceSource: Object.hasOwn(recommendation, 'inheritanceSource') ? recommendation.inheritanceSource : 'Unknown',
+      inheritedLocalityRequirement: Object.hasOwn(recommendation, 'inheritedLocalityRequirement') ? recommendation.inheritedLocalityRequirement : 'Unknown',
+      executionState: Object.hasOwn(recommendation, 'executionState') ? recommendation.executionState : 'Unknown',
+      diagnostics: Object.hasOwn(recommendation, 'diagnostics') ? recommendation.diagnostics
+        : Object.hasOwn(recommendation, 'executionState') ? recommendation.executionState : 'Unknown',
       time: rec.time ?? recommendation.time ?? null,
       policyId: recommendation.policyId ?? null,
       toolCallId: recommendation.toolCallId ?? null,
@@ -348,6 +359,22 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
     return {
       insert, close: () => db.close(),
       facts: (sessionId, project, pool) => transaction(db, () => routingFacts(db, sessionId, project, pool)),
+      priorWork(sid,workId,task,localOnly,route) {
+        if (!sid || !workId || !route) return null
+        const match = db.prepare(`SELECT recommendation_id AS id,payload FROM routing_events
+          WHERE session_id=? AND kind='delegation-recommendation'
+          ORDER BY seq DESC LIMIT 64`).all(sid).find(row => JSON.parse(row.payload).workId === workId)
+        if (!match?.id) return null
+        const prior = JSON.parse(match.payload)
+        if (prior.task !== task || prior.localOnly !== localOnly || prior.route?.provider !== route.provider ||
+            prior.route?.model !== route.model) return null
+        const links = db.prepare(`SELECT DISTINCT session_id AS child,json_extract(payload,'$.parentSessionId') AS parent,
+          json_extract(payload,'$.executed.provider') AS provider,json_extract(payload,'$.executed.model') AS model
+          FROM routing_events WHERE recommendation_id=? AND kind='delegation-executed' LIMIT 2`).all(match.id)
+        if (links.length !== 1 || !links[0].child || links[0].parent !== sid ||
+            links[0].provider !== route.provider || links[0].model !== route.model) return null
+        return { recommendationId:match.id, action:'check-existing-child-before-dispatch' }
+      },
       lookup(id) {
         const found = recommendation.get(id)
         if (!found?.parent) return null

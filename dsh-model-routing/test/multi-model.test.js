@@ -348,6 +348,236 @@ test('taskModel.edit overrides editModels and never enters editScope inference',
 })
 
 // ---------------------------------------------------------------------------
+// R1: inferred edit — editModels applies to the FINAL classified task, not just
+// an explicit caller task='edit'. An unknown/design/review summary that signals
+// change production must bind the same edit strategy as an explicit edit.
+// ---------------------------------------------------------------------------
+
+test('inferred edit (unknown task) binds editModels exactly like an explicit edit', async t => {
+  const restricted = { provider: 'p', model: 'restricted', tier: 'frontier', contextWindow: 64000, enabled: false }
+  const other = { provider: 'p', model: 'other', tier: 'frontier', contextWindow: 64000 }
+  const editModels = { routine: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' },
+    complex: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' } }
+  for (const [scope, summary] of [['routine', '修改 README 拼写'], ['complex', '跨模块重构数据库迁移']]) {
+    for (const task of ['edit', 'unknown']) {
+      const f = await fixture(t, { routes: [restricted, other], engineVersion: 'v2-active', editModels })
+      const out = await f.execute({ task, summary, tools: false, tokens: 100 })
+      assert.equal(out.route, null, scope + '/' + task + ' must not escape the restricted candidate')
+      assert.equal(out.reason, 'v2-no-eligible-route')
+      assert.equal(out.editScope, scope)
+      assert.equal(out.editScopeSource, 'summary')
+      assert.equal(out.executionState.task, 'edit')
+      assert.equal(out.executionState.editScope, scope)
+      assert.equal(out.executionState.candidates.excluded['model-disabled'], 1)
+      assert.equal(out.diagnostics.candidates.excluded['model-disabled'], 1)
+    }
+  }
+})
+
+test('inferred edit selects the enabled editModels candidate per scope', async t => {
+  const a = { provider: 'p', model: 'a', tier: 'cheap', contextWindow: 64000 }
+  const b = { provider: 'p', model: 'b', tier: 'cheap', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [a, b], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/a'], strategy: 'priority', fallback: 'none' },
+      complex: { candidates: ['p/b'], strategy: 'priority', fallback: 'none' } } })
+  const routine = await f.execute({ task: 'unknown', summary: '修改 README 拼写', tools: false, tokens: 100 })
+  assert.equal(routine.route.model, 'a')
+  assert.equal(routine.editScope, 'routine')
+  const complex = await f.execute({ task: 'unknown', summary: '跨模块重构数据库迁移', tools: false, tokens: 100 })
+  assert.equal(complex.route.model, 'b')
+  assert.equal(complex.editScope, 'complex')
+})
+
+test('inferred edit with fallback eligible reaches the remaining eligible pool', async t => {
+  const restricted = { provider: 'p', model: 'restricted', tier: 'frontier', contextWindow: 64000, enabled: false }
+  const alt = { provider: 'p', model: 'alt', tier: 'frontier', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [restricted, alt], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'eligible' },
+      complex: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'eligible' } } })
+  const out = await f.execute({ task: 'unknown', summary: '修改 README 拼写', tools: false, tokens: 100 })
+  assert.equal(out.route.model, 'alt')
+  assert.equal(out.editScope, 'routine')
+  assert.equal(out.executionState.fallbackUsed, true)
+})
+
+test('role-derived edit applies editModels without an edit keyword in the summary', async t => {
+  const restricted = { provider: 'p', model: 'restricted', tier: 'frontier', contextWindow: 64000, enabled: false }
+  const other = { provider: 'p', model: 'other', tier: 'frontier', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [restricted, other], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' },
+      complex: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' } } })
+  const out = await f.execute({ task: 'unknown', role: 'executor', summary: 'Fix a typo in the README', tools: false, tokens: 100 })
+  assert.equal(out.route, null)
+  assert.equal(out.editScope, 'routine')
+  assert.equal(out.executionState.task, 'edit')
+})
+
+test('taskModel.edit overrides editModels for an inferred unknown-task edit', async t => {
+  const a = { provider: 'p', model: 'a', tier: 'cheap', contextWindow: 64000 }
+  const b = { provider: 'p', model: 'b', tier: 'cheap', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [a, b], engineVersion: 'v2-active',
+    taskModel: { edit: { candidates: ['p/a'], strategy: 'priority', fallback: 'none' } },
+    editModels: { routine: { candidates: ['p/b'], strategy: 'priority', fallback: 'none' },
+      complex: { candidates: ['p/b'], strategy: 'priority', fallback: 'none' } } })
+  const out = await f.execute({ task: 'unknown', summary: '修改 README 拼写', tools: false, tokens: 100 })
+  assert.equal(out.route.model, 'a') // taskModel.edit wins over editModels
+  assert.ok(!('editScope' in out)) // no scope inferred when taskModel.edit is set
+})
+
+test('a strict endpoint overrides the inferred edit binding through the eligible fallback', async t => {
+  const a = { provider: 'p', model: 'a', tier: 'cheap', contextWindow: 64000 }
+  const b = { provider: 'p', model: 'b', tier: 'mid', contextWindow: 64000, capabilities: {coding:95,tools:95,debugging:95,reasoning:95,planning:95,context:95,instructions:95} }
+  const f = await fixture(t, { routes: [a, b], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/a'], strategy: 'priority', fallback: 'eligible' },
+      complex: { candidates: ['p/a'], strategy: 'priority', fallback: 'eligible' } } })
+  // The inferred edit binding prefers p/a, but the strict endpoint forces p/b:
+  // p/a fails strict-model, the eligible fallback reaches p/b which passes it.
+  const out = await f.execute({ task: 'unknown', summary: '修改 README 拼写', strictModel: { provider: 'p', model: 'b' }, tools: false, tokens: 100 })
+  assert.equal(out.route.model, 'b')
+  assert.equal(out.editScope, 'routine')
+  assert.equal(out.pinStatus, 'applied')
+  assert.equal(out.executionState.fallbackUsed, true)
+})
+
+test('strictModel cannot bypass the edit tier floor during eligible fallback', async t => {
+  const a = { provider: 'p', model: 'a', tier: 'cheap', contextWindow: 64000 }
+  const b = { provider: 'p', model: 'b', tier: 'cheap', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [a, b], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/a'], strategy: 'priority', fallback: 'eligible' },
+      complex: { candidates: ['p/a'], strategy: 'priority', fallback: 'eligible' } } })
+  const out = await f.execute({ task: 'unknown', summary: '修改 README 拼写', strictModel: { provider: 'p', model: 'b' }, tools: false, tokens: 100 })
+  assert.equal(out.route,null)
+  assert.ok(out.diagnostics.candidates.excluded.tier)
+})
+
+test('classify resolves change-producing design/review summaries to edit', () => {
+  assert.equal(classify({ task: 'unknown', summary: '设计界面并实现登录模块' }).task, 'edit')
+  assert.equal(classify({ task: 'unknown', summary: '审查并重构认证逻辑' }).task, 'edit')
+  assert.equal(classify({ task: 'unknown', summary: 'Review UI design' }).task, 'review') // inspection only
+  assert.equal(classify({ task: 'unknown', summary: '交互设计' }).task, 'design') // design only
+  assert.equal(classify({ task: 'edit', summary: 'Review UI design' }).task, 'edit') // caller task authoritative
+})
+
+test('classify treats a bare edit keyword as a mention, not the primary action', () => {
+  // A noun mention of an edit keyword must not override the leading verb.
+  assert.equal(classify({ task: 'unknown', summary: 'review the implementation' }).task, 'review')
+  assert.equal(classify({ task: 'unknown', summary: 'plan the refactor' }).task, 'plan')
+  // A coordinated compound action still resolves to edit.
+  assert.equal(classify({ task: 'unknown', summary: 'design and implement the login' }).task, 'edit')
+  assert.equal(classify({ task: 'unknown', summary: 'review and refactor the parser' }).task, 'edit')
+  // The explicit role is preferred over the summary.
+  assert.equal(classify({ task: 'unknown', summary: 'review the implementation', role: 'executor' }).task, 'edit')
+})
+
+test('shadow keeps the V1 winner while V2 comparison applies the inferred edit binding', async t => {
+  const restricted = { provider: 'p', model: 'restricted', tier: 'frontier', contextWindow: 64000, enabled: false }
+  const other = { provider: 'p', model: 'other', tier: 'frontier', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [restricted, other], engineVersion: 'v2-shadow',
+    editModels: { routine: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' },
+      complex: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' } } })
+  const out = await f.execute({ task: 'unknown', summary: '修改 README 拼写', tools: false, tokens: 100 })
+  assert.equal(out.route.model, 'other') // V1 unknown → tier rule picks the eligible frontier model
+  const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
+  assert.equal(rec.v2.mode, 'shadow')
+  assert.equal(rec.v2.route, null) // V2 comparison restricted to the disabled candidate
+})
+
+test('replay reproduces the inferred edit binding offline', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-inferred-replay-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const restricted = { provider: 'p', model: 'restricted', tier: 'frontier', contextWindow: 64000, enabled: false }
+  const other = { provider: 'p', model: 'other', tier: 'frontier', contextWindow: 64000 }
+  const f = await fixture(t, { databasePath, routes: [restricted, other], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' },
+      complex: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' } } })
+  assert.equal((await f.execute({ task: 'unknown', summary: '修改 README 拼写', tools: false, tokens: 100 })).route, null)
+  const { execFileSync } = await import('node:child_process')
+  const rows = execFileSync(process.execPath, [join(import.meta.dirname,'..','replay.js'), databasePath, 'recorded'], { encoding: 'utf8' })
+    .trim().split('\n').map(JSON.parse)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].changed, false)
+  assert.equal(rows[0].recorded, null)
+  assert.equal(rows[0].replayed, null)
+})
+
+// ---------------------------------------------------------------------------
+// R1/R2 contract: task unification, null-result diagnostics, declared editScope,
+// selected-vs-executed evidence.
+// ---------------------------------------------------------------------------
+
+test('an inferred edit reports effective task, requestTask and summary consistently across tool/owner/replay', async t => {
+  const a = { provider: 'p', model: 'a', tier: 'cheap', contextWindow: 64000 }
+  const b = { provider: 'p', model: 'b', tier: 'cheap', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [a, b], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/a'], strategy: 'priority', fallback: 'none' },
+      complex: { candidates: ['p/b'], strategy: 'priority', fallback: 'none' } } })
+  const out = await f.execute({ task: 'unknown', summary: '修改 README 拼写', tools: false, tokens: 100 })
+  assert.equal(out.route.model, 'a')
+  assert.equal(out.task, 'edit')             // effective task, not the summary
+  assert.equal(out.requestTask, 'unknown')   // original caller task kept separately
+  assert.equal(out.summary, '修改 README 拼写')
+  assert.equal(out.diagnostics.task, 'edit')
+  assert.equal(out.diagnostics.inputTask, 'unknown')
+  assert.equal(out.diagnostics.engine, 'v2')
+  // The raw persisted snapshot carries the same unification.
+  const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
+  assert.equal(rec.task, 'edit')
+  assert.equal(rec.requestTask, 'unknown')
+  assert.equal(rec.summary, '修改 README 拼写')
+  assert.deepEqual(rec.diagnostics, out.diagnostics)
+  // The owner projection reads the same persisted snapshot.
+  const d = (await f.state()).delegations[0]
+  assert.equal(d.task, 'edit')
+  assert.equal(d.requestTask, 'unknown')
+  assert.equal(d.summary, '修改 README 拼写')
+  assert.equal(d.diagnostics.task, 'edit')
+  assert.equal(d.diagnostics.inputTask, 'unknown')
+})
+
+test('a declared editScope is preferred for an inferred unknown-task edit', async t => {
+  const a = { provider: 'p', model: 'a', tier: 'cheap', contextWindow: 64000 }
+  const b = { provider: 'p', model: 'b', tier: 'cheap', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [a, b], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/a'], strategy: 'priority', fallback: 'none' },
+      complex: { candidates: ['p/b'], strategy: 'priority', fallback: 'none' } } })
+  // The summary alone would infer 'routine'; the declared scope must win.
+  const out = await f.execute({ task: 'unknown', summary: '修改 README 拼写', editScope: 'complex', tools: false, tokens: 100 })
+  assert.equal(out.route.model, 'b')
+  assert.equal(out.editScope, 'complex')
+  assert.equal(out.editScopeSource, 'caller')
+})
+
+test('a null v2-active decision exposes a full diagnostics contract', async t => {
+  const restricted = { provider: 'p', model: 'restricted', tier: 'frontier', contextWindow: 64000, enabled: false }
+  const other = { provider: 'p', model: 'other', tier: 'frontier', contextWindow: 64000 }
+  const f = await fixture(t, { routes: [restricted, other], engineVersion: 'v2-active',
+    editModels: { routine: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' },
+      complex: { candidates: ['p/restricted'], strategy: 'priority', fallback: 'none' } } })
+  const out = await f.execute({ task: 'unknown', summary: '修改 README 拼写', tools: false, tokens: 100 })
+  assert.equal(out.route, null)
+  assert.equal(out.reason, 'v2-no-eligible-route')
+  assert.equal(out.diagnostics.engine, 'v2')
+  assert.equal(out.diagnostics.task, 'edit')
+  assert.equal(out.diagnostics.inputTask, 'unknown')
+  assert.deepEqual(out.diagnostics.binding, { source: 'strategy', candidates: [{ provider: 'p', model: 'restricted' }],
+    strategy: 'priority', fallback: 'none' })
+  assert.deepEqual(out.diagnostics.candidates, { total: 2, eligible: 1, excluded: { 'model-disabled': 1 } })
+  assert.equal(out.diagnostics.recommended, null)
+})
+
+test('a selected route is never reported as executed without a delegation-executed record', async t => {
+  const local = { provider: 'local', model: 'a', tier: 'cheap', local: true, contextWindow: 16000 }
+  const strong = { provider: 'cloud', model: 'b', tier: 'frontier', tools: true, contextWindow: 32000 }
+  const f = await fixture(t, { routes: [local, strong], engineVersion: 'v2-shadow' })
+  const out = await f.execute({ task: 'review', summary: 'Review deployment', tools: true, tokens: 9000 })
+  assert.equal(out.route.model, 'b') // selected/recommended
+  const d = (await f.state()).delegations[0]
+  assert.equal(d.route.model, 'b')  // recommended stays separate
+  assert.equal(d.executed, null)    // no delegation-executed evidence → not executed
+})
+
+// ---------------------------------------------------------------------------
 // state / delegations new fields + old-record safety
 // ---------------------------------------------------------------------------
 
@@ -393,7 +623,7 @@ test('replay reproduces strategy selection across recorded/learn/static', async 
   assert.equal((await f.execute()).route.model, 'b')
   const { execFileSync } = await import('node:child_process')
   for (const variant of ['recorded', 'learn', 'static']) {
-    const rows = execFileSync(process.execPath, ['replay.js', databasePath, variant], { encoding: 'utf8' }).trim().split('\n').map(JSON.parse)
+    const rows = execFileSync(process.execPath, [join(import.meta.dirname,'..','replay.js'), databasePath, variant], { encoding: 'utf8' }).trim().split('\n').map(JSON.parse)
     assert.equal(rows.length, 1)
     assert.equal(rows[0].changed, false, variant + ' replay unchanged')
     assert.deepEqual(rows[0].replayed, { provider: 'p', model: 'b' })
@@ -417,7 +647,7 @@ test('legacy replay records without schemaVersion keep the single-pin rank path'
       facts: { endpoints: {}, feedback: {}, previous: null }, settings: {}, now: Date.now() } })
   store.close()
   const { execFileSync } = await import('node:child_process')
-  const rows = execFileSync(process.execPath, ['replay.js', databasePath], { encoding: 'utf8' }).trim().split('\n').map(JSON.parse)
+  const rows = execFileSync(process.execPath, [join(import.meta.dirname,'..','replay.js'), databasePath], { encoding: 'utf8' }).trim().split('\n').map(JSON.parse)
   assert.equal(rows.length, 1)
   assert.equal(rows[0].changed, false)
   assert.deepEqual(rows[0].replayed, { provider: 'p', model: 'x' }) // single pin exempts the cheap tier
@@ -568,4 +798,42 @@ test('candidateRejections records a real cooldown reason for the cooled endpoint
   const rec = (await f.records()).find(r => r.kind === 'delegation-recommendation')
   const aRej = rec.selection.candidateRejections.find(r => r.model === 'a')
   assert.equal(aRej.reason, 'cooldown')
+})
+
+test('workflow advice stays optional and cannot relax locality or override a decision',async t=>{
+  const f=await fixture(t,{routes:[{provider:'p',model:'a',tier:'frontier',tools:true,contextWindow:64000}]})
+  f.ctx.get = key => key === 'workflowExecution' ? { inspect:async sid=>({pauseDelegation:sid==='root'}) } : null
+  const result=await f.execute({workId:'R1'})
+  assert.equal(result.advice.usage.pauseDelegation,true)
+  assert.equal(result.route.model,'a')
+  const local=await f.execute({localOnly:true})
+  assert.equal(local.route,null)
+  assert.match(local.advice.locality,/check-caller/)
+  f.ctx.get = () => ({inspect:async()=>{throw Error('offline')}})
+  assert.equal((await f.execute()).route.model,'a')
+  await assert.rejects(f.execute({workId:'secret body'}),/workId/)
+})
+
+test('history advice needs completed source-confirmed verdicts of the matching revision',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'dsh-history-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const databasePath=join(dir,'routing.sqlite3')
+  const store=await openRoutingStore(databasePath,join(dir,'legacy.jsonl'))
+  const route={provider:'p',model:'a'}
+  for(let i=0;i<5;i++){
+    const base={time:new Date().toISOString(),recommendationId:'rec'+i,sessionId:'root'}
+    store.insert({...base,id:'r'+i,kind:'delegation-recommendation',task:'review',route})
+    store.insert({...base,id:'x'+i,kind:'delegation-executed',executed:route,revision:'v1',sessionId:'c'+i,parentSessionId:'root'})
+    store.insert({...base,id:'t'+i,kind:'delegation-turn',outcome:'completed',sessionId:'c'+i})
+    store.insert({...base,id:'v'+i,kind:'delegation-outcome',verdict:'accepted'})
+  }
+  store.close()
+  for(const revision of ['v1','v2']){
+    const f=await fixture(t,{databasePath,engineVersion:'v2-shadow',v2:{learning:false},
+      routes:[{...route,tier:'frontier',tools:true,contextWindow:64000,revision,
+        capabilities:{review:95,reasoning:95,coding:95,context:95}}]})
+    const r=await f.execute()
+    assert.equal(r.route.model,'a')
+    assert.equal(r.advice?.history?.samples,revision==='v1'?5:undefined)
+  }
 })

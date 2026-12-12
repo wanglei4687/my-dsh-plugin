@@ -84,7 +84,7 @@ test('a routing decision publishes one routing.decided envelope with escaped met
 test('the envelope never carries the persisted task/summary text', async t => {
   const f = await fixture(t)
   const output = await f.run({ summary: 'secret task summary that must stay out of trace' })
-  assert.equal(output.task, 'secret task summary that must stay out of trace')
+  assert.equal(output.summary, 'secret task summary that must stay out of trace')
   const [event] = f.events
   const serialized = JSON.stringify(event)
   assert.ok(!serialized.includes('secret task summary'))

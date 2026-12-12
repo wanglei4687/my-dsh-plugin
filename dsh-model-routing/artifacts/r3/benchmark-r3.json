@@ -1,0 +1,38 @@
+{
+  "synthetic": true,
+  "node": "v26.5.0",
+  "task": "review",
+  "candidates": 5,
+  "runs": 3000,
+  "now": 1700000000000,
+  "selectTierMs": {
+    "p50": 0.0025,
+    "p95": 0.008,
+    "n": 3000
+  },
+  "selectCooldownMs": {
+    "p50": 0.0034,
+    "p95": 0.007,
+    "n": 3000
+  },
+  "selectBudgetUnknownMs": {
+    "p50": 0.0024,
+    "p95": 0.0063,
+    "n": 3000
+  },
+  "selectLearningMs": {
+    "p50": 0.0023,
+    "p95": 0.0067,
+    "n": 3000
+  },
+  "replayMs": {
+    "recorded": 32.618,
+    "learn": 32.243,
+    "static": 30.733
+  },
+  "replayChanges": {
+    "recorded": 0,
+    "learn": 200,
+    "static": 0
+  }
+}

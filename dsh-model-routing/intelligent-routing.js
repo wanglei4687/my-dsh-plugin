@@ -110,9 +110,23 @@ function riskLevel(complexity) {
 
 export function classify(req, previous) {
   const matches = signals.filter(([, pattern]) => pattern.test(req.summary)).map(([task]) => task)
+  // The primary action is the signal keyword that appears EARLIEST in the summary. A bare
+  // mention of an edit keyword ("review the implementation", "plan the refactor") must not
+  // override the leading verb — the leading verb wins. Only a leading edit verb, or an edit
+  // keyword coordinated with another action ("design and implement X", "review and refactor
+  // Y"), resolves to 'edit'. The caller's explicit task stays authoritative, then the
+  // explicit role, then the primary summary action.
+  const positions = signals
+    .map(([task, pattern]) => ({ task, at: req.summary.search(pattern) }))
+    .filter(h => h.at >= 0).sort((a, b) => a.at - b.at)
+  const primary = positions[0]?.task ?? null
+  const coordinated = /(?:并|且|以及|同时|然后|加上|\band\b|&|\+)\s*(?:修改|实现|重构|implement|refactor)/i.test(req.summary)
   const continuation = /^(继续|接着|照此|continue\b|go ahead\b)/i.test(req.summary.trim())
   const inherited = continuation && previous?.task
-  const task = req.task !== 'unknown' ? req.task : matches[0] || roleTask[req.role] || inherited || 'unknown'
+  const task = req.task !== 'unknown' ? req.task
+    : roleTask[req.role] ? roleTask[req.role]
+    : primary === 'edit' || coordinated ? 'edit'
+    : primary || inherited || 'unknown'
   let complexity = 'medium', reason = 'default'
   if (req.editScope) {
     complexity = req.editScope === 'complex' ? 'high' : 'low'
@@ -130,7 +144,7 @@ export function classify(req, previous) {
   const risk = riskLevel(complexity)
   return { version: 1, task, complexity, domain, risk, secondary: matches.filter(t => t !== task), role: req.role ?? null,
     project: req.project ?? null, confidence: task === 'unknown' ? .35 : req.task !== 'unknown' ? 1 : .8,
-    source: req.task !== 'unknown' ? 'caller' : matches.length ? 'rules' : roleTask[req.role] ? 'role' : inherited ? 'session' : 'fallback',
+    source: req.task !== 'unknown' ? 'caller' : roleTask[req.role] ? 'role' : primary ? 'rules' : inherited ? 'session' : 'fallback',
     reasons: [reason], requirements: { localOnly: req.localOnly, tools: req.tools, images: req.images, structuredOutput: !!req.structuredOutput, tokens: req.tokens } }
 }
 
