@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
 
+const CLIENT_SOURCE = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+
 // ---------------------------------------------------------------------------
 // VM harness: load client.js the way the browser host does, with mock React.
 
@@ -104,7 +106,7 @@ test('factory returns inject/apply and the test hook', () => {
   assert.equal(mod.inject[1], 'locale')
   assert.equal(typeof mod.apply, 'function')
   assert.equal(typeof mod.__test, 'object')
-  for (const fn of ['filterRecords', 'recordArchived', 'isStale', 'fetchJson']) {
+  for (const fn of ['filterRecords', 'recordArchived', 'isStale', 'fetchJson', 'projectIndex']) {
     assert.equal(typeof mod.__test[fn], 'function', `__test.${fn} must be a function`)
   }
 })
@@ -252,4 +254,110 @@ test('fetchJson surfaces res.status on the thrown error', async () => {
       return true
     },
   )
+})
+
+// ---------------------------------------------------------------------------
+// U3 — selectedId resolves against the LATEST filtered rows, clears/announces/
+// focuses on absence or 401/403, and never claims deletion from a mere sample.
+
+test('selection resolves selectedId against the latest filtered rows, not a stored snapshot (structural)', () => {
+  assert.match(CLIENT_SOURCE, /selectedId \? filtered\.find\(r => r\.id === selectedId\) : null/)
+})
+
+test('401/403 clears the selected record and the selection announcement (structural)', () => {
+  // The owner-denied branch must drop the pending selection alongside data, so
+  // a stale record id never re-anchors the detail drawer after re-auth.
+  assert.match(CLIENT_SOURCE, /setSelectedId\(null\)/)
+})
+
+test('absent selection announces "selection_cleared" and moves focus to the list (structural)', () => {
+  assert.match(CLIENT_SOURCE, /setNotice\(t\('selection_cleared'\)\)/)
+  assert.match(CLIENT_SOURCE, /role: 'list'.*ref: listRef/)
+})
+
+test('selection_cleared label exists in both en and zh', () => {
+  const { mod } = loadClient()
+  const localeByLang = {}
+  mod.apply(makeCtx(localeByLang, []))
+  const zh = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
+  assert.equal(typeof localeByLang.en.selection_cleared, 'string')
+  assert.equal(typeof zh.ui.selection_cleared, 'string')
+  assert.notEqual(zh.ui.selection_cleared, '')
+})
+
+// ---------------------------------------------------------------------------
+// U5 — project selection: short per-row labels, same-named repos stay distinct,
+// global/all/specific-project scopes never cross projects, and search covers the
+// short label + path basename (not just the raw projectKey).
+
+test('projectIndex preserves multiple paths per key and disambiguates same-named repos', () => {
+  const { mod } = loadClient()
+  const pi = mod.__test.projectIndex
+  assert.equal(typeof pi, 'function', 'client.js must expose __test.projectIndex')
+  const index = pi([
+    { projectKey: 'pk/repo-a', path: '/root/team/repo' },
+    { projectKey: 'pk/repo-a', path: '/root/backup/repo' },
+    { projectKey: 'pk/repo-b', path: '/root/other/repo' },
+  ])
+  // Multi-path per key is preserved, not last-wins (VM-context arrays: convert
+  // to host arrays before deepEqual).
+  assert.deepEqual(Array.from(index['pk/repo-a'].paths), ['/root/team/repo', '/root/backup/repo'])
+  assert.deepEqual(Array.from(index['pk/repo-b'].paths), ['/root/other/repo'])
+  // Both basenames are "repo" → both disambiguated with the full key.
+  assert.equal(index['pk/repo-a'].short, 'repo (pk/repo-a)')
+  assert.equal(index['pk/repo-b'].short, 'repo (pk/repo-b)')
+})
+
+test('filterRecords keeps projects separate and searches short label + path basename', () => {
+  const { mod } = loadClient()
+  const f = mod.__test.filterRecords
+  const byProject = [
+    { projectKey: 'pk/repo-a', path: '/root/team/repo' },
+    { projectKey: 'pk/repo-b', path: '/root/other/repo' },
+  ]
+  const projectIndex = mod.__test.projectIndex(byProject)
+  const records = [
+    { id: 1, projectKey: 'pk/repo-a', content: 'shared-note', tags: [], sessionId: null, sourceMessageId: null, createdAt: SAMPLED_AT, updatedAt: SAMPLED_AT },
+    { id: 2, projectKey: 'pk/repo-b', content: 'shared-note', tags: [], sessionId: null, sourceMessageId: null, createdAt: SAMPLED_AT, updatedAt: SAMPLED_AT },
+    { id: 3, projectKey: null, content: 'shared-note', tags: [], sessionId: null, sourceMessageId: null, createdAt: SAMPLED_AT, updatedAt: SAMPLED_AT },
+  ]
+  const ids = (opts = {}) => f(records, { sampledAt: SAMPLED_AT, projectIndex, ...opts }).map(r => r.id)
+
+  // global / all / specific-project scopes.
+  assert.deepEqual(ids({ scope: 'global' }), [3])
+  assert.deepEqual(ids({ scope: 'project' }), [1, 2])
+  assert.deepEqual(ids({ project: 'pk/repo-a' }), [1])
+  assert.deepEqual(ids({ project: 'pk/repo-b' }), [2])
+  // Search matches the short label / path basename, not only the raw key.
+  assert.deepEqual(ids({ query: 'repo' }), [1, 2])
+  assert.deepEqual(ids({ query: '/root/other' }), [2])
+  // Same text in all three — a project filter must never bleed across repos
+  // or into the global record.
+  assert.deepEqual(ids({ query: 'shared-note', project: 'pk/repo-a' }), [1])
+})
+
+test('partial vs full sample empty labels and search counts are wired (structural)', () => {
+  assert.match(CLIENT_SOURCE, /isPartial = /)
+  assert.match(CLIENT_SOURCE, /no_matching_loaded/)
+  assert.match(CLIENT_SOURCE, /no_matches/)
+  assert.match(CLIENT_SOURCE, /search_counts/)
+  assert.match(CLIENT_SOURCE, /partial_sample/)
+  assert.match(CLIENT_SOURCE, /scope_all_projects/)
+  assert.match(CLIENT_SOURCE, /project_filter/)
+})
+
+// P2 (§12): memory text, tags, sources and identifiers are user data and must be
+// marked translate="no" so browser auto-translate never mutates stored content.
+test('user data (content, tags, ids/sources) is marked translate=no', () => {
+  // detailField value div carries a noTranslate flag (ids/keys/paths/session/source).
+  assert.match(CLIENT_SOURCE, /translate: o\.noTranslate \? 'no' : undefined/)
+  // record content and the tag list are wrapped with translate="no".
+  assert.match(CLIENT_SOURCE, /overflowWrap: 'anywhere' \}, translate: 'no' \},\s*\n\s*record\.content/)
+  assert.match(CLIENT_SOURCE, /flexWrap: 'wrap', gap: '6px' \}, translate: 'no' \}/)
+  // every raw-identifier detail field opts into noTranslate.
+  assert.match(CLIENT_SOURCE, /String\(record\.id \?\? '—'\), \{ mono: true, noTranslate: true \}/)
+  assert.match(CLIENT_SOURCE, /record\.sourceMessageId \?\? '—', \{ mono: true, noTranslate: true \}/)
+  // list row preview (title) and the trailing record id are also user data.
+  assert.match(CLIENT_SOURCE, /h\('span', \{ translate: 'no' \}, uiPreview\(record\.content, 120\)\)/)
+  assert.match(CLIENT_SOURCE, /whiteSpace: 'nowrap' \}, translate: 'no' \}, '#' \+ record\.id\)/)
 })

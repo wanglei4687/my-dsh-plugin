@@ -272,8 +272,8 @@ function uiSearch({ value, onCommit, label, placeholder, disabled }) {
       onCompositionEnd: event => { setComposing(false); setDraft(event.target.value) },
       onBlur: commit,
       onKeyDown: event => {
-        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); commit() }
-        if (event.key === 'Escape' && draft && !event.isComposing) {
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); commit() }
+        if (event.key === 'Escape' && draft && !event.isComposing && event.keyCode !== 229) {
           event.stopPropagation(); setDraft(''); callback.current?.('')
         }
       },
@@ -303,7 +303,7 @@ function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, a
 
 // Render as h(uiDetailDrawer, props), not as a direct function call.
 // Desktop (>=900px) is non-modal; narrow viewports are modal and trap focus.
-function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width }) {
+function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width, hostRef }) {
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
   const rootRef = useRef(null)
   const titleRef = useRef(null)
@@ -311,6 +311,19 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
+    // Measure the HOST panel/container width (ResizeObserver), not the window,
+    // so a narrow panel hosted in a wide window still renders modal. Fall back
+    // to matchMedia when a host element or ResizeObserver is unavailable.
+    const host = hostRef?.current
+    if (host && typeof ResizeObserver === 'function') {
+      if (typeof host.clientWidth === 'number' && host.clientWidth > 0) setMobile(host.clientWidth < 900)
+      const ro = new ResizeObserver(entries => {
+        const w = entries && entries.length ? entries[entries.length - 1].contentRect?.width ?? 0 : 0
+        if (w > 0) setMobile(w < 900)
+      })
+      ro.observe(host)
+      return () => ro.disconnect()
+    }
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
     const media = window.matchMedia('(max-width: 899px)')
     const update = () => setMobile(media.matches)
@@ -336,10 +349,20 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
   }, [open])
   useEffect(() => {
     if (!open) return undefined
-    const onKey = event => {
-      if (event.key === 'Escape' && !event.isComposing) {
+    // Escape closes in BUBBLE phase so a nested (inner) modal can stopPropagation
+    // in CAPTURE phase and win — innermost-first close. The Tab trap stays in
+    // capture so it intercepts before default focus handling.
+    const onEscape = event => {
+      // Non-modal (wide host) never intercepts Escape — it belongs to the host
+      // composer. IME composition (isComposing / keyCode 229) and already-handled
+      // events (defaultPrevented) are never treated as a close intent.
+      if (!mobile) return
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && event.keyCode !== 229) {
         event.preventDefault(); event.stopPropagation(); closeRef.current?.(); return
       }
+    }
+    const onKey = event => {
+      if (event.key === 'Escape') return
       if (event.key !== 'Tab' || !mobile || !rootRef.current) return
       const items = [...rootRef.current.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
         .filter(node => node.getClientRects().length > 0)
@@ -350,7 +373,11 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
       else if (!event.shiftKey && (active === last || !indexed)) { event.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
+    document.addEventListener('keydown', onEscape)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('keydown', onEscape)
+    }
   }, [open, mobile])
   if (!open) return null
   return h('div', {
@@ -543,8 +570,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       loaded_records: 'Loaded {loaded} of {limit} record limit',
       matching_records: '{matching} matching · {loaded} loaded',
       no_matching_loaded: 'No matching loaded records.',
+      no_matches: 'No matching records.',
       no_activity_scope: 'No activity in this scope.',
+      search_counts: '{matching} matching · {loaded} loaded · {total} total',
+      partial_sample: 'Partial sample — loaded {loaded} of {total}',
       scope_all: 'Project + global',
+      scope_all_projects: 'All projects',
+      project_filter: 'Project',
       status_all: 'Active + archived',
       active_only: 'Active',
       archived_only: 'Archived',
@@ -554,6 +586,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       project_key: 'Project key',
       close: 'Close',
       retry: 'Retry',
+      selection_cleared: 'Selection cleared — the record is no longer in the loaded view.',
       loading: 'Loading memories…',
       load_failed: 'Could not load memories',
       refresh_failed: 'Refresh failed; showing the last successful data',
@@ -611,22 +644,27 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
     // Search across already-loaded records only: content, tags, id, sessionId,
     // sourceMessageId, projectKey. scope = 'all'|'project'|'global';
-    // status = 'all'|'active'|'archived'. Missing fields never fabricate a match.
+    // status = 'all'|'active'|'archived'; project = a specific projectKey or
+    // ''/null for any. Missing fields never fabricate a match.
     function filterRecords(records, opts) {
       const list = Array.isArray(records) ? records : []
       const q = (opts?.query ?? '').trim().toLowerCase()
       const scope = opts?.scope ?? 'all'
       const status = opts?.status ?? 'all'
       const sampledAt = opts?.sampledAt ?? null
+      const project = opts?.project ?? null
+      const projIndex = opts?.projectIndex ?? null
       return list.filter(record => {
         if (!record || typeof record !== 'object') return false
         const isProject = !!record.projectKey
         if (scope === 'project' && !isProject) return false
         if (scope === 'global' && isProject) return false
+        if (project && record.projectKey !== project) return false
         const archived = recordArchived(record, sampledAt)
         if (status === 'active' && archived) return false
         if (status === 'archived' && !archived) return false
         if (q) {
+          const proj = record.projectKey ? (projIndex?.[record.projectKey] ?? null) : null
           const hay = [
             record.content,
             Array.isArray(record.tags) ? record.tags.join(' ') : record.tags,
@@ -634,11 +672,50 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             record.sessionId,
             record.sourceMessageId,
             record.projectKey,
+            proj?.short,
+            proj ? proj.paths.join(' ') : null,
           ].filter(v => v != null).map(v => String(v).toLowerCase()).join('\n')
           if (!hay.includes(q)) return false
         }
         return true
       })
+    }
+
+    // Build a project index from the inventory's byProject entries. A single
+    // projectKey may carry several paths (same repo mounted at multiple roots);
+    // preserve every path rather than last-wins. Produces:
+    //   { [projectKey]: { paths: [allPaths], short: disambiguatedShortLabel } }
+    // Duplicate basenames across DIFFERENT keys get a `basename (projectKey)`
+    // suffix so two same-named repos stay distinguishable.
+    function projectIndex(byProject) {
+      const list = Array.isArray(byProject) ? byProject : []
+      const groups = new Map()
+      for (const p of list) {
+        if (!p || p.projectKey == null) continue
+        if (!groups.has(p.projectKey)) groups.set(p.projectKey, [])
+        const paths = groups.get(p.projectKey)
+        if (p.path && !paths.includes(p.path)) paths.push(p.path)
+      }
+      const basenameOf = path => {
+        const segs = String(path ?? '').split(/[\\/]+/).filter(Boolean)
+        return segs.length ? segs[segs.length - 1] : ''
+      }
+      const entries = [...groups.entries()].map(([key, paths]) => ({
+        key, paths,
+        basenames: paths.map(basenameOf).filter(Boolean),
+      }))
+      const basenameOwners = new Map()
+      for (const e of entries) for (const b of e.basenames) {
+        if (!basenameOwners.has(b)) basenameOwners.set(b, new Set())
+        basenameOwners.get(b).add(e.key)
+      }
+      const out = {}
+      for (const e of entries) {
+        const base = e.basenames[0] || e.key
+        const collides = e.basenames.some(b => (basenameOwners.get(b)?.size ?? 0) > 1)
+        out[e.key] = { paths: e.paths, short: collides ? base + ' (' + e.key + ')' : base }
+      }
+      return out
     }
 
     function apply(ctx) {
@@ -966,6 +1043,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         return h('div', { style: { display: 'grid', gap: '3px', minWidth: 0 } },
           h('div', { style: { fontSize: '12px', color: UI.text2 } }, label),
           h('div', {
+            // User data (ids, keys, paths, sessions, sources) must not be auto-
+            // translated by the browser (§12): preserve identifiers verbatim.
+            translate: o.noTranslate ? 'no' : undefined,
             style: {
               fontSize: o.mono ? '13px' : '14px',
               lineHeight: 1.5,
@@ -980,7 +1060,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const titles = data?.sessionTitles ?? {}
         const paths = {}
         for (const p of (Array.isArray(data?.byProject) ? data.byProject : [])) {
-          if (p?.projectKey != null) paths[p.projectKey] = p.path
+          if (p?.projectKey == null) continue
+          if (!Array.isArray(paths[p.projectKey])) paths[p.projectKey] = []
+          if (p.path && !paths[p.projectKey].includes(p.path)) paths[p.projectKey].push(p.path)
         }
         const scope = record.projectKey ? 'project' : 'global'
         const archived = recordArchived(record, data?.sampledAt)
@@ -989,13 +1071,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '18px' } },
           h('div', null,
             h('div', { style: { fontSize: '12px', color: UI.text2, marginBottom: '6px' } }, t('content')),
-            h('div', { style: { fontSize: '15px', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } },
+            h('div', { style: { fontSize: '15px', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }, translate: 'no' },
               record.content ?? '—'),
           ),
           h('div', null,
             h('div', { style: { fontSize: '12px', color: UI.text2, marginBottom: '6px' } }, t('tags')),
             tags.length
-              ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } },
+              ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' }, translate: 'no' },
                   tags.map(tag => h(React.Fragment, { key: tag }, uiChip(tag))))
               : h('div', { style: { fontSize: '13px', opacity: .6 } }, '—'),
           ),
@@ -1006,13 +1088,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           h('div', null,
             h('div', { style: { fontSize: '12px', color: UI.text2, marginBottom: '6px', fontWeight: 600 } }, t('raw_identifiers')),
             h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
-              detailField(t('id'), String(record.id ?? '—'), { mono: true }),
-              detailField(t('project_key'), record.projectKey ?? '—', { mono: true }),
-              record.projectKey && paths[record.projectKey]
-                ? detailField(t('project'), paths[record.projectKey], { mono: true })
+              detailField(t('id'), String(record.id ?? '—'), { mono: true, noTranslate: true }),
+              detailField(t('project_key'), record.projectKey ?? '—', { mono: true, noTranslate: true }),
+              record.projectKey && paths[record.projectKey]?.length
+                ? detailField(t('project'), paths[record.projectKey].join('\n'), { mono: true, noTranslate: true })
                 : null,
-              detailField(t('session'), record.sessionId ? uiSessionCell(record.sessionId, titles) : '—'),
-              detailField(t('source_message'), record.sourceMessageId ?? '—', { mono: true }),
+              detailField(t('session'), record.sessionId ? uiSessionCell(record.sessionId, titles) : '—', { noTranslate: true }),
+              detailField(t('source_message'), record.sourceMessageId ?? '—', { mono: true, noTranslate: true }),
             ),
           ),
           h('div', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '12px', display: 'flex', flexWrap: 'wrap', gap: '16px' } },
@@ -1062,10 +1144,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const [ownerDenied, setOwnerDenied] = useState(false)
         const [scope, setScope] = useState('all')
         const [status, setStatus] = useState('all')
+        const [project, setProject] = useState('')
         const [query, setQuery] = useState('')
-        const [selected, setSelected] = useState(null)
+        const [selectedId, setSelectedId] = useState(null)
+        const [notice, setNotice] = useState('')
         const [expanded, setExpanded] = useState(false)
         const abortRef = useRef(null)
+        const listRef = useRef(null)
 
         const load = useCallback(async () => {
           abortRef.current?.abort()
@@ -1084,6 +1169,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
               setOwnerDenied(true)
               setData(null)
               setError(null)
+              setSelectedId(null)
+              setNotice('')
             } else {
               setError(String(err?.message ?? err))
             }
@@ -1096,15 +1183,34 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
         const memories = Array.isArray(data?.memories) ? data.memories : []
         const sampledAt = data?.sampledAt ?? null
-        const filtered = filterRecords(memories, { query, scope, status, sampledAt })
+        const projIndex = projectIndex(data?.byProject)
+        const filtered = filterRecords(memories, { query, scope, status, sampledAt, project: scope === 'project' ? project : null, projectIndex: projIndex })
+        // U3: resolve the selected id against the LATEST visible rows. Never claim a
+        // record was deleted solely because a fresh sample/filter no longer contains
+        // it — clear, announce and move focus back to the list instead.
+        const selectedRecord = selectedId ? filtered.find(r => r.id === selectedId) : null
+        useEffect(() => {
+          if (!selectedId) return
+          if (selectedRecord) return
+          setSelectedId(null)
+          setNotice(t('selection_cleared'))
+          const el = listRef.current
+          if (el && typeof el.focus === 'function') el.focus()
+        }, [selectedId, selectedRecord])
         const stale = data ? isStale(sampledAt) : false
         const inventory = data?.inventory ?? null
         const projectCount = memories.filter(m => m?.projectKey).length
         const globalCount = memories.length - projectCount
         const activeCount = memories.filter(m => !recordArchived(m, sampledAt)).length
         const archivedCount = memories.length - activeCount
-        const hasFilters = query.trim() !== '' || scope !== 'all' || status !== 'all'
-        const emptyLabel = hasFilters ? t('no_matching_loaded') : t('no_activity_scope')
+        const hasFilters = query.trim() !== '' || scope !== 'all' || status !== 'all' || project !== ''
+        // Partial sample: we loaded fewer than the inventory total, or we hit the
+        // client-side record cap — either way a missing match may simply not be
+        // loaded yet, so say "no matches in loaded records" instead of "none".
+        const isPartial = (inventory?.total != null && memories.length < inventory.total) || memories.length >= RECORD_LIMIT
+        const emptyLabel = hasFilters
+          ? (isPartial ? t('no_matching_loaded') : t('no_matches'))
+          : t('no_activity_scope')
         const relLabels = { justNow: t('rel_just_now'), min: t('rel_min'), hour: t('rel_hour'), day: t('rel_day') }
 
         const actions = h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
@@ -1128,20 +1234,32 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           { value: 'active', label: t('active_only'), count: activeCount },
           { value: 'archived', label: t('archived_only'), count: archivedCount },
         ]
+        const projectOptions = [
+          { value: '', label: t('scope_all_projects'), count: projectCount },
+          ...Object.keys(projIndex).map(key => ({
+            value: key,
+            label: projIndex[key].short,
+            count: memories.filter(m => m?.projectKey === key).length,
+          })),
+        ]
         const rows = filtered.map(record => {
           const archived = recordArchived(record, sampledAt)
-          const scopeText = scopeLabel(record.projectKey ? 'project' : 'global')
+          // U5: per-row short project label (disambiguated basename), full key
+          // stays available in the detail drawer.
+          const scopeText = record.projectKey
+            ? (projIndex[record.projectKey]?.short ?? record.projectKey)
+            : scopeLabel('global')
           const tagText = Array.isArray(record.tags) && record.tags.length ? record.tags.join(', ') : ''
           const meta = [scopeText, tagText, uiFmtRelative(record.updatedAt || record.createdAt, relLabels)].filter(Boolean).join(' · ')
           return h(React.Fragment, { key: record.id },
             uiListRow({
-              title: uiPreview(record.content, 120),
+              title: h('span', { translate: 'no' }, uiPreview(record.content, 120)),
               meta,
               status: h('span', { style: { fontSize: '12px', color: archived ? UI.idle : UI.ok, whiteSpace: 'nowrap' } },
                 archived ? t('archived_only') : t('active_only')),
-              trailing: h('span', { style: { fontFamily: UI_MONO, fontSize: '12px', opacity: .55, whiteSpace: 'nowrap' } }, '#' + record.id),
-              onOpen: () => setSelected(record),
-              selected: selected?.id === record.id,
+              trailing: h('span', { style: { fontFamily: UI_MONO, fontSize: '12px', opacity: .55, whiteSpace: 'nowrap' }, translate: 'no' }, '#' + record.id),
+              onOpen: () => { setNotice(''); setSelectedId(record.id) },
+              selected: selectedId === record.id,
               ariaLabel: [uiPreview(record.content, 120), scopeText, archived ? t('archived_only') : t('active_only')].join(' · '),
             }))
         })
@@ -1155,13 +1273,19 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end' } },
             h(uiSegmented, { label: t('record_scope'), value: scope, options: scopeOptions, onChange: setScope, disabled: loading && !data }),
             h(uiSegmented, { label: t('record_status'), value: status, options: statusOptions, onChange: setStatus, disabled: loading && !data }),
+            scope === 'project'
+              ? h(uiSegmented, { label: t('project_filter'), value: project, options: projectOptions, onChange: setProject, disabled: loading && !data })
+              : null,
             h(uiSearch, { label: t('search_loaded'), placeholder: t('search_placeholder'), value: query, onCommit: setQuery, disabled: loading && !data }),
           ),
           h('div', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.5 } },
-            uiInterp(t('loaded_records'), { loaded: memories.length, limit: RECORD_LIMIT }),
-            query.trim()
-              ? ' · ' + uiInterp(t('matching_records'), { matching: filtered.length, loaded: memories.length }) + ' · ' + t('phase2_server_search')
-              : ' · ' + t('phase2_server_search')),
+            uiInterp(t('search_counts'), {
+              matching: filtered.length,
+              loaded: memories.length,
+              total: inventory?.total != null ? inventory.total : '—',
+            }),
+            isPartial ? ' · ' + uiInterp(t('partial_sample'), { loaded: memories.length, total: inventory?.total ?? '—' }) : '',
+            query.trim() ? ' · ' + t('phase2_server_search') : ''),
           inventory
             ? uiMetrics([
                 { key: 'total', label: t('total_memories'), value: inventory.total },
@@ -1176,7 +1300,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                 stale: t('stale'), refreshing: t('refreshing'), empty: emptyLabel, retry: t('retry'),
               },
             },
-            h('div', { role: 'list', style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, rows)),
+            h('div', { role: 'list', ref: listRef, tabIndex: -1, style: { display: 'flex', flexDirection: 'column', gap: '8px', outline: 'none' } }, rows)),
           data
             ? h('details', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '12px' } },
                 h('summary', { style: { fontSize: '13px', fontWeight: 600, cursor: 'pointer' } }, t('health')),
@@ -1190,12 +1314,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                   renderControls(data.controls)))
             : null,
           h(uiDetailDrawer, {
-            open: !!selected,
-            onClose: () => setSelected(null),
+            open: !!selectedRecord,
+            onClose: () => setSelectedId(null),
             title: t('record_detail'),
             closeLabel: t('close'),
-            children: renderRecordDetail(selected, data),
+            fallbackFocusRef: listRef,
+            children: renderRecordDetail(selectedRecord, data),
           }),
+          h('div', { 'aria-live': 'polite', role: 'status', style: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } }, notice),
         )
       }
 
@@ -1363,6 +1489,6 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       }, MemoryTab))
     }
 
-    return { inject: ['slots', 'locale'], apply, __test: { filterRecords, recordArchived, isStale, fetchJson } }
+    return { inject: ['slots', 'locale'], apply, __test: { filterRecords, recordArchived, isStale, fetchJson, projectIndex } }
   },
 })

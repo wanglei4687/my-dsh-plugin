@@ -265,8 +265,8 @@ function uiSearch({ value, onCommit, label, placeholder, disabled }) {
       onCompositionEnd: event => { setComposing(false); setDraft(event.target.value) },
       onBlur: commit,
       onKeyDown: event => {
-        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); commit() }
-        if (event.key === 'Escape' && draft && !event.isComposing) {
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); commit() }
+        if (event.key === 'Escape' && draft && !event.isComposing && event.keyCode !== 229) {
           event.stopPropagation(); setDraft(''); callback.current?.('')
         }
       },
@@ -296,7 +296,7 @@ function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, a
 
 // Render as h(uiDetailDrawer, props), not as a direct function call.
 // Desktop (>=900px) is non-modal; narrow viewports are modal and trap focus.
-function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width }) {
+function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width, hostRef }) {
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
   const rootRef = useRef(null)
   const titleRef = useRef(null)
@@ -304,6 +304,19 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
+    // Measure the HOST panel/container width (ResizeObserver), not the window,
+    // so a narrow panel hosted in a wide window still renders modal. Fall back
+    // to matchMedia when a host element or ResizeObserver is unavailable.
+    const host = hostRef?.current
+    if (host && typeof ResizeObserver === 'function') {
+      if (typeof host.clientWidth === 'number' && host.clientWidth > 0) setMobile(host.clientWidth < 900)
+      const ro = new ResizeObserver(entries => {
+        const w = entries && entries.length ? entries[entries.length - 1].contentRect?.width ?? 0 : 0
+        if (w > 0) setMobile(w < 900)
+      })
+      ro.observe(host)
+      return () => ro.disconnect()
+    }
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
     const media = window.matchMedia('(max-width: 899px)')
     const update = () => setMobile(media.matches)
@@ -329,10 +342,20 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
   }, [open])
   useEffect(() => {
     if (!open) return undefined
-    const onKey = event => {
-      if (event.key === 'Escape' && !event.isComposing) {
+    // Escape closes in BUBBLE phase so a nested (inner) modal can stopPropagation
+    // in CAPTURE phase and win — innermost-first close. The Tab trap stays in
+    // capture so it intercepts before default focus handling.
+    const onEscape = event => {
+      // Non-modal (wide host) never intercepts Escape — it belongs to the host
+      // composer. IME composition (isComposing / keyCode 229) and already-handled
+      // events (defaultPrevented) are never treated as a close intent.
+      if (!mobile) return
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && event.keyCode !== 229) {
         event.preventDefault(); event.stopPropagation(); closeRef.current?.(); return
       }
+    }
+    const onKey = event => {
+      if (event.key === 'Escape') return
       if (event.key !== 'Tab' || !mobile || !rootRef.current) return
       const items = [...rootRef.current.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
         .filter(node => node.getClientRects().length > 0)
@@ -343,7 +366,11 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
       else if (!event.shiftKey && (active === last || !indexed)) { event.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
+    document.addEventListener('keydown', onEscape)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('keydown', onEscape)
+    }
   }, [open, mobile])
   if (!open) return null
   return h('div', {
@@ -390,6 +417,60 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
     // ---- end of inlined scripts/ui/shared-ui-kit.js ----
 
     const en = {
+      turnP50: "Turn P50",
+      turnP95: "Turn P95",
+      turnSamples: "Turn samples",
+      modelCallP50: "Model call P50",
+      modelCallP95: "Model call P95",
+      modelCallSamples: "Model call samples",
+      firstChunkP50: "First chunk P50",
+      firstChunkP95: "First chunk P95",
+      firstChunkSamples: "First chunk samples",
+      knownInput: "Known input",
+      knownOutput: "Known output",
+      knownTotal: "Known total",
+      totalUnknown: "unknown",
+      totalCoverage: "Total coverage",
+      wf_title: "Workflow usage",
+      wf_peakAgents: "Peak concurrency",
+      wf_legacy: "Older calls lack retry and loop telemetry. Counts are lower bounds.",
+      wf_coverage: "Partial USD coverage",
+      wf_scope: "Retained session and direct children · all dates · advisory only",
+      wf_partial: "Partial results due to the query limit",
+      wf_tokens: "Tokens",
+      wf_calls: "Attempts",
+      wf_completed: "Completed",
+      wf_tools: "Tools",
+      wf_retries: "Retries",
+      wf_input: "Input",
+      wf_output: "Output",
+      wf_read: "Cache read",
+      wf_write: "Cache write",
+      wf_missing: "Unknown usage",
+      wf_unpriced: "Unpriced calls",
+      wf_context: "Latest input",
+      wf_peak: "Peak input",
+      wf_decisions: "Selections",
+      wf_recommended: "Recommendations",
+      wf_dispatches: "Dispatch calls",
+      wf_messages: "Messages",
+      wf_children: "Children",
+      wf_active: "Open children",
+      wf_child: "Child",
+      wf_lead: "Lead",
+      wf_maxTokens: "Token budget",
+      wf_maxDurationMinutes: "Duration",
+      wf_maxConcurrentAgents: "Concurrency",
+      wf_maxModelCalls: "Model calls",
+      wf_maxToolCalls: "Tool calls",
+      wf_maxCostUsd: "USD budget",
+      wf_costCoverage: "USD coverage",
+      wf_repeatedCall: "Repeated tool arguments",
+      wf_limit: "Limit reached",
+      wf_warning: "Warning",
+      wf_critical: "Critical",
+      wf_handoff: "Prepare handoff",
+      wf_inspect: "Check progress",
       ui_first_chunk: 'Model call first chunk', ui_visible_text: 'First visible text',
       ui_turn_first_chunk: 'Turn first chunk', ui_samples: 'samples',
       ui_first_chunk_hint: 'Model call first chunk: host assistant-stream start → committed first stream chunk. Not comparable to a provider TTFT.',
@@ -540,6 +621,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       trace_drawer_task: 'task',
       trace_drawer_privacy: 'Attributes are sanitized; prompts, tool arguments and outputs are not persisted by default.',
       trace_drawer_close: 'Close',
+      trace_back_to_tree: 'Back to tree',
       trace_view_events: 'Events',
       trace_hide_events: 'Hide events',
       trace_copy_span: 'Copy span',
@@ -554,13 +636,71 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       obs_loaded_runs: '{n} loaded runs match the current filters',
       obs_loaded_elapsed: '{n} loaded runs report elapsed time',
       obs_cost_unpriced: '{n} calls without cost evidence',
+      obs_cost_meta: 'All sessions · {window} · as of {time}',
       obs_cost_estimated: 'Estimated cost',
       obs_cost_reported: 'Provider-reported cost',
       obs_owner_required: 'Owner access required',
       obs_stale_error: 'Refresh failed; showing stale data',
+      obs_cost_stale: 'stale',
+      refreshing: 'Refreshing',
+      auto_refresh_paused: 'Auto-refresh paused after loading more pages',
       obs_retry: 'Retry',
     }
     const zh = {
+      turnP50: "轮次 P50",
+      turnP95: "轮次 P95",
+      turnSamples: "轮次样本数",
+      modelCallP50: "模型调用 P50",
+      modelCallP95: "模型调用 P95",
+      modelCallSamples: "模型调用样本数",
+      firstChunkP50: "首块 P50",
+      firstChunkP95: "首块 P95",
+      firstChunkSamples: "首块样本数",
+      knownInput: "已知输入",
+      knownOutput: "已知输出",
+      knownTotal: "已知总量",
+      totalUnknown: "未知",
+      totalCoverage: "总量覆盖",
+      wf_title: "工作流用量",
+      wf_peakAgents: "峰值并发",
+      wf_legacy: "旧调用缺少重试与循环记录，统计仅为下限。",
+      wf_coverage: "美元计价覆盖不完整",
+      wf_scope: "当前会话与直接子会话 · 全部保留记录 · 仅建议",
+      wf_partial: "达到查询上限，仅显示部分记录",
+      wf_tokens: "Token",
+      wf_calls: "模型尝试",
+      wf_completed: "完成响应",
+      wf_tools: "工具",
+      wf_retries: "重试",
+      wf_input: "输入",
+      wf_output: "输出",
+      wf_read: "缓存读取",
+      wf_write: "缓存写入",
+      wf_missing: "用量未知",
+      wf_unpriced: "费用未知",
+      wf_context: "最近输入",
+      wf_peak: "峰值输入",
+      wf_decisions: "选模",
+      wf_recommended: "推荐",
+      wf_dispatches: "派发请求",
+      wf_messages: "消息",
+      wf_children: "子会话",
+      wf_active: "活跃子会话",
+      wf_child: "子会话",
+      wf_lead: "主会话",
+      wf_maxTokens: "Token 预算",
+      wf_maxDurationMinutes: "执行时间",
+      wf_maxConcurrentAgents: "并发数",
+      wf_maxModelCalls: "模型调用",
+      wf_maxToolCalls: "工具调用",
+      wf_maxCostUsd: "美元预算",
+      wf_costCoverage: "美元计价覆盖",
+      wf_repeatedCall: "工具参数重复",
+      wf_limit: "达到上限",
+      wf_warning: "预警",
+      wf_critical: "接近上限",
+      wf_handoff: "准备交接",
+      wf_inspect: "检查进度",
       ui_first_chunk: '模型调用首块', ui_visible_text: '首段可见文本',
       ui_turn_first_chunk: '整轮首块', ui_samples: '样本',
       ui_first_chunk_hint: '模型调用首块：宿主 assistant-stream start → 已提交 stream 首块。不可与提供方 TTFT 比较。',
@@ -711,6 +851,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       trace_drawer_task: '任务',
       trace_drawer_privacy: '属性已脱敏；prompt、工具参数与输出默认不落库。',
       trace_drawer_close: '关闭',
+      trace_back_to_tree: '返回树视图',
       trace_view_events: '事件',
       trace_hide_events: '收起事件',
       trace_copy_span: '复制 span',
@@ -725,10 +866,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       obs_loaded_runs: '已加载 {n} 个符合当前筛选条件的运行',
       obs_loaded_elapsed: '已加载的 {n} 个运行报告了耗时',
       obs_cost_unpriced: '{n} 次调用无成本数据',
+      obs_cost_meta: '全部会话 · {window} · 截至 {time}',
       obs_cost_estimated: '估算成本',
       obs_cost_reported: '提供方报告成本',
       obs_owner_required: '需要所有者访问权限',
       obs_stale_error: '刷新失败；显示过期数据',
+      obs_cost_stale: '已过期',
+      refreshing: '刷新中',
+      auto_refresh_paused: '加载更多后自动刷新已暂停',
       obs_retry: '重试',
     }
 
@@ -871,6 +1016,37 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         ' · '+stateText(call.status,t)+
         ' · '+uiFmtMs(call.durationMs)+' · '+describe(call,t))
     }
+    function workflowPanel(report,open,t) {
+      const { agents,total,truncated } = report
+      const metric = (key,n) => t(key)+' '+uiFmtNum(n)
+      const labels = a => a.signals.map(s => t('wf_'+s.key)+' · '+t(s.level === 'partial' ? 'wf_coverage' : 'wf_'+s.level)).join(' / ')
+      function summary(a) {
+        const costs = Object.entries(a.costs).map(([key,value]) => key+' '+Number(value.toFixed(6))).join(' · ')
+        return h('div',{style:{lineHeight:1.65,overflowWrap:'anywhere'}},
+          h('div',null,[metric('wf_tokens',a.tokens),metric('wf_calls',a.calls),metric('wf_completed',a.completed),
+            metric('wf_tools',a.tools),metric('wf_retries',a.legacyCalls && !a.retries ? null : a.retries),uiFmtMs(a.durationMs)].join(' · ')),
+          h('div',{style:{color:UI.text2}},[metric('wf_input',a.input),metric('wf_output',a.output),
+            metric('wf_read',a.cacheRead),metric('wf_write',a.cacheWrite),metric('wf_missing',a.missingUsage)].join(' · ')),
+          h('div',null,costs && costs+' · ',metric('wf_unpriced',a.unpriced)),
+          a.context != null && h('div',null,metric('wf_context',a.context)+' · '+metric('wf_peak',a.peakContext)),
+          a.peakRepeat >= 3 && h('div',null,metric('wf_repeatedCall',a.peakRepeat)),
+          a.signals.length > 0 && h('strong',null,labels(a)))
+      }
+      return h('section',{style:{padding:'12px',border:'1px solid '+UI.border,borderRadius:'8px',minWidth:0}},
+        h('strong',null,t('wf_title')),
+        h('div',{style:{color:UI.text2,fontSize:'12px'}},t('wf_scope')),
+        truncated && h('strong',null,t('wf_partial')),
+        total.legacyCalls > 0 && h('div',null,t('wf_legacy')),
+        summary(total),
+        h('div',null,[metric('wf_decisions',total.decisions),metric('wf_recommended',total.recommended),
+          metric('wf_dispatches',total.dispatches),metric('wf_messages',total.messages),
+          metric('wf_children',agents.length-1),metric('wf_active',total.activeChildren),metric('wf_peakAgents',total.peakChildren)].join(' · ')),
+        agents.map((a,i) => h('details',{key:a.sid,style:{marginTop:'8px',overflowWrap:'anywhere'}},
+          h('summary',{style:{cursor:'pointer'}},i ? t('wf_child')+' '+i : t('wf_lead'),' · ',
+            h('span',{translate:'no'},a.models.join(', ') || '—'),' · ',stateText(a.status,t),' · ',
+            metric('wf_tokens',a.tokens),a.signals.length ? ' · '+labels(a) : ''),
+          summary(a),i > 0 && uiBtn(t('open_this_session'),()=>open(a.sid,null)))))
+    }
     function timeline(data, open, t) {
       if (!data.rows.length) return uiEmpty(t('no_observations'))
       const groups = new Map()
@@ -891,7 +1067,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           h('div',{style:{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap',fontSize:'12px',color:UI.text2}},
             turn ? uiStatusBadge(statusTone(turn.status),stateText(turn.status,t)) : null,
             turn ? h('span',null,uiFmtMs(turn.durationMs)) : null,
-            uiBtn(t('open_this_session'), () => open(r.sid,r.version)),
+            uiBtn(t('open_this_session'), () => open(r.sid,null)),
             r.parent && uiBtn(t('open_parent'), () => open(r.parent,null))))
         const items = rows.map(item => {
           const title = item.tool ?? ({model:t('kind_model_call'),step:t('kind_step'),turn:t('kind_turn'),
@@ -942,6 +1118,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       display:'inline-flex', alignItems:'center', gap:'4px', padding:'2px 8px',
       borderRadius:'10px', border:'1px dashed '+UI.borderStrong, background:'transparent',
       color:UI.text2, fontSize:'12px', fontFamily:UI_MONO, cursor:'pointer',
+      minHeight:'36px', lineHeight:1.35,
     }
     const traceIconDefs = {
       'agent.run': [
@@ -1011,6 +1188,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         style:{flex:'none', color:o.color ?? traceIconColor(kind), verticalAlign:'-2.5px'},
       }, ...def.map((pair,i) => h(pair[0],{key:i,...pair[1]})))
     }
+    // U7 responsive: the trace detail switches between a single content column
+    // (narrow container) and a content + 300px inspector two-column layout (wide
+    // container) via CSS container queries, NOT window.innerWidth. This breakpoint
+    // (672px) guarantees the tree column keeps >= 360px when the 300px inspector
+    // is shown. Shared with the @container rule below and the pure
+    // obsTraceGridColumns helper so the layout can be regression-tested at
+    // 360/768/900/1120.
+    const OBS_TRACE_INSPECTOR_BREAKPOINT = 672
     const traceCss = [
       '@keyframes obsTracePulse{0%,100%{opacity:1}50%{opacity:.3}}',
       '@keyframes obsTraceRowIn{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}',
@@ -1021,6 +1206,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       '.obsTraceRow.obsTraceGlow{box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary,#3e63dd)}',
       '.obsTraceGroup{border:1px dashed var(--dsw-alias-border-l2,rgba(128,128,128,.4));border-radius:8px;padding:6px 8px;margin:4px 0 4px 17px;animation:obsTraceRowIn 120ms ease-out}',
       '@media (prefers-reduced-motion: reduce){.obsTraceRow,.obsTraceGroup,.obsTraceDrawer{animation:none!important}}',
+      '.obsTraceDetail{container-type:inline-size;min-width:0}',
+      '.obsTraceDetailGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;min-width:0}',
+      '.obsTraceDrawer{width:100%;max-width:300px;box-sizing:border-box}',
+      '@container (min-width:'+OBS_TRACE_INSPECTOR_BREAKPOINT+'px){.obsTraceDetailGrid.obsTraceDetailHasInspector{grid-template-columns:minmax(0,1fr) 300px}}',
     ].join('')
     const TraceStyles = () => h('style',null,traceCss)
 
@@ -1135,6 +1324,30 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         cursor: (page && typeof page.nextCursor === 'string') ? page.nextCursor : null,
       }
     }
+    // Pure reducer for the run-list failure path (U2). It separates FILTER identity
+    // (what the user asked for) from REFRESH generation (revision/localRevision):
+    // a FAILED NEW filter drops the old rows/cursor/more/metrics so stale data is
+    // never relabeled as if it matched the new filter; a same-filter refresh
+    // failure keeps the stale rows (the caller labels them clearly). Owner denial
+    // and feature-disabled always clear — nothing survives a 401/403 or a 404.
+    function obsTraceListError(prev, patch) {
+      const { key, filter, error, owner = false, disabled = false } = patch || {}
+      const empty = { key, filter, traces: [], more: false, cursor: null, disabled: false, error: null }
+      if (owner) return { ...empty, error }
+      if (disabled) return { ...empty, disabled: true }
+      if (prev && prev.filter === filter) return { ...prev, key, error }
+      return { ...empty, error }
+    }
+    // U7 responsive (pure, exported for tests): the trace-detail grid uses a single
+    // content column when narrow or when no span inspector is open, and a content
+    // + 300px inspector two-column layout at/above the container-query breakpoint.
+    // Mirrors the @container rule in traceCss; the CSS engine applies it in the
+    // browser, while this helper makes the breakpoint regression-testable at the
+    // four reference container widths without a layout engine.
+    function obsTraceGridColumns(containerWidth, hasInspector = true) {
+      if (!hasInspector || !Number.isFinite(containerWidth)) return 'minmax(0,1fr)'
+      return containerWidth >= OBS_TRACE_INSPECTOR_BREAKPOINT ? 'minmax(0,1fr) 300px' : 'minmax(0,1fr)'
+    }
     function traceSpanDuration(span) {
       if (!span) return null
       if (Number.isFinite(span.durationMs)) return span.durationMs
@@ -1236,8 +1449,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       }
       return facts && Array.isArray(facts.models) ? facts.models : null
     }
-    function traceChip(text, key, title, mono) {
-      return h('span',{key,title,style:{display:'inline-block',padding:'2px 8px',margin:'2px 4px 2px 0',
+    function traceChip(text, key, title, mono, noTranslate) {
+      return h('span',{key,title,translate:noTranslate ? 'no' : undefined,
+        style:{display:'inline-block',padding:'2px 8px',margin:'2px 4px 2px 0',
         borderRadius:'10px',border:'1px solid '+UI.borderStrong,fontSize:'12px',
         fontFamily:mono === false ? undefined : UI_MONO,whiteSpace:'nowrap',
         maxWidth:'28ch',overflow:'hidden',textOverflow:'ellipsis',verticalAlign:'middle'}},text)
@@ -1247,7 +1461,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       if (!models || !models.length) return [traceChip(t('trace_model_unknown'),'unknown',
         t('trace_model_unknown_hint'))]
       const shown = models.slice(0,3), rest = models.slice(3)
-      const chips = shown.map(m => traceChip(m.count > 1 ? m.model+' ×'+m.count : m.model,m.model,m.model))
+      const chips = shown.map(m => traceChip(m.count > 1 ? m.model+' ×'+m.count : m.model,m.model,m.model,undefined,true))
       if (rest.length) chips.push(traceChip(uiInterp(t('trace_model_more'),{n:uiFmtNum(rest.length)}),
         'more',rest.map(m => m.model).join(', ')))
       return chips
@@ -1388,7 +1602,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             fontSize:'12px',cursor:'pointer'}},props.open ? '▾' : '▸')
           : h('span',{style:{width:'14px',flex:'none'}}),
         traceIcon(span.kind),
-        h('span',{title:traceSpanName(span,t),style:{fontWeight:isRun ? 500 : 400,
+        h('span',{title:traceSpanName(span,t),translate:'no',
+          style:{fontWeight:isRun ? 500 : 400,
           fontFamily:isRun ? undefined : UI_MONO,whiteSpace:'nowrap',overflow:'hidden',
           textOverflow:'ellipsis',minWidth:0}},traceSpanName(span,t)),
         sub ? h('span',{style:{fontSize:'12px',color:UI.text2,whiteSpace:'nowrap',
@@ -1601,7 +1816,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             traceVerdictBadge(verdict,t)),
           meta:h('span',{style:{display:'grid',gap:'3px',minWidth:0}},
             h('span',{style:{fontFamily:UI_MONO,color:UI.text2,whiteSpace:'nowrap'}},
-              t('trace_id_label')+' '+uiShortId(trace.traceId,12)),
+              t('trace_id_label')+' ', h('span',{translate:'no'},uiShortId(trace.traceId,12))),
             modelChips.length ? h('span',{style:{display:'flex',flexWrap:'wrap',gap:'4px'}},...modelChips) : null,
             routing ? h('span',null,routing) : null),
           status:h('span',{style:{display:'grid',gap:'4px',justifyItems:'end',minWidth:0}},
@@ -1647,16 +1862,48 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const [drawerId,setDrawerId] = useState(null)
       const [glow,setGlow] = useState(false)
       const [tick,setTick] = useState(0)
+      // U7: measure the actual detail container (ResizeObserver, not window
+      // width). Below the inspector breakpoint the tree is long, so a span
+      // inspector stacked at its bottom would be offscreen; we switch to a
+      // "Back-to-tree" replacement view instead.
+      const [narrow,setNarrow] = useState(false)
+      const containerRef = useRef(null)
+      useEffect(() => {
+        const el = containerRef.current
+        if (!el || typeof ResizeObserver === 'undefined') return undefined
+        const ro = new ResizeObserver(entries => {
+          const w = entries && entries.length ? entries[entries.length-1].contentRect?.width ?? 0 : 0
+          setNarrow(w > 0 && w < OBS_TRACE_INSPECTOR_BREAKPOINT)
+        })
+        ro.observe(el)
+        return () => ro.disconnect()
+      },[])
       useEffect(() => {
         let disposed = false
         let timer = 0
         const ac = new AbortController()
         const load = async () => {
+          if (obsHidden()) return
           const [err, detail] = await get('/observability/trace?traceId='+encodeURIComponent(traceId)+'&limit=100',
             ac.signal).then(d => [null,d], e => [e,null])
           if (disposed) return
           if (err) {
-            if (obsOwnerRequired(err)) { setOwner(true); setError(t('obs_owner_required')); return }
+            if (obsOwnerRequired(err)) {
+              setOwner(true)
+              setError(t('obs_owner_required'))
+              // Full denial (U1): a 401/403 must render the denial BEFORE any run
+              // header/detail, and must drop the cached run detail, selected span,
+              // event pages and any expanded tree/group state so no metadata, copy
+              // or trace tree survives. A fresh authorized retry refetches from
+              // scratch; late responses are already invalidated by the abort below.
+              setData(null)
+              setDrawerId(null)
+              setGroupOpen(new Set())
+              setLowOpen(new Set())
+              setTreeOpen({})
+              setGlow(false)
+              return
+            }
             setOwner(false)
             setError(err.message === 'HTTP 404' ? t('trace_not_found') : err.message)
             return
@@ -1666,9 +1913,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           setData({key:traceId,detail})
           const running = detail?.trace?.status === 'running'
           setGlow(running)
-          // Running detail polls no faster than 10s (Phase 1); terminal detail
-          // is refreshed less eagerly. Polling pauses while the tab is hidden.
-          if (!obsHidden()) timer = setTimeout(load, running ? 10000 : 8000)
+          // U6: only a RUNNING detail auto-polls (10s). Terminal detail does NOT
+          // auto-schedule; a manual/revision refresh still refetches. Polling
+          // pauses while hidden, and load() skips a hidden tab at its start.
+          if (running && !obsHidden()) timer = setTimeout(load, 10000)
         }
         load()
         return () => { disposed = true; ac.abort(); clearTimeout(timer) }
@@ -1686,9 +1934,15 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       },[])
       useEffect(() => {
         if (!drawerId) return undefined
-        const onKey = e => { if (e.key === 'Escape') setDrawerId(null) }
-        try { window.addEventListener('keydown',onKey) } catch {}
-        return () => { try { window.removeEventListener('keydown',onKey) } catch {} }
+        // Nested-modal Escape (U7): the span drawer is the INNERMOST dialog inside
+        // the run-detail drawer. Handle Escape in CAPTURE phase and stop propagation
+        // so the outer run-detail drawer (which closes on Escape in BUBBLE phase)
+        // does not also close; Escape closes only the span drawer first.
+        const onKey = e => {
+          if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); setDrawerId(null) }
+        }
+        try { document.addEventListener('keydown',onKey,true) } catch {}
+        return () => { try { document.removeEventListener('keydown',onKey,true) } catch {} }
       },[drawerId])
       useEffect(() => {
         if (!data?.detail) return
@@ -1708,6 +1962,12 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const verdict = traceLatestVerdict(spans)
       const facts = spans.filter(s => s.kind === 'subagent.run').length
       const glowId = glow && spans.length ? spans[spans.length-1].spanId : null
+      // U1: deny BEFORE rendering any header/detail. On a 401/403 there is no
+      // cached run, no selected span, no tree — just the denial and a retry.
+      if (owner) return h('div',{style:{display:'grid',gap:'10px',minWidth:0}},
+        h(TraceStyles),
+        uiErrorBox(error),
+        h('div',null,uiBtn(t('obs_retry'),() => { setOwner(false); setTick(n => n+1) })))
       return h('div',{style:{display:'grid',gap:'8px',minWidth:0},
         onClick:() => setDrawerId(null)},
         h(TraceStyles),
@@ -1735,8 +1995,16 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                 color:(mode === 'runtime' ? UI.accent : UI.text2),
                 borderColor:(mode === 'runtime' ? UI.accent : UI.borderStrong)}},t('trace_view_runtime')))),
         !data ? (owner ? uiErrorBox(error) : error ? uiErrorBox(t('load_failed')+' · '+error) : uiLoading(t('loading'))) : h('div',{
-          style:{display:'grid',gridTemplateColumns:drawerSpan ? 'minmax(0,1fr) 300px' : 'minmax(0,1fr)',
-            gap:'12px',alignItems:'start',minWidth:0}},
+          className:'obsTraceDetail',ref:containerRef,style:{minWidth:0}},
+          narrow && drawerSpan
+            // U7: below the breakpoint the tree can be very long, so a span
+            // inspector stacked at its bottom would be offscreen. Replace the
+            // tree with the inspector and offer an explicit "Back to tree".
+            ? h('div',{style:{display:'grid',gap:'8px',minWidth:0}},
+                uiBtn(t('trace_back_to_tree'),() => setDrawerId(null),{style:{justifySelf:'start'}}),
+                h(TraceDrawer,{span:drawerSpan,t,events,more:detail.more,nextCursor:detail.nextCursor,
+                  traceId,onClose:() => setDrawerId(null)}))
+            : h('div',{className:'obsTraceDetailGrid'+(drawerSpan?' obsTraceDetailHasInspector':''),style:{minWidth:0}},
           h('div',{style:{display:'grid',gap:'6px',minWidth:0}},
             error ? h('div',{role:'alert',style:{display:'flex',gap:'10px',alignItems:'center',flexWrap:'wrap',
               padding:'10px 12px',border:'1px solid '+UI.warn,borderRadius:'8px',color:UI.warn,fontSize:'13px'}},
@@ -1752,7 +2020,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                   selectedId:drawerId,groupOpen,lowOpen,glowId,
                   onToggleGroup:toggleOf(setGroupOpen),onToggleLow:toggleOf(setLowOpen)})),
           drawerSpan ? h(TraceDrawer,{span:drawerSpan,t,events,more:detail.more,nextCursor:detail.nextCursor,
-            traceId,onClose:() => setDrawerId(null)}) : null))
+            traceId,onClose:() => setDrawerId(null)}) : null)))
     }
     // 300px sticky drawer, opened by a span row; Esc / ✕ / row-outside click close it.
     function TraceDrawer(props) {
@@ -1764,6 +2032,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const [eventCursor,setEventCursor] = useState(nextCursor ?? null)
       const [loadingEvents,setLoadingEvents] = useState(false)
       const [eventsError,setEventsError] = useState('')
+      const headingRef = useRef(null)
+      useEffect(() => {
+        // U7: focus the inspector heading on open so keyboard/screen-reader users
+        // land inside the (possibly Back-to-tree replacement) drawer, not on the
+        // opener row that is now visually replaced or offscreen.
+        if (headingRef.current?.focus) headingRef.current.focus()
+      },[])
       const spanEvents = [...(events ?? []),...extraEvents].filter(e => e.spanId === span.spanId)
       const loadMoreEvents = async () => {
         if (loadingEvents || !moreEvents || !eventCursor || !traceId) return
@@ -1800,15 +2075,15 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         rows.push(traceKv('a:'+key,String(key),traceAttrValue(value),true))
       return h('div',{className:'obsTraceDrawer',
         onClick:e => e.stopPropagation(),
-        style:{position:'sticky',top:'8px',width:'300px',maxHeight:'calc(100vh - 24px)',overflow:'auto',
+        style:{position:'sticky',top:'8px',maxHeight:'calc(100vh - 24px)',overflow:'auto',
           border:'1px solid '+UI.borderStrong,borderRadius:'8px',background:UI.surface,
           padding:'10px 12px',fontSize:'12px',animation:'obsTraceDrawerIn 160ms ease-out'}},
-        h('div',{style:{display:'flex',alignItems:'center',gap:'7px',marginBottom:'8px'}},
+        h('div',{ref:headingRef,tabIndex:-1,style:{display:'flex',alignItems:'center',gap:'7px',marginBottom:'8px',outline:'none'}},
           traceIcon(span.kind,{size:16}),
           h('span',{style:{fontWeight:600,fontFamily:UI_MONO,minWidth:0,overflow:'hidden',
             textOverflow:'ellipsis',whiteSpace:'nowrap'}},span.kind+' · '+traceSpanName(span,t)),
           h('span',{style:{flex:'1'}}),
-          uiBtn('✕',onClose,{title:t('trace_drawer_close')})),
+          uiBtn('✕',onClose,{title:t('trace_drawer_close'),ariaLabel:t('trace_drawer_close'),style:{minWidth:'36px'}})),
         h('div',{style:{marginBottom:'8px'}},traceStatusBadge(span.status,t)),
         h('dl',{style:{display:'grid',gridTemplateColumns:'92px minmax(0,1fr)',gap:'4px 8px',
           margin:'0 0 8px',fontSize:'12px'}},...rows),
@@ -1836,7 +2111,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const [status,setStatus] = useState('')
       const [windowKey,setWindowKey] = useState('24h')
       const [scope,setScope] = useState('all')
-      const [list,setList] = useState({key:'',traces:[],more:false,cursor:null,disabled:false,error:null})
+      const [list,setList] = useState({key:'',filter:'',traces:[],more:false,cursor:null,disabled:false,error:null})
       const [moreLoading,setMoreLoading] = useState(false)
       const [moreError,setMoreError] = useState('')
       const [facts,setFacts] = useState({})
@@ -1844,14 +2119,24 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const [localRevision,setLocalRevision] = useState(0)
       const [owner,setOwner] = useState(false)
       const [cost,setCost] = useState(null)
+      const [costRevision,setCostRevision] = useState(0)
+      const [tick,setTick] = useState(0)
       const loadedMoreRef = useRef(false)
       const loadMoreCtrl = useRef(null)
-      // The run cursor paginates the run list only; selection and drawer state
-      // never belong here, so opening a run cannot re-trigger the list.
-      const listKey = JSON.stringify([status,windowKey,scope,revision,localRevision])
+      // U7: stable focus-restore target (the filter row, never unmounted by a
+      // selection change) so drawer close returns focus here instead of racing
+      // the selection-clear cleanup against a now-removed opener row.
+      const listRef = useRef(null)
+      // U2: filter identity (status/window/scope/session) is separate from the
+      // refresh generation (revision/localRevision). The filter identity alone
+      // decides whether an error may keep stale rows; only revision changes retry
+      // the SAME filter, so an equivalent refresh can retain clearly-labeled rows.
+      const filterKey = JSON.stringify([status,windowKey,scope,sessionId])
+      const listKey = JSON.stringify([filterKey,revision,localRevision])
       // Model-call costs: an independent overview request scoped ONLY by the
-      // selected time window. Run status, run cursor, selection, scope and list
-      // reloads never reach this effect, so they cannot change or zero the cost.
+      // selected time window, refreshed by its OWN generation (costRevision).
+      // Run status, run cursor, selection, scope, revision and list reloads
+      // never reach this effect, so they cannot change or zero the cost.
       useEffect(() => {
         let disposed = false
         const ac = new AbortController()
@@ -1859,18 +2144,27 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           const [err, data] = await get('/observability/overview?'+obsCostQuery(windowKey), ac.signal)
             .then(d => [null,d], e => [e,null])
           if (disposed) return
+          // Cost owns its own timestamp and NEVER touches the `owner` gate: a
+          // failed cost fetch must not block run navigation. Success records the
+          // fetch time as the sample time (loadedAt). Failure keeps the SAME
+          // window's previous value and flags it stale — the failure time is
+          // never used as a sample time.
           if (err) {
-            if (obsOwnerRequired(err)) { setOwner(true); setCost({key:windowKey,error:t('obs_owner_required')}) }
-            else setCost({key:windowKey,error:err.message})
+            setCost(prev => ({
+              key: windowKey,
+              data: prev?.key === windowKey ? prev.data : null,
+              at: prev?.key === windowKey ? prev.at : null,
+              error: obsOwnerRequired(err) ? t('obs_owner_required') : err.message,
+              stale: true,
+            }))
             return
           }
-          setOwner(false)
-          setCost({key:windowKey,data})
+          setCost({key:windowKey, data, at: Date.now(), error: null, stale: false})
         }
         load()
         return () => { disposed = true; ac.abort() }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      },[windowKey,t])
+      },[windowKey,t,costRevision,revision])
       useEffect(() => {
         let disposed = false
         let timer = 0
@@ -1883,53 +2177,51 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         setMoreLoading(false)
         setMoreError('')
         const load = async () => {
+          if (obsHidden()) return
           const [err, page] = await get('/observability/traces?'+traceListQuery(status,windowKey,scope,sessionId),
             ac.signal).then(d => [null,d], e => [e,null])
           if (disposed || loadedMoreRef.current) return
           if (err) {
-            if (obsOwnerRequired(err)) { setOwner(true); setList(prev => ({...prev,key:listKey,error:t('obs_owner_required')})); return }
-            const disabled = /HTTP 404$/.test(err.message)
-            setOwner(false)
-            setList(prev => disabled ? {...prev,key:listKey,disabled:true,error:null} : {...prev,key:listKey,error:err.message})
+            const ownerReq = obsOwnerRequired(err)
+            const disabled = !ownerReq && /HTTP 404$/.test(err.message)
+            setOwner(ownerReq)
+            setList(prev => obsTraceListError(prev, {
+              key: listKey, filter: filterKey,
+              error: ownerReq ? t('obs_owner_required') : (disabled ? null : err.message),
+              owner: ownerReq, disabled,
+            }))
             return
           }
           setOwner(false)
           const traces = Array.isArray(page.traces) ? page.traces : []
-          setList({key:listKey,traces,more:page.more === true,
+          setList({key:listKey,filter:filterKey,traces,more:page.more === true,
             cursor:typeof page.nextCursor === 'string' ? page.nextCursor : null,disabled:false,error:null})
           if (setLastLoadedAt) setLastLoadedAt(Date.now())
           const running = traces.some(row => row.status === 'running')
+          // U6: a RUNNING list polls at 10s; a TERMINAL list polls at 8s. Polling
+          // pauses while hidden, and load() skips a hidden tab at its start.
           if (!loadedMoreRef.current && !obsHidden()) timer = setTimeout(load, running ? 10000 : 8000)
         }
         load()
         return () => { disposed = true; ac.abort(); clearTimeout(timer); loadMoreCtrl.current?.abort() }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      },[listKey])
-      // Enrich rows that don't carry models/verdict (limit 100, 4 concurrent) so
-      // the list can show the executed model without inventing one.
+      },[listKey,tick])
+      // U6: when the tab becomes visible again, bump the refresh generation so a
+      // hidden-skipped load is retried immediately (mirrors TraceDetail's tick).
+      // If the user already loaded extra pages, do NOT refetch: a reload would
+      // silently drop the loaded pages, and pagination already pauses auto-refresh.
       useEffect(() => {
-        const pending = (list.traces ?? []).filter(trace => {
-          const known = facts[trace.traceId]
-          return !known || known.updatedMs !== trace.updatedMs
-        })
-        if (!pending.length) return undefined
-        let disposed = false
-        const ac = new AbortController()
-        const queue = pending.slice()
-        const worker = async () => {
-          while (!disposed && queue.length) {
-            const trace = queue.shift()
-            if (!trace) return
-            const [err, detail] = await get('/observability/trace?traceId='+encodeURIComponent(trace.traceId)+'&limit=1',
-              ac.signal).then(d => [null,d], e => [e,null])
-            if (disposed || err) continue
-            setFacts(prev => ({...prev,[trace.traceId]:{...traceDeriveFacts(detail),updatedMs:trace.updatedMs}}))
-          }
-        }
-        Promise.all([worker(),worker(),worker(),worker()]).catch(() => {})
-        return () => { disposed = true; ac.abort() }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      },[list.key,list.traces,facts])
+        if (typeof document === 'undefined') return undefined
+        const onVis = () => { if (!document.hidden && !loadedMoreRef.current) setTick(n => n+1) }
+        document.addEventListener('visibilitychange',onVis)
+        return () => document.removeEventListener('visibilitychange',onVis)
+      },[])
+      // U6: no per-row detail enrichment. The O3 list endpoint now supplies each
+      // run's `models`, latest `verdict` and truncation metadata directly, so an
+      // initial 100-run page issues ZERO per-row detail requests. Unknown or
+      // truncated model/verdict renders as "unknown" instead of being completed
+      // by a detail fetch. Opening a run's detail still merges facts on demand
+      // via mergeFacts below.
       const mergeFacts = useCallback((traceId,detail) => {
         if (!traceId || !detail) return
         setFacts(prev => ({...prev,[traceId]:{...traceDeriveFacts(detail),updatedMs:detail?.trace?.updatedMs}}))
@@ -1960,9 +2252,12 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         setMoreLoading(false)
       }
       const runs = obsLoadedRunStats(list.traces)
+      const windowLabel = ({'24h':t('trace_window_24h'),'7d':t('trace_window_7d'),
+        '30d':t('trace_window_30d'),'all':t('trace_window_all')})[windowKey] ?? windowKey
       const costTiers = (cost?.key === windowKey && cost?.data) ? obsCostTiers(cost.data) : {tiers:[],unpriced:0,attempts:0,costKnown:0}
       const costLoading = !cost || cost.key !== windowKey
       const costError = cost?.key === windowKey ? cost.error : null
+      const costStale = cost?.key === windowKey && cost.stale === true
       const costValue = costLoading ? '…'
         : costError ? '—'
         : costTiers.tiers.length === 0 ? '—'
@@ -1970,14 +2265,17 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             h('span',{key:tier.currency+'|'+tier.source,style:{display:'inline-flex',alignItems:'baseline',gap:'6px',flexWrap:'wrap'}},
               h('span',{style:{fontWeight:650,fontVariantNumeric:'tabular-nums'}},tier.currency+' '+obsFmtMoney(tier.amount)),
               h('span',{style:{fontSize:'12px',color:UI.text2,fontWeight:400}},obsCostSourceLabel(tier.source,t)))))
-      const closeDrawer = () => { setSelected(null); setLocalRevision(v => v+1) }
+      // Closing the run detail must not trigger a list reload: the list's rows
+      // are unchanged by opening/closing a detail drawer.
+      const closeDrawer = () => { setSelected(null) }
       if (owner) return h('div',{style:{display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}},
         uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle')}),
         uiErrorBox(t('obs_owner_required')))
       return h('div',{style:{display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}},
         h(TraceStyles),
-        uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle')}),
-        h('div',{style:{display:'flex',alignItems:'center',gap:'8px',flexWrap:'wrap'}},
+        uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle'),
+          actions:uiBtn(t('refresh'),() => { setLocalRevision(v => v+1); setCostRevision(n => n+1) },{title:t('refresh')})}),
+        h('div',{ref:listRef,tabIndex:-1,style:{display:'flex',alignItems:'center',gap:'8px',flexWrap:'wrap',outline:'none'}},
           uiSegmented({label:t('trace_result'),value:status,onChange:setStatus,options:[
             {value:'',label:t('trace_status_all')},
             {value:'running',label:t('trace_status_running')},
@@ -2003,13 +2301,25 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             hint:uiInterp(t('obs_loaded_elapsed'),{n:uiFmtNum(runs.finiteCount)})},
           {key:'cost',label:t('obs_metric_cost'),
             value:costValue,
-            hint:costError ? costError : uiInterp(t('obs_cost_unpriced'),{n:uiFmtNum(costTiers.unpriced)})}]),
-        list.key === listKey
-          ? h(TraceList,{t,list,facts,onOpen:setSelected,onLoadMore:loadMore,
-              loadingMore:moreLoading,moreError,onRetry:() => setLocalRevision(v => v+1)})
+            hint:h('span',{style:{display:'inline-flex',alignItems:'center',gap:'8px',flexWrap:'wrap',minWidth:0}},
+              h('span',null,costError ? costError : uiInterp(t('obs_cost_unpriced'),{n:uiFmtNum(costTiers.unpriced)})),
+              costStale && h('span',{style:{fontSize:'12px',color:UI.warn}},t('obs_cost_stale')),
+              h('span',{style:{fontSize:'12px',color:UI.text2}},
+                uiInterp(t('obs_cost_meta'),{window:windowLabel, time: (cost?.key === windowKey && cost?.at) ? uiFmtTime(cost.at) : '—'})),
+              uiBtn(t('refresh'),() => setCostRevision(n => n+1),{title:t('refresh')}))}]),
+        // Same filter identity (status/window/scope/session): keep the loaded
+        // rows visible. A manual/outer refresh only bumps the generation, so it
+        // shows a small "Refreshing" note instead of unmounting the whole list.
+        // A different filter is the only case that falls back to full loading.
+        list.filter === filterKey
+          ? h(React.Fragment,null,
+              list.key !== listKey && uiLoading(t('refreshing')),
+              h(TraceList,{t,list,facts,onOpen:setSelected,onLoadMore:loadMore,
+                loadingMore:moreLoading,moreError,onRetry:() => setLocalRevision(v => v+1)}),
+              loadedMoreRef.current && uiLoading(t('auto_refresh_paused')))
           : uiLoading(t('loading')),
         selected ? h(uiDetailDrawer,{open:true,onClose:closeDrawer,title:t('trace_run_title'),
-            closeLabel:t('trace_drawer_close')},
+            closeLabel:t('trace_drawer_close'),width:1120,fallbackFocusRef:listRef},
             h(TraceDetail,{key:selected,traceId:selected,t,revision,setLastLoadedAt,onFacts:mergeFacts}))
           : null)
     }
@@ -2118,6 +2428,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           h('div',null,uiInterp(t('retained_days'),{n:uiFmtNum(data.retentionDays)})+' · '+data.databasePath),
           data.error && uiErrorBox(String(data.error))),
         data && view === 'timeline' && h(React.Fragment,null,
+          data.workflow && workflowPanel(data.workflow,open,t),
           data.host && h('div',{style:{fontSize:'13px',color:UI.text2}},data.host.mode === 'history' ? t('showing_history') :
             uiInterp(t('host_summary'),{mode:data.host.mode === 'live' ? t('live') : t('checkpoint'),
               turns:uiFmtNum(data.host.turns),steps:uiFmtNum(data.host.steps),
@@ -2155,7 +2466,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       // Pure helpers exported for synthetic contract tests (no rendering).
       obsHttpStatus, obsOwnerRequired, obsHidden, obsWindowMs, obsCostQuery,
       obsLoadedRunStats, obsFmtMoney, obsCostSourceLabel, obsCostTiers, obsSpansMore,
-      obsAppendRunPage,
+      obsAppendRunPage, obsTraceListError, obsTraceGridColumns,
+      // Components exported so behavioral tests can render them against a
+      // stateful hook harness + injectable fetch/document/clock (no DOM).
+      get, TraceDetail, TracesView, Dashboard, workflowPanel,
     }
   },
 })

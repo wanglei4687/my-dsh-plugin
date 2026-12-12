@@ -30,8 +30,8 @@ function createRuntime({ mobile = false } = {}) {
   const listeners = new Map()
   const document = {
     activeElement: null,
-    addEventListener(type, fn) { listeners.set(type, fn) },
-    removeEventListener(type, fn) { if (listeners.get(type) === fn) listeners.delete(type) },
+    addEventListener(type, fn, capture) { listeners.set(type + (capture ? '|capture' : '|bubble'), fn) },
+    removeEventListener(type, fn, capture) { const key = type + (capture ? '|capture' : '|bubble'); if (listeners.get(key) === fn) listeners.delete(key) },
   }
   const mediaListeners = new Set()
   const window = {
@@ -43,6 +43,13 @@ function createRuntime({ mobile = false } = {}) {
         removeEventListener(_type, fn) { mediaListeners.delete(fn) },
       }
     },
+  }
+  const resizeObservers = []
+  class ResizeObserver {
+    constructor(cb) { this.cb = cb; resizeObservers.push(this) }
+    observe(el) { this.el = el }
+    disconnect() {}
+    notify(width) { this.cb([{ contentRect: { width } }]) }
   }
   const React = {
     Fragment: Symbol('Fragment'),
@@ -124,7 +131,7 @@ function createRuntime({ mobile = false } = {}) {
       },
     }
   }
-  return { React, window, document, listeners, render }
+  return { React, window, document, listeners, render, ResizeObserver, resizeObservers }
 }
 
 function loadKit(runtime) {
@@ -139,6 +146,7 @@ function loadKit(runtime) {
     useEffect: runtime.React.useEffect,
     window: runtime.window,
     document: runtime.document,
+    ResizeObserver: runtime.ResizeObserver,
     setTimeout,
     clearTimeout,
   }
@@ -182,16 +190,18 @@ test('uiDetailDrawer traps narrow-screen Tab, uses latest onClose, and returns f
   renderer.render({ open: true, onClose: () => { firstClose++ }, title: 'Record', closeLabel: 'Close', children: content })
   assert.equal(runtime.document.activeElement, findHost(renderer.tree, element => element.type === 'h2').dom)
   renderer.render({ open: true, onClose: () => { latestClose++ }, title: 'Record', closeLabel: 'Close', children: content })
-  const keydown = runtime.listeners.get('keydown')
-  assert.equal(typeof keydown, 'function')
-  keydown({ key: 'Escape', isComposing: false, preventDefault() {}, stopPropagation() {} })
+  const escapeKeydown = runtime.listeners.get('keydown|bubble')
+  const tabKeydown = runtime.listeners.get('keydown|capture')
+  assert.equal(typeof escapeKeydown, 'function')
+  assert.equal(typeof tabKeydown, 'function')
+  escapeKeydown({ key: 'Escape', isComposing: false, preventDefault() {}, stopPropagation() {} })
   assert.equal(firstClose, 0)
   assert.equal(latestClose, 1)
 
   const buttons = hostNodes(renderer.tree).filter(element => element.type === 'button')
   runtime.document.activeElement = buttons[0].dom
   let prevented = false
-  keydown({ key: 'Tab', shiftKey: true, preventDefault() { prevented = true } })
+  tabKeydown({ key: 'Tab', shiftKey: true, preventDefault() { prevented = true } })
   assert.equal(prevented, true)
   assert.equal(runtime.document.activeElement, buttons.at(-1).dom)
 
@@ -199,6 +209,51 @@ test('uiDetailDrawer traps narrow-screen Tab, uses latest onClose, and returns f
   await new Promise(resolve => setTimeout(resolve, 5))
   assert.equal(runtime.document.activeElement, trigger)
   renderer.unmount()
+})
+
+test('uiDetailDrawer measures host panel width via ResizeObserver (narrow panel in wide window)', () => {
+  // window.innerWidth is 1200 (wide) but the host panel is 360px; the drawer must
+  // still render modal because the AVAILABLE panel width is what matters.
+  const runtime = createRuntime({ mobile: false })
+  const kit = loadKit(runtime)
+  const host = { clientWidth: 360 }
+  const hostRef = { current: host }
+  const renderer = runtime.render(kit.uiDetailDrawer, { open: false, onClose() {} })
+  renderer.render({ open: true, onClose() {}, title: 'Record', closeLabel: 'Close', hostRef })
+  renderer.render({ open: true, onClose() {}, title: 'Record', closeLabel: 'Close', hostRef })
+  const dialog = findHost(renderer.tree, element => element.type === 'div' && element.props.role === 'dialog')
+  assert.equal(dialog.props['aria-modal'], 'true')
+  assert.equal(dialog.props.style.width, '100%')
+  renderer.unmount()
+})
+
+test('non-modal (wide host) drawer does not intercept the host composer Escape', () => {
+  const runtime = createRuntime({ mobile: false })
+  const kit = loadKit(runtime)
+  let closed = 0
+  const renderer = runtime.render(kit.uiDetailDrawer, { open: false, onClose() {} })
+  renderer.render({ open: true, onClose() { closed++ }, title: 'Record', closeLabel: 'Close' })
+  const escapeKeydown = runtime.listeners.get('keydown|bubble')
+  assert.equal(typeof escapeKeydown, 'function')
+  escapeKeydown({ key: 'Escape', isComposing: false, keyCode: 27, preventDefault() {}, stopPropagation() {} })
+  assert.equal(closed, 0)
+  renderer.unmount()
+})
+
+test('uiSearch ignores keyCode 229 (IME processing) even when isComposing is false', () => {
+  const runtime = createRuntime()
+  const kit = loadKit(runtime)
+  const commits = []
+  const renderer = runtime.render(kit.uiSearch, { value: '', label: 'Search', onCommit: v => commits.push(v) })
+  renderer.render()
+  const input = () => findHost(renderer.tree, element => element.type === 'input').props
+  input().onChange({ target: { value: 'abc' } })
+  renderer.render()
+  let prevented = false
+  input().onKeyDown({ key: 'Enter', isComposing: false, keyCode: 229, preventDefault() { prevented = true } })
+  assert.equal(prevented, false)
+  assert.deepEqual(commits, [])
+  renderer.unmount() // cancels the debounce timer before it commits
 })
 
 test('uiListRow is a native keyboard-operable button with expanded state', () => {

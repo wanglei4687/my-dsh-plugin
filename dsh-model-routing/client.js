@@ -273,8 +273,8 @@ function uiSearch({ value, onCommit, label, placeholder, disabled }) {
       onCompositionEnd: event => { setComposing(false); setDraft(event.target.value) },
       onBlur: commit,
       onKeyDown: event => {
-        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); commit() }
-        if (event.key === 'Escape' && draft && !event.isComposing) {
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); commit() }
+        if (event.key === 'Escape' && draft && !event.isComposing && event.keyCode !== 229) {
           event.stopPropagation(); setDraft(''); callback.current?.('')
         }
       },
@@ -304,7 +304,7 @@ function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, a
 
 // Render as h(uiDetailDrawer, props), not as a direct function call.
 // Desktop (>=900px) is non-modal; narrow viewports are modal and trap focus.
-function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width }) {
+function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width, hostRef }) {
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
   const rootRef = useRef(null)
   const titleRef = useRef(null)
@@ -312,6 +312,19 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
+    // Measure the HOST panel/container width (ResizeObserver), not the window,
+    // so a narrow panel hosted in a wide window still renders modal. Fall back
+    // to matchMedia when a host element or ResizeObserver is unavailable.
+    const host = hostRef?.current
+    if (host && typeof ResizeObserver === 'function') {
+      if (typeof host.clientWidth === 'number' && host.clientWidth > 0) setMobile(host.clientWidth < 900)
+      const ro = new ResizeObserver(entries => {
+        const w = entries && entries.length ? entries[entries.length - 1].contentRect?.width ?? 0 : 0
+        if (w > 0) setMobile(w < 900)
+      })
+      ro.observe(host)
+      return () => ro.disconnect()
+    }
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
     const media = window.matchMedia('(max-width: 899px)')
     const update = () => setMobile(media.matches)
@@ -337,10 +350,20 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
   }, [open])
   useEffect(() => {
     if (!open) return undefined
-    const onKey = event => {
-      if (event.key === 'Escape' && !event.isComposing) {
+    // Escape closes in BUBBLE phase so a nested (inner) modal can stopPropagation
+    // in CAPTURE phase and win — innermost-first close. The Tab trap stays in
+    // capture so it intercepts before default focus handling.
+    const onEscape = event => {
+      // Non-modal (wide host) never intercepts Escape — it belongs to the host
+      // composer. IME composition (isComposing / keyCode 229) and already-handled
+      // events (defaultPrevented) are never treated as a close intent.
+      if (!mobile) return
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && event.keyCode !== 229) {
         event.preventDefault(); event.stopPropagation(); closeRef.current?.(); return
       }
+    }
+    const onKey = event => {
+      if (event.key === 'Escape') return
       if (event.key !== 'Tab' || !mobile || !rootRef.current) return
       const items = [...rootRef.current.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
         .filter(node => node.getClientRects().length > 0)
@@ -351,7 +374,11 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
       else if (!event.shiftKey && (active === last || !indexed)) { event.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
+    document.addEventListener('keydown', onEscape)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('keydown', onEscape)
+    }
   }, [open, mobile])
   if (!open) return null
   return h('div', {
@@ -403,7 +430,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       last_activity: 'Last activity', all: 'All events', col_time: 'Time', col_event: 'Event', col_model: 'Model',
       col_action: 'Routing action', col_outcome: 'Finish reason', col_tokens: 'Tokens', col_elapsed: 'Call duration',
       col_session: 'Session', no_records: 'No routing events in this scope.', no_matches: 'No events match this filter.',
-      no_routes_hint: 'Configure routes to see model suggestions.', kind_shadow: 'Observation', kind_auxiliary: 'Auxiliary',
+      no_routes_hint: 'Configure routes to see model suggestions.', no_decisions: 'No routing decisions recorded yet.',
+      clear_filters: 'Clear filters',
+      r2_facts: 'Locality & execution', request_locality_requirement: 'Request locality', inheritance_reason: 'Inheritance reason',
+      inheritance_source: 'Inheritance source', inherited_locality_requirement: 'Inherited locality', execution_state: 'Execution state',
+      unknown: 'Unknown', exec_none: 'None', exec_off: 'Off', exec_on: 'On',
+      exec_strategy: 'Strategy', exec_fallback: 'Fallback', exec_exclusions: 'Exclusions', exec_locality: 'Locality',
+      kind_shadow: 'Observation', kind_auxiliary: 'Auxiliary',
       kind_delegation_call: 'Child call', kind_delegation_recommendation: 'Child model selection',
       kind_delegation_start: 'Child start', kind_delegation_turn: 'Child turn', kind_privacy_block: 'Privacy check',
       purpose_chat: 'Chat', dispatched: 'Dispatched', no_dispatch: 'No dispatch', recommended: 'Recommended',
@@ -439,6 +472,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       rework_escalation: 'Escalated after rework', edit_routine: 'Routine edit', edit_complex: 'Complex edit', scope_caller: 'Declared by lead agent', scope_summary: 'Estimated from summary',
       decision_cost: 'Routing decision cost',
       pin_not_configured: 'pin not configured',
+      first_rejection: 'First actionable rejection', next_action: 'Next action', action_review: 'review routing configuration',
+      action_budget: 'configure pricing/budget', action_cooldown: 'retry after cooldown', action_quality: 'lower the quality floor',
+      action_tier: 'raise the tier floor', action_strict: 'match the requested endpoint', action_structured: 'enable structured output',
+      action_rework: 'review rework escalation policy', action_images: 'choose a model with image support',
+      action_metadata: 'refresh model metadata', action_context: 'choose a larger-context model', action_tools: 'choose a model with tool support',
+      action_unauthorized: 'authorize the model', action_not_local: 'choose a local model or change the locality requirement',
+      action_context_unknown: 'provide context-window metadata', action_effort: 'choose a supported reasoning effort',
+      action_model_disabled: 'enable the model', action_pin: 'configure the pin',
       disabled: 'disabled', strategy_priority: 'priority', strategy_ranked: 'ranked',
       fallback_eligible: 'fallback: eligible', fallback_none: 'fallback: none', fallback_used: 'fallback used',
       actual_strategy: 'actual strategy', strategy_tier: 'tier', candidates_label: 'candidates',
@@ -458,7 +499,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       stale_error: 'Refresh failed; showing stale data',
       candidate_rejections: 'Candidate rejections', pool_rejections: 'Pool rejections',
       v2_weights: 'V2 weights (configured priors)',
-      shadow_comparison: 'Shadow comparison (V1 is the selection)', observed_calls: 'Observed calls', close: 'Close',
+      shadow_comparison: 'Shadow comparison (V1 is the selection)', observed_calls: 'Observed calls',
+      observed_filter_hint: 'Filters below apply only to observed events', close: 'Close',
     }
 
     const zh = {
@@ -469,7 +511,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       last_activity: '最近活动', all: '全部事件', col_time: '时间', col_event: '事件', col_model: '模型',
       col_action: '路由动作', col_outcome: '结束原因', col_tokens: 'Tokens', col_elapsed: '调用耗时',
       col_session: '会话', no_records: '当前范围内暂无路由事件。', no_matches: '没有符合筛选条件的事件。',
-      no_routes_hint: '配置路由后可查看候选模型。', kind_shadow: '观察', kind_auxiliary: '辅助调用',
+      no_routes_hint: '配置路由后可查看候选模型。', no_decisions: '尚未记录任何路由决策。',
+      clear_filters: '清除筛选',
+      r2_facts: '本地化与执行', request_locality_requirement: '请求本地化要求', inheritance_reason: '继承原因',
+      inheritance_source: '继承来源', inherited_locality_requirement: '继承的本地化要求', execution_state: '执行状态',
+      unknown: '未知', exec_none: '无', exec_off: '关', exec_on: '开',
+      exec_strategy: '策略', exec_fallback: '回退', exec_exclusions: '排除', exec_locality: '本地化',
+      kind_shadow: '观察', kind_auxiliary: '辅助调用',
       kind_delegation_call: '子代理调用', kind_delegation_recommendation: '子代理模型选择',
       kind_delegation_start: '子代理启动', kind_delegation_turn: '子代理轮次', kind_privacy_block: '隐私检查',
       purpose_chat: '主对话', dispatched: '已派发', no_dispatch: '未派发', recommended: '已推荐',
@@ -505,6 +553,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       rework_escalation: '返工后升级', edit_routine: '常规编辑', edit_complex: '复杂编辑', scope_caller: '主 Agent 指定', scope_summary: '按摘要估计',
       decision_cost: '路由决策成本',
       pin_not_configured: '未配置该 pin',
+      first_rejection: '首个可行动拒绝', next_action: '下一步操作', action_review: '检查路由配置',
+      action_budget: '配置价格/预算', action_cooldown: '冷却结束后重试', action_quality: '降低质量门槛',
+      action_tier: '提高档位下限', action_strict: '匹配指定端点', action_structured: '启用结构化输出',
+      action_rework: '检查返工升级策略', action_images: '选择支持图片的模型',
+      action_metadata: '刷新模型元数据', action_context: '选择上下文更大的模型', action_tools: '选择支持工具调用的模型',
+      action_unauthorized: '授权该模型', action_not_local: '选择本地模型或调整本地化要求',
+      action_context_unknown: '提供上下文窗口元数据', action_effort: '选择受支持的推理档',
+      action_model_disabled: '启用该模型', action_pin: '配置该 pin',
       disabled: '已停用', strategy_priority: '优先级', strategy_ranked: '排序',
       fallback_eligible: '回退：eligible', fallback_none: '回退：none', fallback_used: '已触发回退',
       actual_strategy: '实际策略', strategy_tier: '档位', candidates_label: '候选',
@@ -524,7 +580,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       stale_error: '刷新失败，显示旧数据',
       candidate_rejections: '候选排除', pool_rejections: '候选池排除',
       v2_weights: 'V2 权重（配置先验）',
-      shadow_comparison: '影子对比（V1 为实际选择）', observed_calls: '观测到的调用', close: '关闭',
+      shadow_comparison: '影子对比（V1 为实际选择）', observed_calls: '观测到的调用',
+      observed_filter_hint: '以下筛选仅作用于观测到的事件', close: '关闭',
     }
 
     const KIND_KEYS = {
@@ -555,6 +612,16 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       'effort-unsupported': 'reject_effort_unsupported',
       'model-disabled': 'reject_model_disabled',
       'pin-not-configured': 'pin_not_configured',
+    }
+    // U5: each actionable rejection maps to a localized "next action" so the UI
+    // can tell the user what to change, not just what was rejected.
+    const rejectionActions = {
+      'budget': 'action_budget', 'cooldown': 'action_cooldown', 'quality': 'action_quality', 'tier': 'action_tier',
+      'strict-model': 'action_strict', 'structured-output-required': 'action_structured', 'rework-escalation': 'action_rework',
+      'images-required': 'action_images', 'metadata-unavailable': 'action_metadata', 'context-too-small': 'action_context',
+      'tools-required': 'action_tools', 'unauthorized': 'action_unauthorized', 'not-local': 'action_not_local',
+      'context-unknown': 'action_context_unknown', 'effort-unsupported': 'action_effort',
+      'model-disabled': 'action_model_disabled', 'pin-not-configured': 'action_pin',
     }
     function formatDate(iso, part) {
       if (!iso) return '—'
@@ -633,6 +700,42 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           : recommended ? 'recommended-no-launch'
           : 'not-delegated',
       }
+    }
+
+    // U5: first candidate/pool rejection whose reason has a known label. Returns
+    // { model, reason } or null; unknown reasons are skipped, never fabricated.
+    function firstActionableRejection(item) {
+      const list = (Array.isArray(item?.selection?.candidateRejections) ? item.selection.candidateRejections : [])
+        .concat(Array.isArray(item?.selection?.poolRejections) ? item.selection.poolRejections : [])
+      for (const c of list) {
+        if (c && rejectionReasons[c.reason]) return { model: c, reason: c.reason }
+      }
+      return null
+    }
+
+    // R2 executionState defensive formatter (m00807). Objects become a structured
+    // summary (strategy/fallback/exclusions/locality); null→"None", false→"Off",
+    // true→"On", any-case "unknown"→"Unknown". Never emits `[object Object]`.
+    function executionStateSummary(v, t) {
+      const label = k => (typeof t === 'function' ? t(k) : k)
+      if (v == null || v === '') return label('exec_none')
+      if (v === false) return label('exec_off')
+      if (v === true) return label('exec_on')
+      if (typeof v === 'string') return /^unknown$/i.test(v.trim()) ? label('unknown') : v
+      if (Array.isArray(v)) return v.length ? v.map(x => executionStateSummary(x, t)).join(', ') : label('exec_none')
+      if (typeof v === 'object') {
+        const parts = []
+        for (const k of ['strategy', 'fallback', 'exclusions', 'locality']) {
+          if (v[k] === undefined) continue
+          parts.push(label('exec_' + k) + ': ' + executionStateSummary(v[k], t))
+        }
+        for (const k of Object.keys(v)) {
+          if (['strategy', 'fallback', 'exclusions', 'locality'].includes(k)) continue
+          parts.push(k + ': ' + executionStateSummary(v[k], t))
+        }
+        return parts.length ? parts.join(' · ') : label('exec_none')
+      }
+      return String(v)
     }
 
     function apply(ctx) {
@@ -714,7 +817,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       }
 
       function monoPair(pair) {
-        return h('span', { style: { fontFamily: UI_MONO, overflowWrap: 'anywhere' } }, fmtPair(pair))
+        return h('span', { style: { fontFamily: UI_MONO, overflowWrap: 'anywhere' }, translate: 'no' }, fmtPair(pair))
       }
 
       function factMissing(label) {
@@ -755,7 +858,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           : null
         const recommended = item.route ? monoPair(item.route) : factMissing(t('no_candidate'))
         const reason = item.reason != null
-          ? h('div', { style: { fontSize: '12px' } }, h('span', { style: { opacity: .7 } }, t('reason') + ' · '), item.reason)
+          ? h('div', { style: { fontSize: '12px' }, translate: 'no' }, h('span', { style: { opacity: .7 } }, t('reason') + ' · '), item.reason)
           : null
         const selectionSummary = selection && (selection.configuredStrategy || selection.configuredFallback || selection.actualStrategy || selection.fallbackUsed)
           ? h('div', { style: { fontSize: '12px' } }, [selection.configuredStrategy
@@ -792,6 +895,44 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const responded = item.executed
           ? monoPair(item.executed)
           : factMissing(item.childRequestedModel ? t('model_unknown') : t('not_observed'))
+        // R2 locality/execution fields, rendered DEFENSIVELY: scalar R2 fields are
+        // shown only when the backend supplies a non-empty value; "Unknown"/"unknown"
+        // (any case) is localized as t('unknown'), never conflated with '—'.
+        const scalarR2 = [
+          ['request_locality_requirement', item.requestLocalityRequirement],
+          ['inheritance_reason', item.inheritanceReason],
+          ['inheritance_source', item.inheritanceSource],
+          ['inherited_locality_requirement', item.inheritedLocalityRequirement],
+        ].filter(([, v]) => v != null && v !== '')
+          .map(([key, v]) => h('div', { key, style: { fontSize: '12px' } },
+            h('span', { style: { opacity: .7 } }, t(key) + ' · '),
+            h('span', { style: { overflowWrap: 'anywhere' } },
+              (typeof v === 'string' && /^unknown$/i.test(v.trim())) ? t('unknown') : String(v))))
+        // executionState is an OBJECT in R2: render a structured summary. Absent
+        // (undefined) stays hidden; null→"None", false→"Off", object→summary.
+        const execField = item.executionState !== undefined
+          ? h('div', { key: 'execution_state', style: { fontSize: '12px' } },
+              h('span', { style: { opacity: .7 } }, t('execution_state') + ' · '),
+              h('span', { style: { overflowWrap: 'anywhere' } }, executionStateSummary(item.executionState, t)))
+          : null
+        const r2Fields = [...scalarR2, execField].filter(Boolean)
+        const r2Section = r2Fields.length
+          ? factSection(t('r2_facts'), h('div', { style: { display: 'grid', gap: '4px' } }, r2Fields))
+          : null
+        // U5: surface the FIRST actionable rejection with a localized next action
+        // (derived from candidateRejections then poolRejections); the full
+        // candidate ranking remains expandable above.
+        const firstRej = firstActionableRejection(item)
+        const actionable = firstRej
+          ? h('div', { style: { display: 'grid', gap: '2px', padding: '8px 10px', border: '1px solid ' + UI.warn,
+              borderRadius: '8px', background: UI.surface, fontSize: '12px', minWidth: 0 } },
+              h('div', { style: { overflowWrap: 'anywhere' } },
+                h('span', { style: { opacity: .7 } }, t('first_rejection') + ' · '),
+                fmtPair(firstRej.model) + ' · ' + t(rejectionReasons[firstRej.reason] ?? 'reason_unknown')),
+              h('div', { style: { opacity: .85, overflowWrap: 'anywhere' } },
+                h('span', { style: { opacity: .7 } }, t('next_action') + ' · '),
+                t(rejectionActions[firstRej.reason] ?? 'action_review')))
+          : null
         const timeline = item.childSessionId
           ? h('a', { href: '/observability/timeline?session=' + encodeURIComponent(item.childSessionId),
               style: { fontSize: '12px' } }, t('view_timeline'))
@@ -802,12 +943,15 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             recommended, reason, selectionSummary, candidateOrder, candidateRejectionRows, poolRejectionRows, shadow)),
           factSection(t('fact_dispatched'), dispatched),
           factSection(t('fact_responded'), responded),
+          r2Section,
+          actionable,
           h('div', { style: { display: 'grid', gap: '4px', fontSize: '12px', opacity: .8 } },
             item.time && h('div', null, formatDate(item.time)),
             item.childSessionId && h('div', null, uiSessionCell(item.childSessionId, titles)),
             timeline,
             item.turnCount != null && h('div', null, uiInterp(t('delegation_turns'), { n: item.turnCount })),
-            item.lastOutcome != null && h('div', null, t('col_outcome') + ' · ' + item.lastOutcome),
+            item.lastOutcome != null && h('div', { style: failureOutcomes.has(item.lastOutcome) ? { color: UI.fail } : undefined },
+              t('col_outcome') + ' · ' + item.lastOutcome),
             item.decisionCostUsd != null && h('div', null, t('decision_cost') + ' · ' + item.decisionCostUsd + ' USD'),
             item.verdict != null && h('div', null, t('outcome') + ' · ' + (item.verdict === 'accepted' ? t('verdict_accept') : t('verdict_rework'))),
             item.editScope && h('div', null, t('edit_' + item.editScope) + ' · ' + t('scope_' + item.editScopeSource))),
@@ -824,7 +968,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
               key: id, selected: selectedId === id, onOpen: () => onSelect(id),
               ariaLabel: (item.summary ?? item.task ?? '') + ' · ' + evidence.label,
               leading: uiStatusDot(evidence.tone),
-              title: item.summary ?? item.task ?? '—',
+              title: h('span', { translate: 'no' }, item.summary ?? item.task ?? '—'),
               meta: t('fact_requested') + ' ' + fmtPair(item.requestedModel) + ' → ' + t('fact_recommended') + ' ' + fmtPair(item.route)
             + (item.time ? ' · ' + formatDate(item.time) : ''),
               status: h('span', { style: { color: uiStatusColor(evidence.tone), textAlign: 'right', maxWidth: '22ch' } }, evidence.label),
@@ -840,7 +984,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         if (binding && typeof binding === 'object' && !Array.isArray(binding) && Array.isArray(binding.candidates)) {
           return h('div', { key: task, style: { display: 'grid', gap: '2px' } },
             h('div', null,
-              h('span', { style: { fontWeight: 600 } }, task),
+              h('span', { style: { fontWeight: 600 }, translate: 'no' }, task),
               h('span', { style: { opacity: .75 } }, ' · ' + strategyLabel(binding.strategy)
                 + ' · ' + t(binding.fallback === 'eligible' ? 'fallback_eligible' : 'fallback_none'))),
             binding.candidates.map((c, i) => h('div', { key: i, style: { fontFamily: UI_MONO, opacity: .85 } },
@@ -963,7 +1107,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                 style: { marginRight: '5px', opacity: .55, fontSize: '12px' } }, '◌'), formatDate(row.time, 'time'))),
             allSessions && h('td', { style: uiTableCell }, uiSessionCell(row.sessionId, sessionTitles)),
             h('td', { style: uiTableCell }, event),
-            h('td', { style: { ...uiTableCell, width: '100%', minWidth: '16ch', whiteSpace: 'normal', overflowWrap: 'anywhere', fontFamily: UI_MONO, fontSize: '12px' } }, model),
+            h('td', { style: { ...uiTableCell, width: '100%', minWidth: '16ch', whiteSpace: 'normal', overflowWrap: 'anywhere', fontFamily: UI_MONO, fontSize: '12px' }, translate: 'no' }, model),
             h('td', { style: { ...uiTableCell, color: row.kind === 'privacy-block' ? UI.fail : undefined } }, action),
             h('td', { style: { ...uiTableCell, color: failed ? UI.fail : undefined } },
               failed
@@ -1005,6 +1149,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const [result, setResult] = useState(null)
         const [outcome, setOutcome] = useState({})
         const [selectedId, setSelectedId] = useState(null)
+        // U7: stable focus-restore target (the observed-events block, never
+        // unmounted by a selection change) so drawer close returns focus here
+        // instead of racing the selection-clear cleanup.
+        const listRef = useRef(null)
         const params = new URLSearchParams()
         if (sessionId) params.set('sessionId', sessionId)
         if (selected.length) params.set('kind', selected.join(','))
@@ -1031,14 +1179,6 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           load()
           return () => controller.abort()
         }, [query, revision])
-
-        // Visible-only polling (>= 10s) refreshes the decisions list while the tab
-        // is on screen; it pauses when hidden and clears on unmount.
-        useEffect(() => {
-          if (typeof document === 'undefined' || typeof document.visibilityState !== 'string') return undefined
-          const timer = setInterval(() => { if (document.visibilityState === 'visible') setRevision(n => n + 1) }, 30000)
-          return () => clearInterval(timer)
-        }, [])
 
         const current = result?.query === query
         const loading = !current || result.revision !== revision
@@ -1078,6 +1218,12 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const launchedCount = decisions.filter(d => d.childRequestedModel).length
         const respondedCount = decisions.filter(d => d.executed).length
         const selectedItem = selectedId ? decisions.find(d => (d.recommendationId ?? d.eventId) === selectedId) : null
+        // U4: distinct empty reasons — incomplete policy (no routes), no stored
+        // decisions, no matching decisions, or empty observed events.
+        const hasFilter = selected.length > 0
+        const routesMissing = data != null && data.routesConfigured === 0
+        const noDecisions = decisions.length === 0
+        const noEvents = !rows || rows.length === 0
 
         const funnel = uiMetrics([
           { key: 'recommended', label: t('funnel_recommended'), value: String(recommendedCount),
@@ -1098,25 +1244,45 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                   ' · ' + Math.round(o.acceptRate * 100) + '% ' + t('accept_rate'))))
           : null
 
+        // U4: decisions and observed events keep SEPARATE empty states so a
+        // filtered-to-zero view never hides the active filters or the "Clear
+        // filters" action, and the policy block stays visible in every branch.
+        const decisionsEmpty = noDecisions ? (routesMissing ? 'no_routes_hint' : 'no_decisions') : null
+        const eventsEmpty = noEvents ? (hasFilter ? 'no_matches' : 'no_records') : null
+
         const decisionsBlock = h('div', { style: { display: 'grid', gap: '8px', minWidth: 0 } },
           uiSectionTitle(t('decisions_title'), h('span', { style: { fontSize: '12px', color: UI.text2 } },
             uiInterp(t('loaded_scope'), { n: totalLoaded }))),
-          decisionList(decisions, data?.sessionTitles, outcome, recordOutcome, selectedId, setSelectedId))
+          decisionsEmpty
+            ? h('div', { style: { fontSize: '12px', color: UI.text2 } }, t(decisionsEmpty))
+            : decisionList(decisions, data?.sessionTitles, outcome, recordOutcome, selectedId, setSelectedId))
 
-        const observedBlock = h('div', { style: { display: 'grid', gap: '8px', minWidth: 0 } },
-          uiSectionTitle(t('observed_calls')),
+        const observedBlock = h('div', { ref: listRef, tabIndex: -1, style: { display: 'grid', gap: '8px', minWidth: 0, outline: 'none' } },
+          uiSectionTitle(t('observed_calls'), h('span', { style: { fontSize: '12px', color: UI.text2 } },
+            t('observed_filter_hint'))),
           (kinds.length > 1 || selected.length > 0) && h('div', { style: toolbar },
             toggle(t('all'), !selected.length, () => { setSelected([]); setCursors([]) }, '__all__'),
-            kinds.map(kind => toggle(kindLabel(kind) + ' ' + (byKind[kind] ?? 0), selected.includes(kind), () => toggleKind(kind), kind))),
-          rows && (rows.length ? eventTable(rows, !sessionId, data?.policyId, data?.sessionTitles) : h('div', null,
-            t(selected.length ? 'no_matches' : 'no_records'),
-            !selected.length && data?.routesConfigured === 0 && h('div', null, t('no_routes_hint')))),
+            kinds.map(kind => toggle(kindLabel(kind) + ' ' + (byKind[kind] ?? 0), selected.includes(kind), () => toggleKind(kind), kind)),
+            hasFilter && uiBtn(t('clear_filters'), () => { setSelected([]); setCursors([]) })),
+          rows && rows.length
+            ? eventTable(rows, !sessionId, data?.policyId, data?.sessionTitles)
+            : h('div', { style: { fontSize: '12px', color: UI.text2 } }, eventsEmpty ? t(eventsEmpty) : null),
           rows && h('small', null, uiInterp(t('showing'), { count: rows.length, total: matches })),
           (cursors.length > 0 || data?.nextCursor != null) && h('div', { style: toolbar },
             uiBtn(t('newer'), () => setCursors(prev => prev.slice(0, -1)), { disabled: loading || !cursors.length }),
             uiBtn(t('older'), () => setCursors(prev => [...prev, data.nextCursor]), { disabled: loading || data?.nextCursor == null })))
 
-        const empty = current && data != null && decisions.length === 0 && (!rows || rows.length === 0)
+        const body = h(React.Fragment, null,
+          funnel,
+          decisionsBlock,
+          data && policyStatus(data),
+          data?.learning?.length > 0 && disclosure(t('learning'), data.learning.map(r =>
+            h('div', { key: JSON.stringify([r.endpoint, r.task, r.revision]) },
+              r.endpoint + ' · ' + r.revision + ' · ' + r.task + ' · ' + t('accepted') + ' ' + r.accepted + '/' + r.samples))),
+          outcomesSummary,
+          observedBlock,
+          data?.databasePath && h('small', { style: { overflowWrap: 'anywhere', opacity: .7 } },
+            t('database') + ' · ' + data.databasePath))
 
         return h('div', { style: { padding: '16px', minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: '14px' } },
           h(uiPageHeader, {
@@ -1130,26 +1296,17 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             ? h('div', { style: { display: 'grid', gap: '10px', justifyItems: 'start' } },
                 uiErrorBox(t('owner_required')), uiBtn(t('feedback_retry'), refresh))
             : h(uiAsyncState, {
-                loading, error, empty, hasData: data != null, stale,
+                loading, error, empty: false, hasData: data != null, stale,
                 onRetry: refresh,
                 labels: { loading: t('refreshing'), error: t('cannot_reach'), retry: t('feedback_retry'),
                   stale: t('stale'), staleError: t('stale_error'), empty: t('no_records') },
               },
-                h(React.Fragment, null,
-                  funnel,
-                  decisionsBlock,
-                  data && policyStatus(data),
-                  data?.learning?.length > 0 && disclosure(t('learning'), data.learning.map(r =>
-                    h('div', { key: JSON.stringify([r.endpoint, r.task, r.revision]) },
-                      r.endpoint + ' · ' + r.revision + ' · ' + r.task + ' · ' + t('accepted') + ' ' + r.accepted + '/' + r.samples))),
-                  outcomesSummary,
-                  observedBlock,
-                  data?.databasePath && h('small', { style: { overflowWrap: 'anywhere', opacity: .7 } },
-                    t('database') + ' · ' + data.databasePath))),
+                body),
           h(uiDetailDrawer, {
             open: !!selectedItem, onClose: () => setSelectedId(null), width: 640,
             title: selectedItem ? (selectedItem.summary ?? selectedItem.task ?? t('details')) : t('details'),
             closeLabel: t('close'),
+            fallbackFocusRef: listRef,
             children: selectedItem ? decisionDetail(selectedItem, data?.sessionTitles, outcome, recordOutcome) : null,
           }))
       }
@@ -1163,6 +1320,6 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       }, RoutingTab))
     }
 
-    return { inject: ['slots', 'locale'], apply, __test: { classifyDecision } }
+    return { inject: ['slots', 'locale'], apply, __test: { classifyDecision, firstActionableRejection, executionStateSummary } }
   },
 })

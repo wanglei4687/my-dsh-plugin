@@ -142,3 +142,114 @@ test('pure classifier distinguishes the four selection/evidence cases', async ()
   assert.equal(responded.responded, true)
   assert.equal(responded.evidence, 'responded')
 })
+
+// ---------------------------------------------------------------------------
+// U4 — routing first-use and filters distinguish incomplete policy, no stored
+// decisions, no matching decisions, and empty events; the policy block stays
+// visible in both the empty and populated branches.
+
+test('empty state distinguishes incomplete policy / no decisions / no matches / empty events', async () => {
+  const source = await readFile(join(here, '..', 'client.js'), 'utf8')
+  // Four distinct reasons, selected by routesConfigured / filter / decision+event counts.
+  for (const token of ['no_routes_hint', 'no_decisions', 'no_matches', 'no_records']) {
+    assert.ok(source.includes(token), 'client.js must reference ' + token)
+  }
+  // U4: decisions and observed events keep SEPARATE empty states so a filtered-to-zero
+  // view never hides the active filters or the "Clear filters" action.
+  assert.match(source, /decisionsEmpty = noDecisions \? \(routesMissing \? 'no_routes_hint' : 'no_decisions'\) : null/)
+  assert.match(source, /eventsEmpty = noEvents \? \(hasFilter \? 'no_matches' : 'no_records'\) : null/)
+})
+
+test('policy status stays visible in every branch (unified body), never hidden by empty lists', async () => {
+  const source = await readFile(join(here, '..', 'client.js'), 'utf8')
+  // body always renders policyStatus(data) unconditionally (only data-gated), so a
+  // zero-decision / zero-event view still shows the policy block.
+  assert.match(source, /data && policyStatus\(data\)/)
+})
+
+// U5 (m00807): executionState is an object in R2 — never `[object Object]`, and
+// null/false/unknown must be distinguished. Behavioral coverage of the pure
+// formatter the renderer uses.
+test('executionStateSummary structures objects and distinguishes null/false/unknown', async () => {
+  const mod = await loadClientModule()
+  const fmt = mod.__test.executionStateSummary
+  assert.equal(typeof fmt, 'function', 'client.js must expose __test.executionStateSummary')
+  const t = k => k // key passthrough; labels are locale-agnostic for this assertion
+
+  assert.equal(fmt(null, t), 'exec_none')
+  assert.equal(fmt(false, t), 'exec_off')
+  assert.equal(fmt(true, t), 'exec_on')
+  assert.equal(fmt('UNKNOWN', t), 'unknown')
+  assert.equal(fmt(' unknown ', t), 'unknown')
+  assert.equal(fmt({ strategy: 'local', fallback: false, exclusions: ['a', 'b'], locality: 'required' }, t),
+    'exec_strategy: local · exec_fallback: exec_off · exec_exclusions: a, b · exec_locality: required')
+  assert.equal(fmt({}, t), 'exec_none', 'an empty object is a structured summary with no parts')
+  assert.doesNotMatch(fmt({ strategy: 'local' }, t), /\[object Object\]/)
+})
+
+// ---------------------------------------------------------------------------
+// U5 — routing detail renders Requested/Recommended/Executed facts and the
+// actionable R2 fields defensively; Unknown is never conflated with "empty".
+
+test('decision detail renders requested/recommended/dispatched/responded facts and R2 locality fields', async () => {
+  const source = await readFile(join(here, '..', 'client.js'), 'utf8')
+  for (const token of ['fact_requested', 'fact_recommended', 'fact_dispatched', 'fact_responded',
+    'item.requestLocalityRequirement', 'item.inheritanceReason', 'item.inheritanceSource',
+    'item.inheritedLocalityRequirement', 'item.executionState']) {
+    assert.ok(source.includes(token), 'client.js must reference ' + token)
+  }
+})
+
+test('failure outcomes are surfaced with an error tone, never read as success', async () => {
+  const source = await readFile(join(here, '..', 'client.js'), 'utf8')
+  assert.match(source, /failureOutcomes\.has\(item\.lastOutcome\)/)
+})
+
+// ---------------------------------------------------------------------------
+// P2 — inline i18n coverage + user-data translate="no" (§12). en/zh are inline.
+
+function extractInlineDict(source, name) {
+  const m = source.match(new RegExp('\\n    const ' + name + ' = (\\{[\\s\\S]*?\\n    \\})'))
+  assert.ok(m, 'inline ' + name + ' dict not found in source')
+  return new Function('return (' + m[1] + ')')()
+}
+
+function staticTKeys(source) {
+  const keys = new Set()
+  for (const m of source.matchAll(/\bt\(\s*(['"`])([\s\S]*?)\1\s*\)/g)) {
+    const key = m[2]
+    if (key && !key.includes('${') && !/[\s.]/.test(key)) keys.add(key)
+  }
+  return keys
+}
+
+test('inline en/zh locale dicts expose identical keys', async () => {
+  const source = await readFile(join(here, '..', 'client.js'), 'utf8')
+  const en = extractInlineDict(source, 'en')
+  const zh = extractInlineDict(source, 'zh')
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort())
+})
+
+test('every static t() key resolves in both inline en and zh dicts', async () => {
+  const source = await readFile(join(here, '..', 'client.js'), 'utf8')
+  const en = extractInlineDict(source, 'en')
+  const zh = extractInlineDict(source, 'zh')
+  const keys = [...staticTKeys(source)]
+  assert.ok(keys.length > 80, 'expected a large static key surface, got ' + keys.length)
+  for (const key of keys) {
+    assert.ok(key in en, 'missing en key: ' + key)
+    assert.ok(key in zh, 'missing zh key: ' + key)
+  }
+})
+
+test('user data (task titles, model names, reasons) is marked translate=no', async () => {
+  const source = await readFile(join(here, '..', 'client.js'), 'utf8')
+  // monoPair renders provider/model identifiers for requested/recommended/dispatched/responded.
+  assert.match(source, /fontFamily: UI_MONO, overflowWrap: 'anywhere' \}, translate: 'no' \}, fmtPair\(pair\)/)
+  // decision-list task title (item.summary ?? item.task) and policy-binding task.
+  assert.match(source, /h\('span', \{ translate: 'no' \}, item\.summary \?\? item\.task \?\? '—'\)/)
+  assert.match(source, /h\('span', \{ style: \{ fontWeight: 600 \}, translate: 'no' \}, task\)/)
+  // reason string and the model column in the event table.
+  assert.match(source, /h\('div', \{ style: \{ fontSize: '12px' \}, translate: 'no' \}, h\('span', \{ style: \{ opacity: \.7 \} \}, t\('reason'\)/)
+  assert.match(source, /fontFamily: UI_MONO, fontSize: '12px' \}, translate: 'no' \}, model\)/)
+})

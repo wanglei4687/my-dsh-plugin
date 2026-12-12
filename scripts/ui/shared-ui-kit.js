@@ -255,8 +255,8 @@ function uiSearch({ value, onCommit, label, placeholder, disabled }) {
       onCompositionEnd: event => { setComposing(false); setDraft(event.target.value) },
       onBlur: commit,
       onKeyDown: event => {
-        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); commit() }
-        if (event.key === 'Escape' && draft && !event.isComposing) {
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); commit() }
+        if (event.key === 'Escape' && draft && !event.isComposing && event.keyCode !== 229) {
           event.stopPropagation(); setDraft(''); callback.current?.('')
         }
       },
@@ -286,7 +286,7 @@ function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, a
 
 // Render as h(uiDetailDrawer, props), not as a direct function call.
 // Desktop (>=900px) is non-modal; narrow viewports are modal and trap focus.
-function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width }) {
+function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFocusRef, width, hostRef }) {
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
   const rootRef = useRef(null)
   const titleRef = useRef(null)
@@ -294,6 +294,19 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
+    // Measure the HOST panel/container width (ResizeObserver), not the window,
+    // so a narrow panel hosted in a wide window still renders modal. Fall back
+    // to matchMedia when a host element or ResizeObserver is unavailable.
+    const host = hostRef?.current
+    if (host && typeof ResizeObserver === 'function') {
+      if (typeof host.clientWidth === 'number' && host.clientWidth > 0) setMobile(host.clientWidth < 900)
+      const ro = new ResizeObserver(entries => {
+        const w = entries && entries.length ? entries[entries.length - 1].contentRect?.width ?? 0 : 0
+        if (w > 0) setMobile(w < 900)
+      })
+      ro.observe(host)
+      return () => ro.disconnect()
+    }
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
     const media = window.matchMedia('(max-width: 899px)')
     const update = () => setMobile(media.matches)
@@ -319,10 +332,20 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
   }, [open])
   useEffect(() => {
     if (!open) return undefined
-    const onKey = event => {
-      if (event.key === 'Escape' && !event.isComposing) {
+    // Escape closes in BUBBLE phase so a nested (inner) modal can stopPropagation
+    // in CAPTURE phase and win — innermost-first close. The Tab trap stays in
+    // capture so it intercepts before default focus handling.
+    const onEscape = event => {
+      // Non-modal (wide host) never intercepts Escape — it belongs to the host
+      // composer. IME composition (isComposing / keyCode 229) and already-handled
+      // events (defaultPrevented) are never treated as a close intent.
+      if (!mobile) return
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && event.keyCode !== 229) {
         event.preventDefault(); event.stopPropagation(); closeRef.current?.(); return
       }
+    }
+    const onKey = event => {
+      if (event.key === 'Escape') return
       if (event.key !== 'Tab' || !mobile || !rootRef.current) return
       const items = [...rootRef.current.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
         .filter(node => node.getClientRects().length > 0)
@@ -333,7 +356,11 @@ function uiDetailDrawer({ open, onClose, title, children, closeLabel, fallbackFo
       else if (!event.shiftKey && (active === last || !indexed)) { event.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
+    document.addEventListener('keydown', onEscape)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('keydown', onEscape)
+    }
   }, [open, mobile])
   if (!open) return null
   return h('div', {
