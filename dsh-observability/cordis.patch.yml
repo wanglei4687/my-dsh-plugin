@@ -5,6 +5,13 @@
         enabled: true
         retentionDays: 30
         databasePath: '~/.dsh/dsh-observability/observability.sqlite3'
+        execution:
+          enabled: true
+          mode: advisory
+          workflow: { maxTokens: 100000000, maxDurationMinutes: 120, maxConcurrentAgents: 4 }
+          agent: { maxTokens: 20000000, maxModelCalls: 200, maxToolCalls: 300, maxDurationMinutes: 45 }
+          context: { warningTokens: 64000, handoffTokens: 100000 }
+          budget: { warningRatio: 0.75, criticalRatio: 0.90 }
         workflowTrace:
           enabled: true
           queueSize: 2048

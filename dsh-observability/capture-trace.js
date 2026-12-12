@@ -41,6 +41,26 @@ const KIND_SPAN = {
   'memory.completed': ['memory.recall', 'memory.save'],
   'review.recorded': ['review.result'],
 }
+// O3/D: version cross-plugin feedback. v2 is additive over v1 — it introduces
+// metadata-only span/event kinds (plan M4 stored→selected→delivered→applied:
+// `context.selected` and `delivery.verified`) plus an optional `verified` flag on
+// model.completed. The host writer stays on v1; v2 events are producer-driven and
+// their usage is recorded only when independently verified.
+export const TRACE_SCHEMA_V2 = 2
+export const SUPPORTED_SCHEMA_VERSIONS = [TRACE_SCHEMA_VERSION, TRACE_SCHEMA_V2]
+export const V2_SPAN_KINDS = [...SPAN_KINDS, 'context.selection', 'delivery.verified']
+export const V2_EVENT_KINDS = [...EVENT_KINDS, 'context.selected', 'delivery.verified']
+export const V2_ATTRIBUTE_KEYS = {
+  ...ATTRIBUTE_KEYS,
+  'model.completed': [...ATTRIBUTE_KEYS['model.completed'], 'verified'],
+  'context.selected': ['selectionId', 'providerId', 'model', 'tokenCount', 'verified'],
+  'delivery.verified': ['deliveryId', 'selectionId', 'verifiedBy', 'verifiedAtMs'],
+}
+export const V2_KIND_SPAN = {
+  ...KIND_SPAN,
+  'context.selected': ['context.selection'],
+  'delivery.verified': ['delivery.verified'],
+}
 // design §7 / contract §5, verbatim.
 const DENY = new Set(['prompt', 'arguments', 'content', 'preview', 'message', 'messages', 'text',
   'systemprompt', 'response', 'body', 'headers', 'task', 'summary', 'apikey', 'key', 'secret',
@@ -73,6 +93,13 @@ function stable(value) { return typeof value === 'string' && STABLE.test(value) 
 function modelName(value) { return typeof value === 'string' && MODEL.test(value) }
 function count(value) { return Number.isSafeInteger(value) && value >= 0 }
 function optional(value, check) { return value === undefined || value === null || check(value) }
+// O2: shared validated callId — trim to max 128, reject only control chars or
+// absurd length, so memory producers (≤180) degrade instead of failing.
+function callIdTrim(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return undefined
+  if (/[\u0000-\u001f\u007f]/.test(value)) return undefined
+  return value.length > 128 ? value.slice(0, 128) : value
+}
 
 function hasHome(value, home) {
   if (typeof value === 'string') return value.includes(home)
@@ -108,11 +135,11 @@ function validateUsage(usage) {
   return null
 }
 
-function validateAttributes(kind, attributes, home) {
+function validateAttributes(kind, attributes, home, attributeKeys) {
   if (!plain(attributes)) return 'invalid-attributes'
   const dirty = inspect(attributes, home)
   if (dirty) return dirty
-  const allowed = ATTRIBUTE_KEYS[kind]
+  const allowed = attributeKeys[kind]
   for (const key of Object.keys(attributes)) if (!allowed.includes(key)) return 'unknown-attribute'
   const a = attributes
   switch (kind) {
@@ -145,11 +172,12 @@ function validateAttributes(kind, attributes, home) {
       if (!optional(a.usage, v => validateUsage(v) === null)) return 'invalid-usage'
       if (!optional(a.failureCode, stable)) return 'invalid-failureCode'
       if (!optional(a.httpStatus, v => Number.isSafeInteger(v) && v >= 100 && v <= 599)) return 'invalid-httpStatus'
+      if (!optional(a.verified, v => typeof v === 'boolean')) return 'invalid-verified'
       return null
     case 'memory.completed':
       if (!['recall', 'save'].includes(a.operation)) return 'invalid-operation'
       if (!text(a.opId, 128)) return 'invalid-opId'
-      if (!optional(a.callId, v => text(v, 128))) return 'invalid-callId'
+      if (!optional(a.callId, v => callIdTrim(v) !== undefined)) return 'invalid-callId'
       if (!optional(a.scope, v => text(v, 128))) return 'invalid-scope'
       if (!optional(a.resultCount, count) || !optional(a.durationMs, count)) return 'invalid-count'
       if (!['ok', 'zero', 'error', 'not-captured'].includes(a.outcome)) return 'invalid-outcome'
@@ -169,6 +197,19 @@ function validateAttributes(kind, attributes, home) {
       if (!stable(a.reasonCode)) return 'invalid-reasonCode'
       if (!optional(a.droppedCount, count)) return 'invalid-droppedCount'
       return null
+    case 'context.selected':
+      if (!text(a.selectionId, 128)) return 'invalid-selectionId'
+      if (!optional(a.providerId, stable)) return 'invalid-providerId'
+      if (!optional(a.model, modelName)) return 'invalid-model'
+      if (!optional(a.tokenCount, count)) return 'invalid-tokenCount'
+      if (!optional(a.verified, v => typeof v === 'boolean')) return 'invalid-verified'
+      return null
+    case 'delivery.verified':
+      if (!text(a.deliveryId, 128)) return 'invalid-deliveryId'
+      if (!text(a.selectionId, 128)) return 'invalid-selectionId'
+      if (!optional(a.verifiedBy, stable)) return 'invalid-verifiedBy'
+      if (!optional(a.verifiedAtMs, v => Number.isFinite(v) && v >= 0)) return 'invalid-verifiedAtMs'
+      return null
     default:
       return 'invalid-kind'
   }
@@ -179,7 +220,11 @@ export function validateTraceEvent(input, { maxEventBytes = 16384 } = {}) {
     if (!plain(input)) return failure('not-object')
     if (Buffer.byteLength(JSON.stringify(input), 'utf8') > maxEventBytes) return failure('too-large')
     for (const key of Object.keys(input)) if (!ENVELOPE_KEYS.has(key)) return failure('unknown-field')
-    if (input.schemaVersion !== TRACE_SCHEMA_VERSION) return failure('schema-version')
+    if (!SUPPORTED_SCHEMA_VERSIONS.includes(input.schemaVersion)) return failure('schema-version')
+    const spanKinds = input.schemaVersion === TRACE_SCHEMA_V2 ? V2_SPAN_KINDS : SPAN_KINDS
+    const eventKinds = input.schemaVersion === TRACE_SCHEMA_V2 ? V2_EVENT_KINDS : EVENT_KINDS
+    const attributeKeys = input.schemaVersion === TRACE_SCHEMA_V2 ? V2_ATTRIBUTE_KEYS : ATTRIBUTE_KEYS
+    const kindSpan = input.schemaVersion === TRACE_SCHEMA_V2 ? V2_KIND_SPAN : KIND_SPAN
     if (!TRACE_ID.test(input.eventId)) return failure('invalid-eventId')
     if (!TRACE_ID.test(input.traceId)) return failure('invalid-traceId')
     if (!SPAN_ID.test(input.spanId)) return failure('invalid-spanId')
@@ -189,8 +234,8 @@ export function validateTraceEvent(input, { maxEventBytes = 16384 } = {}) {
     if (!optional(input.taskId, v => IDENT.test(v))) return failure('invalid-taskId')
     if (!optional(input.attempt, v => Number.isSafeInteger(v) && v >= 1 && v <= 1000000)) return failure('invalid-attempt')
     if (!SOURCES.includes(input.source)) return failure('invalid-source')
-    if (!SPAN_KINDS.includes(input.spanKind)) return failure('invalid-spanKind')
-    if (!EVENT_KINDS.includes(input.kind)) return failure('invalid-kind')
+    if (!spanKinds.includes(input.spanKind)) return failure('invalid-spanKind')
+    if (!eventKinds.includes(input.kind)) return failure('invalid-kind')
     if (!Number.isFinite(input.occurredMs) || input.occurredMs < 0) return failure('invalid-occurredMs')
     // Cursors are (ms, id) pairs and cursorOf requires a safe integer, so a
     // producer float must be rounded here, never stored as-is.
@@ -200,13 +245,16 @@ export function validateTraceEvent(input, { maxEventBytes = 16384 } = {}) {
     const receivedAtMs = input.receivedAtMs == null ? undefined : Math.round(input.receivedAtMs)
     if (receivedAtMs != null && !Number.isSafeInteger(receivedAtMs)) return failure('invalid-receivedAtMs')
     if (!optional(input.sequence, v => Number.isSafeInteger(v) && v >= 0)) return failure('invalid-sequence')
-    const expected = KIND_SPAN[input.kind]
+    const expected = kindSpan[input.kind]
     if (expected && !expected.includes(input.spanKind)) return failure('span-kind-mismatch')
     const home = homedir()
     const attributes = input.attributes ?? {}
-    const bad = validateAttributes(input.kind, attributes, home)
+    const bad = validateAttributes(input.kind, attributes, home, attributeKeys)
     if (bad) return failure(bad)
-    const value = { ...input, occurredMs, attributes }
+    const value = { ...input, occurredMs, attributes: { ...attributes } }
+    if (input.kind === 'memory.completed' && typeof value.attributes.callId === 'string') {
+      value.attributes.callId = callIdTrim(value.attributes.callId)
+    }
     if (value.parentSpanId == null || value.parentSpanId === '') delete value.parentSpanId
     if (receivedAtMs != null) value.receivedAtMs = receivedAtMs
     if (value.receivedAtMs == null) value.receivedAtMs = Date.now()
@@ -258,7 +306,44 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
   const buffered = []
   const producerPending = []
   const routines = new Map()
+  // O1/O2: bounded correlation indexes for late producer events and cleanup.
+  const recentTools = new Map()    // callId -> { sid, spanId, traceId, startedAt, endedAt }
+  const recentRuns = new Map()     // sid -> [ { traceId, runSpanId, startedAt, endedAt } ]
+  const producerSpans = new Map()  // 'spanKind:callId|opId' -> { spanId, at }
   let bad = 0
+  const unknownVersionSeen = new Set()  // A3: bounded dedup for unknown-schema coverage
+
+  function rememberTool(runtime, tool, endedAt) {
+    if (!tool.spanId || !runtime.traceId || !tool.callId) return
+    recentTools.set(tool.callId, { sid: runtime.sid, spanId: tool.spanId, traceId: runtime.traceId,
+      startedAt: tool.startedAt, endedAt })
+    if (recentTools.size > bufferLimit) recentTools.delete(recentTools.keys().next().value)
+  }
+  function rememberRun(runtime, at) {
+    if (!runtime.traceId || !runtime.runSpanId) return
+    const list = recentRuns.get(runtime.sid) ?? []
+    list.push({ traceId: runtime.traceId, runSpanId: runtime.runSpanId,
+      startedAt: runtime.runStartedAt, endedAt: at })
+    // O1/B: keep the correlation window bounded by time (sweep prunes by bufferTtl)
+    // and by count, not a tiny per-session cap that drops early rapid turns.
+    while (list.length > bufferLimit) list.shift()
+    recentRuns.set(runtime.sid, list)
+  }
+  function producerSpanId(copy) {
+    // O1: same-callId dedup before allocating a span ID — only for producers
+    // that carry a callId. Distinct operations without a callId get fresh spans.
+    const callId = copy.attributes?.callId
+    if (typeof callId === 'string' && callId) {
+      const key = copy.spanKind + ':' + callId
+      const existing = producerSpans.get(key)
+      if (existing && Date.now() - existing.at <= bufferTtl) return existing.spanId
+      const id = newSpanId()
+      if (producerSpans.size >= bufferLimit) producerSpans.delete(producerSpans.keys().next().value)
+      producerSpans.set(key, { spanId: id, at: Date.now() })
+      return id
+    }
+    return newSpanId()
+  }
 
   function invalid() {
     bad++
@@ -300,6 +385,23 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
       attributes: { source: 'observability', state, reasonCode, droppedCount },
     }))
   }
+  function emitUnknownVersionCoverage(event) {
+    // A3 / plan:171: an unrecognized schema version is rejected at entry and recorded
+    // as bounded metadata-only coverage even when no runtime is active. The event
+    // body is never stored. Dedup by session keeps a flood bounded.
+    const sid = typeof event.sessionId === 'string' && IDENT.test(event.sessionId) ? event.sessionId : 'unknown'
+    if (unknownVersionSeen.has(sid)) return
+    if (unknownVersionSeen.size >= bufferLimit) unknownVersionSeen.delete(unknownVersionSeen.keys().next().value)
+    unknownVersionSeen.add(sid)
+    const traceId = TRACE_ID.test(event.traceId) ? event.traceId : newTraceId()
+    const spanId = SPAN_ID.test(event.spanId) ? event.spanId : newSpanId()
+    publish({
+      schemaVersion: TRACE_SCHEMA_VERSION, eventId: newEventId(), traceId, spanId,
+      sessionId: sid, source: 'observability', spanKind: 'agent.run', kind: 'trace.coverage',
+      occurredMs: Date.now(), receivedAtMs: Date.now(),
+      attributes: { source: 'observability', state: 'dropped', reasonCode: 'unknown-schema', droppedCount: 1 },
+    })
+  }
 
   function sessionIdOf(session) { const id = session?.header?.id ?? session?.id; return id == null ? null : String(id) }
   function runtimeFor(session) {
@@ -316,7 +418,8 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
       traceId: null, runSpanId: null, lastRunSpanId: null, runParentSpan: undefined,
       runStartedAt: null, turn: null, step: null, requested: null,
       calls: new Map(), tools: new Map(), attempts: new Map(),
-      ended: null, bufferCount: 0, bufferedAt: 0, lastSeq: null,
+      ended: null, bufferCount: 0, bufferedAt: 0, lastSeqByFormat: new Map(), endedAt: null,
+      formatVersion: Number.isSafeInteger(session.header?.version) ? session.header.version : null,
     }
     bySession.set(session, runtime)
     runtimes.set(sid, runtime)
@@ -387,6 +490,24 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
         orphanProducer(pending.event)
       }
     }
+    // O1: bounded cleanup — release recent correlation refs and idle runtimes.
+    for (const [callId, ref] of recentTools) {
+      if (now - ref.endedAt > bufferTtl) recentTools.delete(callId)
+    }
+    for (const [sid, list] of recentRuns) {
+      const kept = list.filter(r => now - r.endedAt <= bufferTtl)
+      if (kept.length) recentRuns.set(sid, kept)
+      else recentRuns.delete(sid)
+    }
+    for (const [key, ref] of producerSpans) {
+      if (now - ref.at > bufferTtl) producerSpans.delete(key)
+    }
+    for (const [sid, runtime] of runtimes) {
+      if (runtime.endedAt != null && !unresolved.has(runtime) && now - runtime.endedAt > bufferTtl) {
+        runtimes.delete(sid)
+        bySession.delete(runtime.session)
+      }
+    }
   }
 
   function closeCalls(runtime, status, at) {
@@ -408,6 +529,7 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
         parentSpanId: runtime.runSpanId,
         attributes: { status, ...(at >= tool.startedAt ? { durationMs: at - tool.startedAt } : {}) },
       }))
+      rememberTool(runtime, tool, at)
     }
     runtime.tools.clear()
   }
@@ -423,6 +545,8 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
       attributes: { status, ...(durationMs != null ? { durationMs } : {}), ...(reasonCode ? { errorCode: reasonCode } : {}) },
     }))
     runtime.ended = status
+    runtime.endedAt = at
+    rememberRun(runtime, at)
     runtime.lastRunSpanId = runtime.runSpanId
     runtime.runSpanId = null
   }
@@ -579,11 +703,20 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     const action = () => {
       let tool = runtime.tools.get(callId)
       if (!tool) {
-        tool = { spanId: newSpanId(), callId, startedAt: at }
-        publish(envelope(runtime, {
-          spanId: tool.spanId, spanKind: 'tool.call', kind: 'span.started', at,
-          parentSpanId: runtime.runSpanId, attributes: {},
-        }))
+        // O1: a tool result without a start preserves the call ID for later
+        // correlation (dedup against a recently finished span) or opens the
+        // span and records an orphan diagnostic.
+        const recent = recentTools.get(callId)
+        if (recent && recent.sid === runtime.sid) {
+          tool = { spanId: recent.spanId, callId, startedAt: recent.startedAt }
+        } else {
+          tool = { spanId: newSpanId(), callId, startedAt: at }
+          publish(envelope(runtime, {
+            spanId: tool.spanId, spanKind: 'tool.call', kind: 'span.started', at,
+            parentSpanId: runtime.runSpanId, attributes: {},
+          }))
+          coverage(runtime, 'unlinked', 'tool-no-start', at, 1)
+        }
       }
       const status = d.message?.isError || d.error ? 'failed' : 'completed'
       publish(envelope(runtime, {
@@ -592,6 +725,7 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
         attributes: { status, durationMs: Math.max(0, at - tool.startedAt) },
       }))
       runtime.tools.delete(callId)
+      rememberTool(runtime, tool, at)
     }
     if (runtime.traceId) action()
     else enqueue(runtime, at, action)
@@ -600,10 +734,23 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
   function sessionEvent(session, event) {
     if (!event || typeof event.type !== 'string') return
     sweep()
+    // O1/B3: inherited (non-owned) host events never open spans. A session without
+    // isOwnSeq is treated conservatively as non-owned (isolated) whenever the event
+    // carries a sequence, so a replayed/inherited event can never fabricate spans.
+    const seqOwned = !Number.isSafeInteger(event.seq) ||
+      (typeof session.isOwnSeq === 'function' ? session.isOwnSeq(event.seq) : false)
+    if (!seqOwned) return
     const runtime = runtimeFor(session)
     if (!runtime) return
     const at = Number.isFinite(event.time) ? event.time : Date.now()
-    if (Number.isSafeInteger(event.seq)) runtime.lastSeq = event.seq
+    // O1/B2: a replayed sequence (<= last seen) is a duplicate, never a new span.
+    // Dedup is keyed by format version because a migrated format may recycle seq.
+    if (Number.isSafeInteger(event.seq)) {
+      const key = runtime.formatVersion == null ? '' : String(runtime.formatVersion)
+      const last = runtime.lastSeqByFormat.get(key)
+      if (last != null && event.seq <= last) return
+      runtime.lastSeqByFormat.set(key, event.seq)
+    }
     const d = plain(event.data) ? event.data : {}
     switch (event.type) {
       case 'turn/start': {
@@ -694,7 +841,7 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
 
   function resolveProducer(event, runtime) {
     const copy = { ...event }
-    if (!copy.spanId) copy.spanId = newSpanId()
+    if (!copy.spanId) copy.spanId = producerSpanId(copy)
     if (!copy.parentSpanId) {
       const callId = copy.attributes?.callId
       const tool = callId && runtime.tools.get(String(callId))
@@ -723,6 +870,30 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
       attributes: { source: 'observability', state: 'unlinked', reasonCode: 'producer-unresolved', droppedCount: 1 },
     })
   }
+  function resolveTarget(copy, runtime, sid, callId) {
+    // O1: prefer a unique call match — active tool, then recently finished tool.
+    if (callId) {
+      const active = runtime?.tools.get(callId)
+      if (active && runtime?.traceId) {
+        return { traceId: runtime.traceId, spanId: producerSpanId(copy), parentSpanId: active.spanId }
+      }
+      const recent = recentTools.get(callId)
+      if (recent && recent.sid === sid && Date.now() - recent.endedAt <= bufferTtl) {
+        return { traceId: recent.traceId, spanId: producerSpanId(copy), parentSpanId: recent.spanId }
+      }
+    }
+    // O1: unambiguous recent turn window when identifiers are missing, only when
+    // that turn is neither closed-beyond-window nor the currently active one.
+    const at = Number.isFinite(copy.occurredMs) ? Math.round(copy.occurredMs) : null
+    if (at != null && sid) {
+      const recent = (recentRuns.get(sid) ?? []).find(r =>
+        at >= r.startedAt && at <= r.endedAt && Date.now() - r.endedAt <= bufferTtl)
+      if (recent && recent.traceId !== runtime?.traceId) {
+        return { traceId: recent.traceId, spanId: producerSpanId(copy), parentSpanId: recent.runSpanId }
+      }
+    }
+    return null
+  }
   function ingest(event) {
     sweep()
     if (!plain(event)) return { accepted: false, reason: 'invalid' }
@@ -734,13 +905,46 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     if (copy.parentSpanId === '') delete copy.parentSpanId
     const sid = typeof copy.sessionId === 'string' ? copy.sessionId : null
     const runtime = sid ? runtimes.get(sid) : null
+    // B1: normalize callId before any dedup/resolve so a 180-char producer ID is
+    // trimmed to 128 consistently wherever it is used as a correlation key.
+    if (typeof copy.attributes?.callId === 'string') {
+      const trimmed = callIdTrim(copy.attributes.callId)
+      if (trimmed === undefined) delete copy.attributes.callId
+      else copy.attributes.callId = trimmed
+    }
+    const rejectInvalid = (reason) => {
+      invalid()
+      // A3: unknown versions always get bounded metadata-only coverage (even with
+      // no runtime); every other failure only annotates the active trace if any.
+      if (reason === 'schema-version') emitUnknownVersionCoverage(copy)
+      else if (runtime?.traceId) coverage(runtime, 'dropped', reason, Date.now(), 1)
+      return { accepted: false, reason }
+    }
+    // A2/P1: a non-empty traceId claimed for a session must belong to that
+    // session (current turn or a recent turn window). This holds even when there
+    // is no active runtime — recentRuns is the persisted-binding approximation,
+    // so a fresh session-B can never inject into session-A's existing trace.
+    if (copy.traceId && sid) {
+      const owned = runtime?.traceId === copy.traceId ||
+        (recentRuns.get(sid) ?? []).some(r => r.traceId === copy.traceId)
+      if (!owned) return rejectInvalid('trace-session-mismatch')
+    }
     if (!copy.traceId) {
-      if (runtime?.traceId) {
+      const callId = typeof copy.attributes?.callId === 'string' ? copy.attributes.callId : null
+      const target = resolveTarget(copy, runtime, sid, callId)
+      if (target) {
+        copy.traceId = target.traceId
+        copy.spanId = target.spanId
+        if (target.parentSpanId) copy.parentSpanId = target.parentSpanId
+      } else if (runtime?.traceId) {
         copy.traceId = runtime.traceId
         const resolved = resolveProducer(copy, runtime)
         copy.spanId = resolved.spanId
-        copy.parentSpanId = resolved.parentSpanId
+        if (resolved.parentSpanId) copy.parentSpanId = resolved.parentSpanId
       } else {
+        // O2: reject malformed or oversized envelopes before pending admission.
+        const check = validateTraceEvent({ ...copy, traceId: newTraceId(), spanId: newSpanId() }, { maxEventBytes })
+        if (!check.ok) return rejectInvalid(check.reason)
         if (producerPending.length >= bufferLimit) {
           const dropped = producerPending.shift()
           if (dropped) orphanProducer(dropped.event)
@@ -749,7 +953,7 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
         return { accepted: true }
       }
     } else if (!copy.spanId) {
-      copy.spanId = newSpanId()
+      copy.spanId = producerSpanId(copy)
       if (runtime?.traceId === copy.traceId && copy.spanKind !== 'agent.run' && copy.spanKind !== 'subagent.run') {
         const callId = copy.attributes?.callId
         const tool = callId && runtime.tools.get(String(callId))
@@ -757,14 +961,15 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
       }
     }
     const result = validateTraceEvent(copy, { maxEventBytes })
-    if (!result.ok) {
+    if (!result.ok) return rejectInvalid(result.reason)
+    try {
+      return emit(result.value) === false
+        ? { accepted: false, reason: 'queue-full' }
+        : { accepted: true }
+    } catch {
       invalid()
-      if (runtime?.traceId) coverage(runtime, 'dropped', result.reason, Date.now(), 1)
-      return { accepted: false, reason: result.reason }
+      return { accepted: false, reason: 'emit-failed' }
     }
-    return emit(result.value) === false
-      ? { accepted: false, reason: 'queue-full' }
-      : { accepted: true }
   }
 
   return { sessionEvent, stream, subagentStart, subagentEnd, ingest, sweep, stats: () => ({ invalid: bad }) }

@@ -1,3 +1,4 @@
+import { executionSettings, advice } from './execution.js'
 import { homedir } from 'node:os'
 import { join, isAbsolute, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -17,6 +18,7 @@ export function settings(raw, baseUrl = '') {
   if (!Number.isSafeInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) throw Error('Invalid retentionDays')
   const profile = raw.profile ?? /\/profiles\/([^/]+)/.exec(baseUrl)?.[1] ?? 'desktop'
   if (!identifier(profile)) throw Error('Invalid profile')
+  if (profile === '__legacy__' || profile === '~legacy') throw Error('Reserved profile')
   const pricing = (raw.pricing ?? []).map(r => {
     const since = Date.parse(r.effectiveFrom)
     if (!identifier(r.provider) || !identifier(r.model,true) || !/^[A-Z]{3}$/.test(r.currency) || !Number.isFinite(since))
@@ -129,9 +131,32 @@ function projected(block, mode) {
 export function apply(ctx, raw = {}) {
   if (raw.enabled === false) return
   const traceConfig = traceSettings(raw.workflowTrace)
-  const config = settings(raw, ctx.baseUrl), writer = createWriter({ ...config, trace:traceConfig })
+  const execution = executionSettings(raw.execution)
+  const config = settings(raw, ctx.baseUrl), writer = createWriter({ ...config, execution, trace:traceConfig })
+  if (execution.enabled) {
+    async function inspect(sid) {
+      if (!identifier(sid)) return null
+      return advice(await writer.query({ view:'execution',sid }))
+    }
+    if (typeof ctx.provide === 'function')
+      ctx.effect(() => ctx.provide('workflowExecution', { inspect }), 'observability: workflow execution advice')
+    ctx.inject(['tools'], sub => {
+      if (!sub.tools?.register) return
+      sub.effect(() => sub.tools.register({
+        name:'workflow_status',
+        description:'Check execution budget, repeated calls and handoff signals for this session before lengthy work. Advisory only.',
+        parameters:{type:'object',properties:{},additionalProperties:false},
+        output:{schema:{type:'object'},render:(_,value)=>[{type:'text',text:JSON.stringify(value)}]},
+        isConcurrencySafe:()=>true,
+        async execute(_,exec) {
+          try { return await inspect(exec?.agent?.session?.id) ?? {available:false} }
+          catch { return {available:false} }
+        }
+      }), 'observability: execution status')
+    })
+  }
   ctx.effect(() => () => writer.close(), 'observability: stop writer')
-  const capture = createCapture(writer.push,writer.stats), global = {global:true}
+  const capture = createCapture(writer.push,writer.stats,execution.enabled), global = {global:true}
   const observe = fn => (...args) => {
     try { fn(...args) } catch { writer.stats.invalid++ }
   }

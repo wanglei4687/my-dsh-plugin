@@ -1,5 +1,5 @@
 // Only objects constructed here may cross the writer boundary.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 export function identifier(value, model = false) {
   if (typeof value !== 'string' || value.length > 180) return undefined
@@ -97,7 +97,7 @@ function settle(data, type, live, requested) {
     requested, reported, usage, cost, failure: failureInfo }
 }
 
-export function createCapture(emit, counters) {
+export function createCapture(emit, counters, execution = true) {
   const states = new WeakMap()
   function state(session) {
     let value = states.get(session)
@@ -125,7 +125,7 @@ export function createCapture(emit, counters) {
         kind = 'turn'
         id = String(turn)
         if (e.type === 'turn/start') {
-          s.turn = turn; s.step = undefined
+          s.turn = turn; s.step = undefined; s.lastCall = undefined; s.repeat = 0
           patch = { start: e.time }
         } else {
           const reason = d.reason?.kind
@@ -151,7 +151,12 @@ export function createCapture(emit, counters) {
         id = String(e.seq)
         patch = settle(d, e.type, s.live?.turn === turn && s.live?.step === step ? s.live : undefined, s.requested)
         patch.end = e.time
+        if (execution) patch.executionVersion = 1
         s.live = undefined
+        break
+      case 'llm/retry-started':
+        if (!execution) return
+        kind = 'retry'; id = String(e.seq); patch = { retry:count(d.retry) }
         break
       case 'tool/call':
       case 'tool/result': {
@@ -160,7 +165,15 @@ export function createCapture(emit, counters) {
         kind = 'tool'; id = [turn, step, call].join(':')
         // A completed tool result never overrides the richer state the tool hook
         // recorded (zero hits / ok), so only errors are asserted here.
-        patch = e.type === 'tool/call' ? { start: e.time, tool: identifier(d.name), call }
+        // Compare only in memory. Neither the arguments nor their digest is persisted.
+        if (execution && e.type === 'tool/call') {
+          const signature = typeof d.arguments === 'string' && d.arguments.length <= 65536 &&
+            !['wait_agent','job_output','list_agents'].includes(d.name)
+            ? createHash('sha256').update(d.name + '\0' + d.arguments).digest('hex') : null
+          s.repeat = signature && signature === s.lastCall ? s.repeat + 1 : 1
+          s.lastCall = signature
+        }
+        patch = e.type === 'tool/call' ? { start: e.time, tool: identifier(d.name), call, ...(s.repeat >= 3 ? {repeat:s.repeat} : {}) }
           : { end: e.time, call, ...(d.message?.isError ? { status: 'error' } : {}) }
         break
       }

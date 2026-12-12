@@ -9,9 +9,6 @@ import { createCapture } from '../capture.js'
 import { createWriter } from '../writer.js'
 import { openDatabase } from '../database.js'
 import { apply, settings } from '../index.js'
-import { apply as routingApply } from '../../dsh-model-routing/index.js'
-import { apply as memoryApply } from '../../dsh-memory/index.js'
-
 const secret = 'CANARY-content-should-never-be-stored'
 const sample = id => ({id,header:{version:4,cwd:'/private/'+secret},isOwnSeq:seq=>seq>=0})
 async function fixture(t) {
@@ -548,6 +545,13 @@ test('V10 unknown versions and duplicates are counted and skipped; retention and
 })
 
 test('V10 plugin lifecycle: plugins mount alone and together, and unmounting one leaves the others reporting', async t=>{
+  if (process.env.DSH_ISOLATED_PLUGIN === 'observability') {
+    assert.ok(!existsSync(new URL('../../dsh-model-routing',import.meta.url)))
+    assert.ok(!existsSync(new URL('../../dsh-memory',import.meta.url)))
+    return t.skip('Cross-plugin lifecycle runs only in the full repository')
+  }
+  const { apply:routingApply } = await import('../../dsh-model-routing/index.js')
+  const { apply:memoryApply } = await import('../../dsh-memory/index.js')
   async function host(label) {
     const dir=await mkdtemp(join(tmpdir(),'dsh-lifecycle-'+label+'-'))
     t.after(()=>rm(dir,{recursive:true,force:true}))

@@ -127,7 +127,16 @@ export function createWriter(config) {
     waiters.clear()
   }
   rpc('open').catch(error => { stats.error = error.message })
-  return { stats, query, close, status:() => ({ ...stats, queued:queue.length+inFlight, traceQueued:traceQueue.length+traceInFlight }),
+  return { stats, query, close,
+    status:() => {
+      const generatedAt = Date.now()
+      const lastTraceWrite = stats.trace.lastWrite
+      const staleTrace = lastTraceWrite != null &&
+        generatedAt - lastTraceWrite > (traceConfig.staleSpanGraceMs ?? 300000)
+      return { ...stats, queued:queue.length+inFlight, traceQueued:traceQueue.length+traceInFlight,
+        generatedAt, staleTrace,
+        freshness: { generatedAt, lastHistoryWrite: stats.lastWrite, lastTraceWrite } }
+    },
     push(row) {
       if (closing || queue.length + inFlight >= capacity) { stats.dropped++; return false }
       accepted++
