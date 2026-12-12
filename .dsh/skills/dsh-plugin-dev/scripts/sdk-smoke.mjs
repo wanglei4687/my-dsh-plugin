@@ -1,0 +1,78 @@
+// Exercise checkout plugins with the packaged Desktop validators and synthetic host services.
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const sdk = join(process.argv[2], 'Contents/Resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-tools')
+const { assertSupportedJsonSchema, validateJsonSchemaValue } = await import(pathToFileURL(join(sdk,'lib/index.js')))
+console.log('dsh-tools',JSON.parse(readFileSync(join(sdk,'package.json'),'utf8')).version)
+const dir = mkdtempSync(join(tmpdir(),'dsh-sdk-'))
+const tools = new Map(), routes = new Map(), disposers = [], services = new Map()
+const ctx = {
+  baseUrl:'', sessions:new Map(), on(){}, systemPrompt:{section(){},context(){}},
+  sessionProjections:{onEventChanged(){return ()=>{}}},
+  get(key){return services.get(key)},
+  provide(key,value){services.set(key,value);return ()=>services.delete(key)},
+  inject(keys,fn){if (keys.every(k=>k in ctx)) fn(ctx)},
+  effect(fn){const off=fn();if(typeof off==='function') disposers.push(off)},
+  tools:{register(tool){
+    assert.ok(!tools.has(tool.name), 'Duplicate tool '+tool.name)
+    try { assertSupportedJsonSchema(tool.output.schema) }
+    catch (err) {throw Error(tool.name+' output: '+err.message,{cause:err})}
+    tools.set(tool.name,tool)
+    return ()=>tools.delete(tool.name)
+  }},
+  webServer:{getOrigin:()=>'',register(route){
+    assert.ok(!routes.has(route.path),'Duplicate route '+route.path)
+    routes.set(route.path,route)
+    return ()=>routes.delete(route.path)
+  }}
+}
+async function probe(path) {
+  const endpoint=routes.get(path.split('?')[0])
+  assert.equal(endpoint?.auth,'required',path+' missing or unprotected')
+  for (const kind of ['owner','guest']) {
+    let status, body
+    await endpoint.handler(new Request('http://localhost'+path),{
+      writeHead(code){status=code},end(value){body=value}
+    },{principal:{kind}})
+    assert.equal(status,kind==='owner'?200:403,path+' '+kind)
+    assert.ok(JSON.parse(body))
+  }
+  console.log('PASS',path,'owner 200, guest 403')
+}
+const exec={agent:{session:{id:'synthetic',header:{cwd:dir}}}}
+async function call(name,args) {
+  const tool=tools.get(name)
+  const result=await tool.execute({trigger:'explicit',...args},exec)
+  assert.deepEqual(validateJsonSchemaValue(tool.output.schema,result),[],name+' returned invalid output')
+  return result
+}
+try {
+  process.env.HOME=dir
+  process.env.DSH_HOME=join(dir,'.dsh')
+  globalThis.fetch=async url=>{
+    assert.equal(String(url),'https://synthetic.invalid/v1/embeddings')
+    return Response.json({data:[{embedding:[1,1]}]})
+  }
+  for (const name of ['memory','model-routing','observability']) {
+    const plugin=await import('../../../../dsh-'+name+'/index.js')
+    const databasePath=join(dir,name+'.sqlite3')
+    plugin.apply(ctx,{databasePath,logFile:join(dir,'audit.jsonl'),routes:[{provider:'synthetic',model:'fixture',local:true,tier:'mid',contextWindow:32000}],
+      embedding:{provider:'openai-compatible',baseUrl:'https://synthetic.invalid/v1',model:'test',revision:'1',dimensions:2}})
+  }
+  for (const name of ['memory_save','memory_search','memory_delete','memory_update','memory_archive','memory_restore',
+    'workflow_checkpoint','select_subagent_model','workflow_status']) assert.ok(tools.has(name),'Missing '+name)
+  console.log('PASS',tools.size,'output schemas and',routes.size,'registered routes')
+  for (const path of ['/memory-status/session?sessionId=synthetic','/memory-status/snapshot',
+    '/model-routing/state','/observability/status']) await probe(path)
+  const {id}=await call('memory_save',{content:'synthetic note',scope:'project'})
+  await call('memory_search',{query:'synthetic',mode:'keyword'})
+  await call('memory_update',{id,content:'synthetic correction'})
+  console.log('PASS synthetic save, search and update outputs')
+} finally {
+  try {for (const dispose of disposers.reverse()) await dispose()}
+  finally {rmSync(dir,{recursive:true,force:true})}
+}
