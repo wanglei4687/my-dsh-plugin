@@ -29,10 +29,14 @@ test('V4 events, retry, fork, concurrent tools, exact usage, links and privacy t
   ev(0,'turn/start',{turn:1})
   ev(1,'step/start',{turn:1,step:1})
   ev(2,'request/header',{header:{config:{provider:'mock',model:'fixture'},tools:[secret]}})
+  // Use the event fixture's clock for live frames even under worker contention.
+  t.mock.timers.enable({apis:['Date'],now:now+2})
   c.stream({agent,frame:{type:'start',attemptId:'first',turn:1,step:1}})
   ev(3,'assistant/attempt',{turn:1,step:1,stream:[{type:'chunk',time:now+3,chunk:{type:'finish',reason:{kind:'error',failure:{code:'RATE_LIMIT',message:secret}}}}]})
   c.note({agent,turn:1,step:1,provider:'mock',failure:{code:'RATE_LIMIT',message:secret}},'agent/request-error')
+  t.mock.timers.tick(2)
   c.stream({agent,frame:{type:'start',attemptId:'second',turn:1,step:1}})
+  t.mock.timers.reset()
   const message = {turn:1,step:1,message:{source:{kind:'model',provider:'mock',model:'fixture'},content:[secret]},
     stream:[{type:'text-chunks',time0:now+5,texts:[secret],dt:[0]}],
     usage:{inputTokens:10,cacheReadTokens:3,outputTokens:4,reasoningTokens:2}}
@@ -55,6 +59,10 @@ test('V4 events, retry, fork, concurrent tools, exact usage, links and privacy t
   ev(15,'step/end',{turn:1,step:1})
   ev(16,'turn/end',{turn:1,reason:{kind:'completed'}})
   const q=await writer.query({...all,view:'overview'})
+  const health=await writer.query({...all,view:'health',provider:'mock',model:'fixture'})
+  assert.equal(health.successRate,.5)
+  assert.equal(health.samples,2)
+  assert.equal((await writer.query({...all,view:'health',provider:'other',model:'fixture'})).successRate,null)
   assert.equal(q.attempts,2); assert.equal(q.tokens.total,17); assert.equal(q.usageKnown,1)
   assert.equal(q.costs['USD estimate'],.0000195); assert.equal(q.turnP95,16)
   assert.equal(q.turns.aborted,1); assert.equal(q.turns.completed,1)
@@ -63,7 +71,7 @@ test('V4 events, retry, fork, concurrent tools, exact usage, links and privacy t
   assert.equal(rows.find(r=>r.call==='a').hits,0)
   assert.equal(rows.find(r=>r.call==='a').durationMs,3)
   assert.equal(rows.find(r=>r.call==='route').related.sid,'child')
-  assert.equal(rows.find(r=>r.kind==='model' && r.usage).firstChunkMs>=0,true)
+  assert.equal(rows.find(r=>r.kind==='model' && r.usage).firstChunkMs,1)
   const childRows = await writer.query({...all,view:'timeline',sid:'child'})
   assert.equal(childRows.rows.find(r=>r.kind==='delegation').related.recommended.model,'fixture')
   for (const path of await readdir(dir)) assert.equal((await readFile(join(dir,path))).includes(secret),false)
@@ -117,6 +125,37 @@ test('owner-only routes, optional projections, waterfall integrity and worker fa
   const detail=await http('timeline','/?sessionId=one','owner')
   assert.equal(detail.status,200); assert.equal(detail.body.host.mode,'history')
   assert.equal(detail.body.rows.length,2)
+  assert.equal(detail.body.liveContext,null)
+  ctx.sessions.set('one',s)
+  const measuredAt = Date.now()
+  const snapshot = {measuredAt,tokens:900,budget:1000,mode:'shadow',action:'proposed',pruned:0,
+    proposal:{estimatedSavings:99,candidates:[789,999],partial:true},private:secret}
+  let reads = 0
+  ctx.get = key => key === 'context' ? {inspect(session){reads++;assert.equal(session,s);return snapshot}} : undefined
+  const fetchContext = async (suffix='',role='owner') => (await http('timeline','/?sessionId=one'+suffix,role)).body.liveContext
+  assert.equal(await fetchContext('','member'),undefined)
+  assert.equal(await fetchContext('&version=3'),null)
+  assert.equal(await fetchContext('&model=model'),undefined)
+  assert.equal(reads,0)
+  assert.deepEqual(await fetchContext('&version=4'),{measuredAt,tokens:900,budget:1000,mode:'shadow',action:'proposed',
+    pruned:0,preview:{savings:99,candidates:2,partial:true}})
+  Object.assign(snapshot,{fallback:'no-scoped-adapter',reserve:200,window:1200})
+  assert.equal((await fetchContext()).reserve,200)
+  assert.equal((await fetchContext()).previewOnly,true)
+  Object.assign(snapshot,{fallback:secret,window:100})
+  assert.equal((await fetchContext()).reserve,undefined)
+  assert.equal((await fetchContext()).previewOnly,undefined)
+  snapshot.accounting={pairs:1,partial:true,reductionTokens:150,pages:3,readTokens:null,secret}
+  assert.deepEqual((await fetchContext()).accounting,{pairs:1,partial:true,reductionTokens:150,pages:3,readTokens:null})
+  snapshot.accounting.pairs=0
+  assert.equal((await fetchContext()).accounting,undefined)
+  snapshot.action=secret
+  assert.equal(await fetchContext(),null)
+  for (const inspect of [()=>{throw Error(secret)},()=>Promise.reject(Error(secret)),()=>new Promise(()=>{})]) {
+    ctx.get = k => k === 'context' ? {inspect} : undefined
+    assert.equal(await fetchContext(),null)
+  }
+  ctx.get = () => undefined
   const lock=new DatabaseSync(config.databasePath)
   try {
     lock.exec('BEGIN IMMEDIATE')
@@ -552,10 +591,11 @@ test('V10 plugin lifecycle: plugins mount alone and together, and unmounting one
   }
   const { apply:routingApply } = await import('../../dsh-model-routing/index.js')
   const { apply:memoryApply } = await import('../../dsh-memory/index.js')
+  const { apply:contextApply } = await import('../../dsh-context/index.js')
   async function host(label) {
     const dir=await mkdtemp(join(tmpdir(),'dsh-lifecycle-'+label+'-'))
     t.after(()=>rm(dir,{recursive:true,force:true}))
-    const events={},routes={},tools={},effects=[]
+    const events={},routes={},tools={},effects=[],services=new Map()
     const sub=extra=>Object.assign(extra,{effect(fn){const off=fn();if(typeof off==='function')effects.push(off)}})
     const session={id:'life',header:{},isOwnSeq:()=>true}
     const ctx={
@@ -566,7 +606,8 @@ test('V10 plugin lifecycle: plugins mount alone and together, and unmounting one
         if(keys.includes('webServer')) fn(sub({webServer:{register:r=>{routes[r.path]=r;return()=>{delete routes[r.path]}},getOrigin:()=>''}}))
         else fn(sub({sessionProjections:{onEventChanged:()=>()=>{}}}))
       },
-      get:()=>({}), sessions:{get:id=>id==='life'?session:undefined},
+      provide(key,value){ services.set(key,value);return ()=>services.delete(key) },
+      get:key=>services.get(key), sessions:{get:id=>id==='life'?session:undefined},
       sessionProjections:{snapshot:()=>({values:{}}),onEventChanged:()=>()=>{}},
       llm:{resolveModelInfo:async()=>({}),stream:async function*(){yield{type:'finish',reason:{kind:'stop'}}}},
       tokenMeter:{estimateMessage:()=>4},
@@ -581,6 +622,7 @@ test('V10 plugin lifecycle: plugins mount alone and together, and unmounting one
       mount(name){
         const before=effects.length
         if(name==='observability') apply(ctx,settings({databasePath:paths.obs}))
+        if(name==='context') contextApply(ctx)
         if(name==='memory') memoryApply(ctx,{databasePath:paths.memory,embedding:{
           provider:'openai-compatible',baseUrl:'http://embedding.invalid/v1',model:'fixture',dimensions:2,revision:'1'}})
         if(name==='routing') routingApply(ctx,{routes:[{provider:'local',model:'a',tier:'cheap',local:true,contextWindow:16000}],
@@ -608,6 +650,23 @@ test('V10 plugin lifecycle: plugins mount alone and together, and unmounting one
   h.mount('memory'); h.mount('routing'); h.mount('observability')
   assert.ok(h.tools.memory_search&&h.tools.select_subagent_model)
   assert.ok(h.routes['/memory-status/session']&&h.routes['/model-routing/state']&&h.routes['/observability/status'])
+  h.mount('context')
+  assert.ok(h.ctx.get('memoryPinStats') && h.ctx.get('workflowExecution'))
+  const session=h.ctx.sessions.get('life')
+  const modelSelection={provider:'local',model:'a'}
+  session.requestHeader=()=>({config:modelSelection})
+  h.ctx.tokenMeter.measure=()=>({totalTokens:12000})
+  h.ctx.llm.resolveModelInfo=async()=>({context:{contextWindow:16000}})
+  const agent={session,ctx:h.ctx}
+  await h.events['agent/pre-step'][0]({agent,modelSelection,signal:new AbortController().signal},
+    async()=>({kind:'enter',messages:[]}))
+  assert.equal((await h.tools.context_status.execute({},{agent})).pressure,'high')
+  const select=()=>h.tools.select_subagent_model.execute({
+    task:'review',summary:'Check',tokens:900,localOnly:true,tools:false,images:false},{agent})
+  assert.equal((await select()).advice.parentContext,'high-pressure-keep-handoff-concise')
+  await h.unmount('context')
+  assert.equal(h.tools.context_status,undefined)
+  assert.equal((await select()).advice?.parentContext,undefined)
   // Unmounting routing must not take memory or observability down with it.
   await h.unmount('routing')
   assert.equal(h.tools.select_subagent_model,undefined)
@@ -644,4 +703,102 @@ test('memory recall spans keep zero-hit, tool-error and not-captured states dist
   assert.equal(by.error.failure.code,'NETWORK')
   assert.equal(by.uncaptured.status,'not-captured')
   assert.equal(by.uncaptured.hits,undefined)
+})
+
+test('Model reliability deduplicates retries and notifications and redacts tool failures',async t=>{
+  const {config}=await fixture(t), writer=createWriter(config)
+  t.after(()=>writer.close())
+  const s=sample('replay'), child=sample('separate'), agent={session:s}, now=Date.now()
+  const c=createCapture(writer.push,writer.stats)
+  const ev=(seq,type,data,session=s)=>c.event(session,{seq,time:now+seq,type,data})
+  ev(1,'turn/start',{turn:1})
+  ev(2,'step/start',{turn:1,step:1})
+  for(let step=1;step<=9;step++){
+    const data={turn:1,step}
+    ev(step*10+4,'assistant/message',data)
+    for(let j=0;j<(step<=2?2:1);j++){
+      const attempt={...data,stream:[{type:'chunk',chunk:{type:'finish',reason:{kind:'error',failure:{code:'RATE_LIMIT'}}}}]}
+      for(let i=0;i<2;i++) ev(step*10+j,'assistant/attempt',attempt)
+      c.note({agent,...data,failure:{code:'RATE_LIMIT'}},'agent/request-error')
+    }
+  }
+  // Neither cancellation shape nor an unfinished attempt is a retry success.
+  for(const i of [0,1]){
+    ev(97,'assistant/attempt',{turn:1,step:10,interrupted:true})
+    ev(98,'assistant/attempt',{turn:1,step:10,stream:[{chunk:{type:'finish',reason:{kind:'aborted'}}}]})
+    ev(99,'assistant/attempt',{turn:1,step:10})
+  }
+  for(const [i,code] of ['FS_NOT_FOUND',secret].entries()){
+    const callId='call'+i
+    ev(100+i,'tool/call',{turn:1,step:1,name:'read',callId})
+    c.tool({agent,name:'read',callId},{isError:true,error:{info:{code},message:secret}})
+    ev(102+i,'tool/result',{turn:1,step:1,message:{toolCallId:callId,isError:true}})
+  }
+  const query=async()=> (await writer.query({...all,view:'overview'})).reliability
+  assert.equal((await writer.query({...all,view:'overview'})).attempts,23)
+  assert.deepEqual(await query(),{failedAttempts:11,abortedAttempts:2,unsettledAttempts:1,affectedSteps:9,recoveredSteps:9,unlinkedFailures:0,
+    modelReasons:{rate_limited:11},toolReasons:{path_missing:1,unknown:1},toolErrors:2,toolEnded:2,toolOpen:0,repeatedToolErrors:0,repeatsPartial:false})
+  ev(105,'assistant/attempt',{turn:1,step:1,stream:[{chunk:{type:'finish',reason:{kind:'error'}}}]})
+  ev(106,'assistant/message',{turn:1,step:1},child)
+  ev(107,'assistant/attempt',{turn:1,step:1,interrupted:true})
+  ev(108,'assistant/attempt',{turn:1,step:1})
+  assert.equal((await query()).recoveredSteps,8)
+  assert.ok(!JSON.stringify(await writer.query({...all,view:'timeline',sid:s.id})).includes(secret))
+})
+
+test('historical provider error shapes normalize locally without forwarding raw text',()=>{
+  const rows=[], c=createCapture(row=>rows.push(row),{}), agent={session:sample('receipts')}
+  for(const [code,message] of [['SERVER','upstream stream ended before a completion event; '+secret],
+    ['RATE_LIMIT','429: {"type":"engine_overloaded_error","message":"'+secret+'"}'],
+    ['SERVER',secret],['RATE_LIMIT',secret]]) c.note({agent,failure:{code,message}},'agent/request-error')
+  assert.deepEqual(rows.map(r=>r.patch.failure.code),['STREAM_INTERRUPTED','ENGINE_OVERLOADED','SERVER','RATE_LIMIT'])
+  assert.ok(!JSON.stringify(rows).includes(secret))
+})
+
+test('repeat counts exclude unknown causes and isolate children, turns, tools and versions',async t=>{
+  const {config}=await fixture(t), writer=createWriter(config)
+  t.after(()=>writer.close())
+  const c=createCapture(writer.push,writer.stats)
+  const parent=sample('lead'), child=sample('child'), older=sample('lead')
+  older.header.version=3
+  const query=async()=> (await writer.query({...all,view:'overview'})).reliability
+  let seq=0
+  function fail(session=parent,turn=1,name='read',code='FS_NOT_FOUND',delay=false){
+    const callId='c'+(++seq), step=seq, time=Date.now()+seq*100
+    c.event(session,{seq:seq*2,time,type:'tool/call',data:{turn,step,name,callId,arguments:secret}})
+    const end=()=>c.event(session,{seq:step*2+1,time:time+1,type:'tool/result',
+      data:{turn,step,message:{toolCallId:callId,isError:true},error:{code}}})
+    if(!delay) end()
+    return end
+  }
+  fail(older)
+  fail()
+  fail(child)
+  fail(parent,2)
+  fail(parent,1,'grep')
+  fail(parent,1,'read','TIMEOUT')
+  fail(parent,1,'read',secret)
+  fail(parent,1,'read',secret)
+  const late=fail(parent,1,'read','ENOENT',true)
+  assert.equal((await query()).repeatedToolErrors,0)
+  late()
+  late()
+  fail()
+  const result=await query()
+  assert.equal(result.repeatedToolErrors,2)
+  assert.equal(result.toolOpen,0)
+  assert.ok(!JSON.stringify(result).includes(secret))
+})
+
+test('repeat tracking reports a lower bound after 4096 distinct error groups',async()=>{
+  const {reliability}=await import('../reliability.js')
+  const counts=reliability()
+  const fail=turn=>counts.tool({sid:'s',version:1,turn},{tool:'read',end:1,status:'error',failure:{code:'ENOENT'}})
+  for(let i=0;i<=4096;i++) fail(i)
+  fail(0)
+  fail(4096)
+  const result=counts.finish()
+  assert.equal(result.repeatsPartial,true)
+  assert.equal(result.repeatedToolErrors,1)
+  assert.equal(result.toolErrors,4099)
 })

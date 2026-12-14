@@ -4,7 +4,9 @@
       config:
         enabled: true
         autoSave: false
+        suggestSave: false
         autoRecall: true
+        adaptiveRecall: false
         databasePath: "~/.dsh/dsh-memory/memory.sqlite3"
         embedding:
           baseUrl: http://127.0.0.1:11434/v1

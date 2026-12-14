@@ -1,3 +1,4 @@
+import { reliability, toolTrend } from './reliability.js'
 import { workflowReport, executionSettings } from './execution.js'
 import { DatabaseSync } from 'node:sqlite'
 import { closeSync, mkdirSync, openSync, statSync } from 'node:fs'
@@ -647,6 +648,8 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
     const modelExpr = "coalesce(json_extract(s.data,'$.reported.model'),json_extract(s.data,'$.requested.model'))"
     const duration = d => d.start != null && d.end >= d.start ? d.end - d.start : null
     function overview({from, to, model}) {
+      const counts = reliability()
+      const trend = model ? null : toolTrend(from,to)
       const where = 's.profile=? AND s.last_ms BETWEEN ? AND ? AND ' + canonical
       const params = [profile,from,to]
       const turns = { completed: 0, error: 0, aborted: 0, incomplete: 0, other: 0 }
@@ -667,7 +670,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
         if (d.status === 'completed' && duration(d) !== null) turnLatencies.push(duration(d))
         if (d.start != null) turnStarts.set(r.sid+'|'+r.version+'|'+r.turn, d.start)
       }
-      for (const r of db.prepare("SELECT s.sid,s.version,s.turn,s.data,"+modelExpr+" AS model FROM spans s WHERE s.kind='model' AND "+where).iterate(...params)) {
+      for (const r of db.prepare("SELECT s.sid,s.version,s.turn,s.step,s.id,s.data,"+modelExpr+" AS model FROM spans s WHERE s.kind='model' AND "+where).iterate(...params)) {
         const d = JSON.parse(r.data)
         // Collect the turn's first model chunk before the optional model filter,
         // so "whole turn first chunk" still means the turn's first chunk.
@@ -677,6 +680,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
         }
         if (r.model) models.add(r.model)
         if (model && model !== r.model) continue
+        counts.model(r,d)
         attempts++
         if (d.usage) {
           usageKnown++
@@ -696,8 +700,9 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       }
       // A routing decision cost is listed on its own line; it is not a model
       // attempt cost, so it never enters the per-attempt cost groups above.
-      for (const r of db.prepare("SELECT s.data FROM spans s WHERE s.kind='tool' AND "+where).iterate(...params)) {
+      for (const r of db.prepare("SELECT s.sid,s.version,s.turn,s.last_ms,s.data FROM spans s WHERE s.kind='tool' AND "+where).iterate(...params)) {
         const d = JSON.parse(r.data)
+        if (!model) { counts.tool(r,d); trend.add(r,d) }
         if (!d.decisionCost) continue
         decisionCostSamples++
         const key = d.decisionCost.currency + ' ' + d.decisionCost.source
@@ -715,7 +720,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       }
       const denominator = turns.completed + turns.error
       const turnStats = stats(turnLatencies)
-      return { turns, attempts, usageKnown, costKnown, tokens, inputKnown, outputKnown, totalKnown,
+      return { toolTrend:trend ? {...trend.finish(),tracking:execution.enabled} : undefined, reliability: counts.finish(), toolsIncluded: !model, turns, attempts, usageKnown, costKnown, tokens, inputKnown, outputKnown, totalKnown,
         costs: Object.fromEntries(costs), errorRate: denominator ? turns.error / denominator : null,
         turnSamples: turnStats.samples, turnP50: turnStats.p50, turnP95: turnStats.p95,
         modelCalls: stats(modelLatencies), firstChunk: stats(firstChunkLatencies),
@@ -790,6 +795,22 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
     }
     const coverage = db.prepare('SELECT min(first_ms) AS since,max(last_ms) AS through FROM sessions WHERE profile=?')
     function query(options) {
+      if (options.view === 'health') {
+        const {provider,model,from,to} = options
+        const rows = db.prepare(`SELECT s.data FROM spans s WHERE s.profile=? AND s.kind='model'
+          AND s.last_ms BETWEEN ? AND ? AND ${canonical}
+          AND coalesce(json_extract(s.data,'$.reported.provider'),json_extract(s.data,'$.requested.provider'))=?
+          AND coalesce(json_extract(s.data,'$.reported.model'),json_extract(s.data,'$.requested.model'))=?
+          AND json_extract(s.data,'$.status') IN ('completed','error')
+          ORDER BY s.last_ms DESC,s.pk DESC LIMIT 1001`).all(profile,from,to,provider,model)
+        const partial = rows.length > 1000
+        const sample = rows.slice(0,1000).map(r=>JSON.parse(r.data))
+        const times = sample.map(duration).filter(n=>n!=null).sort((a,b)=>a-b)
+        const failed = sample.filter(d=>d.status==='error').length
+        return { samples:sample.length, partial, failed,
+          successRate:sample.length ? 1-failed/sample.length : null,
+          latencySamples:times.length, p95LatencyMs:times[Math.ceil(times.length*.95)-1] ?? null }
+      }
       if (options.view === 'traces') return traces(options)
       if (options.view === 'trace') return traceDetail(options)
       db.exec('BEGIN')

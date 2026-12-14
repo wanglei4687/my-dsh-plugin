@@ -168,23 +168,31 @@ export function openStore(path) {
       return { decision: 'reused', id: existing.id }
     }
     if (supersedesId) {
-      const pred = db.prepare(`SELECT lineage_id FROM dsh_memories WHERE id=? AND project_key IS ? AND ${active}`).get(supersedesId, key, now)
+      const pred = db.prepare(`SELECT lineage_id, pinned FROM dsh_memories WHERE id=? AND project_key IS ? AND ${active}`).get(supersedesId, key, now)
       if (!pred) return { decision: 'invalid_predecessor', supersedesId }
-      return { decision: 'insert', lineageId: pred.lineage_id ?? supersedesId }
+      return { decision: 'insert', lineageId: pred.lineage_id ?? supersedesId, predecessor:{pinned:pred.pinned === 1} }
     }
     return { decision: 'insert', lineageId: null }
   }
+  function activeKeyOwners(key, recordKey, now, exceptId) {
+    if (recordKey == null) return []
+    return db.prepare(`SELECT CAST(id AS TEXT) AS id, content, coalesce(lineage_id,id) AS lineage
+      FROM dsh_memories WHERE project_key IS ? AND record_key=? AND id!=? AND ${active}
+      ORDER BY dsh_memories.id`).all(key, recordKey, exceptId, now)
+  }
+
   // v4 typed directive decision. Identity is (scope, record_key, canonical value):
   // equivalent wording or an exact text match reuses one ID, an incompatible value
   // under the same key is a conflict, and an archived/expired same key+value row
   // requires an explicit restore.
   function decideTypedSave(content, key, record, supersedesId, now) {
-    const sameContent = db.prepare(`SELECT CAST(id AS TEXT) AS id, archived_at, expires_at, kind, record_key, record_value FROM dsh_memories
+    const sameContent = db.prepare(`SELECT CAST(id AS TEXT) AS id, archived_at, expires_at, kind, record_key, record_value, pinned FROM dsh_memories
       WHERE project_key IS ? AND content=?`).get(key, content)
     if (sameContent) {
       if (sameContent.archived_at || (sameContent.expires_at && sameContent.expires_at <= now))
         return { decision: 'restore_required', id: sameContent.id }
-      if (sameContent.kind === record.kind && sameContent.record_key === record.key && sameContent.record_value === record.value)
+      if (sameContent.kind === record.kind && sameContent.record_key === record.key && sameContent.record_value === record.value &&
+          (!record.pinnedSpecified || Boolean(sameContent.pinned) === record.pinned))
         return { decision: 'reused', id: sameContent.id }
       return { decision: 'conflict', candidates: [{ id: sameContent.id, content }] }
     }
@@ -197,14 +205,23 @@ export function openStore(path) {
       if (!pred) return { decision: 'invalid_predecessor', supersedesId }
       if (pred.record_key != null && pred.record_key !== record.key)
         return { decision: 'conflict', candidates: [] }
+      if (record.effective) {
+        const latest = db.prepare(`SELECT from_ts,to_ts FROM dsh_memory_intervals
+          WHERE memory_id=? ORDER BY from_ts DESC LIMIT 1`).get(supersedesId)
+        if (latest && (latest.from_ts >= record.effective.from || latest.to_ts > record.effective.from))
+          throw Error('Invalid effective interval handoff')
+      }
+      const occupied = activeKeyOwners(key, record.key, now, supersedesId)
+      if (occupied.length) return { decision: 'conflict', candidates: occupied.map(({id,content})=>({id,content})) }
       return { decision: 'insert', lineageId: pred.lineage_id ?? supersedesId,
         predecessor: { recordKey: pred.record_key, pinned: pred.pinned === 1 } }
     }
     if (record.key != null) {
-      const activeKey = db.prepare(`SELECT CAST(id AS TEXT) AS id, record_value, content FROM dsh_memories
+      const activeKey = db.prepare(`SELECT CAST(id AS TEXT) AS id, kind, pinned, record_value, content FROM dsh_memories
         WHERE project_key IS ? AND record_key=? AND kind IN ('directive','fact') AND ${active}`).get(key, record.key, now)
       if (activeKey) {
-        if (activeKey.record_value === record.value)
+        if (activeKey.kind === record.kind && activeKey.record_value === record.value &&
+            (!record.pinnedSpecified || Boolean(activeKey.pinned) === record.pinned))
           return { decision: 'reused', id: activeKey.id }
         return { decision: 'conflict', candidates: [{ id: activeKey.id, content: activeKey.content }] }
       }
@@ -215,8 +232,28 @@ export function openStore(path) {
     }
     return { decision: 'insert', lineageId: null, predecessor: null }
   }
+  // Validate the resulting lineage inside the transaction, including archived versions.
+  // A half-open handoff may touch a boundary but must never overlap it.
+  function checkHistory(id) {
+    const rows = db.prepare(`SELECT i.from_ts, i.to_ts FROM dsh_memories root
+      JOIN dsh_memories m ON m.project_key IS root.project_key
+        AND coalesce(m.lineage_id,m.id)=coalesce(root.lineage_id,root.id)
+      JOIN dsh_memory_intervals i ON i.memory_id=m.id
+      WHERE root.id=? ORDER BY i.from_ts,i.id`).all(id)
+    let end
+    for (const row of rows) {
+      if (end === null || end > row.from_ts || (row.to_ts !== null && row.to_ts <= row.from_ts))
+        throw Error('Invalid or overlapping effective interval')
+      end = row.to_ts
+    }
+  }
+  function checkPinned(id, key, checkPin) {
+    if (checkPin && db.prepare(`SELECT pinned FROM dsh_memories WHERE id=? AND ${visible}`).get(id,key)?.pinned)
+      checkPin()
+  }
   return {
     db,
+    checkPinned,
     preflight(content, project, supersedesId = null, now = new Date().toISOString(), record = null) {
       const key = project?.key ?? null
       return record !== null ? decideTypedSave(content, key, record, supersedesId, now) : decideSave(content, key, supersedesId, now)
@@ -229,7 +266,7 @@ export function openStore(path) {
           throw new Error('Stored embedding model, revision or dimensions differ from configuration')
       })
     },
-    save(content, tags, embedding, project, sessionId, expiresAt, { sourceType = null, messageId = null, supersedesId = null, record = null } = {}) {
+    save(content, tags, embedding, project, sessionId, expiresAt, { sourceType = null, messageId = null, supersedesId = null, record = null, checkPin } = {}) {
       const key = project?.key ?? null
       return transaction(() => {
         const now = new Date().toISOString()
@@ -254,6 +291,13 @@ export function openStore(path) {
           throw new Error('same content already exists in this scope')
         }
         if (d.decision === 'invalid_predecessor') throw new Error('active memory not found in this scope')
+        // Internal imports can seed a new directive. A replacement or tool write
+        // must revalidate the captured user turn after asynchronous embedding.
+        if (d.predecessor?.pinned || (record?.pinned && (sourceType != null || checkPin))) {
+          if (sourceType !== 'explicit' || !messageId || !checkPin)
+            throw Error('A pinned directive requires explicit user authorization')
+          checkPin()
+        }
         // v5 evidence sources must still be visible same-scope fact/experience
         // rows under the write lock; a stale source reference aborts the write.
         if (typed && record.sources) {
@@ -266,7 +310,7 @@ export function openStore(path) {
         let pinned = typed ? (record.pinned === true ? 1 : 0) : 0
         // A confirmed replacement inherits the predecessor's pin state unless the
         // caller explicitly requests the opposite for this key.
-        if (typed && supersedesId && d.predecessor && d.predecessor.recordKey === record.key && !record.pinnedSpecified)
+        if (record?.kind === 'directive' && supersedesId && d.predecessor && d.predecessor.recordKey === record.key && !record.pinnedSpecified)
           pinned = d.predecessor.pinned ? 1 : 0
         if (supersedesId) {
           db.prepare(`UPDATE dsh_memories SET archived_at=${timestamp}, updated_at=${timestamp}
@@ -308,23 +352,28 @@ export function openStore(path) {
             for (const s of record.sources) ins.run(row.numId, s.id, s.relation)
           }
         }
+        if (record?.effective) checkHistory(row.numId)
         return typed ? { status: 'stored', id: row.id, action: supersedesId ? 'superseded' : 'created' }
                      : { id: row.id, action: supersedesId ? 'superseded' : 'created' }
       })
     },
-    update(id, key, content, embedding) {
-      try {
-        const result = db.prepare(`UPDATE dsh_memories SET content=?, words=?, embedding=?, updated_at=${timestamp}
-          WHERE id=? AND ${visible}`).run(content, tokens(content).join(' '), embedding, id, key)
-        if (!result.changes) throw new Error('memory not found')
-      } catch (err) {
-        if (err.errcode === 2067) throw new Error('same content already exists in this scope')
-        throw err
-      }
-      return { id }
-    },
-    remove(id, key) {
+    update(id, key, content, embedding, checkPin) {
       return transaction(() => {
+        checkPinned(id, key, checkPin)
+        try {
+          const result = db.prepare(`UPDATE dsh_memories SET content=?, words=?, embedding=?, updated_at=${timestamp}
+            WHERE id=? AND ${visible}`).run(content, tokens(content).join(' '), embedding, id, key)
+          if (!result.changes) throw new Error('memory not found')
+        } catch (err) {
+          if (err.errcode === 2067) throw new Error('same content already exists in this scope')
+          throw err
+        }
+        return { id }
+      })
+    },
+    remove(id, key, checkPin) {
+      return transaction(() => {
+        checkPinned(id, key, checkPin)
         const target = db.prepare(`SELECT id AS numId, CAST(supersedes_id AS TEXT) AS supersedesId FROM dsh_memories
           WHERE id=? AND ${visible}`).get(id, key)
         if (!target) throw new Error('memory #' + id + ' not found')
@@ -346,18 +395,35 @@ export function openStore(path) {
         return { deleted: true }
       })
     },
-    archive(id, key) {
-      if (!db.prepare(`UPDATE dsh_memories SET archived_at=coalesce(archived_at,${timestamp}), updated_at=${timestamp}
-        WHERE id=? AND ${visible}`).run(id,key).changes) throw new Error('memory not found')
-      return { id }
+    archive(id, key, checkPin) {
+      return transaction(() => {
+        checkPinned(id, key, checkPin)
+        if (!db.prepare(`UPDATE dsh_memories SET archived_at=coalesce(archived_at,${timestamp}), updated_at=${timestamp}
+          WHERE id=? AND ${visible}`).run(id,key).changes) throw new Error('memory not found')
+        return { id }
+      })
     },
-    restore(id, key, expiresAt, { rollback = false } = {}) {
+    restore(id, key, expiresAt, { rollback = false, checkPin } = {}) {
       return transaction(() => {
         const now = new Date().toISOString()
-        const target = db.prepare(`SELECT CAST(id AS TEXT) AS id, content, project_key, lineage_id FROM dsh_memories
+        const target = db.prepare(`SELECT CAST(id AS TEXT) AS id, content, project_key, lineage_id, record_key FROM dsh_memories
           WHERE id=? AND ${visible} AND (archived_at IS NOT NULL OR expires_at<=?)`).get(id, key, now)
         if (!target) throw new Error('archived memory not found')
+        checkPinned(id, key, checkPin)
+        checkHistory(id)
         const lineageId = target.lineage_id ?? target.id
+        // An expiry followed by a fresh save can reuse a key in a new lineage.
+        // Rollback authority extends only to versions of the requested record.
+        const occupied = activeKeyOwners(target.project_key,target.record_key,now,id)
+          .filter(row => String(row.lineage) !== String(lineageId))
+        if (occupied.length) return {
+          restored:false,
+          conflict:{
+            reason:'key_in_use',
+            current:occupied.map(row=>({id:row.id,content:truncateContent(row.content)})),
+            requested:{id:target.id,content:truncateContent(target.content)},
+          },
+        }
         const others = db.prepare(`SELECT CAST(id AS TEXT) AS id, content FROM dsh_memories
           WHERE project_key IS ? AND coalesce(lineage_id, id)=? AND id!=?
             AND archived_at IS NULL AND (expires_at IS NULL OR expires_at>?)
@@ -378,6 +444,7 @@ export function openStore(path) {
         }
         const superseded = []
         for (const s of others) {
+          checkPinned(s.id, key, checkPin)
           db.prepare(`UPDATE dsh_memories SET archived_at=${timestamp}, updated_at=${timestamp} WHERE id=?`).run(s.id)
           // Close the successor's open effective interval at the rollback instant
           // so an archived successor can never resurface through a later asOf query.
@@ -394,10 +461,11 @@ export function openStore(path) {
           const dated = db.prepare('SELECT 1 AS x FROM dsh_memory_intervals WHERE memory_id=CAST(? AS INTEGER) LIMIT 1').get(id)
           if (dated) db.prepare('INSERT INTO dsh_memory_intervals(memory_id, from_ts, to_ts) VALUES(CAST(? AS INTEGER),?,NULL)').run(id, now)
         }
+        checkHistory(id)
         return { id, restored: true, rolledBack: true, superseded }
       })
     },
-    search({ query, scope, key, mode, limit, minScore, vector, archived, asOf = null, kind = null, entity = null }) {
+    search({ query, scope, key, mode, limit, minScore, strictHybrid = false, vector, archived, asOf = null, kind = null, entity = null }) {
       const scopeSql = scope === 'global' ? 'project_key IS NULL' : scope === 'project' ? 'project_key=?' : visible
       const now = new Date().toISOString()
       const args = []
@@ -437,8 +505,8 @@ export function openStore(path) {
         const terms = [...new Set(tokens(query))].map(word => '"' + word.replaceAll('"','""') + '"').join(' OR ')
         const scoreSql = vector ? '1-vec_distance_cosine(embedding,?)' : 'NULL'
         const rows = terms ? db.prepare(`SELECT ${fields}, ${scoreSql} AS score FROM memory_fts JOIN dsh_memories m ON m.id=memory_fts.rowid
-          WHERE memory_fts MATCH ? AND ${where} ORDER BY bm25(memory_fts,1,2), scope DESC, m.id LIMIT ?`)
-          .all(...(vector ? [vector] : []),terms,...args,n) : []
+          WHERE memory_fts MATCH ? AND ${where}${strictHybrid ? ' AND score>=?' : ''} ORDER BY bm25(memory_fts,1,2), scope DESC, m.id LIMIT ?`)
+          .all(...(vector ? [vector] : []),terms,...args,...(strictHybrid ? [minScore] : []),n) : []
         lists.push(['keyword', rows])
       }
       const results = new Map()
@@ -451,8 +519,14 @@ export function openStore(path) {
         })
       }
       const items = [...results.values()]
-      if (mode === 'hybrid') items.sort((a,b) => b.rrfScore-a.rrfScore || b.scope.localeCompare(a.scope) ||
-        a.id.length-b.id.length || a.id.localeCompare(b.id))
+      if (mode === 'hybrid') {
+        // Anchor both tiers to the best vector. A pairwise tolerance would
+        // make the comparator non-transitive for chains of similar scores.
+        const cutoff = strictHybrid && items.length ? Math.max(...items.map(item=>item.score)) - 0.03 : -Infinity
+        items.sort((a,b) => Number(b.score >= cutoff)-Number(a.score >= cutoff) ||
+          b.rrfScore-a.rrfScore || b.scope.localeCompare(a.scope) ||
+          a.id.length-b.id.length || a.id.localeCompare(b.id))
+      }
       return items.slice(0,limit)
     },
     // v4 pin/unpin for a directive. Pin state is metadata, not a new row, so no
@@ -466,6 +540,23 @@ export function openStore(path) {
           .run(pinned ? 1 : 0, id, key)
         return { id, pinned: !!pinned }
       })
+    },
+    // Exact fact evidence must have a single current owner in the requested scope.
+    fact({ key, projectKey }) {
+      const now = new Date().toISOString()
+      const rows = db.prepare(`SELECT ${fields},
+        EXISTS (SELECT 1 FROM dsh_memories x WHERE x.project_key IS m.project_key
+          AND x.id!=m.id AND coalesce(x.lineage_id,x.id)=coalesce(m.lineage_id,m.id)
+          AND x.archived_at IS NULL AND (x.expires_at IS NULL OR x.expires_at>?)) AS collision
+        FROM dsh_memories m WHERE project_key IS ? AND record_key=? AND ${active}
+          AND (NOT EXISTS (SELECT 1 FROM dsh_memory_intervals WHERE memory_id=m.id)
+            OR EXISTS (SELECT 1 FROM dsh_memory_intervals WHERE memory_id=m.id
+              AND from_ts<=? AND (to_ts IS NULL OR to_ts>?)))
+        LIMIT 2`).all(now, projectKey, key, now, now, now)
+      if (rows.length>1 || rows[0]?.collision) return {status:'conflict',rows:[]}
+      if (rows[0]?.kind!=='fact' || !rows[0].recordValue?.trim()) return {status:'missing',rows:[]}
+      const {collision, ...row} = rows[0]
+      return {status:'found',rows:[{...row,tags:JSON.parse(row.tags),pinned:false,score:null,matchedBy:['key']}]}
     },
     // v4 rules intent: direct lookup of effective keyed directives, no text query
     // or embedding. For each key a project-scoped row shadows a global row
@@ -530,8 +621,9 @@ export function openStore(path) {
     // interval start; a mismatch (stale expectation) is a conflict. The open
     // interval is closed at the new start and a corrected interval opens on the
     // same stable memory ID (so A→B→A reopens A rather than creating a new row).
-    updateEffective(id, key, { expectedFrom = null, from, to = null }) {
+    updateEffective(id, key, { expectedFrom = null, from, to = null }, checkPin) {
       return transaction(() => {
+        checkPinned(id, key, checkPin)
         const target = db.prepare(`SELECT id AS numId, kind FROM dsh_memories WHERE id=? AND ${visible}`).get(id, key)
         if (!target) throw new Error('memory #' + id + ' not found')
         if (target.kind !== 'fact' && target.kind !== 'directive') throw new Error('only fact/directive records support effective dates')
@@ -540,6 +632,7 @@ export function openStore(path) {
         db.prepare('UPDATE dsh_memory_intervals SET to_ts=? WHERE memory_id=? AND to_ts IS NULL').run(from, target.numId)
         db.prepare('INSERT INTO dsh_memory_intervals(memory_id, from_ts, to_ts) VALUES(?,?,?)').run(target.numId, from, to)
         db.prepare(`UPDATE dsh_memories SET updated_at=${timestamp} WHERE id=?`).run(id)
+        checkHistory(id)
         return { id, effective: { from, to } }
       })
     },

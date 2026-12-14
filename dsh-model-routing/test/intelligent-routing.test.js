@@ -52,6 +52,8 @@ test('adaptive quality requires samples from the same task and revision and deca
   assert.equal(evaluateSamples([sample,sample]).route.model,'two')
   assert.equal(evaluateSamples([sample,{ ...sample, revision: 'old' }]).route.model,'one')
   assert.equal(evaluateSamples([sample,{ ...sample, task: 'format' }]).route.model,'one')
+  const half = {...sample,at:sample.at - 30 * 86400000}
+  assert.equal(evaluateSamples([sample,half]).ranking.find(r=>r.model==='one').effectiveSamples,1.5)
   const old = { ...sample, at: -86400000 * 365 }
   assert.ok(evaluateSamples([old,old]).ranking.find(r => r.model === 'one').components.quality > 89)
 })
@@ -138,4 +140,15 @@ test('design classification respects review and explicit task intent', () => {
   assert.equal(classify({ task: 'unknown', summary: 'Review UI design' }).task, 'review')
   assert.equal(classify({ task: 'edit', summary: 'Implement UI design' }).task, 'edit')
   assert.equal(classify({ task: 'unknown', summary: 'A new screen', role: 'designer' }).task, 'design')
+})
+
+test('rework rejects only the executed revision and leaves endpoint cooldown intact', () => {
+  const score = (executed,revision,endpoints={}) => evaluate([{...a,revision}],req,
+    {...facts,endpoints,previous:{task:'review',route:a,executed,verdict:'rework'}},{escalation:true})
+  const old = {...a,revision:'A'}
+  assert.ok(score(old,'A').ranking[0].reasons.includes('rework-escalation'))
+  assert.equal(score(old,'B').route.model,a.model)
+  assert.equal(score(null,'A').escalated,false)
+  assert.equal(score(a,undefined).route,null)
+  assert.equal(score(old,'B',{'p/one':{failureAt:999999}}).route,null)
 })

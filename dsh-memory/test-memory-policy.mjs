@@ -119,6 +119,9 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   assert.equal(zero.returnedCount, 0)
   assert.equal(zero.estimatedReturnedTokens, 0)
 
+  offline = false
+  const rule = await save('Owner rule','global',{record:{kind:'directive',key:'style',value:'brief',pinned:true}})
+  offline = true
   const route = h.routes['/memory-status/web']
   const req = new Request('http://localhost/memory-status/web')
   assert.equal(route.auth, 'required')
@@ -131,6 +134,8 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   assert.match(response.headers.get('content-type'), /application\/json/)
   assert.equal(response.headers.get('cache-control'), 'no-store')
   const page = await response.json()
+  const detail = page.memories.find(m => m.id === rule.id)
+  assert.deepEqual([detail.kind,detail.recordKey,detail.pinned],['directive','style',1])
   assert.equal(page.memories.find(m => m.id === replaced.id).sourceMessageId, 'message-a')
   const dashRoute = h.routes['/memory-status/dashboard']
   assert.equal(dashRoute.auth, 'required')
@@ -645,6 +650,7 @@ test('v2→v3 migration groups lineage records and hides conflict groups (V03)',
   const web = routes['/memory-status/web']
   const owner = { principal: { kind: 'owner' } }
   const page = await (await web.resource(new Request('http://localhost/memory-status/web'), owner)).json()
+  assert.equal(page.conflictGroups[0][0].reason,'lineage')
   const groupIds = page.conflictGroups.map(g => g.map(m => m.id).sort()).sort()
   assert.deepEqual(groupIds, [['5', '6'], ['8', '9']])
 
@@ -837,12 +843,31 @@ test('snapshot summary is readable for the current v5 schema', async t => {
   await tools['memory_save'].execute(
     { content: 'schema readable', scope: 'project', trigger: 'explicit' },
     { agent: { session: { id: 's', header: { cwd: p } } } })
+  const db=new DatabaseSync(databasePath)
+  const add=(content,archived,expiry,project)=>db.prepare(`INSERT INTO dsh_memories
+    (content,tags,words,tag_words,embedding,kind,record_key,record_value,archived_at,expires_at,project_key)
+    VALUES (?,'[]','','',?,'fact','build.tool',?,?,?,?)`).run(content,Buffer.alloc(8),content,archived,expiry,project)
+  const past='2020-01-01T00:00:00.000Z'
+  add('old',null,past,null)
+  add('archived',past,past,null)
+  add('first',null,null,null)
+  add('second',null,null,null)
+  add('other project',null,null,'elsewhere')
+  db.close()
   const res = { status: 0, headers: {}, body: '',
     writeHead(s, h) { this.status = s; this.headers = h }, end(b) { this.body = b } }
   await routes['/memory-status/snapshot'].handler(
     new Request('http://localhost/memory-status/snapshot'), res, { principal: { kind: 'owner' } })
   assert.equal(res.status, 200)
-  assert.equal(JSON.parse(res.body).summary, 'readable')
+  const snap=JSON.parse(res.body)
+  assert.equal(snap.summary,'readable')
+  assert.equal(snap.inventory.archivedOnly,1)
+  assert.equal(snap.inventory.expired,1)
+  assert.equal(snap.inventory.archived,2)
+  assert.equal(snap.inventory.active,4)
+  assert.equal(snap.conflictGroups[0][0].reason,'key')
+  assert.equal(snap.conflictGroups[0][0].recordKey,'build.tool')
+  assert.deepEqual(snap.conflictGroups.map(group=>group.map(m=>m.content)),[['first','second']])
 })
 
 test('M1: deleted marker never appears in fresh activity, web or dashboard from either session', async t => {
@@ -1248,7 +1273,7 @@ test('M3: pin provenance accepts only user messages and is not erased by later n
     on(name, cb) { events[name] = cb },
     inject() {},
   }
-  apply(ctx, { databasePath, embedding })
+  apply(ctx, { databasePath, embedding, autoSave:true })
   t.after(() => { for (const fn of disposers.reverse()) fn() })
 
   const p = join(dir, 'repo'); mkdirSync(p)
@@ -1285,6 +1310,23 @@ test('M3: pin provenance accepts only user messages and is not erased by later n
   const byKey = Object.fromEntries(rules.rules.map(r => [r.recordKey, r.sourceMessageId]))
   assert.equal(byKey['docs.language'], 'user-1')
   assert.equal(byKey['code.style'], 'user-1')
+  const replace=(trigger,pin={})=>call('save',{trigger,scope:'global',content:'replacement',supersedesId:saved.id,
+    record:{kind:'directive',key:'docs.language',value:'zh',...pin}})
+  for(const pin of [{},{pinned:false},{pinned:true}])
+    await assert.rejects(replace('automatic',pin),/explicit/)
+  await assert.rejects(call('save',{trigger:'automatic',scope:'global',content:'plain',supersedesId:saved.id}),/explicit/)
+  for (const tool of ['update','archive','delete'])
+    await assert.rejects(call(tool,{trigger:'automatic',id:saved.id,content:'replacement'}),/explicit/)
+  bus.emit('agent/turn-stopping',{agent})
+  await assert.rejects(replace('explicit'),/current user/)
+  claim('user-2','user')
+  t.mock.method(globalThis,'fetch',async()=>{
+    claim('user-3','user')
+    return Response.json({data:[{embedding:[1,1]}]})
+  })
+  await assert.rejects(replace('explicit'),/current user/)
+  assert.equal((await call('search',{intent:'rules',scope:'global',key:'docs.language'})).rules[0].id,saved.id)
+  assert.equal((await replace('explicit')).action,'superseded')
 })
 
 test('M3: v3→v5 migration preserves legacy rows, IDs and adds typed+evidence schema', async t => {
@@ -1426,14 +1468,16 @@ test('M4: dynamic pinned project context is session-scoped, bounded and preserve
   t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
 
   const tools = {}, contexts = {}, events = {}, disposers = []
+  let stats
   const ctx = {
+    provide(name, value) { if (name === 'memoryPinStats') stats = value },
     tools: { register(tool) { tools[tool.name] = tool } },
     systemPrompt: { section() {}, context(reg) { contexts[reg.name] = reg } },
     effect(fn) { const d = fn(); if (d) disposers.push(d) },
     on(name, cb) { events[name] = cb },
     inject(keys, fn) { fn({ webServer: { register() {}, getOrigin: () => 'http://localhost' } }) },
   }
-  apply(ctx, { databasePath, embedding, enabled: true, autoRecall: true })
+  apply(ctx, { databasePath, embedding, enabled: true, autoRecall: true, adaptiveRecall: true })
   t.after(() => { for (const fn of disposers.reverse()) fn() })
 
   const handlers = new WeakMap()
@@ -1456,7 +1500,7 @@ test('M4: dynamic pinned project context is session-scoped, bounded and preserve
   setSource(agentA, regA, 'msgA')
   await call('save', { content: 'g', scope: 'global', trigger: 'explicit',
     record: { kind: 'directive', key: 'docs.language', value: 'English', pinned: true } }, agentA)
-  await call('save', { content: 'a', scope: 'project', trigger: 'explicit',
+  await call('save', { content: 'compact coding style', scope: 'project', trigger: 'explicit',
     record: { kind: 'directive', key: 'code.style', value: 'compact', pinned: true } }, agentA)
   setSource(agentB, regB, 'msgB')
   await call('save', { content: 'b', scope: 'project', trigger: 'explicit',
@@ -1466,6 +1510,15 @@ test('M4: dynamic pinned project context is session-scoped, bounded and preserve
   assert.equal(render(agentA), '')
   assert.equal(render(agentB), '')
 
+  // DSH resolves context before the first pre-step.
+  const assembly={contexts:[{name:'memory:pinned-rules',text:''}]}
+  const assemble=events['system-prompt/assemble']
+  const first=await assemble(assembly,{agent:agentA,session:agentA.session},async()=>assembly)
+  assert.match(first.contexts[0].text,/code.style = compact/)
+  assert.equal(render({session:{...agentA.session}}),'')
+  const suppressed={contexts:[]}
+  await assemble(suppressed,{agent:agentB,session:agentB.session},async()=>suppressed)
+  assert.deepEqual(suppressed.contexts,[])
   // Pre-step must return next()'s decision untouched (downstream fields survive).
   const decision = { kind: 'enter', messages: [{ role: 'user', content: 'x' }], startsRequestSeries: true }
   const preA = regA['agent/pre-step'], preB = regB['agent/pre-step']
@@ -1474,6 +1527,53 @@ test('M4: dynamic pinned project context is session-scoped, bounded and preserve
   assert.equal(outA, decision) // strict identity: payload.preserve == next() result
 
   const textA = render(agentA)
+  assert.equal(render(agentA), textA)
+  agentA.session.header.version = 2
+  assert.equal(render(agentA),'')
+  await preA({agent:agentA},async()=>decision)
+  assert.equal(render(agentA),textA)
+  ctx.get = name => name === 'context' ? {inspect:()=>({band:'critical'})} : undefined
+  const underPressure = await call('search',{query:'compact',trigger:'automatic',mode:'keyword'},agentA)
+  assert.equal(underPressure.truncated,true)
+  assert.equal(underPressure.returnedCount,0)
+  assert.equal((await call('search',{query:'compact',trigger:'explicit',mode:'keyword'},agentA)).truncated,false)
+  assert.equal(render(agentA),textA)
+  const search=(trigger='automatic',mode='keyword')=>call('search',{query:'compact',trigger,mode},agentA)
+  let allowance=1
+  const meter={estimateMessage:m=>m.content[0].text.length}
+  ctx.get=name=>name==='tokenMeter'?meter:name==='context'?{
+    inspect:()=>({band:'normal'}),recallBudget:session=>session===agentA.session?allowance:null
+  }:undefined
+  assert.equal((await search()).truncated,true)
+  assert.ok((await search('explicit')).returnedCount>0)
+  allowance=400
+  const fits=await search()
+  assert.ok(fits.returnedCount>0)
+  assert.equal(fits.estimatedReturnedTokens,tools.memory_search.output.render({},fits)[0].text.length)
+  allowance=0
+  const calls=globalThis.fetch.mock.callCount()
+  assert.equal((await search('automatic','hybrid')).truncated,true)
+  assert.equal(globalThis.fetch.mock.callCount(),calls)
+  let checks=0
+  ctx.get=name=>name==='tokenMeter'?meter:name==='context'?{
+    inspect:()=>({band:'normal'}),recallBudget:()=>++checks===1?400:0
+  }:undefined
+  assert.equal((await search('automatic','hybrid')).truncated,true)
+  assert.equal(checks,2)
+  ctx.get=name=>name==='tokenMeter'?meter:name==='context'?{
+    inspect:()=>({band:allowance===null?'critical':'normal'}),recallBudget:()=>allowance
+  }:undefined
+  allowance=null
+  assert.ok((await search()).returnedCount>0)
+  allowance=Promise.resolve(0)
+  assert.ok((await search()).returnedCount>0)
+  allowance=400
+  meter.estimateMessage=()=>{throw Error('unavailable')}
+  assert.ok((await search()).returnedCount>0)
+  assert.equal(render(agentA),textA)
+  delete ctx.get
+  assert.deepEqual(stats.inspect(agentA.session), { included: 2, omitted: 0 })
+  assert.equal(stats.inspect(agentB.session), null)
   assert.ok(textA.includes('code.style = compact (#'), textA)
   assert.ok(textA.includes('docs.language = en (#'), textA)
   // Project rule precedes global rule.
@@ -1894,4 +1994,366 @@ test('M5: invalid typed record combos fail before any provider call', async t =>
   await assert.rejects(save({ content: 'x', scope: 'project', trigger: 'explicit', record: { kind: 'fact', bogus: 1 } }), /unsupported field/)
   await assert.rejects(save({ content: 'x', scope: 'project', trigger: 'explicit', record: { kind: 'fact', sources: [{ id: '1', relation: 'supports' }] } }), /only summary\/hypothesis/)
   assert.equal(calls, before)
+})
+
+test('suggestSave requires one live approval before embedding or writing', async t => {
+  const dir=mkdtempSync(join(tmpdir(),'suggest-save-'))
+  const disposers=[],tools={}
+  t.after(()=>{ for(const fn of disposers.reverse()) fn(); rmSync(dir,{recursive:true,force:true}) })
+  let embeds=0, asks=0, respond
+  t.mock.method(globalThis,'fetch',async()=>{
+    embeds++
+    return Response.json({data:[{embedding:[1,1]}]})
+  })
+  const config={suggestSave:true,databasePath:join(dir,'test.sqlite3'),
+    embedding:{provider:'openai-compatible',model:'fixture',baseUrl:'https://example.invalid/v1',dimensions:2,revision:'1'}}
+  const ctx={
+    get:k=>k==='userQuestions' && respond ? {ask:async request=>{
+      asks++
+      assert.equal(request.wait,undefined)
+      assert.equal(request.questions[0].intent.kind,'approval')
+      assert.match(request.questions[0].detail,/example.invalid/)
+      assert.match(request.questions[0].detail,/candidate/)
+      return respond(request)
+    }}:undefined,
+    tools:{register(tool){tools[tool.name]=tool}}, systemPrompt:{section(){}},
+    effect(fn){const off=fn();if(off)disposers.push(off)},inject(){},on(){}
+  }
+  assert.throws(()=>apply(ctx,{...config,autoSave:true}),/mutually exclusive/)
+  apply(ctx,config)
+  const agent={session:{id:'root',header:{cwd:dir,version:4}}}
+  const save=(args={},signal=new AbortController().signal)=>tools.memory_save.execute({
+    content:'candidate',scope:'global',trigger:'automatic',...args
+  },{agent,signal})
+  const reply=label=>({answers:[{id:'memory-save',selected:[label]}]})
+  await assert.rejects(save(),/unavailable/)
+  respond=()=>reply('Discard')
+  assert.deepEqual(await save(),{status:'declined'})
+  respond=()=>({answers:[{id:'memory-save',selected:['Save once'],custom:'no'}]})
+  await assert.rejects(save(),/approval invalid/)
+  await assert.rejects(save({supersedesId:'1'}),/untyped/)
+  await assert.rejects(save({record:{kind:'directive'}}),/untyped/)
+  await assert.rejects(tools.memory_delete.execute({id:'1',trigger:'automatic'},{agent}),/disabled/)
+  const abort=new AbortController()
+  respond=()=>{abort.abort();return reply('Save once')}
+  await assert.rejects(save({},abort.signal),/abort/i)
+  respond=()=>{agent.session.header.version++;return reply('Save once')}
+  await assert.rejects(save(),/expired/)
+  agent.session.header.delegationDepth=1
+  await assert.rejects(save(),/unavailable/)
+  agent.session.header.delegationDepth=0
+  assert.equal(embeds,0)
+  assert.equal(asks,4)
+  let finish
+  respond=()=>new Promise(resolve=>{finish=resolve})
+  const pending=save()
+  await assert.rejects(save(),/already pending/)
+  finish(reply('Save once'))
+  assert.equal((await pending).action,'created')
+  assert.equal((await save()).action,'reused')
+  assert.equal(asks,5)
+  assert.equal(embeds,1)
+})
+
+test('expired key cannot displace a separate active lineage on restore or supersession',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'memory-key-'))
+  const path=join(dir,'test.sqlite3')
+  let store=openStore(path)
+  t.after(()=>{store.db.close();rmSync(dir,{recursive:true,force:true})})
+  const emb=Buffer.from(Float32Array.from([1,1]).buffer)
+  const p={key:'p',path:'/p'}
+  const record=value=>normalizeRecord({kind:'directive',key:'build.tool',value,pinned:true})
+  const old=store.save('old',[],emb,p,null,'2020-01-01T00:00:00.000Z',{record:record('old')})
+  const active=store.save('active',[],emb,p,null,null,{record:record('active')})
+  const plain=store.save('unkeyed',[],emb,p,null,null)
+  store.save('global',[],emb,null,null,null,{record:record('global')})
+  store.db.close()
+  store=openStore(path)
+  for(const rollback of [false,true]){
+    const result=store.restore(old.id,'p',null,{rollback})
+    assert.equal(result.restored,false)
+    assert.equal(result.conflict.reason,'key_in_use')
+    assert.deepEqual(result.conflict.current.map(c=>c.id),[active.id])
+  }
+  const collision=store.save('collision',[],emb,p,null,null,{record:record('next'),supersedesId:plain.id})
+  assert.equal(collision.status,'conflict')
+  assert.equal(store.db.prepare('SELECT archived_at FROM dsh_memories WHERE id=?').get(plain.id).archived_at,null)
+  assert.throws(()=>store.restore(old.id,'other',null),/not found/)
+  store.archive(active.id,'p')
+  assert.deepEqual(store.restore(old.id,'p',null),{id:old.id})
+  assert.equal(store.restore(active.id,'p',null,{rollback:true}).restored,false)
+})
+
+test('typed reuse distinguishes kind and explicit pin changes under the lock',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'typed-reuse-'))
+  const store=openStore(join(dir,'test.db'))
+  t.after(()=>{store.db.close();rmSync(dir,{recursive:true,force:true})})
+  const emb=Buffer.from(Float32Array.from([1,1]).buffer)
+  for(const kind of ['fact','directive']){
+    const record=normalizeRecord({kind,key:'tool.'+kind,value:'npm'})
+    const save=(content,record)=>store.save(content,[],emb,null,null,null,{record})
+    const first=save(kind,record)
+    const other=normalizeRecord({kind:kind==='fact'?'directive':'fact',key:record.key,value:'npm'})
+    assert.equal(store.preflight(kind+' new',null,null,undefined,other).decision,'conflict')
+    assert.equal(save(kind+' new',other).status,'conflict')
+    assert.equal(save(kind+' replay',record).id,first.id)
+    if(kind==='directive'){
+      assert.equal(save(kind,{...record,pinned:true,pinnedSpecified:true}).status,'conflict')
+      assert.equal(store.preflight('replace',null,first.id,undefined,record).decision,'insert')
+      store.updatePin(first.id,null,true)
+      assert.throws(()=>store.save('replace',[],emb,null,null,null,{record,supersedesId:first.id,sourceType:'automatic'}),/explicit/)
+    }
+  }
+})
+
+test('effective history rejects reversed, equal and overlapping intervals atomically',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'intervals-')), path=join(dir,'test.db')
+  let store=openStore(path)
+  t.after(()=>{store.db.close();rmSync(dir,{recursive:true,force:true})})
+  const emb=Buffer.from(Float32Array.from([1,1]).buffer)
+  const save=(value,from,supersedesId)=>store.save('tool '+value,[],emb,null,null,null,{supersedesId,
+    record:normalizeRecord({kind:'fact',key:'tool',value,effective:{from}})})
+  const start='2025-06-01T00:00:00.000Z', end='2025-07-01T00:00:00.000Z'
+  const a=save('one',start)
+  for(const from of [start,'2025-01-01T00:00:00.000Z']){
+    assert.throws(()=>save('two',from,a.id),/interval/)
+    assert.throws(()=>store.updateEffective(a.id,null,{expectedFrom:start,from}),/interval/)
+  }
+  const b=save('two',end,a.id)
+  assert.throws(()=>store.updateEffective(a.id,null,{from:end}),/interval/)
+  store.db.close()
+  store=openStore(path)
+  for(const [asOf,id] of [[start,a.id],[end,b.id]])
+    assert.deepEqual(store.search({scope:'global',key:null,mode:'keyword',query:'tool',limit:10,asOf}).map(r=>r.id),[id])
+  // Simulate damaged pre-upgrade history. Even rollback must leave both rows alone.
+  store.db.prepare('UPDATE dsh_memory_intervals SET to_ts=from_ts WHERE memory_id=?').run(a.id)
+  assert.throws(()=>store.restore(a.id,null,null,{rollback:true}),/interval/)
+  assert.equal(store.db.prepare('SELECT archived_at FROM dsh_memories WHERE id=?').get(b.id).archived_at,null)
+})
+
+test('owner paging caps groups and members, loads outside sample and separates use from retrieval',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'usage-page-'))
+  const databasePath=join(dir,'test.sqlite3')
+  const store=openStore(databasePath)
+  const routes={},tools={},disposers=[]
+  t.after(()=>{for (const fn of disposers.reverse()) fn();store.db.close();rmSync(dir,{recursive:true,force:true})})
+  const insert=store.db.prepare(`INSERT INTO dsh_memories(content,tags,words,tag_words,embedding,
+    kind,record_key,record_value,updated_at,pinned,expires_at)
+    VALUES(?,'[]','lookup','',?,'directive',?,?,'2024-01-01T00:00:00.000Z',?,?)`)
+  for(let i=0;i<11;i++) for(let j=0;j<(i===0?12:2);j++)
+    insert.run('member '+i+' '+j,Buffer.alloc(8),'key'+i,String(j),Number(j===1),null)
+  insert.run('soon',Buffer.alloc(8),'soon','v',0,new Date(Date.now()+86400000).toISOString())
+  const ctx={tools:{register(tool){tools[tool.name]=tool}},systemPrompt:{section(){}},on(){},
+    effect(fn){const off=fn();if(off)disposers.push(off)},
+    inject(keys,fn){fn({webServer:{register(route){routes[route.path]=route}}})}}
+  apply(ctx,{databasePath,embedding:{provider:'openai-compatible',model:'test',revision:'1',dimensions:2,baseUrl:'http://embedding.invalid/v1'}})
+  const owner={principal:{kind:'owner'}}
+  const read=(path,peer=owner)=>routes['/memory-status/'+path.split('?')[0]].resource(new Request('http://localhost/'+path),peer)
+  const page=await (await read('web?limit=1')).json()
+  assert.equal(page.conflictTotal,11)
+  assert.equal(page.conflictGroups.length,10)
+  assert.equal(page.conflictGroups[0].length,10)
+  assert.equal(page.conflictGroups[0][9].more,true)
+  assert.equal(page.memories.length,1)
+  assert.equal(page.memories[0].review,true)
+  const next=await (await read('conflicts?offset='+page.conflictNext)).json()
+  assert.equal(next.conflictGroups.length,1)
+  assert.equal(next.conflictNext,null)
+  const more=await (await read('conflicts?anchor=1&reason=key&after=10')).json()
+  assert.deepEqual(more.conflictGroups[0].map(r=>r.id),['11','12'])
+  assert.equal((await read('conflicts?record=1',{})).status,403)
+  assert.equal((await read('conflicts?offset=-1')).status,400)
+  assert.equal((await read('conflicts?record=0')).status,400)
+  const record=async id=>(await (await read('conflicts?record='+id)).json()).record
+  assert.equal((await record('1')).review,true)
+  assert.equal((await record('2')).review,false)
+  assert.equal((await record('1')).usage,null)
+  const lookup=()=>tools.memory_search.execute({mode:'keyword',query:'lookup',scope:'global'},
+    {agent:{session:{id:'test',header:{cwd:dir}}}})
+  const result=await lookup()
+  const id=result.memories.find(m=>!m.pinned).id
+  const item=await record(id)
+  assert.equal(item.usage.retrieved,1)
+  assert.equal(item.usage.confirmed,0)
+  assert.ok(!JSON.stringify(result).includes(item.usage.receipt))
+  const confirm=async(receipt,peer=owner,method='POST')=>{
+    const res={writeHead(status){this.status=status},end(){}}
+    await routes['/memory-status/confirm-use'].handler({method,headers:{'x-dsh-memory-id':id,'x-dsh-memory-receipt':receipt}},res,peer)
+    return res.status
+  }
+  assert.equal(await confirm(item.usage.receipt,{}),403)
+  assert.equal(await confirm(item.usage.receipt,owner,'GET'),405)
+  await lookup()
+  assert.equal(await confirm(item.usage.receipt),409)
+  const latest=(await record(id)).usage
+  assert.equal(await confirm(latest.receipt),200)
+  assert.equal(await confirm(latest.receipt),409)
+  assert.equal((await record(id)).usage.confirmed,1)
+  assert.equal((await record(id)).review,false)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM dsh_memories WHERE archived_at IS NOT NULL').get().n,0)
+})
+
+test('parallel search shares only in-flight vectors and keeps per-call fallback and filters', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'memory-parallel-'))
+  const tools = {}, events = {}, dispose = []
+  apply({
+    tools:{register(tool){tools[tool.name]=tool}},
+    systemPrompt:{section(){},context(){}}, inject(){},
+    effect(fn){dispose.push(fn())}, on(name,fn){events[name]=fn},
+  }, {databasePath:join(dir,'db.sqlite3'),embedding:{
+    provider:'openai-compatible',baseUrl:'http://embedding.invalid/v1',dimensions:2,model:'test',revision:'1',
+  }})
+  t.after(()=>{ for (const fn of dispose.reverse()) fn?.(); rmSync(dir,{recursive:true,force:true}) })
+  const agent = {session:{id:'a',header:{cwd:dir,version:1}}}
+  const other = {session:{id:'b',header:{cwd:dir,version:1}}}
+  const vector = ()=>Response.json({data:[{embedding:[1,1]}]})
+  let calls = 0, pending
+  t.mock.method(globalThis,'fetch',async()=>{ calls++; if (pending) await pending.promise; return vector() })
+  await tools.memory_save.execute({scope:'global',trigger:'explicit',content:'shared topic'},{agent})
+  const search = (args={},actor=agent)=>tools.memory_search.execute({scope:'global',query:'shared',...args},{agent:actor})
+  pending=Promise.withResolvers()
+  const a=search(), b=search({mode:'semantic',kind:'directive'})
+  pending.resolve()
+  const [full,filtered]=await Promise.all([a,b])
+  assert.equal(calls,2)
+  assert.equal(full.returnedCount,1)
+  assert.equal(filtered.returnedCount,0)
+  assert.equal(filtered.mode,'semantic')
+  await search()
+  assert.equal(calls,3)
+  pending=Promise.withResolvers()
+  const failed = Promise.allSettled([search({trigger:'automatic'}),search()])
+  pending.reject(Error('offline'))
+  const [automatic,explicit]=await failed
+  assert.equal(automatic.value.fallback,true)
+  assert.equal(explicit.status,'rejected')
+  assert.equal(calls,4)
+  pending=Promise.withResolvers()
+  const separate=[search(),search({},other),search({query:'other'})]
+  agent.session.header.version++
+  separate.push(search())
+  events['agent/disposed']({agent})
+  separate.push(search())
+  pending.resolve()
+  await Promise.all(separate)
+  assert.equal(calls,9)
+})
+
+test('strict hybrid requires a threshold and ranks strong semantic matches ahead of incidental keywords', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'memory-strict-'))
+  const tools = {}, dispose = []
+  apply({
+    tools:{register(tool){tools[tool.name]=tool}},
+    systemPrompt:{section(){},context(){}}, inject(){}, on(){},
+    effect(fn){dispose.push(fn())},
+  }, {databasePath:join(dir,'db.sqlite3'),embedding:{
+    provider:'openai-compatible',baseUrl:'http://embedding.invalid/v1',dimensions:2,model:'test',revision:'1',
+  }})
+  t.after(()=>{ for (const fn of dispose.reverse()) fn?.(); rmSync(dir,{recursive:true,force:true}) })
+  let offline = false
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    if (offline) throw Error('offline')
+    const input=JSON.parse(init.body).input
+    const embedding = input==='order credentials' ? [1,0] : input==='order archive' ? [0.8,0.6] :
+      input==='order history' ? [0,1] : input==='order audit' ? [0.99,0.15] : [0.99,0.1]
+    return Response.json({data:[{embedding}]})
+  })
+  const exec={agent:{session:{id:'s',header:{cwd:dir}}}}
+  const search = opts=>tools.memory_search.execute({scope:'global',query:'order credentials',...opts},exec)
+  const strict={mode:'hybrid',strictHybrid:true,minScore:0.5}
+  for (const content of ['order archive','order history','token rotation'])
+    await tools.memory_save.execute({scope:'global',trigger:'explicit',content},exec)
+  const normal=await search({mode:'hybrid',minScore:0.5})
+  assert.equal(normal.memories[0].content,'order archive')
+  assert.ok(normal.memories.some(m=>m.content==='order history'))
+  const result=await search(strict)
+  assert.deepEqual(result.memories.map(m=>m.content),['token rotation','order archive'])
+  assert.equal((await search({...strict,limit:1})).memories[0].content,'token rotation')
+  assert.equal((await search({...strict,minScore:1})).returnedCount,0)
+  await tools.memory_save.execute({scope:'global',trigger:'explicit',content:'order audit'},exec)
+  const close=await search(strict)
+  assert.equal(close.memories[0].content,'order audit')
+  assert.ok(close.memories[0].score < close.memories[1].score)
+  assert.deepEqual(close.memories[0].matchedBy,['vector','keyword'])
+  assert.equal((await search({...strict,scope:'project'})).returnedCount,0)
+  assert.equal((await search({...strict,kind:'directive'})).returnedCount,0)
+  for (const patch of [{minScore:undefined},{mode:'keyword'},{mode:'semantic'},{intent:'rules'},{strictHybrid:'yes'}])
+    await assert.rejects(search({...strict,...patch}),/strictHybrid/)
+  offline=true
+  await assert.rejects(search({...strict,trigger:'automatic'}),/offline/)
+})
+
+test('exact fact lookup is offline, scoped, current and never guesses a missing key',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'memory-fact-'))
+  const databasePath=join(dir,'db.sqlite3')
+  const tools={}, dispose=[]
+  let offline=false, calls=0, critical=false
+  t.mock.method(globalThis,'fetch',async()=>{
+    calls++
+    if (offline) throw Error('offline')
+    return Response.json({data:[{embedding:[1,1]}]})
+  })
+  apply({
+    tools:{register(tool){tools[tool.name]=tool}}, systemPrompt:{section(){},context(){}},
+    inject(){},on(){},effect(fn){dispose.push(fn())},
+    get(name){if(name==='context') return {inspect:()=>({band:critical?'critical':'normal'}),recallBudget:()=>500}},
+  },{databasePath,adaptiveRecall:true,embedding:{
+    provider:'openai-compatible',baseUrl:'http://embedding.invalid/v1',dimensions:2,model:'test',revision:'1',
+  }})
+  t.after(()=>{for(const fn of dispose.reverse()) fn?.();rmSync(dir,{recursive:true,force:true})})
+  const session=id=>{
+    const cwd=join(dir,id)
+    mkdirSync(cwd)
+    return {agent:{session:{id,header:{cwd}}}}
+  }
+  const a=session('a'),b=session('b')
+  const key='billing.retention'
+  const save=(value,scope='project',extra={})=>tools.memory_save.execute({
+    content:'Retention '+value,scope,trigger:'explicit',record:{kind:'fact',key,value},...extra},a)
+  await save('30d','global')
+  const first=await save('7d')
+  const fresh=await save('14d','project',{supersedesId:first.id})
+  await save('one','project',{record:{kind:'directive',key:'release.rule',value:'one'}})
+  for (const [name,effective] of [
+    ['ended',{from:'2000-01-01',to:'2001-01-01'}],
+    ['current',{from:'2000-01-01'}],
+  ]) await save(name,'project',{record:{kind:'fact',key:name,value:name,effective}})
+  await assert.rejects(save('future','project',{record:{kind:'fact',key:'future',value:'future',
+    effective:{from:'2099-01-01'}}}),/future/)
+  const before=calls
+  offline=true
+  const search=(patch={},ctx=a)=>tools.memory_search.execute({intent:'fact',key,scope:'project',...patch},ctx)
+  const result=await search({key:' '+key+' '})
+  assert.equal(result.status,'found')
+  assert.equal(result.memories[0].id,fresh.id)
+  assert.match(tools.memory_search.output.render({},result)[0].text,/14d/)
+  assert.equal((await search({scope:'global'})).memories[0].recordValue,'30d')
+  assert.equal((await search({},b)).status,'missing')
+  assert.equal((await search({key:'release.rule'})).status,'missing')
+  assert.equal((await search({key:'billing.encryption'})).status,'missing')
+  assert.equal((await search({key:'ended'})).status,'missing')
+  assert.equal((await search({key:'future'})).status,'missing')
+  assert.equal((await search({key:'current'})).status,'found')
+  await assert.rejects(search({}, {agent:{session:{header:{}}}}),/current project/)
+  for (const invalid of ['', ' ', 2, 'x'.repeat(129)]) {
+    await assert.rejects(search({key:invalid}),/key/)
+    await assert.rejects(search({intent:'rules',key:invalid}),/key/)
+  }
+  await assert.rejects(search({scope:undefined}),/scope/)
+  await assert.rejects(search({query:'other'}),/fact/)
+  critical=true
+  assert.equal((await search({trigger:'automatic'})).status,'omitted')
+  assert.equal((await search({trigger:'explicit'})).status,'found')
+  const db=new DatabaseSync(databasePath)
+  try {
+    db.prepare('UPDATE dsh_memories SET archived_at=NULL WHERE id=?').run(first.id)
+    const conflict=await search()
+    assert.equal(conflict.status,'conflict')
+    assert.deepEqual(conflict.memories,[])
+    db.prepare("UPDATE dsh_memories SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").run(first.id)
+    assert.equal((await search()).status,'found')
+    db.prepare("UPDATE dsh_memories SET archived_at='2020-01-01T00:00:00.000Z' WHERE id=?").run(fresh.id)
+    assert.equal((await search()).status,'missing')
+  } finally {db.close()}
+  assert.equal(calls,before)
 })

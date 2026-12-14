@@ -485,8 +485,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       actual_strategy: 'actual strategy', strategy_tier: 'tier', candidates_label: 'candidates',
       not_observed: 'Not observed', shadow_simulated: 'Simulated by tier', task_selected: 'Selected by task',
       context_unverified: 'supports images, context capacity unverified', outcome: 'Outcome',
-      verdict_accept: 'Accept', verdict_rework: 'Needs rework', samples: 'samples', accepted: 'accepted',
-      accept_rate: 'accept rate', outcomes_by_task: 'Outcomes by task', view_timeline: 'Timeline',
+      verdict_accept: 'Accept', verdict_rework: 'Needs rework', samples: 'samples', effective_samples: 'Age-weighted samples', model_revision: 'Revision', accepted: 'accepted',
+      accept_rate: 'accept rate', outcomes_by_task: 'All owner verdicts by task',
+      feedback_quality: 'Verified feedback by task', feedback_scope: 'Latest 128 recommendations. Only completed executions with attributable verdicts count.',
+      feedback_ratio: 'Judged / recommended', feedback_interval: 'Acceptance · 95% Wilson interval', view_timeline: 'Timeline',
       decisions_title: 'Decisions', decisions_subtitle: 'Routing decisions with their execution evidence; observed calls are listed below.',
       loaded_scope: 'Loaded: {n} decisions', funnel_recommended: 'Recommended', funnel_launched: 'Launch evidence',
       funnel_responded: 'Response known', funnel_recommended_hint: 'of {n} loaded decisions',
@@ -566,8 +568,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       actual_strategy: '实际策略', strategy_tier: '档位', candidates_label: '候选',
       not_observed: '未观测到', shadow_simulated: '按档位模拟', task_selected: '按任务选模',
       context_unverified: '支持图像，上下文容量未验证', outcome: '结果',
-      verdict_accept: '接受', verdict_rework: '需返工', samples: '样本', accepted: '已接受',
-      accept_rate: '接受率', outcomes_by_task: '按任务结果', view_timeline: '时间线',
+      verdict_accept: '接受', verdict_rework: '需返工', samples: '样本', effective_samples: '时间加权样本数', model_revision: '模型版本', accepted: '已接受',
+      accept_rate: '接受率', outcomes_by_task: '全部用户评价（按任务）',
+      feedback_quality: '按任务核验反馈', feedback_scope: '最近 128 条推荐，仅统计执行完成且评价可归属的记录。',
+      feedback_ratio: '已核验评价 / 推荐', feedback_interval: '接受率 · 95% Wilson 区间', view_timeline: '时间线',
       decisions_title: '决策', decisions_subtitle: '模型路由决策及其执行证据；观测到的调用见下方列表。',
       loaded_scope: '已加载：{n} 条决策', funnel_recommended: '已推荐', funnel_launched: '启动证据',
       funnel_responded: '已知响应', funnel_recommended_hint: '共加载 {n} 条决策',
@@ -785,7 +789,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         if (!v2) return null
         if (v2.error) return h('div', null, 'V2 · ' + v2.error)
         const label = 'V2 ' + v2.mode + ' · ' + fmtPair(v2.route) + ' · ' + v2.profile.task + ' / ' + v2.profile.complexity
-        const header = ['col_model','score','quality','cost','latency','reliability','preference','coverage','samples','estimate_usd','timing']
+        const header = ['col_model','model_revision','score','quality','cost','latency','reliability','preference','coverage','samples','effective_samples','estimate_usd','timing']
         return disclosure(label, h('div', { style: { overflowX: 'auto' } },
           h('div', null, 'V1 · ' + fmtPair(v2.baseline) + '  |  V2 · ' + uiFmtMs(v2.elapsedMs)),
           v2.weights && h('div', null, t('v2_weights') + ' · '
@@ -795,9 +799,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             header.map(k => h('th', { key: k }, t(k))))),
           h('tbody', null, v2.ranking.map(r => h('tr', { key: fmtPair(r) },
             h('td', null, fmtPair(r) + (r.reasons.length ? ' (' + r.reasons.map(reason => t(rejectionReasons[reason] ?? 'reason_unknown')).join(', ') + ')' : '')),
+            h('td', {translate:'no'}, r.revision ?? '—'),
             [r.score, ...['quality','cost','latency','reliability','preference'].map(k => r.components[k])].map((v,i) =>
               h('td', { key: i }, v.toFixed(1))),
             h('td', { title: Object.entries(r.sources).map(([k,v]) => k + ': ' + v).join(', ') }, r.coverage + '%'), h('td', null, String(r.samples) + (r.learned ? ' ✓' : '')),
+            h('td', null, Number.isFinite(r.effectiveSamples) ? r.effectiveSamples.toFixed(2) : '—'),
             h('td', null, r.costUsd == null ? '—' : r.costUsd.toPrecision(3)), h('td', null, uiFmtMs(r.latencyMs))))))))
       }
 
@@ -1158,13 +1164,33 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         if (selected.length) params.set('kind', selected.join(','))
         if (cursors.length) params.set('before', cursors.at(-1))
         const query = params.toString()
+        const readRequest = useRef(null)
+        const writes = useRef(new Map())
+        const denied = useRef(false)
+        function cancelRequests() {
+          readRequest.current?.abort()
+          for (const request of writes.current.values()) request.abort()
+          writes.current.clear()
+        }
+        useEffect(() => cancelRequests, [])
+        function denyAccess() {
+          denied.current = true
+          cancelRequests()
+          setCursors([])
+          setSelected([])
+          setSelectedId(null)
+          setOutcome({})
+          setResult({owner:true})
+        }
         useEffect(() => {
+          if (denied.current) return
           const controller = new AbortController()
+          readRequest.current = controller
           async function load() {
             try {
               const res = await fetch('/model-routing/state?' + query, { signal: controller.signal })
               if (res.status === 401 || res.status === 403) {
-                if (!controller.signal.aborted) setResult({ error: t('owner_required'), query, revision, owner: true })
+                if (!controller.signal.aborted) denyAccess()
                 return
               }
               if (!res.ok) throw new Error('HTTP ' + res.status)
@@ -1181,10 +1207,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         }, [query, revision])
 
         const current = result?.query === query
-        const loading = !current || result.revision !== revision
-        const data = result?.data ?? null
+        const owner = result?.owner === true
+        const loading = !owner && (!current || result.revision !== revision)
+        const data = current ? result.data : null
         const error = current ? result.error : null
-        const owner = current && result.owner === true
         const stale = current && !owner && error != null && data != null
         const summary = data?.summary
         const rows = current ? data?.rows : null
@@ -1192,24 +1218,46 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const kinds = [...new Set([...Object.keys(byKind), ...selected])]
         const matches = selected.length ? selected.reduce((sum, kind) => sum + (byKind[kind] ?? 0), 0) : summary?.total
         function toggleKind(kind) {
+          setSelectedId(null)
           setCursors([])
           setSelected(prev => prev.includes(kind) ? prev.filter(k => k !== kind) : [...prev, kind])
         }
-        function refresh() { setCursors([]); setRevision(n => n + 1) }
+        function changePage(update) {
+          setSelectedId(null)
+          setCursors(update)
+        }
+        function refresh() {
+          if (cursors.length) setSelectedId(null)
+          if (denied.current) {
+            denied.current = false
+            setResult(null)
+          }
+          setCursors([])
+          setRevision(n => n + 1)
+        }
         async function recordOutcome(recommendationId, verdict) {
+          // Both controls can fire before React renders the disabled state.
+          if (denied.current || writes.current.has(recommendationId)) return
+          const controller = new AbortController()
+          writes.current.set(recommendationId,controller)
           setOutcome(o => ({ ...o, [recommendationId]: { status: 'pending', verdict } }))
           try {
             const res = await fetch('/model-routing/outcome', {
-              method: 'POST',
+              method: 'POST', signal:controller.signal,
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ recommendationId, verdict }),
             })
+            if (controller.signal.aborted) return
+            if (res.status === 401 || res.status === 403) { denyAccess(); return }
             if (!res.ok) throw new Error('HTTP ' + res.status)
             setOutcome(o => ({ ...o, [recommendationId]: { status: 'saved', verdict } }))
+            setRevision(n => n + 1)
           } catch (err) {
+            if (controller.signal.aborted) return
             setOutcome(o => ({ ...o, [recommendationId]: { status: 'failed', verdict, error: String(err?.message ?? err) } }))
+          } finally {
+            if (writes.current.get(recommendationId) === controller) writes.current.delete(recommendationId)
           }
-          setRevision(n => n + 1)
         }
 
         const decisions = data?.delegations ?? []
@@ -1261,16 +1309,16 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           uiSectionTitle(t('observed_calls'), h('span', { style: { fontSize: '12px', color: UI.text2 } },
             t('observed_filter_hint'))),
           (kinds.length > 1 || selected.length > 0) && h('div', { style: toolbar },
-            toggle(t('all'), !selected.length, () => { setSelected([]); setCursors([]) }, '__all__'),
+            toggle(t('all'), !selected.length, () => { setSelectedId(null); setSelected([]); setCursors([]) }, '__all__'),
             kinds.map(kind => toggle(kindLabel(kind) + ' ' + (byKind[kind] ?? 0), selected.includes(kind), () => toggleKind(kind), kind)),
-            hasFilter && uiBtn(t('clear_filters'), () => { setSelected([]); setCursors([]) })),
+            hasFilter && uiBtn(t('clear_filters'), () => { setSelectedId(null); setSelected([]); setCursors([]) })),
           rows && rows.length
             ? eventTable(rows, !sessionId, data?.policyId, data?.sessionTitles)
             : h('div', { style: { fontSize: '12px', color: UI.text2 } }, eventsEmpty ? t(eventsEmpty) : null),
           rows && h('small', null, uiInterp(t('showing'), { count: rows.length, total: matches })),
           (cursors.length > 0 || data?.nextCursor != null) && h('div', { style: toolbar },
-            uiBtn(t('newer'), () => setCursors(prev => prev.slice(0, -1)), { disabled: loading || !cursors.length }),
-            uiBtn(t('older'), () => setCursors(prev => [...prev, data.nextCursor]), { disabled: loading || data?.nextCursor == null })))
+            uiBtn(t('newer'), () => changePage(prev => prev.slice(0, -1)), { disabled: loading || !cursors.length }),
+            uiBtn(t('older'), () => changePage(prev => [...prev, data.nextCursor]), { disabled: loading || data?.nextCursor == null })))
 
         const body = h(React.Fragment, null,
           funnel,
@@ -1279,6 +1327,15 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           data?.learning?.length > 0 && disclosure(t('learning'), data.learning.map(r =>
             h('div', { key: JSON.stringify([r.endpoint, r.task, r.revision]) },
               r.endpoint + ' · ' + r.revision + ' · ' + r.task + ' · ' + t('accepted') + ' ' + r.accepted + '/' + r.samples))),
+          data?.feedbackCoverage?.length > 0 && disclosure(t('feedback_quality'),
+            h('div',{style:{display:'grid',gap:'10px',overflowWrap:'anywhere'}},
+              h('small',null,t('feedback_scope')),
+              data.feedbackCoverage.map(r=>h('div',{key:r.task},
+                h('strong',{translate:'no'},r.task),
+                h('div',null,t('feedback_ratio')+' · '+r.judged+' / '+r.recommended+' ('+Math.round(100*r.coverage)+'%)'),
+                h('div',null,t('effective_samples')+' · '+r.weight.toFixed(2)),
+                h('div',null,t('feedback_interval')+' · '+(r.wilson95
+                  ? Math.round(100*r.accepted/r.judged)+'% ['+r.wilson95.map(v=>(v*100).toFixed(1)+'%').join(' – ')+']' : '—')))))),
           outcomesSummary,
           observedBlock,
           data?.databasePath && h('small', { style: { overflowWrap: 'anywhere', opacity: .7 } },

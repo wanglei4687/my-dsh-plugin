@@ -201,10 +201,10 @@ test('cost request scoped to its own window with an independent refresh generati
   assert.match(clientSource, /const filterKey = JSON\.stringify\(\[status,windowKey,scope,sessionId\]\)/)
   // costRevision is the independent generation a user can bump (the metric
   // refresh button); the cost effect depends on [windowKey, t, costRevision,
-  // revision] so the outer Dashboard refresh also refreshes cost.
+  // revision, owner] so denial stops requests and retry refreshes cost.
   assert.match(clientSource, /const \[costRevision,setCostRevision\] = useState\(0\)/)
   assert.match(clientSource, /setCostRevision\(n => n\+1\)/)
-  assert.match(clientSource, /},\[windowKey,t,costRevision,revision\]\)/)
+  assert.match(clientSource, /},\[windowKey,t,costRevision,revision,owner\]\)/)
   // No run filter/selection token leaks into the cost effect deps.
   assert.doesNotMatch(clientSource, /},\[windowKey,t,costRevision,revision,status/)
   assert.doesNotMatch(clientSource, /},\[windowKey,t,costRevision,revision,scope/)
@@ -360,6 +360,10 @@ function behavioralRuntime(fetchImpl, { hidden = false } = {}) {
       },
     }
     function commit() {
+      for (const node of hostNodes(tree)) {
+        if (node.props.ref && typeof node.props.ref === 'object')
+          node.props.ref.current ??= { className: node.props.className }
+      }
       const effects = pending; pending = []
       for (const e of effects) hooks[e.index].cleanup?.()
       for (const e of effects) hooks[e.index].cleanup = e.fn()
@@ -394,6 +398,7 @@ function loadBehavioralClient(fetchImpl, env = {}) {
     console, URLSearchParams, URL, AbortController,
     fetch: fetchImpl,
     document: rt.document,
+    ResizeObserver: env.ResizeObserver,
     setTimeout: rt.setTimeout,
     clearTimeout: rt.clearTimeout,
   }
@@ -569,15 +574,234 @@ test('user data (span/routine names, model chips, trace ids) is marked translate
 })
 
 test('workflow panel renders localized agent usage and historical coverage without fetching details',()=>{
-  const total={tokens:120,calls:2,completed:1,tools:1,retries:0,legacyCalls:1,unpriced:1,
+  const total={failureWarnings:1,matchedSuccesses:2,tokens:120,calls:2,completed:1,tools:1,retries:0,legacyCalls:1,unpriced:1,
     durationMs:4000,costs:{'USD provider':0.1},signals:[{key:'maxTokens',level:'limit'}]}
   const agents=['lead','child'].map(sid=>({...total,sid,status:'completed',models:['example/model']}))
   for (const lang of ['en','zh']) {
     const labels=extractInlineDict(clientSource,lang)
     const tree=cx.workflowPanel({agents,total,truncated:true},()=>{},key=>labels[key])
     const text=JSON.stringify(tree)
-    for(const key of ['wf_title','wf_legacy','wf_partial','wf_limit','wf_child']) assert.ok(text.includes(labels[key]))
+    for(const key of ['wf_title','wf_legacy','wf_partial','wf_limit','wf_child','wf_failureLoop','wf_matchedSuccess']) assert.ok(text.includes(labels[key]))
     assert.match(text,/example\/model/)
     assert.match(text,/USD provider/)
+  }
+})
+
+test('live context panel distinguishes a partial preview from native pruning and unknown data', () => {
+  const render = value => JSON.stringify(cx.contextPanel(value,k=>k))
+  const base = {measuredAt:Date.now(),tokens:900,budget:1000}
+  const shadow = render({...base,mode:'shadow',action:'proposed',preview:{savings:123,candidates:2,partial:true}})
+  const fallback = render({...base,mode:'shadow',action:'no-gain',reserve:200,previewOnly:true})
+  assert.match(fallback,/ctx_reserve/)
+  assert.match(fallback,/ctx_fallback/)
+  assert.doesNotMatch(shadow,/ctx_fallback/)
+  assert.match(shadow,/ctx_savings/)
+  assert.match(shadow,/ctx_partial/)
+  assert.doesNotMatch(shadow,/ctx_count/)
+  const prune = render({...base,mode:'prune',action:'pruned',pruned:1})
+  assert.match(prune,/ctx_count/)
+  assert.doesNotMatch(prune,/ctx_savings/)
+  assert.match(render(null),/unknown/)
+})
+
+test('repeat metric labels lower bounds and hides missing or model-filtered counts',()=>{
+  const data={toolsIncluded:true,reliability:{repeatedToolErrors:3,repeatsPartial:true}}
+  for(const lang of ['en','zh']){
+    const labels=extractInlineDict(clientSource,lang)
+    const text=JSON.stringify(cx.repeatMetric(data,k=>labels[k]))
+    assert.ok(text.includes(labels.repeated_tool_errors))
+    assert.match(text,/≥ 3/)
+  }
+  assert.equal(cx.repeatMetric({...data,toolsIncluded:false}),null)
+  assert.equal(cx.repeatMetric({toolsIncluded:true,reliability:{}}),null)
+})
+
+test('trend panel hides filtered tools and preserves unknown time and partial coverage',()=>{
+  const data={toolsIncluded:true,toolTrend:{warnings:1,matched:0,unmatched:1,meanMs:null,partial:true,
+    buckets:[{start:1000,errors:0,ended:0}],causes:{}}}
+  const text=JSON.stringify(cx.trendPanel(data,k=>k))
+  assert.match(text,/trend_partial/)
+  assert.match(text,/trend_unmatched/)
+  assert.doesNotMatch(text,/NaN|0ms/)
+  assert.equal(cx.trendPanel({...data,toolsIncluded:false},k=>k),null)
+})
+
+test('Timeline separates partial measured reductions from preview and unknown recovery cost',()=>{
+  const value={mode:'shadow',action:'proposed',tokens:10,budget:11,preview:{savings:5,candidates:1},
+    accounting:{pairs:1,reductionTokens:-2,partial:true,pages:1,readTokens:null}}
+  const text=JSON.stringify(cx.contextPanel(value,k=>k))
+  for(const key of ['ctx_savings','ctx_reduction','ctx_pairs','ctx_incomplete','ctx_read_tokens','ctx_pages']) assert.ok(text.includes(key))
+  assert.match(text,/-2/)
+  assert.match(text,/—/)
+})
+
+function componentIn(tree, name) {
+  if (tree?.type?.name === name) return tree
+  for (const child of tree?.props?.children ?? []) {
+    const found = componentIn(child, name)
+    if (found) return found
+  }
+}
+
+function clickLabel(api, label) {
+  const button = findHost(api.tree, n => n.type === 'button' && textOf(n).join('') === label)
+  assert.ok(button, label)
+  button.props.onClick()
+}
+
+test('detail observes the loaded panel, closes on event denial and cancels its pending poll', async () => {
+  const requests = []
+  let resize, observed, disconnected = false, denied = 0
+  const client = loadBehavioralClient((url,{signal}) => {
+    const req = {...deferred(),signal}
+    requests.push(req)
+    return req.promise
+  }, {ResizeObserver:class {
+    constructor(fn) { resize = fn }
+    observe(el) { observed = el.className }
+    disconnect() { disconnected = true }
+  }})
+  const span = {spanId:'s',kind:'agent.run',status:'completed',attributes:{}}
+  const detail = client.rt.render(client.TraceDetail, {traceId:'t',t:k=>k,onDenied:()=>denied++})
+  requests[0].resolve(okJson({trace:{traceId:'t',status:'running'},spans:[span],events:[],more:true,nextCursor:'c'}))
+  await flush()
+  detail.render()
+  assert.equal(observed,'obsTraceDetail')
+  resize([{contentRect:{width:360}}])
+  componentIn(detail.tree,'TraceTaskTree').props.onOpenSpan(span)
+  detail.render()
+  assert.match(textOf(detail.tree).join(' '),/trace_back_to_tree/)
+  const drawer = componentIn(detail.tree,'TraceDrawer')
+  const panel = client.rt.render(drawer.type,drawer.props)
+  clickLabel(panel,'trace_view_events')
+  panel.render()
+  clickLabel(panel,'trace_events_load_more')
+  clickLabel(panel,'trace_events_load_more')
+  assert.equal(requests.length,2)
+  requests[1].resolve(httpErr(403))
+  await flush()
+  detail.render()
+  assert.equal(denied,1)
+  assert.equal(disconnected,true)
+  assert.equal(client.rt.timers.size,0)
+  assert.match(textOf(detail.tree).join(' '),/obs_owner_required/)
+  assert.equal(componentIn(detail.tree,'TraceDrawer'),undefined)
+  panel.unmount()
+  detail.unmount()
+})
+
+test('trace page denial discards selection and late costs until an explicit fresh read', async () => {
+  const requests = []
+  const client = loadBehavioralClient((url,{signal}) => {
+    const req = {...deferred(),url,signal}
+    requests.push(req)
+    return req.promise
+  })
+  const api = client.rt.render(client.TracesView,{t:k=>k,revision:0})
+  const first = requests.find(r=>r.url.includes('/traces?'))
+  const cost = requests.find(r=>r.url.includes('/overview?'))
+  first.resolve(okJson({traces:[{traceId:'old'}],more:true,nextCursor:'next'}))
+  await flush()
+  api.render()
+  const list = componentIn(api.tree,'TraceList')
+  list.props.onOpen('old')
+  list.props.onLoadMore()
+  list.props.onLoadMore()
+  assert.equal(requests.length,3)
+  requests[2].resolve(httpErr(401))
+  await flush()
+  api.render()
+  assert.equal(cost.signal.aborted,true)
+  cost.resolve(okJson({}))
+  await flush()
+  client.rt.document.dispatch('visibilitychange')
+  api.render()
+  assert.equal(requests.length,3)
+  clickLabel(api,'obs_retry')
+  api.render()
+  assert.equal(requests.length,5)
+  assert.equal(componentIn(api.tree,'TraceDetail'),undefined)
+  assert.doesNotMatch(JSON.stringify(api.tree),/"old"/)
+  requests.findLast(r=>r.url.includes('/traces?')).resolve(okJson({traces:[{traceId:'new'}]}))
+  await flush()
+  api.render()
+  assert.equal(componentIn(api.tree,'TraceList').props.list.traces[0].traceId,'new')
+  api.unmount()
+})
+
+test('cost refresh keeps authorized rows on 503 but rejects concurrent list success on 403', async () => {
+  const requests = []
+  const client = loadBehavioralClient(url => {
+    const req = {...deferred(),url}
+    requests.push(req)
+    return req.promise
+  })
+  const props = {t:k=>k,revision:0}
+  const api = client.rt.render(client.TracesView,props)
+  const settle = async (index, cost, id) => {
+    const batch = requests.slice(index)
+    batch.find(r=>r.url.includes('/overview?')).resolve(cost)
+    batch.find(r=>r.url.includes('/traces?')).resolve(okJson({traces:[{traceId:id}]}))
+    await flush()
+    api.render()
+  }
+  await settle(0,okJson({}),'first')
+  api.render({...props,revision:1})
+  await settle(2,httpErr(503),'second')
+  assert.equal(componentIn(api.tree,'TraceList').props.list.traces[0].traceId,'second')
+  assert.match(textOf(api.tree).join(' '),/obs_cost_stale/)
+  api.render({...props,revision:2})
+  await settle(4,httpErr(403),'third')
+  assert.match(textOf(api.tree).join(' '),/obs_owner_required/)
+  assert.equal(componentIn(api.tree,'TraceList'),undefined)
+  assert.equal(client.rt.timers.size,0)
+  api.unmount()
+})
+
+test('span opened by native button ignores IME Escape and focuses the remounted row on close', async () => {
+  const span = {spanId:'s1',kind:'agent.run',status:'completed',attributes:{}}
+  const client = loadBehavioralClient(async()=>okJson({
+    trace:{traceId:'t',status:'completed'},spans:[span],events:[]
+  }))
+  const detail = client.rt.render(client.TraceDetail,{traceId:'t',t:k=>k})
+  await flush()
+  detail.render()
+  const tree = componentIn(detail.tree,'TraceTaskTree')
+  const row = findHost(tree.type(tree.props),n=>n.type==='button' && n.props['data-trace-span']==='s1')
+  assert.ok(row)
+  row.props.onClick({stopPropagation(){}})
+  detail.render()
+  const escape = {key:'Escape',preventDefault(){},stopPropagation(){}}
+  client.rt.document.dispatch('keydown',{...escape,isComposing:true})
+  detail.render()
+  assert.ok(componentIn(detail.tree,'TraceDrawer'))
+  const panel = findHost(detail.tree,n=>n.props.className==='obsTraceDetail').props.ref.current
+  let focused = false
+  panel.querySelectorAll = () => [{dataset:{traceSpan:'s1'},focus(){focused=true}}]
+  client.rt.document.dispatch('keydown',escape)
+  detail.render()
+  assert.equal(componentIn(detail.tree,'TraceDrawer'),undefined)
+  assert.equal(focused,true)
+  detail.unmount()
+})
+
+test('overview separates aborted and unsettled attempts and preserves unknown coverage',()=>{
+  for(const lang of ['en','zh']){
+    const labels=extractInlineDict(clientSource,lang)
+    const render=reliability=>cx.overview({toolsIncluded:false,reliability},k=>labels[k])
+    function metric(node,label){
+      const children=node?.children ?? []
+      if(children[0]?.children?.[0]===label) return children[1].children[0]
+      for(const child of children){
+        const value=metric(child,label)
+        if(value!==undefined) return value
+      }
+    }
+    const tree=render({abortedAttempts:17,unsettledAttempts:0})
+    for(const [key,value] of [['aborted_attempts','17'],['unsettled_attempts','0']]){
+      assert.ok(labels[key])
+      assert.equal(metric(tree,labels[key]),value)
+      assert.equal(metric(render({}),labels[key]),'—')
+    }
   }
 })

@@ -252,3 +252,65 @@ test('prior work requires the same parent, work, task, locality and one confirme
   store.insert({...child,id:'y',sessionId:'two'})
   assert.equal(prior(),null)
 })
+
+test('feedback never borrows completion from another child, version or turn',async t=>{
+  const store=await (await fixture(t)).open()
+  const route={provider:'local',model:'a'}
+  let seq=0
+  for(const scenario of ['other-child','other-version','other-turn','late','two-children','ok']){
+    const add=(kind,fields={})=>store.insert({id:'e'+(++seq),time:new Date().toISOString(),
+      recommendationId:scenario,sessionId:'child',sessionVersion:1,turn:3,kind,...fields})
+    add('delegation-recommendation',{sessionId:'lead',task:'review',route})
+    const execution={executed:route,revision:'v1'}
+    const end={outcome:'completed'}
+    if(scenario==='late') add('delegation-turn',end)
+    add('delegation-executed',execution)
+    if(scenario==='two-children') add('delegation-executed',{...execution,sessionId:'other'})
+    if(scenario!=='late') add('delegation-turn',{...end,...({
+      'other-child':{sessionId:'other'},'other-version':{sessionVersion:2},'other-turn':{turn:4}
+    }[scenario]??{})})
+    add('delegation-outcome',{sessionId:'lead',verdict:'accepted'})
+    const facts=store.facts('lead',null,[route])
+    assert.equal(facts.previous.verdict,scenario==='ok'?'accepted':null,scenario)
+    assert.equal(facts.feedback['local/a']?.length??0,scenario==='ok'?1:0,scenario)
+  }
+})
+
+test('coverage requires completed execution before verdict and is scoped independently of page',async t=>{
+  const store=await (await fixture(t)).open()
+  let seq=0
+  const add=(kind,recommendationId,extra={},sessionId='parent')=>store.insert({
+    kind,id:'event-'+(++seq),sessionId,recommendationId,time:new Date().toISOString(),...extra})
+  const route={provider:'p',model:'m'}
+  for (const id of ['a','b']) add('delegation-recommendation',id,{route,task:'review'})
+  add('delegation-recommendation','c',{route,task:'review'},'other')
+  add('delegation-recommendation','blocked',{route:null,task:'review'})
+  add('delegation-outcome','a',{verdict:'accepted'})
+  add('delegation-executed','a',{executed:route,revision:'r',turn:1},'child')
+  add('delegation-turn','a',{turn:1,outcome:'completed'},'child')
+  const report=()=>store.state({sessionId:'parent',limit:1}).feedbackCoverage[0]
+  assert.deepEqual(report(),{task:'review',recommended:2,accepted:0,judged:0,weight:0,coverage:0,wilson95:null})
+  add('delegation-outcome','a',{verdict:'accepted'})
+  add('delegation-outcome','a',{verdict:'rework'})
+  assert.equal(report().coverage,0.5)
+  assert.equal(report().accepted,0)
+  assert.equal(report().wilson95[0],0)
+  assert.ok(report().weight>0.99)
+})
+
+test('review gates require recent, two-sided, reproducible evidence with separated intervals',async()=>{
+  const {acceptance,reviewReadiness,verdictWeight}=await import('../feedback.js')
+  const now=Date.parse('2026-06-01T00:00:00Z')
+  assert.equal(verdictWeight('2026-05-02T00:00:00Z',now),0.5)
+  assert.equal(verdictWeight('invalid',now),0)
+  assert.equal(verdictWeight('2026-06-02',now),0)
+  const quality={evidence:'bothObserved',changeCoverage:0.8,withHealth:acceptance(20,20),withoutHealth:acceptance(0,20)}
+  const weights={withHealth:20,withoutHealth:20}
+  assert.equal(reviewReadiness('review',quality,weights,0).status,'manualReview')
+  for(const [task,q,w,errors] of [
+    ['unknown',quality,weights,0],['review',quality,weights,1],
+    ['review',{...quality,changeCoverage:0.79},weights,0],
+    ['review',{...quality,withoutHealth:acceptance(19,20)},weights,0],
+    ['review',quality,{...weights,withHealth:19},0]
+  ]) assert.equal(reviewReadiness(task,q,w,errors).status,'keepShadow')
+})

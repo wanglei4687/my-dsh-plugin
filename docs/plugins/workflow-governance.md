@@ -1,5 +1,7 @@
 # Workflow governance
 
+Related architecture guide · [Failure handling and resumption](architecture.md#failure-handling-and-resumption)
+
 ## Inspect a run
 
 Call `workflow_status` with `{}` from the lead session. Check `available`, `truncated` and `limitedHistory` first. Compare workflow `signals` with `lead`, `activeChildren` and `childrenAtRisk`. If `inspectLoops` is true, inspect the repeated calls before retrying. If `pauseDelegation` is true, review the exhausted budget before launching more children. A `checkpoint` suggestion still requires a separate save operation.
@@ -9,7 +11,18 @@ Open Observability → Sessions and select the lead session. The first unfiltere
 - Attempts include interrupted model attempts. Completed responses, retry starts, selection calls, valid recommendations, dispatch requests, actual child sessions and messages are separate counts. Messages alone cannot prove agent reuse.
 - Total tokens include cached input. The latest and peak input estimates add input, cache reads and cache writes. Unknown usage and unpriced calls remain visible. Costs use the captured model charge or the configured dated price, grouped by currency and source. USD limits compare known USD model charges only. Auxiliary routing charges remain in the existing overview.
 - A workflow is bounded to 65 sessions and 20,000 relevant spans. Treat truncated reports as lower bounds. Older captures lack retry and repeat signals. Stale open turns without a recent event for five minutes are marked incomplete. Long silent calls may be undercounted. Peak concurrency uses child turn intervals.
-- Three consecutive calls with identical tool names and serialized arguments trigger inspection. The detector excludes waiting and polling tools and arguments over 64 KiB. It resets each turn. Only a count is stored. Repeats may be legitimate.
+- Three consecutive calls with identical tool names and serialized arguments trigger inspection. The detector excludes waiting and polling tools and arguments over 64 KiB. It resets each turn. The general repeat detector stores a count. Repeats may be legitimate.
+
+### Repeated failure warnings
+
+Two ordered, non-overlapping calls with the same tool, serialized arguments and known failure category in one session version and turn raise a `failureLoop` inspection signal. Calls can span steps. The workflow panel and `workflow_status` expose two counts.
+
+- `failureWarnings` counts unresolved warning groups in currently open turns. A positive count sets `inspectLoops`. Review the failing operation before continuing. No call is cancelled or retried automatically.
+- `matchedSuccesses` counts retained groups followed by an explicit non-error tool result with the same arguments. An unrelated success cannot clear a warning. A change of known cause supersedes the old warning. Ambiguous overlaps or evictions expire the affected group. Closing a turn retires its live warnings. None of these events count as a success.
+
+A matching success establishes that the tool returned without an error. It cannot prove host retry intent, command exit status or completion of the overall task. For writes, verify the actual side effect before considering another attempt. The independent three-call signal can also set `inspectLoops`.
+
+The detector retains up to 128 pending operations and 128 failed signatures per live session in memory. It excludes the same polling tools as the general detector. Missing, ambiguous, out-of-order or evicted evidence can reduce coverage. Local span metadata marks the second failure with `warningStart` and links the group and matching success by sequence. [Overview](observability.md#tool-failures-over-time) uses that marker to exclude partial timelines from duration estimates. Neither arguments nor their hashes are written. The trace wire format is unchanged.
 
 ## Configure Observability
 
@@ -35,6 +48,12 @@ execution:
 ```
 
 Warnings start at 75%, critical signals at 90% and limit signals at 100%. Context has its own thresholds. It reads only the calling session and direct children. The agent receives aggregate signals without session IDs, prompts or tool arguments. Check for incomplete coverage before acting. A limit suggests pausing further delegation. The lead remains responsible for decisions. No automatic cancellation, compaction, billing cap or agent replacement is installed.
+
+## Compression and workflow progress
+
+A workflow checkpoint records lead progress across conversations. A [native compression checkpoint](architecture.md#native-compression-architecture) would replace a selected region inside one conversation. Keep their revisions, permissions and recovery paths separate. Neither checkpoint proves task completion.
+
+If a future engine reports an uncertain commit, stop additional compression and reconcile the owning session before retrying. Preserve the work ID and outstanding checks. Never replay an expired plan handle in a resumed conversation. Missing telemetry alone cannot authorize either a retry or a Memory write.
 
 ## Resume a task
 

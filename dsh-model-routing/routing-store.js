@@ -1,3 +1,4 @@
+import { acceptance, verdictWeight } from './feedback.js'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { chmod, link, mkdir, mkdtemp, open, rm } from 'node:fs/promises'
@@ -156,15 +157,36 @@ function taskOutcomes(db, sessionId) {
     [task, { samples: bucket.samples, accepted: bucket.accepted, acceptRate: bucket.samples ? bucket.accepted / bucket.samples : 0 }]))
 }
 
-function evidenceQueries(db) {
-  const executed = db.prepare(`SELECT DISTINCT json_extract(payload,'$.executed.provider') AS provider,
-    json_extract(payload,'$.executed.model') AS model, json_extract(payload,'$.revision') AS revision
-    FROM routing_events WHERE kind='delegation-executed' AND recommendation_id=? AND seq<?`)
-  const complete = db.prepare("SELECT json_extract(payload,'$.outcome') AS status FROM routing_events WHERE kind='delegation-turn' AND recommendation_id=? AND seq<? ORDER BY seq DESC LIMIT 1")
-  return { executed, complete }
+export function evidenceQueries(db) {
+  // SQLite takes the bare turn column from the row with the largest seq
+  // in each group. Two groups already prove attribution is ambiguous.
+  const executions = db.prepare(`SELECT session_id AS child,
+    json_extract(payload,'$.sessionVersion') AS version,
+    json_extract(payload,'$.executed.provider') AS provider,
+    json_extract(payload,'$.executed.model') AS model, json_extract(payload,'$.revision') AS revision,
+    json_extract(payload,'$.turn') AS turn, MAX(seq) AS lastSeq
+    FROM routing_events WHERE kind='delegation-executed' AND recommendation_id=? AND seq<?
+    GROUP BY child,version,provider,model,revision LIMIT 2`)
+  const complete = db.prepare(`SELECT seq,session_id AS child,json_extract(payload,'$.sessionVersion') AS version,
+    json_extract(payload,'$.turn') AS turn,json_extract(payload,'$.outcome') AS status
+    FROM routing_events WHERE kind='delegation-turn' AND recommendation_id=? AND seq<? ORDER BY seq DESC LIMIT 1`)
+  return (id,cutoff) => {
+    const rows = executions.all(id,cutoff)
+    if (!rows.length) return {reason:'missingExecution'}
+    if (rows.length !== 1) return {reason:'ambiguousExecution'}
+    const { child,version,provider,model,revision,turn,lastSeq } = rows[0]
+    if (!child || !provider || !model) return {reason:'missingExecution'}
+    const endpoint = {provider,model,revision}
+    const end = complete.get(id,cutoff)
+    if (!end || end.seq <= lastSeq || end.status !== 'completed') return {endpoint,reason:'incomplete'}
+    if (end.child !== child || end.version !== version || (turn != null && turn !== end.turn)) {
+      return {endpoint,reason:'mismatchedCompletion'}
+    }
+    return {endpoint}
+  }
 }
 
-function recentFeedback(db, executed, complete, sessionId) {
+function recentFeedback(db, evidence, sessionId) {
   const feedback = Object.create(null)
   const scope = sessionId ? ' AND session_id=?' : ''
   const outcomes = db.prepare("SELECT seq,recommendation_id AS id,time,payload FROM routing_events WHERE kind='delegation-outcome'" +
@@ -175,12 +197,12 @@ function recentFeedback(db, executed, complete, sessionId) {
   for (const o of outcomes) {
     if (seen.has(o.id)) continue
     seen.add(o.id)
-    const attempts = executed.all(o.id, o.seq)
-    if (attempts.length !== 1 || complete.get(o.id, o.seq)?.status !== 'completed') continue
+    const {endpoint,reason} = evidence(o.id,o.seq)
+    if (reason) continue
     const r = rec.get(o.id)
     if (!r) continue
     const task = r.task
-    const {provider,model,revision} = attempts[0]
+    const {provider,model,revision} = endpoint
     const bucket = feedback[provider + '/' + model] ??= []
     const at = Date.parse(o.time), verdict = JSON.parse(o.payload).verdict
     if (Number.isFinite(at) && ['accepted','rework'].includes(verdict)) bucket.push({ task, revision, at, verdict })
@@ -212,8 +234,8 @@ function routingFacts(db, sessionId, project, pool) {
     }
     stats.latencyMs = stats.timed ? stats.duration / stats.timed : null
   }
-  const { executed, complete } = evidenceQueries(db)
-  const feedback = recentFeedback(db, executed, complete)
+  const evidence = evidenceQueries(db)
+  const feedback = recentFeedback(db, evidence)
   let previous = null
   if (sessionId) {
     const latest = db.prepare(`SELECT payload,recommendation_id AS id FROM routing_events WHERE session_id=?
@@ -221,20 +243,47 @@ function routingFacts(db, sessionId, project, pool) {
     if (latest) {
       const r = JSON.parse(latest.payload)
       if ((r.v2?.profile?.project ?? null) === (project ?? null)) {
-        const attempts = executed.all(latest.id, Number.MAX_SAFE_INTEGER)
+        const {endpoint} = evidence(latest.id, Number.MAX_SAFE_INTEGER)
         const verdict = db.prepare("SELECT seq,payload FROM routing_events WHERE kind='delegation-outcome' AND recommendation_id=? ORDER BY seq DESC LIMIT 1").get(latest.id)
         previous = { task: r.v2?.profile?.task ?? r.task, route: r.route,
-          executed: attempts.length === 1 ? attempts[0] : null,
-          verdict: verdict && attempts.length === 1 && executed.all(latest.id, verdict.seq).length === 1 && complete.get(latest.id, verdict.seq)?.status === 'completed' ? JSON.parse(verdict.payload).verdict : null }
+          executed: endpoint ?? null,
+          verdict: verdict && endpoint && !evidence(latest.id, verdict.seq).reason ? JSON.parse(verdict.payload).verdict : null }
       }
     }
   }
   return { endpoints, feedback, previous }
 }
 
+// Denominator includes recommendations without executions or verdicts. Keep
+// the diagnostic independent of the paginated event list and legacy raw totals.
+function feedbackCoverage(db,sessionId,halfLifeDays) {
+  const recent = db.prepare(`SELECT recommendation_id AS id,
+    coalesce(json_extract(payload,'$.v2.profile.task'),json_extract(payload,'$.task')) AS task
+    FROM routing_events WHERE kind='delegation-recommendation' AND recommendation_id IS NOT NULL
+      AND json_extract(payload,'$.route.model') IS NOT NULL
+      ${sessionId ? 'AND session_id=?' : ''} ORDER BY seq DESC LIMIT 128`).all(...(sessionId?[sessionId]:[]))
+  const last = db.prepare(`SELECT seq,time,json_extract(payload,'$.verdict') AS verdict FROM routing_events
+    WHERE recommendation_id=? AND kind='delegation-outcome' ORDER BY seq DESC LIMIT 1`)
+  const evidence = evidenceQueries(db)
+  const groups = new Map(), now = Date.now()
+  for (const {id,task} of recent) {
+    const name = task ?? 'unknown'
+    const row = groups.get(name) ?? {task:name,recommended:0,judged:0,accepted:0,weight:0}
+    groups.set(name,row)
+    row.recommended++
+    const outcome = last.get(id)
+    if (!outcome || !['accepted','rework'].includes(outcome.verdict) || evidence(id,outcome.seq).reason) continue
+    row.judged++
+    if (outcome.verdict === 'accepted') row.accepted++
+    row.weight += verdictWeight(outcome.time,now,halfLifeDays)
+  }
+  return [...groups.values()].map(row=>({...row,coverage:row.judged/row.recommended,
+    wilson95:acceptance(row.accepted,row.judged).wilson95}))
+}
+
 function learningSummary(db, sessionId) {
-  const { executed, complete } = evidenceQueries(db)
-  const feedback = recentFeedback(db, executed, complete, sessionId)
+  const evidence = evidenceQueries(db)
+  const feedback = recentFeedback(db, evidence, sessionId)
   const rows = new Map()
   for (const [endpoint, samples] of Object.entries(feedback)) {
     for (const sample of samples) {
@@ -385,7 +434,7 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
         const found = recommendation.get(id)
         return found?.parent ? { sessionId: found.parent, recommendationId: id } : null
       },
-      state({ sessionId, kinds = [], limit = 200, before } = {}) {
+      state({ sessionId, kinds = [], limit = 200, before, halfLifeDays = 30 } = {}) {
         const params = sessionId ? [sessionId] : []
         const conditions = sessionId ? ['session_id = ?'] : []
         const where = () => conditions.length ? ' WHERE ' + conditions.join(' AND ') : ''
@@ -407,6 +456,7 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
           const hasMore = page.length > limit
           if (hasMore) page.pop()
           return { summary, rows: page.map(r => { const row = JSON.parse(r.payload); delete row.replay; return row }), nextCursor: hasMore ? page.at(-1).seq : null,
+            feedbackCoverage:feedbackCoverage(db,sessionId,halfLifeDays),
             learning: learningSummary(db, sessionId), delegations: delegations(db, sessionId), taskOutcomes: taskOutcomes(db, sessionId) }
         })
       },

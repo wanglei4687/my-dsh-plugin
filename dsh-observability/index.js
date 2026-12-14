@@ -128,11 +128,55 @@ function projected(block, mode) {
   for (const k of ['turns','steps','llmMs','toolMs']) if (Number.isFinite(raw[k])) summary[k] = raw[k]
   return summary
 }
+// A live estimate is independent of historical trace ingestion. Never copy the
+// raw snapshot, which can contain sequence numbers and future private fields.
+function liveContext(ctx, {sid, version, model}) {
+  if (!sid || model) return null
+  try {
+    const session = ctx.sessions.get(sid)
+    if (!session || (version != null && version !== session.header.version)) return null
+    const value = ctx.get('context')?.inspect?.(session,{accounting:true})
+    if (value?.then) { Promise.resolve(value).catch(() => {}); return null }
+    if (!value) return null
+    const { measuredAt, tokens, budget, mode, action, pruned, proposal } = value
+    const count = n => Number.isSafeInteger(n) && n >= 0
+    if (![measuredAt,tokens,budget,pruned].every(count) || !budget || !measuredAt || measuredAt > Date.now() ||
+        !['observe','shadow','prune'].includes(mode) ||
+        !['none','proposed','no-gain','unavailable','turn-unverified','blocked','pruned','unchanged','error'].includes(action)) return null
+    const summary = { measuredAt, tokens, budget, mode, action, pruned }
+    const usage = value.accounting
+    if (count(usage?.pairs) && usage.pairs <= 32 && typeof usage.partial === 'boolean' &&
+        count(usage.pages) && (usage.readTokens === null || count(usage.readTokens)) &&
+        (usage.pairs ? Number.isSafeInteger(usage.reductionTokens) : usage.reductionTokens === null)) {
+      summary.accounting = { pairs:usage.pairs, partial:usage.partial, reductionTokens:usage.reductionTokens,
+        pages:usage.pages, readTokens:usage.readTokens }
+    }
+    if (count(value.reserve) && count(value.window) && value.window - value.reserve === budget)
+      summary.reserve = value.reserve
+    if (mode === 'shadow' && value.fallback === 'no-scoped-adapter') summary.previewOnly = true
+    if (mode === 'shadow' && ['proposed','no-gain'].includes(action) &&
+        count(proposal?.estimatedSavings) && typeof proposal.partial === 'boolean' &&
+        Array.isArray(proposal.candidates) && proposal.candidates.length <= 32) {
+      summary.preview = { savings: proposal.estimatedSavings, candidates: proposal.candidates.length, partial: proposal.partial }
+    }
+    return summary
+  } catch { return null }
+}
+
 export function apply(ctx, raw = {}) {
   if (raw.enabled === false) return
   const traceConfig = traceSettings(raw.workflowTrace)
   const execution = executionSettings(raw.execution)
   const config = settings(raw, ctx.baseUrl), writer = createWriter({ ...config, execution, trace:traceConfig })
+  if (typeof ctx.provide === 'function') ctx.effect(() => ctx.provide('observabilityHealth', {
+    async snapshot({provider,model,windowMinutes=60}={}) {
+      if (!identifier(provider) || !identifier(model,true) || !Number.isInteger(windowMinutes) ||
+          windowMinutes < 1 || windowMinutes > 1440) return null
+      const to=Date.now()
+      try { return await writer.query({view:'health',provider,model,from:to-windowMinutes*60000,to}) }
+      catch { return null }
+    }
+  }), 'observability: recent provider health')
   if (execution.enabled) {
     async function inspect(sid) {
       if (!identifier(sid)) return null
@@ -277,6 +321,7 @@ export function apply(ctx, raw = {}) {
               }
               for (const c of result.children ?? []) if (c.sid) ids.add(c.sid)
               result.sessionTitles = await sessionTitles([...ids])
+              if (options.sid && !options.model) result.liveContext = liveContext(ctx,options)
             }
             return reply(200,result)
           } catch { return reply(503,{error:'History temporarily unavailable'}) }

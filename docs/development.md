@@ -22,6 +22,10 @@ Identify an observable failure and preserve its original assertion. Check the pu
 
 ```sh
 verify=.dsh/skills/dsh-plugin-dev/scripts/verify.mjs
+node "$verify" context
+node "$verify" airtable
+node "$verify" openrouter
+node "$verify" docs
 node "$verify" memory
 node "$verify" routing
 node "$verify" observability
@@ -34,22 +38,44 @@ node "$verify" release
 | Scope | Coverage | Additional checks when relevant |
 | --- | --- | --- |
 | Single plugin | Its own tests, including clients | Confirm the defect fails on the old behavior and passes after the fix |
+| `docs` | Handbook, root README, AGENTS, project skill and Context README. Check local inline links, heading anchors, JSON examples, fences and whitespace | Review commands, external references and rendered diagrams separately |
 | `ui` | Client and shared kit tests | Exercise the actual Desktop panel below |
-| `all` | Three suites, shared UI, E1 when present | Inspect skipped cases and untracked dependencies |
+| `all` | All six source suites, shared UI, E1 when present | Inspect skipped cases and untracked dependencies |
 | `sdk` | Installed macOS validators, checkout modules, synthetic services | Verify actual profile activation and permissions separately |
-| `release` | All tests, isolated package matrix and SDK | Record remaining live checks before release |
+| `release` | The `all` scope, six isolated packages, documentation and SDK | Record remaining live checks before release |
+
+Run `DSH_EXPECTED_VERSION=0.3.0-rc.2 node "$verify" release` to require the [RC2 baseline](plugins/implementation.md#verification-and-rollback). The SDK scope includes Desktop profile compatibility, schema and owner/guest validation, both Context probes, Memory approval and Observability smoke. Use `DSH_APP` for an alternate installation. Memory evaluations, future native engine probes and live Desktop interaction remain separate.
 
 The helper also checks staged and unstaged whitespace. Inspect newly added files separately. For a machine without the macOS SDK, run `all` and the isolated matrix independently. Report SDK coverage as unavailable.
 
 ```sh
 node scripts/release-matrix.mjs
 node dsh-memory/eval/eval-bilingual.mjs
+node --test dsh-memory/eval/compare-recall.test.mjs
+node dsh-memory/eval/compare-recall.mjs
+node dsh-memory/eval/challenge-recall.mjs --sweep
+node dsh-memory/eval/fact-recall.mjs
 node --test experiments/e1/test/*.test.mjs
 ```
 
-The [matrix](../scripts/release-matrix.mjs) copies plugin sources into separate temporary directories, supplies the native dependency for Memory, runs tests and inspects npm pack metadata. Pass one of `memory`, `routing` or `observability` to narrow it. The combined lifecycle test requires siblings and runs in the repository suite. Confirm it passes there. A package dry run cannot establish that Desktop loaded a package.
+The [matrix](../scripts/release-matrix.mjs) tests each copied plugin without siblings and checks npm pack metadata. It supplies Memory's native dependency and links the installed OpenRouter host packages `@deepseek-ai/dsh-tools` and `@deepseek-ai/dsh-credentials` from dsh-openrouter/node_modules. Narrow it with a plugin scope name. The Context V2 envelope case is excluded in isolation and the Observability lifecycle case skips there. Confirm both pass in the repository. A dry run cannot prove Desktop activation.
 
-The bilingual evaluation uses deterministic embeddings. The [E1 experiments](../experiments/e1/README.md) compare optional retrieval treatments offline. Neither result establishes live provider quality. Measure real-provider changes with approved synthetic queries, recorded model revision, dimensions, latency and per-case failures. Keep optional ranking and inference experiments separate from runtime defaults.
+The recall scripts above use deterministic embeddings. The [hard-query diagnostic](plugins/memory.md#hard-queries-and-request-latency) also supports an explicit local Ollama run. Run the [paired local comparison](plugins/memory.md#compare-retrieval-channels) separately to measure the installed Ollama model. The [E1 experiments](../experiments/e1/README.md) compare optional retrieval treatments offline. Neither result establishes live provider quality. Measure real-provider changes with approved synthetic queries, recorded model revision, dimensions, latency and per-case failures. Keep optional ranking and inference experiments separate from runtime defaults.
+
+## Native compression verification
+
+The existing Context commands check the observer, preview and retained tool results. The [native engine work packages](plugins/native-compression-engine.md#work-packages-and-interfaces) name future fixtures. Do not report them as executed by the release helper.
+
+1. Use a disposable RC2 preset with synthetic sessions. Record the service instance resolved by the agent, manual command and overflow path. Verify exactly one owner before any candidate mutation.
+2. Reproduce the [stock cancellation race](plugins/native-compression-engine.md#decision-and-evidence) in a separate negative-control probe. Record the ordered surface at cancellation and after reopen. A passing reproduction confirms the stock defect and exits with a capability report; do not add a permanently failing expected-failure test to `release`. Mark candidate-only commit boundaries blocked during N0. The later candidate suite must assert zero replacements for every pre-commit cancellation without relaxing that assertion for stock.
+3. Test the candidate against the [E01–E18 matrix](plugins/native-compression-engine.md#acceptance-matrix). Use the live session store flush for a store-owned session on both automatic and manual paths before reporting `Durable`. Compare protected sources, ordered visible references and the next adapter input independently. Test interrupted cross-process reopen separately from an orderly close. Exercise unauthorized direct tool and service callers, not only UI denial. Before user-facing manual activation, run the manual gate's E01, E03, E11, E16 and E18 cases with an owner action in a disposable Desktop profile.
+4. Record blocked, failed, skipped and passed cases per preset and route in the [register](plugins/implementation.md#native-engine-progress). Disable new actions before rollback. Preserve recovery access and reconcile uncertain operations before changing ownership.
+
+## Record verification evidence
+
+For each run, record the date, source commit and whether the tree was dirty, the exact command and scope, Node and Desktop/SDK versions, relevant fixture or model identity, passed/failed/skipped counts and remaining host checks. When two same-day runs share a commit but have different local changes, also record a time, diff identifier or explicit earlier/later relationship. Keep source, isolated-package, SDK and live Desktop results in separate fields. Do not add counts from overlapping scopes.
+
+Treat a dated run as an immutable historical record. Add a new entry for a rerun and update the current status summary separately. For documentation-only edits, check local file targets and heading anchors, parse structured examples, inspect changed commands and run `git diff --check -- docs`. Execute a documented command when its behavior is part of the change; otherwise label it unverified rather than inferring success from a valid link.
 
 ## Verify integration
 
@@ -64,7 +90,7 @@ The [SDK smoke check](../.dsh/skills/dsh-plugin-dev/scripts/sdk-smoke.mjs) uses 
 
 For a visible tab with HTTP 404, identify the failing request and check that the active profile resolves to the intended package. Inspect the earliest initialization error before changing client URLs. Memory registers tools before routes. An output schema declaring both `type` and `oneOf` on one node can prevent all routes from mounting. Put `type` on each branch and rerun the SDK check. A 403 requires checking access. Never disable the owner gate.
 
-Use a disposable Desktop profile when testing changes. Keep [shared UI helpers](../scripts/ui/shared-ui-kit.js) and the three embedded copies in sync. Test English and Chinese at panel widths 360, 768, 900 and 1120 px, including a narrow panel in a wide window.
+Use a disposable Desktop profile when testing changes. Keep [shared UI helpers](../scripts/ui/shared-ui-kit.js) and the four embedded copies in sync. Test English and Chinese at panel widths 360, 768, 900 and 1120 px, including a narrow panel in a wide window.
 
 | Scenario | Expected observation |
 | --- | --- |

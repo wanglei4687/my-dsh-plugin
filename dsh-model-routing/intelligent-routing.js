@@ -185,7 +185,7 @@ export async function refine(profile, req, opts, getKey, signal, send = fetch) {
 function scorePool(pool, req, profile, facts, opts, now, pins) {
   const started = performance.now()
   const prior = facts.previous
-  const escalate = opts.escalation && prior?.task === profile.task && prior.verdict === 'rework'
+  const escalate = opts.escalation && prior?.executed?.provider && prior.executed.model && prior.task === profile.task && prior.verdict === 'rework'
   const complexity = escalate && profile.complexity !== 'expert' ? 'high' : profile.complexity
   const [baseFloor, ...defaults] = levels[complexity]
   const mix = opts.weights?.[complexity] ? dimensions.map(d => opts.weights[complexity][d]) : defaults
@@ -241,9 +241,9 @@ function scorePool(pool, req, profile, facts, opts, now, pins) {
     if (observed.failureAt != null && now - observed.failureAt < (opts.cooldownMs ?? 60000)) reasons.push('cooldown')
     if (!pinned && tiers.indexOf(route.tier) < tiers.indexOf(taskTiers.get(profile.task) ?? extraFloors[profile.task] ?? 'frontier')) reasons.push('tier')
     if (!pinned && quality < threshold) reasons.push('quality')
-    if (!pinned && escalate && same(route, prior.executed)) reasons.push('rework-escalation')
+    if (!pinned && escalate && same(route, prior.executed) && version === (prior.executed.revision ?? 'default')) reasons.push('rework-escalation')
     return { ...pair(route), revision: version, score, components, pinned, coverage, sources, reasons, costUsd,
-      samples: samples.length, learned: !!learned, latencyMs: observed.latencyMs ?? null, calls: observed.calls ?? 0 }
+      samples: samples.length, effectiveSamples: effective, learned: !!learned, latencyMs: observed.latencyMs ?? null, calls: observed.calls ?? 0 }
   })
   rows.sort((a,b) => Number(!!a.reasons.length) - Number(!!b.reasons.length) || Number(b.pinned) - Number(a.pinned) || b.score - a.score)
   const winner = rows.find(r => !r.reasons.length)

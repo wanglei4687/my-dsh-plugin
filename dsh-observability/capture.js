@@ -1,3 +1,4 @@
+import { safeCode, reasonOf } from './reliability.js'
 // Only objects constructed here may cross the writer boundary.
 import { createHash, randomUUID } from 'node:crypto'
 
@@ -9,10 +10,15 @@ export function identifier(value, model = false) {
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : undefined
 const routeTag = /^\[route-([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})\](?:\s|$)/i
 const turnStates = new Set(['completed', 'aborted', 'interrupted', 'error', 'max-tokens', 'blocked', 'forked'])
-const knownFailures = new Set(['UNKNOWN', 'RATE_LIMIT', 'RATE_LIMITED', 'TIMEOUT', 'AUTHENTICATION',
-  'NETWORK', 'INVALID_REQUEST', 'CONTEXT_LENGTH_EXCEEDED', 'SERVER_ERROR', 'TOOL_ACTIVATION_FAILED'])
 function failure(facts) {
-  const code = knownFailures.has(facts?.code) ? facts.code : 'other'
+  let code = safeCode(facts?.code)
+  // Older adapters expose a subtype only in an error receipt. Match narrowly
+  // in memory, without forwarding the receipt or parsing arbitrary payloads.
+  const message = typeof facts?.message === 'string' ? facts.message.slice(0,1024) : ''
+  if (code === 'SERVER' && message.startsWith('upstream stream ended before a completion event;'))
+    code = 'STREAM_INTERRUPTED'
+  if (code === 'RATE_LIMIT' && /^429:\s*\{/.test(message) && /"type"\s*:\s*"engine_overloaded_error"/.test(message))
+    code = 'ENGINE_OVERLOADED'
   const status = count(facts?.status)
   return { code, httpStatus: status >= 400 && status <= 599 ? status : undefined }
 }
@@ -97,6 +103,56 @@ function settle(data, type, live, requested) {
     requested, reported, usage, cost, failure: failureInfo }
 }
 
+// Compare signatures only in memory. A terminal result must precede the
+// next start. An overlapping call cannot be the retry of a pending one.
+function trackFailures(s,e,id,signature,patch) {
+  if (!s.calls || s.trackedTurn !== e.data.turn || e.seq <= s.toolSeq) return
+  s.toolSeq = e.seq
+  if (e.type === 'tool/call') {
+    if (!signature) return
+    if (s.calls.size >= 128) {
+      patch.expiredRuns = [...s.failures.values()].filter(run => run.count >= 2).map(run => run.first)
+      s.calls.clear()
+      s.failures.clear()
+    }
+    const overlap = [...s.calls.values()].some(call => call.signature === signature)
+    if (overlap) {
+      const run = s.failures.get(signature)
+      if (run?.count >= 2) patch.expiredRuns = [run.first]
+      s.failures.delete(signature)
+      for (const call of s.calls.values()) if (call.signature === signature) call.overlap = true
+    }
+    s.calls.set(id,{signature,overlap})
+    return
+  }
+  const pending = s.calls.get(id)
+  s.calls.delete(id)
+  if (!pending || pending.overlap) return
+  const key = pending.signature
+  const prior = s.failures.get(key)
+  s.failures.delete(key)
+  const failed = patch.status === 'error'
+  const reason = reasonOf(patch.failure ?? pending.failure)
+  if (failed && reason !== 'unknown') {
+    if (prior?.count >= 2 && prior.reason !== reason) patch.supersededRun = prior.first
+    const run = prior?.reason === reason ? prior : {first:e.seq,count:0,reason}
+    run.count++
+    if (s.failures.size >= 128) {
+      const [oldest, expired] = s.failures.entries().next().value
+      if (expired.count >= 2) patch.expiredRuns = [expired.first]
+      s.failures.delete(oldest)
+    }
+    s.failures.set(key,run)
+    if (run.count >= 2) {
+      patch.failureRun = run.first
+      patch.warningStart = run.count === 2
+    }
+  } else if (!failed && e.data.message?.isError === false && !pending.failure && prior?.count >= 2) {
+    patch.failureRun = prior.first
+    patch.matchedSuccess = true
+  } else if (prior?.count >= 2) patch.expiredRuns = [prior.first]
+}
+
 export function createCapture(emit, counters, execution = true) {
   const states = new WeakMap()
   function state(session) {
@@ -125,11 +181,13 @@ export function createCapture(emit, counters, execution = true) {
         kind = 'turn'
         id = String(turn)
         if (e.type === 'turn/start') {
+          if (execution) { s.calls=new Map(); s.failures=new Map(); s.toolSeq=e.seq; s.trackedTurn=turn; s.version=session.header.version }
           s.turn = turn; s.step = undefined; s.lastCall = undefined; s.repeat = 0
           patch = { start: e.time }
         } else {
           const reason = d.reason?.kind
           patch = { end: e.time, status: turnStates.has(reason) ? reason : 'unknown' }
+          s.calls = s.failures = undefined
           s.turn = s.step = s.live = undefined
         }
         break
@@ -166,15 +224,19 @@ export function createCapture(emit, counters, execution = true) {
         // A completed tool result never overrides the richer state the tool hook
         // recorded (zero hits / ok), so only errors are asserted here.
         // Compare only in memory. Neither the arguments nor their digest is persisted.
-        if (execution && e.type === 'tool/call') {
-          const signature = typeof d.arguments === 'string' && d.arguments.length <= 65536 &&
+        let signature
+        if (execution && e.type === 'tool/call' && (s.toolSeq == null || e.seq > s.toolSeq)) {
+          signature = identifier(d.name) && typeof d.arguments === 'string' && d.arguments.length <= 65536 &&
             !['wait_agent','job_output','list_agents'].includes(d.name)
             ? createHash('sha256').update(d.name + '\0' + d.arguments).digest('hex') : null
           s.repeat = signature && signature === s.lastCall ? s.repeat + 1 : 1
           s.lastCall = signature
         }
         patch = e.type === 'tool/call' ? { start: e.time, tool: identifier(d.name), call, ...(s.repeat >= 3 ? {repeat:s.repeat} : {}) }
-          : { end: e.time, call, ...(d.message?.isError ? { status: 'error' } : {}) }
+          : { end: e.time, call, ...(d.message?.isError || d.error ? { status: 'error' } : {}),
+              ...(d.error?.code ? { failure: failure(d.error) } : {}) }
+        if (execution && s.version === session.header.version && turn != null && step != null && e.surfaceOp?.op !== 'replace')
+          trackFailures(s,e,id,signature,patch)
         break
       }
       case 'subagent/descriptor':
@@ -203,7 +265,7 @@ export function createCapture(emit, counters, execution = true) {
   }
   function tool(exec, result) {
     const session = exec.agent?.session
-    if (!session || !['memory_search', 'select_subagent_model'].includes(exec.name)) return
+    if (!session || exec.parent || !identifier(exec.name) || (!result.isError && !['memory_search', 'select_subagent_model'].includes(exec.name))) return
     const call = identifier(exec.callId)
     if (!call) return
     const v = result.isError ? undefined : result.value, s = state(session)
@@ -211,7 +273,7 @@ export function createCapture(emit, counters, execution = true) {
     if (result.isError) {
       // Only the stable error code crosses the boundary; message/content stay out.
       patch.status = 'error'
-      patch.failure = failure({ code: result.error?.info?.code })
+      patch.failure = failure({ code: result.error?.info?.code ?? result.error?.code })
     } else if (exec.name === 'memory_search') {
       patch.hits = Array.isArray(v?.memories) ? v.memories.length : undefined
       patch.mode = ['semantic','hybrid','keyword'].includes(v?.mode) ? v.mode : undefined
@@ -231,6 +293,8 @@ export function createCapture(emit, counters, execution = true) {
       }
     }
     const id = [s.turn, s.step, call].join(':')
+    const pending = s.calls?.get(id)
+    if (pending && result.isError) pending.failure = patch.failure
     send(session, { source: 'tools/result', seq: id, time: Date.now(), turn: s.turn, step: s.step,
       kind: 'tool', id, patch })
   }

@@ -126,6 +126,9 @@ export const inject = ['mcpManager', 'systemPrompt', 'tools']
 export function apply(ctx, rawConfig) {
   const config = normalizeConfig(rawConfig)
 
+  // A host-owned namespace may point at a different endpoint. Leave its
+  // credentials, result projection and prompt guidance to its owner.
+  if (ctx.mcpManager.list?.().some(s => s.name === SERVER_NAME && s.configured === true)) return
   ctx.on('tools/post-execute', projectAirtableStructuredResult)
 
   const serverEntry = config.tokenCredential !== undefined

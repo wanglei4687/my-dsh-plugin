@@ -466,6 +466,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       wf_maxCostUsd: "USD budget",
       wf_costCoverage: "USD coverage",
       wf_repeatedCall: "Repeated tool arguments",
+      wf_failureLoop: "Repeated failure warnings",
+      wf_matchedSuccess: "Later matching successes",
       wf_limit: "Limit reached",
       wf_warning: "Warning",
       wf_critical: "Critical",
@@ -482,6 +484,41 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       ui_zero_hits: 'zero hits', ui_recall_error: 'recall error', ui_calls: 'Related calls',
       ui_child: 'child session', ui_verdict: 'Verdict', ui_unknown: 'unknown',
       ui_recommendation: 'Recommendation', ui_call: 'call',
+      'ctx_title': 'Latest live context estimate',
+      'ctx_reserve': 'Output reserve',
+      'ctx_fallback': 'Preview only. This host cannot safely apply selected changes.',
+      "trend_title": "Tool failures over time",
+      "trend_matched": "Matched successes / warnings",
+      "trend_unmatched": "Without matched success",
+      "trend_missing": "Success without warning in range",
+      "trend_mean": "Mean time to matched success",
+      "trend_hint": "From repeated failure warning to matching success in this range. Retry intent is unknown.",
+      "trend_partial": "Partial coverage. Warning group limit reached.",
+      "trend_disabled": "Warning tracking is disabled. Recovery times are unavailable.",
+      "ctx_reduction": "Host reduction (tokens)",
+      "ctx_pairs": "Measured pairs",
+      "ctx_read_tokens": "Recovery tokens",
+      "ctx_pages": "Pages read",
+      "ctx_accounting_hint": "Visible replacements and pages read in this session instance. Local estimates only.",
+      "ctx_incomplete": "Partial replacement coverage",
+      'ctx_input': 'Input / budget',
+      'ctx_savings': 'Estimated reduction',
+      'ctx_candidates': 'Candidates',
+      'ctx_count': 'Pruned results',
+      'ctx_observe': 'Observe',
+      'ctx_shadow': 'Preview',
+      'ctx_prune': 'Native pruning',
+      'ctx_none': 'No action',
+      'ctx_proposed': 'Proposed',
+      'ctx_no-gain': 'No gain',
+      'ctx_unavailable': 'Unavailable',
+      'ctx_turn-unverified': 'Turn unverified',
+      'ctx_blocked': 'Repeat blocked',
+      'ctx_pruned': 'Pruned',
+      'ctx_unchanged': 'Unchanged',
+      'ctx_error': 'Failed',
+      'ctx_partial': 'Partial preview',
+      reliability: 'Reliability', failed_attempts: 'Failed attempts', aborted_attempts: 'Aborted attempts', unsettled_attempts: 'Unsettled attempts', recovered_steps: 'Recovered / affected steps', failed_tools: 'Errors / ended tools', pending_tools: 'Tools without end', repeated_tool_errors: 'Repeated tool errors',
       overview: 'Overview', sessions: 'Sessions', capture_status: 'Capture status',
       refresh: 'Refresh', updated_at: 'Updated at {time}',
       time: 'Time', range_24h: '24 hours', range_7d: '7 days', range_30d: '30 days',
@@ -696,6 +733,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       wf_maxCostUsd: "美元预算",
       wf_costCoverage: "美元计价覆盖",
       wf_repeatedCall: "工具参数重复",
+      wf_failureLoop: "重复失败预警",
+      wf_matchedSuccess: "后续同参数成功",
       wf_limit: "达到上限",
       wf_warning: "预警",
       wf_critical: "接近上限",
@@ -712,6 +751,41 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       ui_zero_hits: '零命中', ui_recall_error: '召回错误', ui_calls: '相关调用',
       ui_child: '子会话', ui_verdict: '评价', ui_unknown: '未知',
       ui_recommendation: '推荐', ui_call: '调用',
+      'ctx_title': '最近一次实时上下文估算',
+      'ctx_reserve': '输出预留',
+      'ctx_fallback': '仅预览。当前宿主无法安全地只裁剪选中的内容。',
+      "trend_title": "工具错误趋势",
+      "trend_matched": "匹配成功数 / 预警数",
+      "trend_unmatched": "未匹配成功的预警",
+      "trend_missing": "区间内缺少预警的成功记录",
+      "trend_mean": "到匹配成功的平均耗时",
+      "trend_hint": "统计区间内重复失败预警到同参数成功的耗时，无法确认重试意图。",
+      "trend_partial": "预警分组已达上限，仅覆盖部分记录。",
+      "trend_disabled": "预警跟踪已关闭，无法统计恢复耗时。",
+      "ctx_reduction": "宿主替换减少的 Token",
+      "ctx_pairs": "已计量的替换对数",
+      "ctx_read_tokens": "回读 Token",
+      "ctx_pages": "回读页次",
+      "ctx_accounting_hint": "统计当前可见替换和本次会话实例的回读页次，仅为本地估算。",
+      "ctx_incomplete": "仅覆盖部分替换记录",
+      'ctx_input': '输入 / 预算',
+      'ctx_savings': '预计节省 Token',
+      'ctx_candidates': '候选结果',
+      'ctx_count': '已裁剪结果',
+      'ctx_observe': '观察',
+      'ctx_shadow': '预览',
+      'ctx_prune': '原生裁剪',
+      'ctx_none': '未操作',
+      'ctx_proposed': '已生成方案',
+      'ctx_no-gain': '无收益',
+      'ctx_unavailable': '不可用',
+      'ctx_turn-unverified': '轮次未确认',
+      'ctx_blocked': '已阻止重复执行',
+      'ctx_pruned': '已裁剪',
+      'ctx_unchanged': '无变化',
+      'ctx_error': '失败',
+      'ctx_partial': '部分预览',
+      reliability: '可靠性', failed_attempts: '模型失败次数', aborted_attempts: '已取消的模型请求', unsettled_attempts: '无最终消息的模型请求', recovered_steps: '已恢复 / 受影响步骤', failed_tools: '错误 / 已结束工具调用', pending_tools: '缺少结束记录的工具', repeated_tool_errors: '重复工具错误',
       overview: '概览', sessions: '会话', capture_status: '采集状态',
       refresh: '刷新', updated_at: '更新于 {time}',
       time: '时间', range_24h: '24 小时', range_7d: '7 天', range_30d: '30 天',
@@ -910,6 +984,36 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           h('td',{style:uiTableNum},uiFmtMs(stats?.p95)),
           h('td',{style:uiTableNum},uiFmtNum(stats?.samples))))))
     }
+    function repeatMetric(data,t) {
+      const r=data.reliability
+      if (!data.toolsIncluded || r?.repeatedToolErrors == null) return null
+      return uiMetric(t('repeated_tool_errors'),(r.repeatsPartial?'≥ ':'')+uiFmtNum(r.repeatedToolErrors))
+    }
+
+    function trendPanel(data,t) {
+      const trend = data.toolTrend
+      if (!data.toolsIncluded || !trend) return null
+      return h('details',{style:{marginTop:'10px',overflowWrap:'anywhere'}},
+        h('summary',{style:{cursor:'pointer'}},t('trend_title')),
+        h('p',null,t('failed_tools')),
+        trend.buckets.map(b=>h('div',{key:b.start,style:{display:'flex',gap:'8px',flexWrap:'wrap',alignItems:'center',marginBottom:'6px'}},
+          h('span',{style:{flex:'1 1 150px'}},uiFmtDate(b.start)),
+          h('span',{style:{width:'90px',height:'6px',background:UI.surface},'aria-hidden':true},
+            h('span',{style:{display:'block',height:'100%',background:UI.fail,width:(b.ended ? b.errors*100/b.ended : 0)+'%'}})),
+          h('span',null,b.errors+' / '+b.ended+' · '+(b.ended ? (b.errors*100/b.ended).toFixed(1)+'%' : '—')),
+          b.errors > 0 && h('small',{style:{flexBasis:'100%',color:UI.text2}},
+            Object.entries(b.causes).map(([cause,count])=>cause+' '+count).join(' · ')))),
+        trend.tracking === false ? h('p',null,t('trend_disabled')) : h(React.Fragment,null,
+        h('p',null,t('trend_hint')),
+        trend.partial && h('p',{style:{color:UI.warn}},t('trend_partial')),
+        row(uiMetric(t('trend_matched'),trend.matched+' / '+trend.warnings),
+          uiMetric(t('trend_unmatched'),uiFmtNum(trend.unmatched)),
+          uiMetric(t('trend_mean'),uiFmtMs(trend.meanMs))),
+        trend.missingStart > 0 && h('p',null,t('trend_missing')+' · '+trend.missingStart),
+        Object.entries(trend.causes).map(([cause,g])=>h('div',{key:cause},
+          cause+' · '+t('trend_matched')+' '+g.matched+' / '+g.warnings+' · '+t('trend_mean')+' '+uiFmtMs(g.meanMs)))))
+    }
+
     function overview(data, t) {
       const turns = data.turns ?? {}, tokens = data.tokens ?? {}
       const bySource = new Map()
@@ -944,6 +1048,18 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             uiMetric(t('incomplete'),uiFmtNum(turns.incomplete)),
             uiMetric(t('other_finals'),uiFmtNum(turns.other)),
             uiMetric(t('error_rate'),data.errorRate == null ? '—' : (data.errorRate*100).toFixed(1)+'%',{color:errorColor}))),
+        data.reliability && card(uiSectionTitle(t('reliability')),
+          row(uiMetric(t('failed_attempts'),uiFmtNum(data.reliability.failedAttempts)),
+            uiMetric(t('aborted_attempts'),uiFmtNum(data.reliability.abortedAttempts)),
+            uiMetric(t('unsettled_attempts'),uiFmtNum(data.reliability.unsettledAttempts)),
+            uiMetric(t('recovered_steps'),data.reliability.recoveredSteps+' / '+data.reliability.affectedSteps),
+            data.toolsIncluded && uiMetric(t('failed_tools'),data.reliability.toolErrors+' / '+data.reliability.toolEnded),
+            repeatMetric(data,t),
+            data.toolsIncluded && uiMetric(t('pending_tools'),uiFmtNum(data.reliability.toolOpen))),
+          trendPanel(data,t),
+          ...[data.reliability.modelReasons,data.reliability.toolReasons].map((reasons,i)=>
+            reasons && Object.keys(reasons).length ? h('div',{key:i,style:{overflowWrap:'anywhere'}},
+              t(i ? 'failed_tools' : 'failed_attempts')+' · '+Object.entries(reasons).map(([k,v])=>k+' '+v).join(' · ')) : null)),
         card(uiSectionTitle(t('card_latency')),
           latencyTable(t,[
             [t('turn'),{p50:data.turnP50,p95:data.turnP95,samples:data.turnSamples}],
@@ -1029,6 +1145,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             metric('wf_read',a.cacheRead),metric('wf_write',a.cacheWrite),metric('wf_missing',a.missingUsage)].join(' · ')),
           h('div',null,costs && costs+' · ',metric('wf_unpriced',a.unpriced)),
           a.context != null && h('div',null,metric('wf_context',a.context)+' · '+metric('wf_peak',a.peakContext)),
+          (a.failureWarnings > 0 || a.matchedSuccesses > 0) && h('div',null,
+            metric('wf_failureLoop',a.failureWarnings)+' · '+metric('wf_matchedSuccess',a.matchedSuccesses)),
           a.peakRepeat >= 3 && h('div',null,metric('wf_repeatedCall',a.peakRepeat)),
           a.signals.length > 0 && h('strong',null,labels(a)))
       }
@@ -1046,6 +1164,26 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             h('span',{translate:'no'},a.models.join(', ') || '—'),' · ',stateText(a.status,t),' · ',
             metric('wf_tokens',a.tokens),a.signals.length ? ' · '+labels(a) : ''),
           summary(a),i > 0 && uiBtn(t('open_this_session'),()=>open(a.sid,null)))))
+    }
+    function contextPanel(value,t) {
+      if (!value) return h('small',null,t('ctx_title')+' · '+t('unknown'))
+      const { measuredAt, tokens, budget, mode, action, pruned, preview } = value
+      return card(uiSectionTitle(t('ctx_title')),
+        h('small',null,[uiFmtDate(measuredAt),t('ctx_'+mode),t('ctx_'+action)].join(' · ')),
+        value.previewOnly && h('small',{style:{color:UI.warn}},t('ctx_fallback')),
+        row(uiMetric(t('ctx_input'),uiFmtNum(tokens)+' / '+uiFmtNum(budget)),
+          value.reserve != null && uiMetric(t('ctx_reserve'),uiFmtNum(value.reserve)),
+          preview && uiMetric(t('ctx_candidates'),uiFmtNum(preview.candidates)),
+          preview && uiMetric(t('ctx_savings'),uiFmtNum(preview.savings)),
+          mode === 'prune' && action === 'pruned' && uiMetric(t('ctx_count'),uiFmtNum(pruned))),
+        preview?.partial && h('small',null,t('ctx_partial')),
+        value.accounting && h('div',null,
+          row(uiMetric(t('ctx_reduction'),uiFmtNum(value.accounting.reductionTokens)),
+            uiMetric(t('ctx_pairs'),uiFmtNum(value.accounting.pairs)),
+            uiMetric(t('ctx_read_tokens'),uiFmtNum(value.accounting.readTokens)),
+            uiMetric(t('ctx_pages'),uiFmtNum(value.accounting.pages))),
+          h('small',null,t('ctx_accounting_hint')),
+          value.accounting.partial && h('small',{style:{display:'block',color:UI.warn}},t('ctx_incomplete'))))
     }
     function timeline(data, open, t) {
       if (!data.rows.length) return uiEmpty(t('no_observations'))
@@ -1591,16 +1729,19 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       return h('div',{
         key:span.spanId,
         className:'obsTraceRow'+(props.selected ? ' obsTraceSelected' : '')+(props.glow ? ' obsTraceGlow' : ''),
-        onClick:e => { e.stopPropagation(); props.onOpen(span) },
         style:{display:'flex',alignItems:'center',gap:'7px',padding:'5px 8px',paddingLeft:'6px',
           borderRadius:'6px',fontSize:'12.5px',minWidth:0,cursor:'pointer',
           borderLeft:span.status === 'failed' ? '2px solid '+UI.fail : '2px solid transparent'},
       },
-        props.toggle ? h('span',{role:'button',tabIndex:0,'aria-label':t('trace_toggle_children'),
+        props.toggle ? h('button',{type:'button','aria-expanded':props.open,'aria-label':t('trace_toggle_children'),
           onClick:e => { e.stopPropagation(); props.toggle() },
-          style:{width:'14px',flex:'none',textAlign:'center',color:UI.text2,
+          style:{width:'36px',minHeight:'36px',background:'transparent',border:0,flex:'none',textAlign:'center',color:UI.text2,
             fontSize:'12px',cursor:'pointer'}},props.open ? '▾' : '▸')
           : h('span',{style:{width:'14px',flex:'none'}}),
+        h('button',{type:'button','data-trace-span':span.spanId,'aria-expanded':!!props.selected,
+          onClick:e => { e.stopPropagation(); props.onOpen(span) },
+          style:{display:'flex',alignItems:'center',flex:1,minWidth:0,minHeight:'36px',gap:'7px',
+            font:'inherit',color:'inherit',background:'transparent',padding:0,border:0,cursor:'pointer'}},
         traceIcon(span.kind),
         h('span',{title:traceSpanName(span,t),translate:'no',
           style:{fontWeight:isRun ? 500 : 400,
@@ -1612,7 +1753,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         span.kind === 'review.result' && a.verdict ? traceVerdictBadge(a.verdict,t) : null,
         facts.length ? h('span',{style:{marginLeft:'auto',display:'inline-flex',
           alignItems:'center',gap:'8px',color:UI.text2,fontSize:'12px',
-          fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}},...facts) : null)
+          fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}},...facts) : null))
     }
     // Task skeleton: subagent.run owns the synthetic execution subtrees; every
     // routing/memory/tool/model/review span is attached to its nearest run.
@@ -1862,6 +2003,31 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const [drawerId,setDrawerId] = useState(null)
       const [glow,setGlow] = useState(false)
       const [tick,setTick] = useState(0)
+      const previousSpan = useRef(null)
+      useEffect(() => {
+        const id = previousSpan.current
+        previousSpan.current = drawerId
+        if (!id || drawerId || owner || !containerRef.current) return
+        // The narrow inspector replaces the tree, so the original DOM node
+        // no longer exists. Match the remounted button without CSS interpolation.
+        const panel = containerRef.current
+        const trigger = Array.from(panel.querySelectorAll('[data-trace-span]'))
+          .find(button => button.dataset.traceSpan === id)
+        ;(trigger ?? panel).focus()
+      },[drawerId,owner])
+      const detailDenied = useRef(false)
+      const denyDetail = () => {
+        detailDenied.current = true
+        setOwner(true)
+        setError(t('obs_owner_required'))
+        setData(null)
+        setDrawerId(null)
+        setGroupOpen(new Set())
+        setLowOpen(new Set())
+        setTreeOpen({})
+        setGlow(false)
+        props.onDenied?.()
+      }
       // U7: measure the actual detail container (ResizeObserver, not window
       // width). Below the inspector breakpoint the tree is long, so a span
       // inspector stacked at its bottom would be offscreen; we switch to a
@@ -1869,6 +2035,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const [narrow,setNarrow] = useState(false)
       const containerRef = useRef(null)
       useEffect(() => {
+        if (!data || owner) return undefined
         const el = containerRef.current
         if (!el || typeof ResizeObserver === 'undefined') return undefined
         const ro = new ResizeObserver(entries => {
@@ -1877,8 +2044,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         })
         ro.observe(el)
         return () => ro.disconnect()
-      },[])
+      },[!!data,owner])
       useEffect(() => {
+        if (owner) return undefined
+        detailDenied.current = false
         let disposed = false
         let timer = 0
         const ac = new AbortController()
@@ -1886,29 +2055,15 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           if (obsHidden()) return
           const [err, detail] = await get('/observability/trace?traceId='+encodeURIComponent(traceId)+'&limit=100',
             ac.signal).then(d => [null,d], e => [e,null])
-          if (disposed) return
+          if (disposed || detailDenied.current) return
           if (err) {
             if (obsOwnerRequired(err)) {
-              setOwner(true)
-              setError(t('obs_owner_required'))
-              // Full denial (U1): a 401/403 must render the denial BEFORE any run
-              // header/detail, and must drop the cached run detail, selected span,
-              // event pages and any expanded tree/group state so no metadata, copy
-              // or trace tree survives. A fresh authorized retry refetches from
-              // scratch; late responses are already invalidated by the abort below.
-              setData(null)
-              setDrawerId(null)
-              setGroupOpen(new Set())
-              setLowOpen(new Set())
-              setTreeOpen({})
-              setGlow(false)
+              denyDetail()
               return
             }
-            setOwner(false)
             setError(err.message === 'HTTP 404' ? t('trace_not_found') : err.message)
             return
           }
-          setOwner(false)
           setError(null)
           setData({key:traceId,detail})
           const running = detail?.trace?.status === 'running'
@@ -1921,7 +2076,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         load()
         return () => { disposed = true; ac.abort(); clearTimeout(timer) }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      },[traceId,revision,tick])
+      },[traceId,revision,tick,owner])
       useEffect(() => {
         setDrawerId(null); setMode('tasks'); setData(null); setError(null); setGlow(false); setOwner(false)
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1995,14 +2150,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                 color:(mode === 'runtime' ? UI.accent : UI.text2),
                 borderColor:(mode === 'runtime' ? UI.accent : UI.borderStrong)}},t('trace_view_runtime')))),
         !data ? (owner ? uiErrorBox(error) : error ? uiErrorBox(t('load_failed')+' · '+error) : uiLoading(t('loading'))) : h('div',{
-          className:'obsTraceDetail',ref:containerRef,style:{minWidth:0}},
+          className:'obsTraceDetail',tabIndex:-1,ref:containerRef,style:{minWidth:0}},
           narrow && drawerSpan
             // U7: below the breakpoint the tree can be very long, so a span
             // inspector stacked at its bottom would be offscreen. Replace the
             // tree with the inspector and offer an explicit "Back to tree".
             ? h('div',{style:{display:'grid',gap:'8px',minWidth:0}},
                 uiBtn(t('trace_back_to_tree'),() => setDrawerId(null),{style:{justifySelf:'start'}}),
-                h(TraceDrawer,{span:drawerSpan,t,events,more:detail.more,nextCursor:detail.nextCursor,
+                h(TraceDrawer,{key:drawerSpan.spanId,onDenied:denyDetail,span:drawerSpan,t,events,more:detail.more,nextCursor:detail.nextCursor,
                   traceId,onClose:() => setDrawerId(null)}))
             : h('div',{className:'obsTraceDetailGrid'+(drawerSpan?' obsTraceDetailHasInspector':''),style:{minWidth:0}},
           h('div',{style:{display:'grid',gap:'6px',minWidth:0}},
@@ -2019,7 +2174,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
               : h(TraceTaskTree,{spans,t,onOpenSpan:s => setDrawerId(s.spanId),
                   selectedId:drawerId,groupOpen,lowOpen,glowId,
                   onToggleGroup:toggleOf(setGroupOpen),onToggleLow:toggleOf(setLowOpen)})),
-          drawerSpan ? h(TraceDrawer,{span:drawerSpan,t,events,more:detail.more,nextCursor:detail.nextCursor,
+          drawerSpan ? h(TraceDrawer,{key:drawerSpan.spanId,onDenied:denyDetail,span:drawerSpan,t,events,more:detail.more,nextCursor:detail.nextCursor,
             traceId,onClose:() => setDrawerId(null)}) : null)))
     }
     // 300px sticky drawer, opened by a span row; Esc / ✕ / row-outside click close it.
@@ -2032,6 +2187,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const [eventCursor,setEventCursor] = useState(nextCursor ?? null)
       const [loadingEvents,setLoadingEvents] = useState(false)
       const [eventsError,setEventsError] = useState('')
+      const pageRequest = useRef(null)
+      useEffect(() => () => pageRequest.current?.abort(),[])
       const headingRef = useRef(null)
       useEffect(() => {
         // U7: focus the inspector heading on open so keyboard/screen-reader users
@@ -2041,10 +2198,15 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       },[])
       const spanEvents = [...(events ?? []),...extraEvents].filter(e => e.spanId === span.spanId)
       const loadMoreEvents = async () => {
-        if (loadingEvents || !moreEvents || !eventCursor || !traceId) return
+        if (pageRequest.current || loadingEvents || !moreEvents || !eventCursor || !traceId) return
+        const ac = new AbortController()
+        pageRequest.current = ac
         setLoadingEvents(true); setEventsError('')
-        const [err, page] = await get('/observability/trace?traceId='+encodeURIComponent(traceId)+'&limit=100&cursor='+encodeURIComponent(eventCursor))
+        const [err, page] = await get('/observability/trace?traceId='+encodeURIComponent(traceId)+'&limit=100&cursor='+encodeURIComponent(eventCursor),ac.signal)
           .then(d => [null,d], e => [e,null])
+        if (ac.signal.aborted) return
+        pageRequest.current = null
+        if (err && obsOwnerRequired(err)) { props.onDenied(); return }
         if (err) { setEventsError(err.message); setLoadingEvents(false); return }
         const moreList = Array.isArray(page.events) ? page.events : []
         setExtraEvents(prev => [...prev,...moreList])
@@ -2123,6 +2285,20 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const [tick,setTick] = useState(0)
       const loadedMoreRef = useRef(false)
       const loadMoreCtrl = useRef(null)
+      // A denial from any trace request invalidates the entire view. Block
+      // sibling responses immediately, before React runs effect cleanup.
+      const denied = useRef(false)
+      const denyView = () => {
+        denied.current = true
+        loadMoreCtrl.current?.abort()
+        setOwner(true)
+        setList({key:'',filter:'',traces:[],more:false,cursor:null,disabled:false,error:null})
+        setSelected(null)
+        setFacts({})
+        setCost(null)
+        setMoreError('')
+        setMoreLoading(false)
+      }
       // U7: stable focus-restore target (the filter row, never unmounted by a
       // selection change) so drawer close returns focus here instead of racing
       // the selection-clear cleanup against a now-removed opener row.
@@ -2138,23 +2314,21 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       // Run status, run cursor, selection, scope, revision and list reloads
       // never reach this effect, so they cannot change or zero the cost.
       useEffect(() => {
+        if (owner) return undefined
         let disposed = false
         const ac = new AbortController()
         const load = async () => {
           const [err, data] = await get('/observability/overview?'+obsCostQuery(windowKey), ac.signal)
             .then(d => [null,d], e => [e,null])
-          if (disposed) return
-          // Cost owns its own timestamp and NEVER touches the `owner` gate: a
-          // failed cost fetch must not block run navigation. Success records the
-          // fetch time as the sample time (loadedAt). Failure keeps the SAME
-          // window's previous value and flags it stale — the failure time is
-          // never used as a sample time.
+          if (disposed || denied.current) return
+          // Only transient errors may retain the previous cost sample.
           if (err) {
+            if (obsOwnerRequired(err)) { denyView(); return }
             setCost(prev => ({
               key: windowKey,
               data: prev?.key === windowKey ? prev.data : null,
               at: prev?.key === windowKey ? prev.at : null,
-              error: obsOwnerRequired(err) ? t('obs_owner_required') : err.message,
+              error: err.message,
               stale: true,
             }))
             return
@@ -2164,8 +2338,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         load()
         return () => { disposed = true; ac.abort() }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      },[windowKey,t,costRevision,revision])
+      },[windowKey,t,costRevision,revision,owner])
       useEffect(() => {
+        if (owner) return undefined
         let disposed = false
         let timer = 0
         const ac = new AbortController()
@@ -2173,6 +2348,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         // resets its transient state so a stale page-2 can never append into
         // this new list, and the button is not left stuck in "loading".
         loadMoreCtrl.current?.abort()
+        loadMoreCtrl.current = null
         loadedMoreRef.current = false
         setMoreLoading(false)
         setMoreError('')
@@ -2180,19 +2356,17 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           if (obsHidden()) return
           const [err, page] = await get('/observability/traces?'+traceListQuery(status,windowKey,scope,sessionId),
             ac.signal).then(d => [null,d], e => [e,null])
-          if (disposed || loadedMoreRef.current) return
+          if (disposed || denied.current) return
+          if (err && obsOwnerRequired(err)) { denyView(); return }
+          if (loadedMoreRef.current) return
           if (err) {
-            const ownerReq = obsOwnerRequired(err)
-            const disabled = !ownerReq && /HTTP 404$/.test(err.message)
-            setOwner(ownerReq)
+            const disabled = /HTTP 404$/.test(err.message)
             setList(prev => obsTraceListError(prev, {
               key: listKey, filter: filterKey,
-              error: ownerReq ? t('obs_owner_required') : (disabled ? null : err.message),
-              owner: ownerReq, disabled,
+              error: disabled ? null : err.message, disabled,
             }))
             return
           }
-          setOwner(false)
           const traces = Array.isArray(page.traces) ? page.traces : []
           setList({key:listKey,filter:filterKey,traces,more:page.more === true,
             cursor:typeof page.nextCursor === 'string' ? page.nextCursor : null,disabled:false,error:null})
@@ -2205,7 +2379,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         load()
         return () => { disposed = true; ac.abort(); clearTimeout(timer); loadMoreCtrl.current?.abort() }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      },[listKey,tick])
+      },[listKey,tick,owner])
       // U6: when the tab becomes visible again, bump the refresh generation so a
       // hidden-skipped load is retried immediately (mirrors TraceDetail's tick).
       // If the user already loaded extra pages, do NOT refetch: a reload would
@@ -2223,11 +2397,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       // by a detail fetch. Opening a run's detail still merges facts on demand
       // via mergeFacts below.
       const mergeFacts = useCallback((traceId,detail) => {
-        if (!traceId || !detail) return
+        if (denied.current || !traceId || !detail) return
         setFacts(prev => ({...prev,[traceId]:{...traceDeriveFacts(detail),updatedMs:detail?.trace?.updatedMs}}))
       },[])
       const loadMore = async () => {
-        if (moreLoading || !list.more || !list.cursor) return
+        if (denied.current || loadMoreCtrl.current || moreLoading || !list.more || !list.cursor) return
         // Capture the exact filter identity and page start this request is for.
         const key = list.key
         const cursor = list.cursor
@@ -2240,7 +2414,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           ac.signal).then(d => [null,d], e => [e,null])
         // Aborted by a filter change or unmount: drop the response entirely.
         if (ac.signal.aborted) return
-        if (err) { if (obsOwnerRequired(err)) setOwner(true); setMoreError(err.message); setMoreLoading(false); return }
+        loadMoreCtrl.current = null
+        if (err) {
+          if (obsOwnerRequired(err)) { denyView(); return }
+          setMoreError(err.message)
+          setMoreLoading(false)
+          return
+        }
         // Commit only if the list still matches this request; a stale page-2
         // (filter or cursor changed) is dropped instead of appended.
         setList(prev => {
@@ -2270,7 +2450,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const closeDrawer = () => { setSelected(null) }
       if (owner) return h('div',{style:{display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}},
         uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle')}),
-        uiErrorBox(t('obs_owner_required')))
+        uiErrorBox(t('obs_owner_required')),
+        uiBtn(t('obs_retry'),() => { denied.current = false; setOwner(false) }))
       return h('div',{style:{display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}},
         h(TraceStyles),
         uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle'),
@@ -2320,7 +2501,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           : uiLoading(t('loading')),
         selected ? h(uiDetailDrawer,{open:true,onClose:closeDrawer,title:t('trace_run_title'),
             closeLabel:t('trace_drawer_close'),width:1120,fallbackFocusRef:listRef},
-            h(TraceDetail,{key:selected,traceId:selected,t,revision,setLastLoadedAt,onFacts:mergeFacts}))
+            h(TraceDetail,{key:selected,traceId:selected,t,revision,setLastLoadedAt,onFacts:mergeFacts,onDenied:denyView}))
           : null)
     }
     function traceListQuery(status,windowKey,scope,sessionId) {
@@ -2429,6 +2610,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           data.error && uiErrorBox(String(data.error))),
         data && view === 'timeline' && h(React.Fragment,null,
           data.workflow && workflowPanel(data.workflow,open,t),
+          data.liveContext !== undefined && contextPanel(data.liveContext,t),
           data.host && h('div',{style:{fontSize:'13px',color:UI.text2}},data.host.mode === 'history' ? t('showing_history') :
             uiInterp(t('host_summary'),{mode:data.host.mode === 'live' ? t('live') : t('checkpoint'),
               turns:uiFmtNum(data.host.turns),steps:uiFmtNum(data.host.steps),
@@ -2469,7 +2651,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       obsAppendRunPage, obsTraceListError, obsTraceGridColumns,
       // Components exported so behavioral tests can render them against a
       // stateful hook harness + injectable fetch/document/clock (no DOM).
-      get, TraceDetail, TracesView, Dashboard, workflowPanel,
+      get, TraceDetail, TracesView, Dashboard, workflowPanel, contextPanel, overview, repeatMetric, trendPanel,
     }
   },
 })

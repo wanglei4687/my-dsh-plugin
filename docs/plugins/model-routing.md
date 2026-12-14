@@ -1,5 +1,7 @@
 # DSH model routing architecture and operations
 
+Related architecture guide · [Delegation and feedback](architecture.md#delegation-and-feedback) · [Desktop UI design](ui-design.md#model-routing)
+
 The lead agent calls `select_subagent_model` before creating a child. The selector returns a provider/model pair and a recommendation marker. DSH owns child creation. Ordinary conversation streams, auxiliary dispatch and delegation selection have separate controls. Memory and Observability are optional sibling plugins. Routing owns its SQLite database and its Desktop view.
 
 ## Decision paths
@@ -10,7 +12,7 @@ The lead agent calls `select_subagent_model` before creating a child. The select
 | `v2-shadow` (shipped bundle) | Same V1 path, including Jev when explicitly enabled | Local V2 evaluation over the same resolved endpoints. A scorer failure records a diagnostic and preserves V1. |
 | `v2-active` | V2 for tasks in `v2.activeTasks`, or all tasks when omitted | Actual V2 recommendation plus deterministic V1 baseline. The active comparator skips the remote Jev tie-breaker. Tasks outside the allowlist use the shadow path. |
 
-The independent `shadow` boolean controls stream observation. `routeAuxiliary` enables replacement of configured auxiliary streams. Neither flag activates V2 delegation. Switching back to V1 requires only a configuration reload. Existing rows and replay inputs remain readable.
+The independent `shadow` boolean controls stream observation. `routeAuxiliary` enables replacement of configured auxiliary streams. Neither flag activates V2 delegation. Switching back to V1 requires only a configuration reload. Treat the rollback as applying to new selections, not as a cancellation mechanism for in-flight selections or running children. It does not rewrite historical recommendations or submit owner feedback. Existing rows and replay inputs remain readable.
 
 ## From delegation to recommendation
 
@@ -36,6 +38,41 @@ Selection returns a recommendation. The lead must still dispatch the child throu
 3. Derive the task profile. The caller's task is authoritative unless it is `unknown`. Active V2 uses the inferred task to look up fixed model assignments and report pin status. Shadow mode retains the original V1 assignment. Bilingual summary rules, a supplied role and a continuation of the last decision in the same session/project can refine an unknown task. Explicit edit scope takes precedence over summary scope. The profile records secondary tasks, domain, risk, complexity, rule identifiers, confidence and inherited requirements.
 4. With `v2.semantic: true`, an active ambiguous non-private request may send its bounded summary directly to OpenRouter Decisions. The classifier has two fixed choice questions (task and complexity), a timeout and a confidence floor of 0.8 on **both** answers. Invalid choices, timeout, missing credentials or service failure preserve local classification. Caller cancellation propagates. Shadow comparisons remain local. The separate V1 Jev option asks for a specific model in a single eligible tier.
 5. Read endpoint health, latency, verified feedback and the last same-session decision from SQLite. Rank the resolved candidates. Persist the V1/V2 decision, exclusions, replay input and a stable `selection` snapshot together in the recommendation event before returning a pair. The `selection` snapshot carries `source`, `candidates`, `configuredStrategy`, `configuredFallback`, `actualStrategy`, `fallbackUsed`, `candidateRejections` and `poolRejections`; the V2 comparison also records the deterministic V1 `baselineSelection`. The owner-only state endpoint returns the full route list (each with an `enabled` default), plus `routesConfigured` and `routesEnabled` counts, and formats structured task/edit bindings without collapsing them. An empty active result stops delegation. The native child tool still performs its own validation.
+
+## Child context budget
+
+When the child payload is known, pass an optional `handoff` breakdown to `select_subagent_model`. Count the child system prompt, tool definitions, task, authorized evidence, image tokens and reserved output once each. Estimate the actual material the child will receive. Keep the parent transcript and recovery IDs out of the request.
+
+```json
+{
+  "task": "review",
+  "summary": "Review the scoped configuration change",
+  "tokens": 9000,
+  "tools": true,
+  "images": false,
+  "localOnly": true,
+  "handoff": {
+    "system": 1000,
+    "tools": 500,
+    "task": 500,
+    "evidence": 13000,
+    "images": 0,
+    "output": 2000
+  }
+}
+```
+
+Here the required window rises to 17,000 tokens. A 16,000-token local endpoint is excluded. With no eligible local alternative, stop dispatch. Reduce the actual evidence or choose an authorized larger endpoint. Never clear locality to rescue a selection.
+
+- All six counts must be nonnegative safe integers. Task and output must be positive. Tools and images need positive costs when requested. A separately supplied V2 `outputTokens` must equal `handoff.output`.
+- V1, V2 shadow and V2 active apply the larger of the original total and the component sum before eligibility checks. Each endpoint must fit within both its configured and reported limits where available. The supplied component costs are estimates shared across candidates. No child prompt is tokenized automatically.
+- `advice.childBudget` reports requested, componentTotal, required, output, window and remaining. The last two are null for a blocked selection. Omitting the breakdown preserves the original total. A high-pressure parent can still receive a separate brevity hint.
+
+## Proposed summary routing
+
+The [native engine](native-compression-engine.md#summary-expansion-and-plugin-boundaries) starts with deterministic extraction, which needs no model. Semantic summaries require a separate authorized call. No summary task key is available from this proposal. Do not reuse a child recommendation, a review binding or the last assistant endpoint as implicit permission.
+
+Resolve the effective principal and inherited locality before selection. Require a permitted local route for the initial trial. Recheck the route, input size and output reserve before sending the exact authorized span. A disabled, missing or disallowed endpoint stops the semantic action. Test that a model switch invalidates the previous plan and that an unavailable summarizer produces zero provider calls. See E15 in the [acceptance matrix](native-compression-engine.md#acceptance-matrix).
 
 ## Capability profiles and scores
 
@@ -86,13 +123,13 @@ For known values, cost efficiency is `100 / (1 + estimatedUsd / 0.05)`, and late
 | `v2.cooldownMs` | 60,000. A latest observed HTTP 429 or 5xx cools down the exact endpoint. A later successful observation clears the condition. |
 | `v2.semantic`, `semanticModel`, `semanticTimeoutMs` | Disabled, `typesafe/jev-1.14`, 3,000 ms. The maximum configured request timeout is 5,000 ms. The model must support the Decisions choice contract. |
 | `v2.learning`, `minSamples`, `halfLifeDays` | Disabled, 5, 30. Uses deduplicated owner verdicts for the same executed endpoint, model revision and task. |
-| `v2.escalation` | Disabled. A subsequent same-task delegation after verified rework uses at least the high quality floor and excludes the prior executed endpoint for unpinned candidates. It does not spawn a retry or replay a tool call. |
+| `v2.escalation` | Disabled. A subsequent same-task delegation after verified rework uses at least the high quality floor and excludes only the previously executed provider, model and revision for unpinned candidates. Unversioned routes use `default`. Operational cooldown remains endpoint-wide. It does not spawn a retry or replay a tool call. |
 | `taskModel` | Task → legacy pin (`provider/model` or `{ provider, model }`) or a strategy object `{ candidates, strategy, fallback }`. See [task binding strategies](#task-binding-strategies). |
 | `editModels` | `routine`/`complex` → legacy pin (V2 soft preference) or a strategy object (hard constraint in V2). A fixed `taskModel.edit` always wins and skips `editScope` inference. |
 | `routes[].enabled` | Omitted → `true`; a present value must be an explicit boolean. `false` excludes the route before any metadata lookup, everywhere. |
 | Route profile | Optional `canonicalModel`, `revision`, `capabilities`, `pricing`, `structuredOutput`, `roles`, `projects`. Change `revision` when the served model changes. Unversioned endpoints share the revision label `default`. |
-| Roles | `orchestrator`, `planner`, `executor`, `reviewer`, `verifier`, `researcher`, `summarizer`. Role and project are optional caller-supplied preference labels. |
-| Tasks | `chat`, `plan`, `edit`, `debug`, `review`, `verify`, `research`, `retrieval`, `summary`, `write`, `analyze`, `format`, `vision`, `design`, `unknown`. Legacy task names remain valid. |
+| Roles | `orchestrator`, `planner`, `designer`, `executor`, `reviewer`, `verifier`, `researcher`, `summarizer`. Role and project are optional caller-supplied preference labels exposed as tool arguments in V2. |
+| Tasks | `chat`, `plan`, `edit`, `debug`, `review`, `verify`, `research`, `retrieval`, `summary`, `write`, `analyze`, `format`, `vision`, `design`, `unknown`. In `engineVersion: v1`, the tool's `task` argument accepts only `retrieval`, `format`, `summary`, `edit`, `design`, `plan`, `review` and `unknown`; the remaining names require V2. All 15 remain valid `taskModel` configuration keys in either engine. |
 
 ### Locality, authorization and endpoint availability
 
@@ -135,6 +172,56 @@ candidates for routine `edit`. `design` uses `fallback: none`. Under the
 shipped V2 shadow mode, V1 still selects in configured order. The V2 ranking
 is recorded separately for comparison.
 
+## Compare endpoint health offline
+
+Run the following against a consistent review copy of the database.
+
+```sh
+node dsh-model-routing/replay.js "$ROUTING_REVIEW_DB" health
+```
+
+To repeat a report, keep the same database snapshot and pass the original numeric `evaluatedAt` value as `--weight-at-ms`. For example, the following command fixes the decay clock at midnight UTC on 14 December 2026.
+
+```sh
+node dsh-model-routing/replay.js "$ROUTING_REVIEW_DB" health --weight-at-ms 1797206400000
+```
+
+This option only fixes the age used for feedback weights. It does not filter later records or reconstruct past state. Future verdicts still count in raw proportions and receive zero weight. Use a snapshot from the intended review time.
+
+The command prints aggregate counts without prompts, endpoint names or session IDs. It first reproduces the recorded shadow recommendation. A mismatch increments `replayMismatch` and excludes that observation. For a valid pair it restores the original per-endpoint reliability counts and reruns the same selector with the same eligibility, timestamp, task, feedback and settings. Only reliability inputs change. Older snapshots, low sample counts and missing health signals contribute to `unavailable`.
+
+`changed` counts differences among `paired` decisions. `observed.withHealth` and `observed.withoutHealth` only count the side matching one confirmed execution with a completed turn before the latest owner verdict. Identical winners go to `unchanged`. Unattributable evidence goes to `unjudged`. A different recommendation does not establish a quality improvement. Keep V2 in shadow until enough reviewed executions cover both outcomes.
+
+The health report breaks down `unjudged` in `unjudgedReasons` overall and under `byTask.<task>`. Only nonzero categories appear. Each excluded pair contributes one reason. No child identifiers are included.
+
+| Reason | Evidence to check |
+| --- | --- |
+| `missingVerdict` | The owner has not supplied a valid verdict. |
+| `missingExecution` | No source-confirmed child endpoint is available before the verdict. |
+| `ambiguousExecution` | More than one child, version, endpoint or revision contributed execution records. |
+| `incomplete` | The latest turn record is absent, unsuccessful or precedes the last execution. |
+| `mismatchedCompletion` | The completion belongs to another child, version or recorded turn. |
+| `differentEndpoint` | The confirmed endpoint matches neither replay winner. |
+| `revisionMismatch` | The execution revision differs from the candidate revision recorded at selection time. |
+
+### Evaluate feedback quality
+
+Read `quality` for the overall sample and `byTask.<task>.quality` to check whether the task mix hides differences. Unrecognized task names share the `unknown` bucket. Missing denominators produce null rates.
+
+1. Check `judged / paired` (`coverage`), then `judgedChanges / changed` (`changeCoverage`). Unchanged winners can increase coverage without informing the choice between strategies.
+2. Read `evidence`. The values `noChanges`, `unjudged`, `oneSided` and `bothObserved` describe which changed winners have attributable verdicts. A missing arm has zero samples and a null acceptance rate.
+3. Compare `withHealth` and `withoutHealth` using `samples`, `acceptRate` and `wilson95`. Each interval describes a single observed acceptance proportion under a binomial approximation. Repeated tasks and selective owner feedback can violate independence. The intervals cannot establish a causal effect or the outcome of an unexecuted recommendation.
+
+For example, one reviewed change among two changes yields 50% change coverage. With feedback for just one strategy the report remains one-sided. Collect comparable reviewed executions under the same permissions and task mix before proposing a weight change. Replay never promotes a policy.
+
+### Review readiness by task
+
+**Verified feedback by task** uses the latest 128 recommendations with an ID and selected model in the selected session or across sessions. Event filters and pagination do not change that window. Only the latest accepted or rework verdict with unambiguous execution and completion evidence contributes to the judged count. The panel shows judged coverage, the sum of verdict weights and the raw acceptance interval. With no judgments, acceptance and its interval are unknown. **All owner verdicts by task** includes unverified feedback.
+
+Each verdict contributes `2^(-ageDays / halfLifeDays)`. Invalid and future timestamps contribute zero weight. The panel uses the configured half-life. The offline health report uses a fixed 30 days and records its evaluation time in milliseconds. Weights can change between runs.
+
+Read `byTask.<task>.readiness` for replayable tasks. The initial diagnostic thresholds require a known task, zero replay mismatches, judgments for both strategies among changed winners, at least 80% change coverage and at least 20 units of weight per strategy among those changes. The lower raw Wilson 95% bound with health must exceed the upper bound without health. Passing yields `manualReview`. Otherwise `keepShadow` includes reasons. Neither result changes live routing.
+
 ## Execution, feedback and replay
 
 | Field or event | Source and meaning |
@@ -145,9 +232,11 @@ is recorded separately for comparison.
 | Executed | A linked `assistant/message` reports `message.source.provider` and `message.source.model`. The pair is unknown when the source is missing. A provider can operate an upstream gateway. |
 | Verdict | The owner records Accepted or Needs rework in Desktop. An updated verdict supersedes the previous one for that recommendation. |
 
-Child linkage requires the persisted recommendation marker and matching parent. A missing or mismatched marker record on a tagged child restricts it to declared local endpoints. Repeated execution events deduplicate by child session, version and event sequence. Learning requires a completed turn and one distinct source endpoint/revision before the verdict. Multiple calls to the same endpoint contribute one owner sample. Mixed endpoints, missing sources and provider failures supply no quality verdict.
+The conversation tab allows one pending verdict per recommendation in that view. A successful POST refreshes the state. A transient write failure offers **Retry** with the same recommendation ID and verdict. A 401 or 403 from either state or feedback clears the view and cancels outstanding requests. Retry after denial reads state again without resubmitting feedback. Cancelling a request cannot undo a verdict already persisted by the server. Changing event filters or pages closes the detail drawer and hides the previous query while loading.
 
-The estimator examines recent feedback (up to 256 latest verdict events) and up to 32 recent operational events per eligible endpoint. An observation of age *d* days receives weight `0.5^(d / halfLifeDays)`. Once the configured minimum count is available, five prior observations at static quality are combined with time-weighted accepted/rework evidence. The Desktop detail shows sample count, coverage and component scores. The feedback panel groups eligible verdicts by reported endpoint, revision and task. Check the denominator before changing a policy.
+Child linkage requires the persisted recommendation marker and matching parent. A missing or mismatched marker record on a tagged child restricts it to declared local endpoints. Repeated execution events deduplicate by child session, version and event sequence. Learning, rework escalation and health replay share the [same evidence check](../../dsh-model-routing/routing-store.js). Before the latest verdict, executions must identify one child session, session version, source endpoint and revision. The most recent turn record must follow the last execution in database order and report completion for that child and version. When the execution carries a turn number, it must match. Multiple calls to one endpoint in that child contribute one owner sample. Legacy records without a version on either side can still match. Older executions without turn numbers cannot prove turn identity. No migration or backfill is required. Mixed endpoints, missing sources and provider failures supply no quality verdict.
+
+The estimator examines recent feedback (up to 256 latest verdict events) and up to 32 recent operational events per eligible endpoint. An observation of age *d* days receives weight `0.5^(d / halfLifeDays)`. Once the configured minimum count is available, five prior observations at static quality are combined with time-weighted accepted/rework evidence. The Desktop V2 ranking shows revision, raw count and the sum of age weights alongside coverage and component scores. A fresh sample plus one exactly one half-life old displays 2 raw samples and 1.50 weighted samples. Older decisions without the weighted total show a dash. The learning gate still uses raw count. The feedback panel groups eligible verdicts by reported endpoint, revision and task. Check the denominator before changing a policy.
 
 Replay runs offline against saved eligibility, profile, scoring inputs, timestamp and historical facts. New records carry `schemaVersion: 2` and a complete replay input (the full base-eligible pool, the normalized task binding, profile, facts, settings and timestamp) that the `recorded`/`learn`/`static` variants all feed through the same pure V2 selector. Records without `schemaVersion` keep the legacy single-pin `rank` path and are not re-interpreted by guessing at fields. A changed suggestion is a policy difference. Only execution and independent feedback can establish better output quality.
 

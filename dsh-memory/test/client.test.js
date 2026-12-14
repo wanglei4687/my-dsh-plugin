@@ -29,7 +29,8 @@ function makeReact() {
       return [state[i], set]
     },
     useEffect() {},
-    useRef(v) { return { current: v } },
+    useRef(v) { return state[idx++] ??= { current: v } },
+    render(component) { idx=0; return component() },
     useCallback(fn) { return fn },
     Fragment: Symbol.for('react.fragment'),
   }
@@ -61,6 +62,7 @@ function loadClient(fetchImpl) {
   }
   const mod = entry.factory(requireMock)
   return {
+    render:react.render,
     id: entry.id,
     mod,
     setFetch: fn => { state.fetchImpl = fn },
@@ -360,4 +362,86 @@ test('user data (content, tags, ids/sources) is marked translate=no', () => {
   // list row preview (title) and the trailing record id are also user data.
   assert.match(CLIENT_SOURCE, /h\('span', \{ translate: 'no' \}, uiPreview\(record\.content, 120\)\)/)
   assert.match(CLIENT_SOURCE, /whiteSpace: 'nowrap' \}, translate: 'no' \}, '#' \+ record\.id\)/)
+})
+
+test('expired filter excludes manually archived records even after their expiry',()=>{
+  const {mod}=loadClient()
+  const records=RECORDS.map(r=>r.archivedAt?{...r,expiresAt:SAMPLED_AT}:r)
+  const ids=status=>mod.__test.filterRecords(records,{status,sampledAt:SAMPLED_AT}).map(r=>r.id)
+  assert.deepEqual(ids('expired'),[300])
+  assert.deepEqual(ids('manual'),[400])
+  assert.deepEqual(ids('archived'),[300,400])
+})
+
+test('conflict comparison opens only loaded members, limits groups and clears on denial',()=>{
+  const review=loadClient().mod.__test.conflictReview
+  const group=[{id:'1',reason:'key',recordKey:'build.tool',projectKey:null,content:'one'},{id:'2',content:'two'}]
+  const data={conflictGroups:[group,[{id:'3',reason:'lineage',content:'hidden'}]],memories:[{id:'1'}]}
+  const opened=[]
+  const tree=review(data,k=>k,id=>opened.push(id),1,()=>opened.push('more'))
+  const text=JSON.stringify(tree)
+  assert.match(text,/conflict_key/)
+  assert.match(text,/conflict_missing/)
+  assert.match(text,/build.tool/)
+  assert.doesNotMatch(text,/hidden/)
+  function walk(n){
+    if (Array.isArray(n)) return n.forEach(walk)
+    if (!n || typeof n!=='object') return
+    if(n.type==='button') n.props.onClick()
+    walk(n.children)
+  }
+  walk(tree)
+  assert.deepEqual(opened,['1','more'])
+  assert.equal(review(null,k=>k),null)
+  assert.match(JSON.stringify(review(data,k=>k,()=>{},2)),/conflict_lineage/)
+})
+
+test('paged comparison exposes remote members and review excludes expired records',()=>{
+  const {conflictReview,filterRecords}=loadClient().mod.__test
+  const group=[{id:'22',reason:'key',projectKey:null,content:'test',more:true}]
+  const tree=conflictReview({conflictGroups:[group],conflictTotal:12,conflictNext:10},k=>k,()=>{},10,()=>{},()=>{})
+  for(const key of ['conflict_open','conflict_members','conflict_more']) assert.match(JSON.stringify(tree),new RegExp(key))
+  const rows=[{id:'ok',review:true},{review:true,archivedAt:SAMPLED_AT},{review:true,expiresAt:SAMPLED_AT},{}]
+  assert.deepEqual(filterRecords(rows,{status:'review',sampledAt:SAMPLED_AT}),[rows[0]])
+})
+
+test('owner detail fetched outside sample cannot survive refresh, late response or confirmation denial',async()=>{
+  const ok=value=>({ok:true,json:async()=>value})
+  const page={sampledAt:SAMPLED_AT,usageSince:SAMPLED_AT,memories:[],conflictTotal:1,
+    conflictGroups:[[{id:'42',content:'preview',reason:'lineage',projectKey:null}]]}
+  const record={id:'42',content:'protected detail',usage:{retrieved:1,confirmed:0,receipt:'once'}}
+  const delayed=Promise.withResolvers()
+  const client=loadClient(async url=>ok(url.includes('/web?')?page:{}))
+  const slots=[],labels={}
+  client.mod.apply(makeCtx(labels,slots))
+  const render=()=>client.render(slots.find(s=>s.name==='main').entry.component)
+  const refresh=()=>render().children[0].props.actions.children.at(-1).props.onClick()
+  const click=(label)=>{
+    function find(n){
+      if(!n || typeof n!=='object') return
+      if(n.type==='button' && n.children?.includes(label)) return n.props.onClick
+      for(const child of Object.values(n)){
+        const found=find(child)
+        if(found) return found
+      }
+    }
+    const action=find(render())
+    assert.ok(action,label)
+    return action()
+  }
+  await refresh()
+  client.setFetch(async url=>url.includes('/web?')?ok(page):delayed.promise)
+  click(labels.en.conflict_open+' #42')
+  await refresh()
+  delayed.resolve(ok({record}))
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.doesNotMatch(JSON.stringify(render()),/protected detail/)
+  client.setFetch(async url=>url.endsWith('record=42')?ok({record}):{ok:false,status:403})
+  click(labels.en.conflict_open+' #42')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(JSON.stringify(render()),/protected detail/)
+  click(labels.en.usage_confirm)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.doesNotMatch(JSON.stringify(render()),/protected detail|preview/)
+  assert.ok(JSON.stringify(render()).includes(labels.en.owner_required))
 })

@@ -1,0 +1,7 @@
+- insert:
+    - id: context
+      name: '@local/dsh-context'
+      config:
+        mode: observe
+        pressureRatio: 0.75
+        reserveTokens: 4096

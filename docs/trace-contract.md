@@ -1,10 +1,18 @@
 # Workflow Trace contract
 
+Related architecture guide · [Optional service contracts](plugins/architecture.md#optional-service-contracts)
+
 This contract describes the objects admitted by [capture-trace.js](../dsh-observability/capture-trace.js), projected by [database.js](../dsh-observability/database.js) and served by [index.js](../dsh-observability/index.js). The session timeline is a separate projection with different identifiers and counters.
+
+## Native compression boundary
+
+**No wire change.** V2 `context.selected` is an estimate. Do not reuse it or `delivery.verified` to encode an engine plan, transaction, flush or expansion. The [proposed evidence model](plugins/observability.md#proposed-compression-evidence) requires a separately versioned extension before publication.
+
+Require a producer and reader compatibility test, strict field allowlists, duplicate and late event handling, owner checks, retention and privacy canaries. Keep session references, source digests, plan handles, text and excerpts out of new attributes. Use the existing envelope for session identity. Reconstruct transaction state from the host log even if tracing is disabled.
 
 ## 1. Versions and identifiers
 
-The built-in runtime, Routing and Memory producers emit schema version 1. The reader accepts versions 1 and 2. V2 adds context selection, delivery verification and a verification flag for reported model usage. Reader support alone provides no evidence that a producer emitted those events. The SQLite user version is independent of the wire format.
+The built-in runtime, Routing and Memory producers emit schema version 1. The optional [Context producer](../dsh-context/index.js) emits V2 `context.selected` under source `runtime` with `verified: false`. It reports an estimate and cannot confirm delivery or billed usage. The reader accepts versions 1 and 2. V2 adds context selection, delivery verification and a verification flag for reported model usage. Reader support alone provides no evidence that a producer emitted those events. The SQLite user version is independent of the wire format.
 
 | Field | Constraint |
 | --- | --- |

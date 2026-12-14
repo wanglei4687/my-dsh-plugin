@@ -54,11 +54,16 @@ function createRuntime({ mobile = false } = {}) {
   const React = {
     Fragment: Symbol('Fragment'),
     createElement(type, props, ...children) {
-      return { type, props: { ...(props ?? {}), children: children.flat(Infinity) } }
+      return { type, props: { ...(props ?? {}), children: children.length ? children.flat(Infinity) : [props?.children].flat(Infinity) } }
     },
     useState(initial) { return current.useState(initial) },
     useRef(initial) { return current.useRef(initial) },
     useEffect(fn, deps) { return current.useEffect(fn, deps) },
+    useCallback(fn, deps) {
+      const ref = current.useRef(null)
+      if (!ref.current || deps.some((v,i) => v !== ref.current.deps[i])) ref.current = {fn,deps}
+      return ref.current.fn
+    },
   }
 
   function render(component, initialProps) {
@@ -278,4 +283,284 @@ test('uiSegmented option buttons meet the 36px pointer-target floor', () => {
   for (const button of buttons) {
     assert.ok(Number.parseFloat(button.props.style.minHeight) >= 36)
   }
+})
+
+// Exercise registered conversation components with controlled HTTP completion order.
+function conversation(plugin, lang) {
+  const dictionaries = {}
+  const runtime = createRuntime()
+  const requests = []
+  let spec, tab
+  function fetch(url, options = {}) {
+    if (url.includes('locale')) return Promise.resolve({ok:true,json:async()=>({})})
+    const req = Promise.withResolvers()
+    requests.push({url, ...options, respond(status, data) {
+      req.resolve({ok:status === 200, status, json:async () => data})
+    }})
+    return req.promise
+  }
+  const file = path.join(__dirname,'../..',plugin,'client.js')
+  vm.runInNewContext(fs.readFileSync(file,'utf8'), {
+    window:{__ModuleLoader__:{load(value){spec=value}}},fetch,AbortController,URLSearchParams,setTimeout,clearTimeout,
+  })
+  spec.factory(() => runtime.React).apply({
+    effect(fn){fn()}, locale:{register(ns,code,dict){dictionaries[code]=dict},bind(){return key=>lang ? dictionaries[lang][key] : key}},
+    slots:{register(opts,component){return component},inject(name,fn){if(name==='conversation.view') tab=fn()}},
+  })
+  const root = runtime.render(tab,{sessionId:'A'})
+  root.render()
+  const panel = typeof root.tree.type === 'function' ? runtime.render(root.tree.type,root.tree.props) : root
+  if (panel !== root) panel.render()
+  return {panel,requests,root,dictionaries}
+}
+function locate(node, match) {
+  if (!node || typeof node !== 'object') return
+  if (match(node)) return node
+  for (const child of Object.values(node)) {
+    const found = locate(child,match)
+    if (found) return found
+  }
+}
+const button = (panel,label) => locate(panel.tree,n=>n.type==='button' && n.props?.children?.includes(label)).props
+const settle = () => new Promise(resolve=>setImmediate(resolve))
+
+test('Memory drops both cached reads immediately when either endpoint denies access', async()=>{
+  for (const denied of [0,1]) {
+    const {requests,panel} = conversation('dsh-memory')
+    requests[0].respond(200,{lastSearch:{query:'private-recall'}})
+    requests[1].respond(200,{summary:'private-snapshot'})
+    await settle()
+    assert.match(JSON.stringify(panel.render()),/private-recall/)
+    button(panel,'refresh').onClick()
+    requests[2+denied].respond(denied ? 401 : 403)
+    await settle()
+    const html = JSON.stringify(panel.render())
+    assert.match(html,/owner_required/)
+    assert.doesNotMatch(html,/private-/)
+    assert.ok(requests[3-denied].signal.aborted)
+    button(panel,'retry').onClick()
+    requests[4].respond(200,{lastSearch:{query:'authorized-recall'}})
+    requests[5].respond(200,{})
+    requests[3-denied].respond(200,{lastSearch:{query:'private-late'},summary:'private-late'})
+    await settle()
+    assert.match(JSON.stringify(panel.render()),/authorized-recall/)
+    assert.doesNotMatch(JSON.stringify(panel.tree),/private-/)
+    panel.unmount()
+  }
+})
+
+async function openRouting() {
+  const view = conversation('dsh-model-routing')
+  const data = {delegations:[{status:'completed',recommendationId:'r1',summary:'private-route'}],rows:[]}
+  view.requests[0].respond(200,data)
+  await settle()
+  locate(view.panel.render(),n=>n.type?.name==='uiListRow').props.onOpen()
+  view.panel.render()
+  return {...view,data}
+}
+
+test('Routing serializes verdicts per recommendation and denial invalidates a pending refresh', async()=>{
+  const {requests,panel,data} = await openRouting()
+  button(panel,'refresh').onClick()
+  panel.render()
+  button(panel,'verdict_accept').onClick()
+  button(panel,'verdict_rework').onClick()
+  assert.equal(requests.length,3)
+  requests[2].respond(403)
+  await settle()
+  assert.match(JSON.stringify(panel.render()),/owner_required/)
+  assert.equal(requests[1].signal.aborted,true)
+  requests[1].respond(200,data)
+  await settle()
+  assert.doesNotMatch(JSON.stringify(panel.render()),/private-route|feedback_saved/)
+  assert.equal(requests.length,3)
+  button(panel,'feedback_retry').onClick()
+  panel.render()
+  requests[3].respond(200,data)
+  await settle()
+  assert.equal(locate(panel.render(),n=>n.type?.name==='uiDetailDrawer').props.open,false)
+  panel.unmount()
+})
+
+test('Routing state denial invalidates a pending verdict without an automatic reload',async()=>{
+  const {requests,panel} = await openRouting()
+  button(panel,'verdict_rework').onClick()
+  button(panel,'refresh').onClick()
+  panel.render()
+  requests[2].respond(401)
+  await settle()
+  assert.match(JSON.stringify(panel.render()),/owner_required/)
+  assert.equal(requests[1].signal.aborted,true)
+  requests[1].respond(200,{ok:true})
+  await settle()
+  assert.doesNotMatch(JSON.stringify(panel.render()),/private-route|feedback_saved/)
+  assert.equal(requests.length,3)
+  panel.unmount()
+})
+
+test('Memory retains same-session activity on a transient error and resets on session change',async()=>{
+  const {requests,panel,root} = conversation('dsh-memory')
+  requests[0].respond(200,{lastSearch:{query:'previous-activity'}})
+  requests[1].respond(200,{summary:'previous-snapshot'})
+  await settle()
+  panel.render()
+  button(panel,'refresh').onClick()
+  requests[2].respond(503)
+  requests[3].respond(200,{summary:'latest-snapshot'})
+  await settle()
+  const tree = JSON.stringify(panel.render())
+  assert.match(tree,/previous-activity/)
+  assert.match(tree,/HTTP 503/)
+  assert.match(tree,/latest-snapshot/)
+  button(panel,'refresh').onClick()
+  const firstKey = root.tree.props.key
+  assert.notEqual(root.render({sessionId:'B'}).props.key,firstKey)
+  panel.unmount()
+  assert.ok(requests[4].signal.aborted && requests[5].signal.aborted)
+})
+
+test('Routing retries the exact failed verdict and refreshes only after success',async()=>{
+  const {requests,panel} = await openRouting()
+  button(panel,'verdict_rework').onClick()
+  requests[1].respond(503)
+  await settle()
+  assert.match(JSON.stringify(panel.render()),/feedback_failed/)
+  assert.equal(requests.length,2)
+  button(panel,'feedback_retry').onClick()
+  assert.equal(requests[2].body,requests[1].body)
+  assert.deepEqual(JSON.parse(requests[2].body),{recommendationId:'r1',verdict:'rework'})
+  requests[2].respond(200,{ok:true})
+  await settle()
+  assert.match(JSON.stringify(panel.render()),/feedback_saved/)
+  assert.equal(requests.length,4)
+  assert.match(requests[3].url,/model-routing\/state/)
+  panel.unmount()
+})
+
+test('Routing hides previous data and closes details before a changed query completes',async()=>{
+  const {requests,panel,data} = await openRouting()
+  button(panel,'refresh').onClick()
+  panel.render()
+  requests[1].respond(200,{...data,nextCursor:123})
+  await settle()
+  panel.render()
+  button(panel,'older').onClick()
+  assert.doesNotMatch(JSON.stringify(panel.render()),/private-route/)
+  assert.match(requests[2].url,/before=123/)
+  requests[2].respond(200,data)
+  await settle()
+  assert.equal(locate(panel.render(),n=>n.type?.name==='uiDetailDrawer').props.open,false)
+  panel.unmount()
+})
+
+const contextData = {sessionId:'A',version:4,available:true,measuredAt:1000,mode:'shadow',action:'proposed',
+  budget:10000,tokens:7500,window:14096,reserve:4096,remaining:2500,pressure:'high',band:'elevated',
+  proposal:{count:3,estimatedSavings:900,partial:true},memory:{included:0,omitted:1},
+  safety:{mutation:'none',recovery:true},accounting:{pairs:3,partial:true,reductionTokens:-120,pages:2,readTokens:320}}
+
+test('Context embeds the canonical kit, translates both locales and opens local details',async()=>{
+  const read=file=>fs.readFileSync(path.join(__dirname,file),'utf8')
+  assert.ok(read('../../dsh-context/client.js').includes(read('shared-ui-kit.js')))
+  for(const lang of ['en','zh']){
+    const {panel,requests,dictionaries}=conversation('dsh-context',lang)
+    assert.deepEqual(Object.keys(dictionaries.zh),Object.keys(dictionaries.en))
+    assert.ok(Object.values(dictionaries[lang]).every(Boolean))
+    assert.equal(requests[0].url,'/context-status/session?sessionId=A')
+    requests[0].respond(200,contextData)
+    await settle()
+    const text=JSON.stringify(panel.render())
+    const dict=dictionaries[lang]
+    for(const k of ['threshold','elevated','partial','pins','readonly']) assert.ok(text.includes(dict[k]),k)
+    locate(panel.tree,n=>n.type==='button' && JSON.stringify(n).includes(dict.recovery)).props.onClick()
+    const drawer=JSON.stringify(panel.render())
+    assert.ok(drawer.includes(dict.growth))
+    assert.match(drawer,/120/)
+    assert.equal(requests.length,1)
+    panel.unmount()
+  }
+})
+
+test('Context refresh coalesces reads, limits stale data and clears denial before manual retry',async()=>{
+  for(const code of [401,403]){
+    const {requests,panel}=conversation('dsh-context')
+    requests[0].respond(200,contextData)
+    await settle()
+    panel.render()
+    const click=button(panel,'refresh').onClick
+    click();click()
+    assert.equal(requests.length,2)
+    requests[1].respond(500,{error:'secret'})
+    await settle()
+    const stale=JSON.stringify(panel.render())
+    assert.match(stale,/stale/)
+    assert.match(stale,/75%/)
+    assert.doesNotMatch(stale,/secret|candidates|pins|pages/)
+    button(panel,'retry').onClick()
+    requests[2].respond(code)
+    await settle()
+    const denied=JSON.stringify(panel.render())
+    assert.match(denied,/denied/)
+    assert.doesNotMatch(denied,/75%|measured|pins|pages|candidates/)
+    button(panel,'retry').onClick()
+    requests[3].respond(200,{sessionId:'A',available:false,invalidated:'scope-changed'})
+    await settle()
+    assert.match(JSON.stringify(panel.render()),/scope-changed/)
+    panel.unmount()
+  }
+})
+
+test('Context clamps the meter only and rejects inconsistent or wrong-session estimates',async()=>{
+  for(const tokens of [0,9000,10000,10500,123]){
+    const {panel,requests}=conversation('dsh-context')
+    requests[0].respond(200,{...contextData,tokens,remaining:tokens===123?0:Math.max(0,10000-tokens)})
+    await settle()
+    const tree=panel.render()
+    const meter=locate(tree,n=>n.type==='meter')
+    if(tokens===123) assert.equal(meter,undefined)
+    else assert.equal(meter.props.value,Math.min(tokens,10000))
+    if(tokens===10500) assert.match(JSON.stringify(tree),/105%/)
+    if(tokens===10000) assert.match(JSON.stringify(tree),/full/)
+    button(panel,'refresh').onClick()
+    requests[1].respond(200,{...contextData,sessionId:'B'})
+    await settle()
+    assert.doesNotMatch(JSON.stringify(panel.render()),/75%|measured|candidates/)
+    panel.unmount()
+  }
+})
+
+test('Context changes panel identity and aborts a late response on unmount',async()=>{
+  const {panel,requests,root}=conversation('dsh-context')
+  assert.equal(root.render({sessionId:'B'}).props.key,'B')
+  panel.unmount()
+  assert.equal(requests[0].signal.aborted,true)
+  requests[0].respond(200,contextData)
+  await settle()
+  assert.doesNotMatch(JSON.stringify(panel.render()),/75%/)
+})
+
+test('Context shows safety without a measurement and removes invalidated preview evidence',async()=>{
+  const {requests,panel}=conversation('dsh-context','zh')
+  requests[0].respond(200,{...contextData,fallback:'no-scoped-adapter'})
+  await settle()
+  assert.match(JSON.stringify(panel.render()),/不支持定向写入/)
+  button(panel,'刷新').onClick()
+  requests[1].respond(200,{...contextData,action:'unavailable',proposal:undefined})
+  await settle()
+  const changed=JSON.stringify(panel.render())
+  assert.match(changed,/暂无有效预览/)
+  assert.doesNotMatch(changed,/候选数|预计减少/)
+  button(panel,'刷新').onClick()
+  requests[2].respond(200,{sessionId:'A',available:false,safety:{mutation:'none',recovery:false}})
+  await settle()
+  const empty=JSON.stringify(panel.render())
+  assert.match(empty,/只读/)
+  assert.match(empty,/未启用读取/)
+  assert.doesNotMatch(empty,/75%|固定记忆|预计减少/)
+  button(panel,'刷新').onClick()
+  requests[3].respond(200,{...contextData,mode:'observe',action:'none',memory:null,proposal:undefined})
+  await settle()
+  const observe=JSON.stringify(panel.render())
+  assert.match(observe,/仅观察/)
+  assert.doesNotMatch(observe,/预览阈值|固定记忆|候选数/)
+  panel.unmount()
 })

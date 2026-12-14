@@ -128,3 +128,7 @@ for (const config of [{ tokenCredential: 'AIRTABLE_PAT' }, {}]) {
     }
   })
 }
+
+test('host-owned Airtable namespace is left untouched', () => {
+  apply({mcpManager:{list:()=>[{name:'airtable',configured:true}]}},{})
+})

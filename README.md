@@ -4,7 +4,13 @@ A collection of local plugins for DeepSeek Harness (DSH), providing extended fun
 
 See [Workflow governance](docs/plugins/workflow-governance.md) for execution budgets, session usage, checkpoint recovery and routing advice.
 
-## Installed Plugins
+[Context](dsh-context/README.md) measures input pressure, previews savings and supports authorized reads of retained tool results. The [native engine](docs/plugins/native-compression-engine.md) is a proposed extension.
+
+See the [development roadmap](docs/roadmap.md) for priorities and release gates.
+
+Current Desktop baseline: **DSH 0.3.0-rc.2**. See [compatibility and acceptance](docs/plugins/implementation.md) for the tested versions and remaining host checks.
+
+## Local Plugins
 
 | Plugin | Package | Version | Install source |
 |---|---|---|---|
@@ -13,7 +19,7 @@ See [Workflow governance](docs/plugins/workflow-governance.md) for execution bud
 | Memory | `@local/dsh-plugin-memory` | 0.1.0 | local `link:` |
 | Model Routing | `@local/dsh-model-routing` | 0.1.0 | local `link:` |
 | Observability | `@local/dsh-observability` | 0.1.0 | local `link:` |
-| billion-context | `billion-context` | 0.1.218 | published package (source: `dsh-context/` submodule) |
+| Context | `@local/dsh-context` | 0.1.0 | local `link:` (optional) |
 
 ### 1. @local/dsh-airtable
 
@@ -86,21 +92,11 @@ See [Workflow governance](docs/plugins/workflow-governance.md) for execution bud
 
 Save project decisions and preferences, pin durable rules and inspect recalled evidence. The [Memory guide](docs/plugins/memory.md) covers visibility, storage, manual and automatic actions, history and troubleshooting.
 
-### 4. billion-context
+### 4. @local/dsh-context
 
-**Description**: Context compression plugin supporting small context windows (100K sufficient), 5x token reduction, single sessions lasting months (billions of tokens), and high-quality compression.
+[Context](dsh-context/README.md) estimates session pressure using the native token meter. The default `observe` mode leaves history unchanged. Use `context_status` for the current budget and `shadow` to preview potential savings. The legacy `prune` setting falls back to read-only preview and enables `context_read` for owned original results. For [read-only recovery](dsh-context/README.md#read-only-recovery), use `observe` with `allowRecovery: true`.
 
-**Features**:
-- Automatically compress consumed conversation ranges
-- Preserve key decisions, technical details, and user intent
-- Support on-demand decompression of original content
-- Provide context status queries and compression suggestions
-
-**Usage**:
-- Runs automatically without manual intervention
-- Check context usage via `acp_status` tool
-- Manually compress consumed conversation ranges via `compress` tool
-- Restore compressed content via `decompress` tool
+Open **Conversation → Context** for the [read-only view](docs/plugins/context-ui.md). The [target architecture](docs/plugins/architecture.md#native-compression-architecture) uses one native engine per effective preset. The external reference is only an optional offline comparison.
 
 ---
 
@@ -147,22 +143,22 @@ plugin_manager({ action: "list_plugins" })
 plugin_manager({ action: "list_bundles" })
 
 // Enable/disable plugin
-plugin_manager({ 
-  action: "set_plugin", 
-  target: "<plugin-entry-id>", 
-  enabled: true/false 
+plugin_manager({
+  action: "set_plugin",
+  target: "<plugin-entry-id>",
+  enabled: true/false
 })
 
 // Install bundle
-plugin_manager({ 
-  action: "install_bundle", 
-  target: "<bundle-spec>" 
+plugin_manager({
+  action: "install_bundle",
+  target: "<bundle-spec>"
 })
 
 // Remove bundle
-plugin_manager({ 
-  action: "remove_bundle", 
-  target: "<bundle-name>" 
+plugin_manager({
+  action: "remove_bundle",
+  target: "<bundle-name>"
 })
 ```
 

@@ -103,6 +103,21 @@ async function executionAdvice(ctx,sid) {
   } catch { return null } finally { clearTimeout(timer) }
 }
 
+// A child starts a new context. Its component sum is a floor, never a discount.
+const components = ['system', 'tools', 'task', 'evidence', 'images', 'output']
+function childBudget(args) {
+  const parts = args.handoff
+  if (parts === undefined) return null
+  if (!parts || typeof parts !== 'object' || Array.isArray(parts) ||
+      Object.keys(parts).length !== components.length ||
+      !components.every(k => Object.hasOwn(parts,k) && Number.isSafeInteger(parts[k]) && parts[k] >= 0) ||
+      !parts.task || !parts.output || (args.images && !parts.images) || (args.tools && !parts.tools) ||
+      (args.outputTokens !== undefined && args.outputTokens !== parts.output)) throw Error('Invalid handoff token breakdown')
+  const total = components.reduce((sum,k) => sum + parts[k], 0)
+  if (!Number.isSafeInteger(total)) throw Error('Invalid handoff total')
+  return { requested: args.tokens, componentTotal: total, required: Math.max(args.tokens,total), output: parts.output }
+}
+
 export function apply(ctx, raw = {}) {
   const config = { routes: [], ...raw }
   validateConfig(config)
@@ -195,12 +210,13 @@ export function apply(ctx, raw = {}) {
     const policy = await delegationContext(ctx, session, lookup)
     if (!policy.recommendationId) return
     const link = { recommendationId: policy.recommendationId, sessionId: session.id,
+      sessionVersion: session.header.version ?? null,
       parentSessionId: session.header.parentSession ?? null }
     if (event.type === 'assistant/message') {
       const source = event.data.message?.source
       if (typeof source?.provider !== 'string' || !source.provider || typeof source.model !== 'string' || !source.model || !Number.isSafeInteger(event.seq)) return
       const route = config.routes.find(r => r.provider === source.provider && r.model === source.model)
-      await record({ ...link, kind: 'delegation-executed', executed: pair(source), revision: route?.revision ?? 'default',
+      await record({ ...link, kind: 'delegation-executed', turn: event.data.turn ?? null, executed: pair(source), revision: route?.revision ?? 'default',
         id: JSON.stringify([session.id, session.header.version ?? null, event.seq, 'execution']) })
     } else if (event.type === 'turn/end') {
       await record({ ...link, kind: 'delegation-turn', turn: event.data.turn, outcome: event.data.reason.kind })
@@ -296,7 +312,7 @@ export function apply(ctx, raw = {}) {
             const cursor = url.searchParams.get('before')
             const before = cursor === null ? null : Number(cursor)
             if (cursor !== null && !(Number.isSafeInteger(before) && before > 0)) return json(res, 400, { error: 'Invalid cursor' })
-            const state = (await store()).state({ sessionId, kinds, limit, before })
+            const state = (await store()).state({ sessionId, kinds, limit, before, halfLifeDays:settings.halfLifeDays })
             const sessionIds = [...new Set([...(state.rows ?? []).map(r => r.sessionId),
               ...(state.delegations ?? []).map(d => d.childSessionId)]
               .filter(id => typeof id === 'string' && id))]
@@ -384,7 +400,10 @@ export function apply(ctx, raw = {}) {
             strictModel: { type: 'object', additionalProperties: false, required: ['provider','model'],
               properties: { provider: { type: 'string' }, model: { type: 'string' } }, description: 'Require this exact endpoint or return no route.' } }),
         }),
-        editScope: { type: 'string', enum: ['routine', 'complex'], description: 'Optional for edits. Use complex for coupled changes across modules or a data migration. Use routine for focused changes such as a typo or documentation update.' },
+        editScope: { type: 'string', enum: ['routine', 'complex'], description: 'Only for task edit or unknown. Omit for review. Use complex for coupled changes across modules or a data migration. Use routine for focused changes such as a typo or documentation update.' },
+        handoff: { type: 'object', additionalProperties: false, required: components,
+          description: 'Optional child token estimates per component. Include positive task and output, and positive tool or image costs when required. The sum can raise the combined budget.',
+          properties: Object.fromEntries(components.map(k => [k, { type: 'integer', minimum: ['task','output'].includes(k) ? 1 : 0 }])) },
         tokens: { type: 'integer', description: 'Positive combined input and output token budget.' }, tools: { type: 'boolean' }, images: { type: 'boolean' }, localOnly: { type: 'boolean' } } },
     output: { schema: { type: 'object' }, render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     isConcurrencySafe: () => true,
@@ -393,8 +412,10 @@ export function apply(ctx, raw = {}) {
       if (!taskNames.includes(args.task) || !Number.isSafeInteger(args.tokens) || args.tokens < 1 ||
           typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > 2000 ||
           !['localOnly', 'tools', 'images'].every(k => typeof args[k] === 'boolean')) throw Error('Invalid delegation requirements')
+      const budget = childBudget(args)
+      if (budget) args = { ...args, tokens: budget.required, outputTokens: budget.output }
       if (args.editScope !== undefined && (!['edit', 'unknown'].includes(args.task) || !['routine', 'complex'].includes(args.editScope))) {
-        throw Error('Invalid editScope')
+        throw Error('Invalid editScope: only edit or unknown tasks accept routine or complex. Omit editScope for review and all other tasks.')
       }
       const active = engine === 'v2-active' && (!settings.activeTasks || settings.activeTasks.includes(args.task))
       if (args.maxCostUsd !== undefined && (!active || !Number.isFinite(args.maxCostUsd) || args.maxCostUsd < 0)) throw Error('Invalid maxCostUsd')
@@ -483,6 +504,8 @@ export function apply(ctx, raw = {}) {
           const relevant = new Set(candidates.map(r => r.provider + '/' + r.model))
           facts.feedback = Object.fromEntries(Object.entries(facts.feedback).filter(([id]) => relevant.has(id))
             .map(([id, samples]) => [id, samples.filter(s => s.task === profile.task)]))
+          if (engine === 'v2-shadow') await addShadowHealth(ctx,candidates,facts)
+          exec.signal?.throwIfAborted()
           replay = { schemaVersion: 2, candidates, request: scoringRequest, profile, facts, settings, now: Date.now() }
           const ranked = selectV2(candidates, scoringRequest, profile, facts, settings, replay.now)
           // Compare learned and configured scores without changing the authorized selection.
@@ -574,7 +597,18 @@ export function apply(ctx, raw = {}) {
       const sid = exec.agent?.session?.id
       const usage = await executionAdvice(ctx,sid)
       const guidance = {}
+      if (budget) {
+        const selected = pool.find(r => r.provider === output.route?.provider && r.model === output.route.model)
+        guidance.childBudget = { ...budget, window: selected?.contextWindow ?? null,
+          remaining: selected ? selected.contextWindow - budget.required : null }
+      }
       if (usage) guidance.usage = usage
+      // Parent pressure is only a handoff hint. Never discount a child request.
+      try {
+        const hint = ctx.get('context')?.inspect?.(exec.agent?.session)
+        if (hint?.then) Promise.resolve(hint).catch(() => {})
+        else if (hint?.pressure === 'high') guidance.parentContext = 'high-pressure-keep-handoff-concise'
+      } catch { /* optional context service */ }
       if (history && output.route) guidance.history = history
       if (locality.configured || locality.inherited) guidance.locality = 'mandatory-local-inference'
       else if (locality.requested && !decision.route) guidance.locality = 'check-caller-requirement-local-tests-alone-do-not-require-local-inference'
@@ -601,4 +635,30 @@ export function apply(ctx, raw = {}) {
   }))
   ctx.effect(() => ctx.systemPrompt.section({ name: 'model-routing', order: 900, interpolate: false,
     text: 'Before delegating with subagent, call select_subagent_model with the task requirements. Set localOnly whenever the task must stay local. Pass the returned provider and model to the native subagent tool. Start its description with the exact descriptionPrefix, followed by a space and the task label. If route is null or the host rejects it, report the issue and stop delegation.' }))
+}
+
+// Bound the entire optional lookup. Late replies must never change replay facts.
+// Use one source per endpoint to avoid counting the same attempt twice.
+async function addShadowHealth(ctx,candidates,facts) {
+  let timer
+  try {
+    const service = ctx.get('observabilityHealth')
+    if (!service?.snapshot || candidates.length > 12) return
+    const rows = await Promise.race([
+      Promise.all(candidates.map(async ({provider,model}) => {
+        const row = await service.snapshot({provider,model,windowMinutes:60})
+        return [provider+'/'+model,row]
+      })),
+      new Promise(resolve => { timer = setTimeout(()=>resolve([]),40) })
+    ])
+    for (const [id,row] of rows) {
+      if (!row || row.partial || !Number.isInteger(row.samples) || row.samples < 10 || row.samples > 1000 ||
+          !Number.isInteger(row.failed) || row.failed < 0 || row.failed > row.samples) continue
+      const local = facts.endpoints[id]
+      facts.endpoints[id] = { ...local, calls:row.samples, ok:row.samples-row.failed,
+        localReliability:{calls:local?.calls ?? 0,ok:local?.ok ?? 0},
+        healthSource:'observability-60m' }
+    }
+  } catch { /* retain routing's local observations */ }
+  finally { clearTimeout(timer) }
 }

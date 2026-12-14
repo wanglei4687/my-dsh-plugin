@@ -817,3 +817,141 @@ test('a null V2-shadow decision keeps the V1 engine in diagnostics with the V2 c
   assert.equal(rec.v2.mode, 'shadow') // V2 comparison is stored separately, never merged
   assert.equal(rec.v2.route, null)
 })
+
+test('context pressure advises without changing child eligibility', async t => {
+  const f = await fixture(t)
+  const get = f.ctx.get
+  f.ctx.get = key => key === 'context' ? { inspect: session => session === f.root ? { pressure: 'high' } : null } : get(key)
+  const select = tokens => f.tool.execute({ ...args, tokens }, { agent: { session: f.root } })
+  const result = await select(9000)
+  assert.equal(result.advice.parentContext, 'high-pressure-keep-handoff-concise')
+  assert.deepEqual(result.route, { provider: 'cloud', model: 'b' })
+  assert.equal((await select(99999)).route, null)
+  f.ctx.get = key => key === 'context' ? { inspect() { throw Error('offline') } } : get(key)
+  assert.deepEqual((await select(9000)).route, result.route)
+})
+
+test('Endpoint health applies to shadow replay only and never holds up routing',async t=>{
+  const f=await fixture(t,{engineVersion:'v2-shadow'})
+  const get=f.ctx.get
+  const select=()=>f.tool.execute(args,{agent:{session:f.root}})
+  const baseline=await select()
+  let snapshot=async()=>({samples:20,failed:19})
+  f.ctx.get=k=>k==='observabilityHealth'?{snapshot}:get(k)
+  assert.deepEqual((await select()).route,baseline.route)
+  const rows=await f.records()
+  assert.equal(rows[0].v2.ranking[0].components.reliability,50)
+  assert.equal(rows[1].v2.ranking[0].components.reliability,200/22)
+  snapshot=()=>new Promise(()=>{})
+  assert.deepEqual((await select()).route,baseline.route)
+  snapshot=()=>{throw Error('offline')}
+  assert.deepEqual((await select()).route,baseline.route)
+})
+
+test('health replay isolates ranking changes and attributes only confirmed owner outcomes',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'routing-health-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const databasePath=join(dir,'test.sqlite3')
+  const routes=['a','b'].map(model=>({...strong,model,capabilities:{review:95,reasoning:95,coding:95,context:95}}))
+  const f=await fixture(t,{databasePath,routes,engineVersion:'v2-shadow',respectHostAuthorization:false})
+  const select=()=>f.tool.execute(args,{agent:{session:f.root}})
+  await select()
+  const get=f.ctx.get
+  f.ctx.get=k=>k==='observabilityHealth'?{snapshot:({model})=>({samples:50,failed:model==='a'?48:0})}:get(k)
+  const chosen=await select()
+  assert.equal(chosen.route.model,'a')
+  const {execFileSync}=await import('node:child_process')
+  const report=(...opts)=>JSON.parse(execFileSync(process.execPath,[join(import.meta.dirname,'..','replay.js'),databasePath,'health',...opts],{encoding:'utf8',stdio:'pipe'}))
+  const before=report()
+  assert.equal(before.shadow,2)
+  assert.equal(before.paired,1)
+  assert.equal(before.unavailable,1)
+  assert.equal(before.unjudged,1)
+  assert.equal(before.byTask.review.readiness.status,'keepShadow')
+  assert.ok(before.byTask.review.readiness.reasons.includes('unjudged'))
+  assert.equal(before.quality.evidence,'unjudged')
+  assert.equal(before.quality.withHealth.acceptRate,null)
+  assert.deepEqual(before.unjudgedReasons,{missingVerdict:1})
+  assert.deepEqual(before.byTask.review.unjudgedReasons,{missingVerdict:1})
+  assert.equal(before.byTask.review.unjudged,1)
+  assert.equal(before.changed,1)
+  const child={id:'child',header:{origin:'subagent',parentSession:'root',version:1},isOwnSeq:()=>true,
+    identity:{label:chosen.descriptionPrefix+' task',seq:1}}
+  await f.event(child,{type:'assistant/message',seq:2,data:{turn:1,message:{source:chosen.route}}})
+  await f.event({...child,id:'other'},{type:'turn/end',seq:3,data:{turn:1,reason:{kind:'completed'}}})
+  await f.postOutcome({recommendationId:chosen.recommendationId,verdict:'accepted'})
+  assert.deepEqual(report().unjudgedReasons,{mismatchedCompletion:1})
+  await f.event(child,{type:'turn/end',seq:3,data:{turn:1,reason:{kind:'completed'}}})
+  await f.postOutcome({recommendationId:chosen.recommendationId,verdict:'accepted'})
+  await f.postOutcome({recommendationId:chosen.recommendationId,verdict:'rework'})
+  const after=report()
+  assert.equal(after.unjudged,0)
+  assert.deepEqual(after.unjudgedReasons,{})
+  assert.deepEqual(after.byTask.review.unjudgedReasons,{})
+  assert.equal(after.byTask.review.unjudged,0)
+  assert.deepEqual(after.observed.withoutHealth,{accepted:0,rework:1})
+  assert.deepEqual(after.observed.withHealth,{accepted:0,rework:0})
+  assert.equal(after.quality.evidence,'oneSided')
+  assert.equal(after.byTask.review.quality.withoutHealth.acceptRate,0)
+  assert.equal(after.quality.withoutHealth.wilson95[0],0)
+  assert.ok(after.quality.withoutHealth.wilson95[1]>.79)
+  const second=await select()
+  const other={...child,id:'other-2',identity:{label:second.descriptionPrefix+' second',seq:1}}
+  await f.event(other,{type:'assistant/message',seq:2,data:{turn:1,message:{source:{provider:'cloud',model:'b'}}}})
+  await f.event(other,{type:'turn/end',seq:3,data:{turn:1,reason:{kind:'completed'}}})
+  await f.postOutcome({recommendationId:second.recommendationId,verdict:'accepted'})
+  const both=report()
+  assert.equal(both.byTask.review.readiness.status,'keepShadow')
+  assert.ok(both.byTask.review.readiness.reasons.includes('lowWeight'))
+  assert.ok(both.byTask.review.readiness.weights.withHealth>0.99)
+  assert.equal(both.quality.evidence,'bothObserved')
+  assert.equal(both.quality.withHealth.acceptRate,1)
+  assert.equal(both.quality.changeCoverage,1)
+  assert.equal(both.quality.judgedChanges,2)
+  assert.deepEqual(report('--weight-at-ms',String(both.evaluatedAt)),both)
+  const later=report('--weight-at-ms',String(both.evaluatedAt + 30*86400000))
+  assert.deepEqual(later.quality,both.quality)
+  for (const arm of ['withHealth','withoutHealth']) {
+    const weight=both.byTask.review.readiness.weights[arm]
+    assert.ok(Math.abs(later.byTask.review.readiness.weights[arm]-weight/2)<1e-12)
+  }
+  assert.throws(()=>report('--weight-at-ms','invalid'),err=>err.status===2)
+  const db=new DatabaseSync(databasePath)
+  try {
+    db.prepare("UPDATE routing_events SET payload=json_set(payload,'$.revision','other') WHERE recommendation_id=? AND kind='delegation-executed'").run(second.recommendationId)
+    const revised=report()
+    assert.equal(revised.unjudgedReasons.revisionMismatch,1)
+    assert.equal(revised.byTask.review.unjudgedReasons.revisionMismatch,1)
+    assert.equal(revised.quality.changeCoverage,0.5)
+    assert.equal(revised.quality.evidence,'oneSided')
+  } finally { db.close() }
+
+})
+
+test('child handoff sets a lower bound on context without relaxing locality or host authorization', async t => {
+  const handoff = { system:1000, tools:500, task:500, evidence:13000, images:0, output:2000 }
+  for (const engineVersion of ['v1','v2-shadow','v2-active']) {
+    const capabilities = {review:95,reasoning:95,coding:95,context:95}
+    const routes = [{...small,tier:'frontier',tools:true,capabilities},{...strong,capabilities}]
+    const f = await fixture(t,{engineVersion,routes})
+    const choose = patch => f.tool.execute(Object.freeze({...args,handoff,...patch}),{agent:{session:f.root}})
+    const result = await choose({})
+    assert.equal(result.route?.model,strong.model,engineVersion)
+    assert.deepEqual(result.advice.childBudget,{requested:9000,componentTotal:17000,required:17000,
+      window:32000,remaining:15000,output:2000})
+    assert.equal((await choose({tokens:32001})).route,null)
+    assert.equal((await choose({localOnly:true,handoff:undefined})).route.model,small.model)
+    assert.equal((await choose({localOnly:true})).route,null)
+    f.authorize([small])
+    assert.equal((await choose({})).advice.childBudget.window,null)
+  }
+})
+
+test('handoff rejects incomplete, inconsistent, unsafe or unpriced inputs', async t => {
+  const f = await fixture(t,{engineVersion:'v2-shadow'})
+  const handoff = { system:0, tools:1, task:500, evidence:0, images:0, output:2000 }
+  for (const patch of [{images:true},{outputTokens:1},{handoff:null},{handoff:{}},
+      ...[{tools:0},{evidence:-1},{extra:0},{system:Number.MAX_SAFE_INTEGER}].map(x=>({handoff:{...handoff,...x}}))]) {
+    await assert.rejects(f.tool.execute({...args,handoff,...patch},{agent:{session:f.root}}),/Invalid handoff/)
+  }
+})

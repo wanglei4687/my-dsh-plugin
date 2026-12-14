@@ -99,6 +99,14 @@ export const inject = ['mcpManager', 'systemPrompt']
 export function apply(ctx, rawConfig) {
   const config = normalizeConfig(rawConfig)
 
+  if (config.tools) {
+    ctx.inject(['tools'], (scope) => {
+      registerResourceTools(scope, config)
+    })
+  }
+
+  // Native read-only tools remain available with a host-owned MCP server.
+  if (ctx.mcpManager.list?.().some(s => s.name === SERVER_NAME && s.configured === true)) return
   ctx.effect(() => ctx.mcpManager.register(SERVER_NAME, {
     transport: 'streamable-http',
     url: config.url,
@@ -120,12 +128,6 @@ export function apply(ctx, rawConfig) {
       'openrouter: Plugins page account',
     )
   })
-
-  if (config.tools) {
-    ctx.inject(['tools'], (scope) => {
-      registerResourceTools(scope, config)
-    })
-  }
 
   ctx.effect(
     () => ctx.systemPrompt.section({

@@ -29,7 +29,7 @@ export function executionSettings(raw = {}) {
 }
 
 function counters() {
-  return { calls:0, completed:0, tools:0, retries:0, tokens:0, input:0, output:0, cacheRead:0, cacheWrite:0,
+  return { failureWarnings:0, matchedSuccesses:0, calls:0, completed:0, tools:0, retries:0, tokens:0, input:0, output:0, cacheRead:0, cacheWrite:0,
     legacyCalls:0, missingUsage:0, unpriced:0, costs:{}, decisions:0, recommended:0, dispatches:0, messages:0 }
 }
 function assess(row, limits, config) {
@@ -47,6 +47,7 @@ function assess(row, limits, config) {
     signals.push({ key:'costCoverage', level:'partial' })
   if (row.context >= config.context.warningTokens)
     signals.push({ key:'context', level:row.context >= config.context.handoffTokens ? 'handoff' : 'warning' })
+  if (row.failureWarnings) signals.push({key:'failureLoop',level:'inspect'})
   if (row.repeat >= 3) signals.push({ key:'repeatedCall', level:'inspect' })
   row.signals = signals
 }
@@ -60,7 +61,7 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
   if (members[0]?.sid !== sid) return null
   const agents = [], total = counters(), intervals = []
   let truncated = members.length > 65, remaining = 20000, first = Infinity, last = 0
-  const spans = db.prepare(`SELECT s.kind,s.data,s.writer,s.first_ms,s.last_ms FROM spans s
+  const spans = db.prepare(`SELECT s.version,s.turn,s.kind,s.data,s.writer,s.first_ms,s.last_ms FROM spans s
     WHERE s.profile=? AND s.sid=? AND s.kind IN ('turn','model','tool','retry') AND ${canonical}
     ORDER BY s.first_ms DESC,s.pk DESC LIMIT ?`)
   for (const member of members.slice(0,65)) {
@@ -71,6 +72,8 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
     const a = { ...counters(), sid:member.sid, status:'unknown', context:null, peakContext:null, repeat:0, models:[] }
     // A missing end event on a disposed child cannot establish current concurrency.
     const current = now - member.last_ms <= 300000
+    const runs = new Map()
+    let latestTurn, latestTool
     let turnSeen = false, lastToolSeen = false
     for (const row of rows) {
       const d = JSON.parse(row.data)
@@ -80,13 +83,24 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
       }
       if (row.kind === 'turn' && !turnSeen) {
         turnSeen = true
+        latestTurn = row
         a.status = d.status ?? (current && row.writer === run && d.start != null ? 'open' : 'incomplete')
       }
       if (row.kind === 'retry') a.retries++
       if (row.kind === 'tool') {
         a.tools++
+        const retired = Array.isArray(d.expiredRuns) ? d.expiredRuns.slice(0,128) : []
+        if (Number.isSafeInteger(d.supersededRun)) retired.push(d.supersededRun)
+        for (const seq of retired) {
+          const key = JSON.stringify([row.version,row.turn,seq])
+          runs.set(key,{superseded:true})
+        }
+        if (Number.isSafeInteger(d.failureRun)) {
+          const key=JSON.stringify([row.version,row.turn,d.failureRun])
+          if (d.matchedSuccess || !runs.has(key)) runs.set(key,{row,matched:d.matchedSuccess===true})
+        }
         a.peakRepeat = Math.max(a.peakRepeat ?? 0,d.repeat ?? 0)
-        if (!lastToolSeen) { a.repeat = d.repeat ?? 0; lastToolSeen = true }
+        if (!lastToolSeen) { latestTool=row; a.repeat = d.matchedSuccess ? 0 : d.repeat ?? 0; lastToolSeen = true }
         if (d.tool === 'select_subagent_model') { a.decisions++; if (d.recommendation) a.recommended++ }
         if (d.tool === 'subagent') a.dispatches++
         if (d.tool === 'send_message') a.messages++
@@ -111,6 +125,14 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
         a.costs[key] = (a.costs[key] ?? 0) + d.cost.amount
         total.costs[key] = (total.costs[key] ?? 0) + d.cost.amount
       } else a.unpriced++
+    }
+    const activeTurn = row => row && latestTurn && a.status === 'open' &&
+      row.turn === latestTurn.turn && row.version === latestTurn.version
+    if (!activeTurn(latestTool)) a.repeat = 0
+    for (const {row,matched,superseded} of runs.values()) {
+      if (superseded) continue
+      if (matched) a.matchedSuccesses++
+      else if (activeTurn(row)) a.failureWarnings++
     }
     first = Math.min(first,member.first_ms)
     const end = a.status === 'open' ? now : member.last_ms
@@ -138,7 +160,8 @@ export function advice(report) {
   const { total,agents,truncated } = report
   return { available:true,truncated, limitedHistory:total.legacyCalls > 0, activeChildren:total.activeChildren, signals:total.signals,
     lead:agents[0].signals, childrenAtRisk:agents.slice(1).filter(a => a.signals.length).length,
-    inspectLoops:agents.some(a => a.repeat >= 3),
+    failureWarnings:total.failureWarnings, matchedSuccesses:total.matchedSuccesses,
+    inspectLoops:agents.some(a => a.repeat >= 3 || a.failureWarnings > 0),
     pauseDelegation:total.signals.some(s => s.level === 'limit'),
     checkpoint:total.signals.some(s => ['critical','limit'].includes(s.level)) || agents.some(a => a.signals.some(s => ['critical','limit','handoff'].includes(s.level))) }
 }

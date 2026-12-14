@@ -299,3 +299,11 @@ test('surfaces OpenRouter API errors', async () => {
     )
   })
 })
+
+test('host-owned MCP keeps native tools without claiming server credentials', () => {
+  const ctx=makeContext('connected')
+  ctx.mcpManager.list=()=>[{name:'openrouter',configured:true}]
+  apply(ctx,{})
+  assert.equal(ctx.servers.length+ctx.accounts.length+ctx.sections.length,0)
+  assert.equal(ctx.toolsDefs.length,5)
+})

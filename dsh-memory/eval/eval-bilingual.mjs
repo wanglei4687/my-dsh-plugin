@@ -1,8 +1,7 @@
 // dsh-memory/eval/eval-bilingual.mjs
 // Deterministic synthetic bilingual evaluation for the M1–M5 memory backend.
 //
-// The review environment has no live embedding provider (Ollama is
-// unreachable), so this harness substitutes a deterministic character-trigram
+// The default regression run substitutes a deterministic character-trigram
 // hashing embedder. It exercises the *real* tool path (memory_save/search/
 // update/delete/archive/restore) end-to-end through apply(), including
 // preflight, embedding, the v4/v5 store, scope isolation, supersession,
@@ -78,9 +77,12 @@ function splitOfIndex(index, total) {
   return 'train'
 }
 
-function boot(dir) {
+export function boot(dir, local = false) {
   const databasePath = join(dir, 'db.sqlite3')
-  const embedding = {
+  const embedding = local ? {
+    provider:'ollama', model:'qwen3-embedding:0.6b', dimensions:1024,
+    baseUrl:'http://127.0.0.1:11434/v1',
+  } : {
     provider: 'openai-compatible',
     model: 'deterministic-v1',
     revision: '1',
@@ -88,9 +90,19 @@ function boot(dir) {
     baseUrl: 'http://deterministic.local/v1',
   }
   const realFetch = globalThis.fetch
-  let embedCalls = 0
+  let embedCalls = 0, digest
   globalThis.fetch = async (url, init) => {
     const u = String(url)
+    if (local) {
+      const tags = 'http://127.0.0.1:11434/api/tags'
+      if (u !== tags && u !== embedding.baseUrl + '/embeddings') throw Error('Unexpected evaluation URL')
+      const res = await realFetch(url, {...init,redirect:'error'})
+      if (u === tags && res.ok) {
+        const info = await res.clone().json()
+        digest = info.models.find(m=>m.name === embedding.model || m.model === embedding.model)?.digest
+      } else if (res.ok) embedCalls++
+      return res
+    }
     if (u.endsWith('/embeddings')) {
       embedCalls++
       const body = JSON.parse(init.body)
@@ -109,20 +121,22 @@ function boot(dir) {
     on(name, cb) { events[name] = cb },
     inject() {},
   }
-  apply(ctx, { databasePath, embedding })
+  function dispose() {
+    try { for (const fn of disposers.reverse()) fn() }
+    finally { globalThis.fetch = realFetch }
+  }
+  try { apply(ctx, { databasePath, embedding }) }
+  catch (err) { dispose(); throw err }
   return {
-    tools, events, disposers, embedCalls: () => embedCalls,
-    dispose() {
-      for (const fn of disposers.reverse()) fn()
-      globalThis.fetch = realFetch
-    },
+    tools, events, disposers, embedding, digest: () => digest, embedCalls: () => embedCalls,
+    dispose,
   }
 }
 
 // A session is the unit of cross-session testing: each case stores in one
 // session and reads from another, proving no session-bound deleted marker or
 // transient state leaks across sessions (M1).
-function makeSession(host, id, cwd) {
+export function makeSession(host, id, cwd) {
   const regs = {}
   const agent = {
     session: { id, header: { cwd } },
@@ -142,7 +156,7 @@ const verbose = process.env.EVAL_VERBOSE === '1'
 // Underlying scenarios, each expressed in en and zh. The en/zh pair of one
 // scenario always shares one split position (see splitOfIndex).
 
-const recallTopics = {
+export const recallTopics = {
   en: [
     ['The Ollama embedding service returned HTTP 500', 'Ollama embedding endpoint is returning errors'],
     ['PostgreSQL migration to schema v5 failed', 'the PostgreSQL v5 schema migration is broken'],
@@ -478,11 +492,18 @@ async function main() {
     }
     for (const i of heldoutEnTopics) {
       const [content] = recallTopics.en[i]
+      // Alternate pair order so a short host slowdown does not affect only
+      // the second block. Keep the same samples, full tool path and p95 gate.
       for (let k = 0; k < 25; k++) {
-        let t = process.hrtime.bigint(); await rRead.call('memory_search', { query: content, scope: 'project', mode: 'keyword', limit: 5 }); latPlain.push(Number(process.hrtime.bigint() - t) / 1e6)
-      }
-      for (let k = 0; k < 25; k++) {
-        let t = process.hrtime.bigint(); await rRead.call('memory_search', { query: content, scope: 'project', mode: 'keyword', limit: 5, kind: 'fact' }); latKind.push(Number(process.hrtime.bigint() - t) / 1e6)
+        for (const filtered of (k % 2 ? [true,false] : [false,true])) {
+          const args = {query:content,scope:'project',mode:'keyword',limit:5}
+          if (filtered) args.kind = 'fact'
+          const start = process.hrtime.bigint()
+          await rRead.call('memory_search',args)
+          const elapsed = Number(process.hrtime.bigint()-start)/1e6
+          const samples = filtered ? latKind : latPlain
+          samples.push(elapsed)
+        }
       }
     }
     for (const row of hEvidence.filter(x => x.scenario === 'evidence' && x.ok)) {
@@ -601,4 +622,4 @@ async function main() {
   return result.allPass ? 0 : 1
 }
 
-main().then(code => { process.exitCode = code }, err => { console.error(err); process.exitCode = 1 })
+if (import.meta.main) main().then(code => { process.exitCode = code }, err => { console.error(err); process.exitCode = 1 })

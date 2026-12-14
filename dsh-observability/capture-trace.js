@@ -1,3 +1,4 @@
+import { safeCode } from './reliability.js'
 // Workflow Trace — v1 capture and v1/v2 validation (docs/trace-contract.md).
 //
 // The host only exposes SessionEvent types (turn/start, assistant/message,
@@ -722,7 +723,8 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
       publish(envelope(runtime, {
         spanId: tool.spanId, spanKind: 'tool.call', kind: 'span.ended', at,
         parentSpanId: runtime.runSpanId,
-        attributes: { status, durationMs: Math.max(0, at - tool.startedAt) },
+        attributes: { status, durationMs: Math.max(0, at - tool.startedAt),
+          ...(status === 'failed' && d.error?.code ? { errorCode:safeCode(d.error.code) } : {}) },
       }))
       runtime.tools.delete(callId)
       rememberTool(runtime, tool, at)

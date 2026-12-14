@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Local session diagnostics for DeepSeek Harness Desktop",
-  "engines": { "dsh": "^0.2.3-alpha.2" },
+  "engines": { "dsh": "^0.2.3-alpha.2 || ^0.3.0-rc.1" },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

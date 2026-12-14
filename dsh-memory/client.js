@@ -466,6 +466,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       search_hits: 'Successful searches with hits',
       enabled: 'Memory',
       autoSave: 'Automatic writes',
+      suggestSave: 'Review suggested saves',
+      adaptiveRecall: 'Pressure-aware recall',
       autoRecall: 'Automatic recall',
       on: 'on',
       off: 'off',
@@ -562,8 +564,24 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       hint_cannot_connect: "Check the database path and file permissions.",
       hint_awaiting_init: 'The plugin initializes the database on startup.',
       last_successful_read: 'Last successful read at {time}',
+      conflict_review: 'Compare conflicts',
+      conflict_key: 'Shared key across separate histories. Rollback cannot replace an independent record.',
+      conflict_lineage: 'Multiple active versions. Verify which version to keep before requesting a rollback.',
+      conflict_missing: 'Outside loaded records',
+      conflict_open: 'Open record',
+      "conflict_members": "More members",
+      "usage_hits": "Times retrieved",
+      "usage_used": "Owner-confirmed uses",
+      "usage_confirm": "Confirm use of latest result",
+      "usage_runtime": "This run only, since {time}. Counts reset on eviction.",
+      "usage_unknown": "No retained search history",
+      "expiry_review": "Review retention",
+      "expiry_hint": "Expires within 14 days. Review whether to keep it.",
+      "age_hint": "Unchanged for 90 days with no retained confirmation. Review whether it still applies.",
+      "usage_stale": "This record or comparison changed. Refresh and try again.",
+      conflict_more: 'Show more groups',
       conflict_groups: 'Conflict groups',
-      conflict_hint: '{count} group(s) have multiple active versions — resolve with memory_restore + rollback: true',
+      conflict_hint: 'Review {count} groups with competing versions or shared keys before archiving any record.',
       owner_required: 'Owner access required',
       search_loaded: 'Search loaded records',
       search_placeholder: 'Content, tags, source, session, project, or ID',
@@ -577,10 +595,16 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       scope_all: 'Project + global',
       scope_all_projects: 'All projects',
       project_filter: 'Project',
-      status_all: 'Active + archived',
+      status_all: 'All states',
+      expired_only: 'Expired',
       active_only: 'Active',
       archived_only: 'Archived',
       record_detail: 'Memory detail',
+      'record_kind': 'Record type',
+      'record_key': 'Rule or fact key',
+      'record_pin': 'Pin status',
+      'record_pinned': 'Pinned',
+      'record_unpinned': 'Unpinned',
       record_scope: 'Scope',
       record_status: 'Status',
       project_key: 'Project key',
@@ -628,6 +652,32 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       return chars.length <= max ? s : chars.slice(0, max - 1).join('') + '…'
     }
 
+    // Legacy hosts only support local expansion.
+    function conflictReview(data, t, open, limit, more, members, busy) {
+      const groups = data?.conflictGroups
+      if (!Array.isArray(groups) || !groups.length) return null
+      const loaded = new Set((data.memories ?? []).map(r=>r.id))
+      const projects = projectIndex(data.byProject)
+      return h('details',{style:{minWidth:0,overflowWrap:'anywhere'}},
+        h('summary',{style:{cursor:'pointer',color:UI.warn}},t('conflict_review')+' · '+groups.length+(data.conflictTotal != null ? ' / '+data.conflictTotal : '')),
+        groups.slice(0,limit).map(group=>{
+          const first=group[0]
+          if (!first) return null
+          const scope=first.projectKey ? projects[first.projectKey]?.short ?? first.projectKey :
+            first.projectKey === null ? t('scope_global') : '—'
+          return h('section',{key:JSON.stringify([first.reason,group.map(m=>m.id)]),
+            style:{padding:'12px 0',borderBottom:'1px solid '+UI.border}},
+            h('strong',{translate:'no'},[scope,first.recordKey].filter(Boolean).join(' · ')),
+            h('p',null,first.reason==='key'?t('conflict_key'):first.reason==='lineage'?t('conflict_lineage'):t('conflict_groups')),
+            group.map(m=>h('div',{key:m.id,style:{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'8px',marginBottom:'8px'}},
+              h('span',{translate:'no',style:{flex:'1 1 240px',minWidth:0}},'#'+m.id+' · '+m.content),
+              (loaded.has(m.id) || data.conflictTotal != null) ? uiBtn(t('conflict_open')+' #'+m.id,()=>open(m.id),{disabled:busy}) :
+                h('span',null,t('conflict_missing')))),
+            group.at(-1)?.more && uiBtn(t('conflict_members'),()=>members(group),{disabled:busy}))
+        }),
+        (groups.length>limit || data.conflictNext != null) && uiBtn(t('conflict_more'),more,{disabled:busy}))
+    }
+
     // A record is archived when archivedAt is set or its expiry has passed.
     function recordArchived(record, sampledAt) {
       if (record?.archivedAt) return true
@@ -644,7 +694,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
     // Search across already-loaded records only: content, tags, id, sessionId,
     // sourceMessageId, projectKey. scope = 'all'|'project'|'global';
-    // status = 'all'|'active'|'archived'; project = a specific projectKey or
+    // status = 'all'|'active'|'manual'|'expired'|'archived'; project = a specific projectKey or
     // ''/null for any. Missing fields never fabricate a match.
     function filterRecords(records, opts) {
       const list = Array.isArray(records) ? records : []
@@ -661,8 +711,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         if (scope === 'global' && isProject) return false
         if (project && record.projectKey !== project) return false
         const archived = recordArchived(record, sampledAt)
+        if (status === 'review' && (!record.review || archived)) return false
         if (status === 'active' && archived) return false
         if (status === 'archived' && !archived) return false
+        if (status === 'manual' && !record.archivedAt) return false
+        if (status === 'expired' && (!archived || record.archivedAt)) return false
         if (q) {
           const proj = record.projectKey ? (projIndex?.[record.projectKey] ?? null) : null
           const hay = [
@@ -998,7 +1051,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                 uiMetric(t('global_memories'), inventory.global),
                 uiMetric(t('project_memories'), inventory.project),
                 uiMetric(t('active_memories'), inventory.active),
-                uiMetric(t('archived_memories'), inventory.archived),
+                uiMetric(t('archived_memories'), inventory.archivedOnly ?? inventory.archived),
+                inventory.expired != null && uiMetric(t('expired_only'), inventory.expired),
               )
             : null,
 
@@ -1014,7 +1068,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             : null,
 
           Array.isArray(snap?.conflictGroups) && snap.conflictGroups.length
-            ? uiWarnBox(t('conflict_groups') + ' · ' + uiInterp(t('conflict_hint'), { count: snap.conflictGroups.length }))
+            ? uiWarnBox(t('conflict_groups') + ' · ' + uiInterp(t('conflict_hint'), { count: snap.conflictTotal ?? snap.conflictGroups.length }))
             : null,
 
           checksAllOk
@@ -1055,7 +1109,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           }, value == null || value === '' ? '—' : value))
       }
 
-      function renderRecordDetail(record, data) {
+      function renderRecordDetail(record, data, confirm, busy, issue) {
         if (!record) return null
         const titles = data?.sessionTitles ?? {}
         const paths = {}
@@ -1083,8 +1137,19 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           ),
           h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '16px' } },
             detailField(t('record_scope'), scopeLabel(scope)),
-            detailField(t('record_status'), archived ? t('archived_only') : t('active_only')),
+            record.kind && detailField(t('record_kind'), record.kind, {noTranslate:true}),
+            record.recordKey && detailField(t('record_key'), record.recordKey, {mono:true,noTranslate:true}),
+            record.kind === 'directive' && record.pinned != null &&
+              detailField(t('record_pin'), record.pinned ? t('record_pinned') : t('record_unpinned')),
+            detailField(t('record_status'), record.archivedAt ? t('archived_only') : archived ? t('expired_only') : t('active_only')),
           ),
+          data.usageSince && h('section',{style:{display:'grid',gap:'8px'}},
+            h('small',null,uiInterp(t('usage_runtime'),{time:uiFmtTime(data.usageSince)})),
+            record.usage ? h('div',null,t('usage_hits')+' · '+record.usage.retrieved+' · '+t('usage_used')+' · '+record.usage.confirmed)
+              : h('small',null,t('usage_unknown')),
+            record.review && uiWarnBox(record.expiresAt ? t('expiry_hint') : t('age_hint')),
+            record.usage?.receipt && !archived && uiBtn(t('usage_confirm'),()=>confirm(record),{disabled:busy}),
+            issue && uiErrorBox(issue)),
           h('div', null,
             h('div', { style: { fontSize: '12px', color: UI.text2, marginBottom: '6px', fontWeight: 600 } }, t('raw_identifiers')),
             h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
@@ -1121,6 +1186,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           h('div', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.5 } }, t('controls_hint')),
           row(t('enabled'), onOff(c.enabled)),
           row(t('autoSave'), onOff(c.autoSave)),
+          row(t('suggestSave'), onOff(c.suggestSave)),
+          row(t('adaptiveRecall'), onOff(c.adaptiveRecall)),
           row(t('autoRecall'), allow(c.autoRecall)),
         )
       }
@@ -1142,6 +1209,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const [loading, setLoading] = useState(true)
         const [error, setError] = useState(null)
         const [ownerDenied, setOwnerDenied] = useState(false)
+        const [groupLimit,setGroupLimit] = useState(10)
         const [scope, setScope] = useState('all')
         const [status, setStatus] = useState('all')
         const [project, setProject] = useState('')
@@ -1152,15 +1220,21 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const abortRef = useRef(null)
         const listRef = useRef(null)
 
-        const load = useCallback(async () => {
+        const load = useCallback(async (request) => {
           abortRef.current?.abort()
           const controller = new AbortController()
           abortRef.current = controller
           setLoading(true)
           try {
-            const res = await fetchJson('/memory-status/web?limit=' + RECORD_LIMIT, { signal: controller.signal })
+            const extra = typeof request?.applyResult === 'function'
+            const res = await fetchJson(extra ? request.path : '/memory-status/web?limit=' + RECORD_LIMIT,
+              { ...request?.options, signal: controller.signal })
             if (controller.signal.aborted) return
-            setData(res)
+            if (extra) request.applyResult(res)
+            else {
+              setGroupLimit(10)
+              setData(res)
+            }
             setError(null)
             setOwnerDenied(false)
           } catch (err) {
@@ -1172,14 +1246,53 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
               setSelectedId(null)
               setNotice('')
             } else {
-              setError(String(err?.message ?? err))
+              setError(request?.applyResult && [404,409].includes(err.status) ? t('usage_stale') : String(err?.message ?? err))
             }
           } finally {
             if (!controller.signal.aborted) setLoading(false)
           }
-        }, [])
+        }, [t])
 
         useEffect(() => { load(); return () => abortRef.current?.abort() }, [load])
+
+        function moreGroups() {
+          const offset = data.conflictNext
+          if (offset == null) return setGroupLimit(n=>n+10)
+          load({path:'/memory-status/conflicts?offset='+offset,applyResult(page) {
+            if (page.conflictTotal !== data.conflictTotal) throw Object.assign(Error(),{status:409})
+            setData({...data,...page,conflictGroups:[...data.conflictGroups,...page.conflictGroups]})
+            setGroupLimit(n=>n+10)
+          }})
+        }
+        function moreMembers(group) {
+          const first = group[0]
+          load({path:'/memory-status/conflicts?anchor='+first.id+'&reason='+first.reason+'&after='+group.at(-1).id,
+            applyResult(page) {
+              setData({...data,conflictGroups:data.conflictGroups.map(g=>g===group ? [...g,...page.conflictGroups[0]] : g)})
+            }})
+        }
+        function openConflict(id) {
+          function select() {
+            setScope('all')
+            setProject('')
+            setStatus('all')
+            setQuery('')
+            setNotice('')
+            setSelectedId(id)
+          }
+          if (data.memories.some(r=>r.id===id)) return select()
+          load({path:'/memory-status/conflicts?record='+id,applyResult({record}) {
+            setData({...data,memories:[...data.memories,record]})
+            select()
+          }})
+        }
+        function confirmUse(item) {
+          load({path:'/memory-status/confirm-use',
+            options:{method:'POST',headers:{'x-dsh-memory-id':item.id,'x-dsh-memory-receipt':item.usage.receipt}},
+            applyResult({record}) {
+              setData({...data,memories:data.memories.map(r=>r.id===record.id ? record : r)})
+            }})
+        }
 
         const memories = Array.isArray(data?.memories) ? data.memories : []
         const sampledAt = data?.sampledAt ?? null
@@ -1202,7 +1315,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const projectCount = memories.filter(m => m?.projectKey).length
         const globalCount = memories.length - projectCount
         const activeCount = memories.filter(m => !recordArchived(m, sampledAt)).length
-        const archivedCount = memories.length - activeCount
+        const archivedCount = memories.filter(m => m.archivedAt).length
         const hasFilters = query.trim() !== '' || scope !== 'all' || status !== 'all' || project !== ''
         // Partial sample: we loaded fewer than the inventory total, or we hit the
         // client-side record cap — either way a missing match may simply not be
@@ -1232,7 +1345,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const statusOptions = [
           { value: 'all', label: t('status_all'), count: memories.length },
           { value: 'active', label: t('active_only'), count: activeCount },
-          { value: 'archived', label: t('archived_only'), count: archivedCount },
+          { value:'review', label:t('expiry_review'), count:memories.filter(r=>r.review).length },
+          { value: 'manual', label: t('archived_only'), count: archivedCount },
+          { value: 'expired', label: t('expired_only'), count: memories.length-activeCount-archivedCount },
         ]
         const projectOptions = [
           { value: '', label: t('scope_all_projects'), count: projectCount },
@@ -1250,17 +1365,17 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             ? (projIndex[record.projectKey]?.short ?? record.projectKey)
             : scopeLabel('global')
           const tagText = Array.isArray(record.tags) && record.tags.length ? record.tags.join(', ') : ''
-          const meta = [scopeText, tagText, uiFmtRelative(record.updatedAt || record.createdAt, relLabels)].filter(Boolean).join(' · ')
+          const meta = [scopeText, record.review && t('expiry_review'), tagText, uiFmtRelative(record.updatedAt || record.createdAt, relLabels)].filter(Boolean).join(' · ')
           return h(React.Fragment, { key: record.id },
             uiListRow({
               title: h('span', { translate: 'no' }, uiPreview(record.content, 120)),
               meta,
               status: h('span', { style: { fontSize: '12px', color: archived ? UI.idle : UI.ok, whiteSpace: 'nowrap' } },
-                archived ? t('archived_only') : t('active_only')),
+                record.archivedAt ? t('archived_only') : archived ? t('expired_only') : t('active_only')),
               trailing: h('span', { style: { fontFamily: UI_MONO, fontSize: '12px', opacity: .55, whiteSpace: 'nowrap' }, translate: 'no' }, '#' + record.id),
-              onOpen: () => { setNotice(''); setSelectedId(record.id) },
+              onOpen: () => { if (!loading) { setNotice(''); setSelectedId(record.id) } },
               selected: selectedId === record.id,
-              ariaLabel: [uiPreview(record.content, 120), scopeText, archived ? t('archived_only') : t('active_only')].join(' · '),
+              ariaLabel: [uiPreview(record.content, 120), scopeText, record.archivedAt ? t('archived_only') : archived ? t('expired_only') : t('active_only')].join(' · '),
             }))
         })
 
@@ -1290,9 +1405,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             ? uiMetrics([
                 { key: 'total', label: t('total_memories'), value: inventory.total },
                 { key: 'active', label: t('active_memories'), value: inventory.active },
-                { key: 'archived', label: t('archived_memories'), value: inventory.archived },
+                { key: 'archived', label: t('archived_memories'), value: inventory.archivedOnly ?? inventory.archived },
+                ...(inventory.expired == null ? [] : [{key:'expired',label:t('expired_only'),value:inventory.expired}]),
               ])
             : null,
+          conflictReview(data,t,openConflict,groupLimit,moreGroups,moreMembers,loading),
           h(uiAsyncState, {
               loading, error, empty: filtered.length === 0, hasData: !!data, stale, onRetry: load,
               labels: {
@@ -1319,7 +1436,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             title: t('record_detail'),
             closeLabel: t('close'),
             fallbackFocusRef: listRef,
-            children: renderRecordDetail(selectedRecord, data),
+            children: renderRecordDetail(selectedRecord, data, confirmUse, loading, error),
           }),
           h('div', { 'aria-live': 'polite', role: 'status', style: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } }, notice),
         )
@@ -1327,9 +1444,12 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
       // ---- MemoryTab (conversation.view) ----
 
-      function MemoryTab(props) {
+      function MemoryTab({sessionId}) {
+        return h(MemorySession, {key:sessionId, sessionId})
+      }
+
+      function MemorySession({sessionId}) {
         useLocaleTick()
-        const sessionId = props?.sessionId
         const [act, setAct] = useState(null)
         const [loading, setLoading] = useState(true)
         const [error, setError] = useState(null)
@@ -1338,60 +1458,42 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const [snapError, setSnapError] = useState(null)
         const [expanded, setExpanded] = useState(false)
         const abortRef = useRef(null)
-        const keyRef = useRef(null)
-        const loadedKeyRef = useRef(null)
-
         const load = useCallback(async () => {
-          if (sessionId == null) {
-            abortRef.current?.abort()
-            loadedKeyRef.current = null
-            setLoading(false)
-            setAct(null)
-            setSnap(null)
-            setError(null)
-            setSnapError(null)
-            setOwnerDenied(false)
-            return
-          }
+          if (sessionId == null) return
           abortRef.current?.abort()
           const controller = new AbortController()
           abortRef.current = controller
-          const key = sessionId
-          keyRef.current = key
-          // Clear only when switching to a different session; keep good data
-          // on a same-session refresh failure.
-          if (loadedKeyRef.current !== key) {
-            setAct(null)
-            setSnap(null)
-            setError(null)
-            setSnapError(null)
-            setOwnerDenied(false)
-          }
           setLoading(true)
-          const sessionUrl = '/memory-status/session?sessionId=' + encodeURIComponent(sessionId)
-          const results = await Promise.allSettled([
-            fetchJson(sessionUrl, { signal: controller.signal }),
-            fetchJson('/memory-status/snapshot', { signal: controller.signal }),
-          ])
-          if (controller.signal.aborted || keyRef.current !== key) return
-          const actRes = results[0]
-          const snapRes = results[1]
-          const ownerStatus =
-            (actRes.status === 'rejected' && (actRes.reason?.status === 401 || actRes.reason?.status === 403)) ||
-            (snapRes.status === 'rejected' && (snapRes.reason?.status === 401 || snapRes.reason?.status === 403))
-          if (ownerStatus) {
+          // Transient errors affect only their own panel. A denial must
+          // invalidate both panels even when the other request never settles.
+          const read = async url => {
+            try {
+              return {data:await fetchJson(url, {signal:controller.signal})}
+            } catch (err) {
+              if (err?.status === 401 || err?.status === 403) throw err
+              return {error:String(err?.message ?? err)}
+            }
+          }
+          try {
+            const [activity, snapshot] = await Promise.all([
+              read('/memory-status/session?sessionId=' + encodeURIComponent(sessionId)),
+              read('/memory-status/snapshot'),
+            ])
+            if (controller.signal.aborted) return
+            setOwnerDenied(false)
+            setError(activity.error ?? null)
+            setSnapError(snapshot.error ?? null)
+            if ('data' in activity) setAct(activity.data)
+            if ('data' in snapshot) setSnap(snapshot.data)
+          } catch {
+            if (controller.signal.aborted) return
+            controller.abort()
             setOwnerDenied(true)
             setAct(null)
             setSnap(null)
             setError(null)
             setSnapError(null)
-          } else {
-            setOwnerDenied(false)
-            setError(actRes.status === 'fulfilled' ? null : String(actRes.reason?.message ?? actRes.reason))
-            setSnapError(snapRes.status === 'fulfilled' ? null : String(snapRes.reason?.message ?? snapRes.reason))
-            if (actRes.status === 'fulfilled') setAct(actRes.value)
-            if (snapRes.status === 'fulfilled') setSnap(snapRes.value)
-            loadedKeyRef.current = key
+            setExpanded(false)
           }
           setLoading(false)
         }, [sessionId])
@@ -1489,6 +1591,6 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       }, MemoryTab))
     }
 
-    return { inject: ['slots', 'locale'], apply, __test: { filterRecords, recordArchived, isStale, fetchJson, projectIndex } }
+    return { inject: ['slots', 'locale'], apply, __test: { conflictReview, filterRecords, recordArchived, isStale, fetchJson, projectIndex } }
   },
 })
