@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classify, rank, refine, validateV2 } from '../intelligent-routing.js'
+import { classify, rank, refine, selectV2, validateV2 } from '../intelligent-routing.js'
 
 const a = { provider: 'p', model: 'one', tier: 'frontier', capabilities: { review: 90, reasoning: 90, coding: 90, context: 90 } }
 const b = { ...a, model: 'two' }
@@ -151,4 +151,38 @@ test('rework rejects only the executed revision and leaves endpoint cooldown int
   assert.equal(score(null,'A').escalated,false)
   assert.equal(score(a,undefined).route,null)
   assert.equal(score(old,'B',{'p/one':{failureAt:999999}}).route,null)
+})
+
+test('V2 preferredModel is a soft preference, never a pin or strict-model exclusion', () => {
+  const low = { ...a, model: 'low', capabilities: { review: 90, reasoning: 90, coding: 90, context: 90 } }
+  const slightlyHigher = { ...a, model: 'higher', capabilities: { review: 91, reasoning: 91, coding: 91, context: 91 } }
+  const preferredLow = { ...req, preferredModel: low }
+  const won = rank([slightlyHigher, low], preferredLow, classify(preferredLow, facts.previous), facts, {}, 1000000)
+  assert.equal(won.route.model, 'low')
+  assert.equal(won.ranking.find(r => r.model === 'low').components.preference, 100)
+  assert.ok(!won.ranking.some(r => r.reasons.includes('strict-model')))
+
+  const muchHigher = { ...slightlyHigher, capabilities: { review: 96, reasoning: 96, coding: 96, context: 96 } }
+  const lost = rank([muchHigher, low], preferredLow, classify(preferredLow, facts.previous), facts, {}, 1000000)
+  assert.equal(lost.route.model, 'higher')
+  assert.equal(lost.ranking.find(r => r.model === 'low').components.preference, 100)
+  assert.ok(!lost.ranking.some(r => r.reasons.includes('strict-model')))
+
+  const strict = selectV2([muchHigher, low], { ...req, strictModel: low }, classify(req, facts.previous), facts, {})
+  assert.equal(strict.route.model, 'low')
+  assert.ok(strict.ranking.find(r => r.model === 'higher').reasons.includes('strict-model'))
+
+  const pinned = selectV2([slightlyHigher, low], { ...req, preferredModel: low,
+    binding: { kind: 'pin', provider: slightlyHigher.provider, model: slightlyHigher.model } },
+  classify(req, facts.previous), facts, {})
+  assert.equal(pinned.route.model, 'higher')
+  assert.equal(pinned.selection.actualStrategy, 'priority')
+  assert.equal(pinned.selection.fallbackUsed, false)
+
+  const editPinned = rank([slightlyHigher, low], { ...req, preferredEdit: 'p/higher', preferredModel: low },
+    classify(req, facts.previous), facts, {}, 1000000)
+  assert.equal(editPinned.route.model, 'higher')
+  const withoutEditPin = rank([slightlyHigher, low], preferredLow,
+    classify(req, facts.previous), facts, {}, 1000000)
+  assert.equal(withoutEditPin.route.model, 'low')
 })

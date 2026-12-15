@@ -57,17 +57,20 @@ try {
     assert.equal(String(url),'https://synthetic.invalid/v1/embeddings')
     return Response.json({data:[{embedding:[1,1]}]})
   }
-  for (const name of ['memory','model-routing','observability','context']) {
+  for (const name of ['memory','model-routing','observability','context','model-provider']) {
     const plugin=await import('../../../../dsh-'+name+'/index.js')
     const databasePath=join(dir,name+'.sqlite3')
     plugin.apply(ctx,{databasePath,logFile:join(dir,'audit.jsonl'),routes:[{provider:'synthetic',model:'fixture',local:true,tier:'mid',contextWindow:32000}],
       embedding:{provider:'openai-compatible',baseUrl:'https://synthetic.invalid/v1',model:'test',revision:'1',dimensions:2}})
   }
   for (const name of ['memory_save','memory_search','memory_delete','memory_update','memory_archive','memory_restore',
-    'workflow_checkpoint','select_subagent_model','workflow_status','context_status']) assert.ok(tools.has(name),'Missing '+name)
+    'workflow_checkpoint','deepseek_list_models','deepseek_check_balance','kimi_admin_check_balance','kimi_admin_get_usage','openrouter_list_models','select_subagent_model','workflow_status','context_status']) assert.ok(tools.has(name),'Missing '+name)
   console.log('PASS',tools.size,'output schemas and',routes.size,'registered routes')
+  ctx.sessions.set('synthetic',exec.agent.session)
+  exec.agent.session.header.version=1
   for (const path of ['/memory-status/session?sessionId=synthetic','/memory-status/snapshot',
-    '/model-routing/state','/observability/status','/context-status/session?sessionId=synthetic']) await probe(path)
+    '/memory-status/checkpoints?sessionId=synthetic','/model-routing/state','/observability/status',
+    '/context-status/session?sessionId=synthetic']) await probe(path)
   const {id}=await call('memory_save',{content:'synthetic note',scope:'project'})
   await call('memory_search',{query:'synthetic',mode:'keyword'})
   await call('memory_update',{id,content:'synthetic correction'})

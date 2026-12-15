@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "fixtureVersion": 1,
+  "seed": 20261215,
+  "fixtureDigest": "5c5eef8dfdbe636522f6b08cad3b2dfdb368156ec3d7c57da31dc39c144f570e",
+  "runtime": "0.3.0-rc.2",
+  "node": "v24.22.3",
+  "preset": "disposable-direct-sdk (not Desktop preset)",
+  "providerCalls": 0,
+  "ownership": {
+    "status": "unverified",
+    "reason": "No agent/command/preset composition exercised"
+  },
+  "candidateGuard": "blocked: no supported public pre-commit guard verified",
+  "cases": [
+    {
+      "mode": "veto",
+      "before": [
+        2,
+        7,
+        12
+      ],
+      "atAbort": null,
+      "after": [
+        2,
+        7,
+        12
+      ],
+      "replacements": 0,
+      "rejected": true,
+      "errorMessage": "fixture veto",
+      "reopen": "exact",
+      "crossProcessReopen": "exact",
+      "originals": "unchanged",
+      "protected": "unchanged",
+      "outcome": "observed"
+    },
+    {
+      "mode": "oversize",
+      "before": [
+        2,
+        7,
+        12
+      ],
+      "atAbort": null,
+      "after": [
+        2,
+        7,
+        12
+      ],
+      "replacements": 0,
+      "rejected": true,
+      "errorMessage": "summary is not smaller than the shadowed content (7602 estimated framed tokens >= 3008)",
+      "reopen": "exact",
+      "crossProcessReopen": "exact",
+      "originals": "unchanged",
+      "protected": "unchanged",
+      "outcome": "observed"
+    },
+    {
+      "mode": "control",
+      "before": [
+        2,
+        7,
+        12
+      ],
+      "atAbort": null,
+      "after": [
+        18,
+        7,
+        12
+      ],
+      "replacements": 1,
+      "rejected": false,
+      "errorMessage": null,
+      "reopen": "exact",
+      "crossProcessReopen": "exact",
+      "originals": "unchanged",
+      "protected": "unchanged",
+      "outcome": "observed"
+    },
+    {
+      "mode": "before",
+      "before": [
+        2,
+        7,
+        12
+      ],
+      "atAbort": [
+        2,
+        7,
+        12
+      ],
+      "after": [
+        2,
+        7,
+        12
+      ],
+      "replacements": 0,
+      "rejected": true,
+      "errorMessage": "fixture cancellation",
+      "reopen": "exact",
+      "crossProcessReopen": "exact",
+      "originals": "unchanged",
+      "protected": "unchanged",
+      "outcome": "observed"
+    },
+    {
+      "mode": "during",
+      "before": [
+        2,
+        7,
+        12
+      ],
+      "atAbort": [
+        2,
+        7,
+        12
+      ],
+      "after": [
+        2,
+        7,
+        12
+      ],
+      "replacements": 0,
+      "rejected": true,
+      "errorMessage": "fixture cancellation",
+      "reopen": "exact",
+      "crossProcessReopen": "exact",
+      "originals": "unchanged",
+      "protected": "unchanged",
+      "outcome": "observed"
+    },
+    {
+      "mode": "microtask",
+      "before": [
+        2,
+        7,
+        12
+      ],
+      "atAbort": [
+        2,
+        7,
+        12
+      ],
+      "after": [
+        18,
+        7,
+        12
+      ],
+      "replacements": 1,
+      "rejected": false,
+      "errorMessage": null,
+      "reopen": "exact",
+      "crossProcessReopen": "exact",
+      "originals": "unchanged",
+      "protected": "unchanged",
+      "outcome": "stock-cancellation-defect-reproduced"
+    },
+    {
+      "mode": "post-write",
+      "before": [
+        2,
+        7,
+        12
+      ],
+      "atAbort": [
+        18,
+        7,
+        12
+      ],
+      "after": [
+        18,
+        7,
+        12
+      ],
+      "replacements": 1,
+      "rejected": false,
+      "errorMessage": null,
+      "reopen": "exact",
+      "crossProcessReopen": "exact",
+      "originals": "unchanged",
+      "protected": "unchanged",
+      "outcome": "observed"
+    }
+  ],
+  "decision": "N3 blocked; proceed with read-only N1/N2 after fixture review"
+}

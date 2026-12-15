@@ -6,6 +6,25 @@ export const taskTiers = new Map([
 export const tiers = ['cheap', 'mid', 'frontier']
 export const defaultAuxiliaryTiers = { 'session-title': 'cheap', compaction: 'cheap', 'timeline-report': 'cheap' }
 
+// Endpoint identifier bounds mirror the trace-contract MODEL regex (provider
+// 1–64 chars, model 1–160 chars). Control characters and surrounding whitespace
+// are never valid in a concrete endpoint target.
+export const MAX_PROVIDER = 64
+export const MAX_MODEL = 160
+const CONTROL = /[\u0000-\u001f\u007f]/
+
+// Shared normalization for a concrete {provider, model} endpoint. Rejects
+// non-strings, empty values, surrounding whitespace, control characters and
+// over-length identifiers. Case is preserved; callers match case-insensitively.
+function normalizePair(provider, model) {
+  if (typeof provider !== 'string' || typeof model !== 'string') return null
+  if (!provider || !model) return null
+  if (provider.trim() !== provider || model.trim() !== model) return null
+  if (CONTROL.test(provider) || CONTROL.test(model)) return null
+  if (provider.length > MAX_PROVIDER || model.length > MAX_MODEL) return null
+  return { provider, model }
+}
+
 // Normalize a task→model pin target. Accepts the 'provider/model' string
 // shorthand or a { provider, model } object. Returns { provider, model } or
 // null for any invalid shape so callers can treat a bad pin as "no pin".
@@ -14,8 +33,8 @@ export function parseTaskTarget(target) {
   const pair = typeof target === 'string'
     ? (separator > 0 ? [target.slice(0, separator), target.slice(separator + 1)] : [])
     : (target && typeof target === 'object' ? [target.provider, target.model] : [])
-  if (pair.length !== 2 || !pair.every(value => typeof value === 'string' && value.trim() === value && value.length)) return null
-  return { provider: pair[0], model: pair[1] }
+  if (pair.length !== 2) return null
+  return normalizePair(pair[0], pair[1])
 }
 
 // Normalize a task→model binding. Legacy string or { provider, model } pins become
@@ -69,6 +88,69 @@ export function formatTaskBinding(target) {
     if (target.provider && target.model) return target.provider + '/' + target.model
   }
   return target
+}
+
+// Normalize an alias key: trim, collapse inner whitespace, and fold case so alias
+// lookup is deterministic and case-insensitive. Returns null for invalid keys.
+export const MAX_ALIAS = 128
+export function normalizeAliasKey(key) {
+  if (typeof key !== 'string') return null
+  const collapsed = key.trim().replace(/\s+/g, ' ')
+  if (!collapsed || collapsed.length > MAX_ALIAS || CONTROL.test(collapsed)) return null
+  return collapsed.toLowerCase()
+}
+
+// Resolve an explicit model request — a canonical {provider,model} object or an
+// alias / canonical 'provider/model' string — to a configured route identity.
+// Returns { target, mode: 'strict'|'alias' } on success, or a stable machine-
+// readable { error: 'invalid' | 'unknown-model' | 'ambiguous-model-alias' }.
+// 'invalid' is a malformed input (caller throws); the others degrade to no route.
+export function resolveModelIdentity(input, routes, aliasIndex) {
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    const pair = parseTaskTarget(input)
+    if (!pair) return { error: 'invalid' }
+    return matchRoute(pair, routes, 'strict')
+  }
+  if (typeof input === 'string') {
+    // Canonical 'provider/model' identifiers resolve first (case-insensitively),
+    // so a full endpoint id is never silently treated as an alias.
+    const pair = parseTaskTarget(input)
+    if (pair) {
+      const resolved = matchRoute(pair, routes, 'strict')
+      if (resolved.target || resolved.error === 'ambiguous-model-alias') return resolved
+      // No canonical match — fall through to the alias index below.
+    }
+    const key = normalizeAliasKey(input)
+    if (key === null) return { error: 'invalid' }
+    const alias = aliasIndex.get(key)
+    if (alias) return { target: alias, mode: 'alias' }
+    return { error: 'unknown-model' }
+  }
+  return { error: 'invalid' }
+}
+
+function matchRoute(pair, routes, mode) {
+  const matches = routes.filter(r => r.provider.toLowerCase() === pair.provider.toLowerCase()
+    && r.model.toLowerCase() === pair.model.toLowerCase())
+  if (!matches.length) return { error: 'unknown-model' }
+  if (matches.length > 1) return { error: 'ambiguous-model-alias' }
+  return { target: { provider: matches[0].provider, model: matches[0].model }, mode }
+}
+
+// Build the normalized alias lookup map (normalized key -> canonical route casing).
+// Assumes modelAliases already passed validateConfig, so each target references a
+// single configured route.
+export function buildAliasIndex(modelAliases, routes) {
+  const index = new Map()
+  if (modelAliases === undefined) return index
+  for (const [rawKey, target] of Object.entries(modelAliases)) {
+    const key = normalizeAliasKey(rawKey)
+    const pair = parseTaskTarget(target)
+    const route = routes.find(r => r.provider.toLowerCase() === pair.provider.toLowerCase()
+      && r.model.toLowerCase() === pair.model.toLowerCase())
+    index.set(key, route ? { provider: route.provider, model: route.model } : pair)
+  }
+  return index
 }
 
 export function validateConfig(config) {
@@ -125,15 +207,25 @@ export function validateConfig(config) {
     checkStrategyRefs(routine, 'editModels', 'routine')
     checkStrategyRefs(complex, 'editModels', 'complex')
   }
-}
-
-export function eligible(routes, req, authorized) {
-  return routes.filter(r =>
-    authorized.some(a => a.provider === r.provider && a.model === r.model)
-    && (!req.localOnly || r.local === true)
-    && (!req.tools || r.tools === true)
-    && (!req.images || r.images === true)
-    && Number.isSafeInteger(req.tokens) && req.tokens > 0 && r.contextWindow >= req.tokens)
+  if (config.modelAliases !== undefined) {
+    const aliases = config.modelAliases
+    if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases)) throw Error('Invalid modelAliases')
+    const seen = new Set()
+    const routeKeysLower = config.routes.map(r => (r.provider + '/' + r.model).replace(/\s+/g, ' ').toLowerCase())
+    for (const [rawKey, target] of Object.entries(aliases)) {
+      const key = normalizeAliasKey(rawKey)
+      if (!key) throw Error('Invalid modelAliases key: ' + rawKey)
+      if (seen.has(key)) throw Error('Duplicate modelAliases key: ' + key)
+      seen.add(key)
+      if (routeKeysLower.includes(key)) throw Error('modelAliases key collides with a route: ' + rawKey)
+      const pair = parseTaskTarget(target)
+      if (!pair) throw Error('Invalid modelAliases target for ' + rawKey)
+      const matches = config.routes.filter(r => r.provider.toLowerCase() === pair.provider.toLowerCase()
+        && r.model.toLowerCase() === pair.model.toLowerCase())
+      if (!matches.length) throw Error('modelAliases target not configured: ' + rawKey)
+      if (matches.length > 1) throw Error('Ambiguous modelAliases target for ' + rawKey)
+    }
+  }
 }
 
 export function choose(pool, task) {
@@ -271,6 +363,17 @@ async function strategyRoute(pool, args, binding, useJev, getKey, signal, send, 
 
 export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch, record) {
   signal?.throwIfAborted()
+  // A resolved caller preference selects its eligible endpoint before any
+  // configured task binding or tier/Jev decision. It is a preference, never a
+  // hard binding: when the target is absent from the eligible pool, ordinary
+  // selection continues unchanged.
+  const preferred = parseTaskTarget(args.preferredModel)
+  if (preferred) {
+    const route = pool.find(r => r.provider === preferred.provider && r.model === preferred.model)
+    if (route) return { reason: 'preferred-model', route,
+      selection: { source: 'preferred', candidates: [{ provider: route.provider, model: route.model }],
+        configuredStrategy: null, configuredFallback: 'eligible', actualStrategy: 'priority', fallbackUsed: false } }
+  }
   const binding = parseTaskBinding(args.taskModel?.[args.task])
   if (binding?.kind === 'strategy') return strategyRoute(pool, args, binding, useJev, getKey, signal, send, record)
   const pinned = binding?.kind === 'pin'

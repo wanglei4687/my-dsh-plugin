@@ -1,0 +1,8 @@
+- insert:
+    - id: model-provider
+      name: '@local/dsh-model-provider'
+      config:
+        tools: true
+        modelsCap: 100
+        deepseek: true
+        kimiAdmin: true

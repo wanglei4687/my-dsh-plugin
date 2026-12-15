@@ -1,0 +1,430 @@
+{
+  "schemaVersion": 4,
+  "runtime": "0.3.0-rc.2",
+  "node": "v24.22.3",
+  "scope": "disposable reduced and full-standard presets, installed public SDK",
+  "fixtureDigest": "6f891ce007a628bec0ad17a7e93356369c375b05c4290349d40ecbea685beda2",
+  "engineDigest": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c",
+  "standardPresetDigest": "7f0f53435d8da39ac0f9809199f9d7f6c69fb1afb2f4ad52c0f842887b08393d",
+  "standardPresetTranscriptionDigest": "ace215cdd623f6f40fecc8f87b2307572ddca0620ad4f5ffda3b9e596aae7f00",
+  "standardPreset": {
+    "source": "@deepseek-ai/dsh-sdk-preset/presets/standard.patch.yml",
+    "bytes": 7369,
+    "digest": "7f0f53435d8da39ac0f9809199f9d7f6c69fb1afb2f4ad52c0f842887b08393d",
+    "transcriptionDigest": "ace215cdd623f6f40fecc8f87b2307572ddca0620ad4f5ffda3b9e596aae7f00",
+    "declaredRows": 30,
+    "disabledRows": [
+      "tool-pwsh",
+      "tool-plugin-manager",
+      "tool-plugin-market"
+    ],
+    "noOpModules": [
+      "@deepseek-ai/dsh-persona",
+      "@deepseek-ai/dsh-agent-instructions",
+      "@deepseek-ai/dsh-time-context",
+      "@deepseek-ai/dsh-tool-bash",
+      "@deepseek-ai/dsh-tool-pwsh",
+      "@deepseek-ai/dsh-tool-fs",
+      "@deepseek-ai/dsh-tool-fs-search",
+      "@deepseek-ai/dsh-tool-jobs",
+      "@deepseek-ai/dsh-tool-schedule",
+      "@deepseek-ai/dsh-skill-filesystem",
+      "@deepseek-ai/dsh-tool-skill",
+      "@deepseek-ai/dsh-command-goal",
+      "@deepseek-ai/dsh-tool-goal",
+      "@deepseek-ai/dsh-plan-mode",
+      "@deepseek-ai/dsh-tool-subagent-control",
+      "@deepseek-ai/dsh-tool-subagent",
+      "@deepseek-ai/dsh-workflow-ptc",
+      "@deepseek-ai/dsh-tool-workflow",
+      "@deepseek-ai/dsh-tool-ask-user",
+      "@deepseek-ai/dsh-tool-todo",
+      "@deepseek-ai/dsh-tool-web",
+      "@deepseek-ai/dsh-tool-cordis",
+      "@deepseek-ai/dsh-tool-present",
+      "@deepseek-ai/dsh-tool-document",
+      "@deepseek-ai/dsh-plugin-manager/tools",
+      "@deepseek-ai/dsh-plugin-market/tools"
+    ],
+    "compactionIsolate": {
+      "compaction": true,
+      "toolResultPruner": true
+    },
+    "compactionGroupRows": [
+      {
+        "id": "compaction-basic",
+        "module": "@deepseek-ai/dsh-compaction-basic",
+        "disabled": false
+      },
+      {
+        "id": "command-compact",
+        "module": "@deepseek-ai/dsh-command-compact",
+        "disabled": false
+      },
+      {
+        "id": "tool-result-pruner",
+        "module": "@deepseek-ai/dsh-compaction-tool-result-pruner",
+        "disabled": false
+      }
+    ]
+  },
+  "providerCalls": 0,
+  "syntheticAdapterCalls": 3,
+  "cases": [
+    {
+      "mode": "stock",
+      "presetKind": "reduced",
+      "declaredEngines": 1,
+      "constructedEngines": 1,
+      "broken": null,
+      "dispatched": true,
+      "calls": [
+        {
+          "owner": "stock-0",
+          "method": "compactNow",
+          "commandIdPresent": true
+        },
+        {
+          "owner": "stock-0",
+          "method": "compactIfNeeded",
+          "trigger": "pressure",
+          "sameSession": true
+        }
+      ],
+      "activeOwners": 1,
+      "activeOwnerModules": [
+        "fixture/stock-engine"
+      ],
+      "constructedModuleIdentities": [
+        "installed"
+      ],
+      "preflight": {
+        "admitted": true,
+        "reason": "one-fixture-owner"
+      },
+      "admission": "one isolated owner",
+      "command": "success",
+      "compactionWrites": 0,
+      "syntheticCompletedTurns": 1,
+      "leakedServices": []
+    },
+    {
+      "mode": "missing",
+      "presetKind": "reduced",
+      "declaredEngines": 0,
+      "constructedEngines": 0,
+      "broken": "command (@deepseek-ai/dsh-command-compact): waiting for compaction",
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 0,
+      "activeOwnerModules": [],
+      "constructedModuleIdentities": [],
+      "preflight": {
+        "admitted": false,
+        "reason": "host-preset-broken"
+      },
+      "admission": "rejected by installed preset registry"
+    },
+    {
+      "mode": "duplicate",
+      "presetKind": "reduced",
+      "declaredEngines": 2,
+      "constructedEngines": 1,
+      "broken": "duplicate-engine (fixture/stock-engine): service \"compaction\" has been registered at <Probe>",
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 0,
+      "activeOwnerModules": [],
+      "constructedModuleIdentities": [
+        "installed"
+      ],
+      "preflight": {
+        "admitted": false,
+        "reason": "host-preset-broken"
+      },
+      "admission": "rejected by installed preset registry"
+    },
+    {
+      "mode": "duplicate-realms",
+      "presetKind": "reduced",
+      "declaredEngines": 2,
+      "constructedEngines": 2,
+      "broken": null,
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 2,
+      "activeOwnerModules": [
+        "fixture/stock-engine",
+        "fixture/stock-engine"
+      ],
+      "constructedModuleIdentities": [
+        "installed",
+        "installed"
+      ],
+      "preflight": {
+        "admitted": false,
+        "reason": "multiple-owners"
+      },
+      "agentComposed": true,
+      "resolverReturnedOwner": "duplicate-realms-0",
+      "admission": "blocked by probe preflight; host registry reports healthy",
+      "compactionWrites": 0
+    },
+    {
+      "mode": "duplicate-modules",
+      "presetKind": "reduced",
+      "declaredEngines": 2,
+      "constructedEngines": 1,
+      "broken": "copied-engine (fixture/copied-engine): service \"compaction\" has been registered at <Probe>",
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 0,
+      "activeOwnerModules": [],
+      "constructedModuleIdentities": [
+        "installed"
+      ],
+      "preflight": {
+        "admitted": false,
+        "reason": "host-preset-broken"
+      },
+      "admission": "rejected by installed preset registry"
+    },
+    {
+      "mode": "duplicate-modules-realms",
+      "presetKind": "reduced",
+      "declaredEngines": 2,
+      "constructedEngines": 2,
+      "broken": null,
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 2,
+      "activeOwnerModules": [
+        "fixture/stock-engine",
+        "fixture/copied-engine"
+      ],
+      "constructedModuleIdentities": [
+        "installed",
+        "copied"
+      ],
+      "preflight": {
+        "admitted": false,
+        "reason": "multiple-owners"
+      },
+      "agentComposed": true,
+      "resolverReturnedOwner": "duplicate-modules-realms-0",
+      "admission": "blocked by probe preflight; host registry reports healthy",
+      "compactionWrites": 0
+    },
+    {
+      "mode": "copied-stock",
+      "presetKind": "reduced",
+      "declaredEngines": 1,
+      "constructedEngines": 1,
+      "broken": null,
+      "dispatched": true,
+      "calls": [
+        {
+          "owner": "copied-stock-0",
+          "method": "compactNow",
+          "commandIdPresent": true
+        },
+        {
+          "owner": "copied-stock-0",
+          "method": "compactIfNeeded",
+          "trigger": "pressure",
+          "sameSession": true
+        }
+      ],
+      "activeOwners": 1,
+      "activeOwnerModules": [
+        "fixture/copied-engine"
+      ],
+      "constructedModuleIdentities": [
+        "copied"
+      ],
+      "preflight": {
+        "admitted": true,
+        "reason": "one-fixture-owner"
+      },
+      "admission": "one isolated owner",
+      "command": "success",
+      "compactionWrites": 0,
+      "syntheticCompletedTurns": 1,
+      "leakedServices": []
+    },
+    {
+      "mode": "full-standard",
+      "presetKind": "standard",
+      "declaredEngines": 1,
+      "constructedEngines": 1,
+      "broken": null,
+      "dispatched": true,
+      "calls": [
+        {
+          "owner": "full-standard-0",
+          "method": "compactNow",
+          "commandIdPresent": true
+        },
+        {
+          "owner": "full-standard-0",
+          "method": "compactIfNeeded",
+          "trigger": "pressure",
+          "sameSession": true
+        }
+      ],
+      "activeOwners": 1,
+      "activeOwnerModules": [
+        "fixture/stock-engine"
+      ],
+      "constructedModuleIdentities": [
+        "installed"
+      ],
+      "preflight": {
+        "admitted": true,
+        "reason": "one-fixture-owner"
+      },
+      "admission": "one isolated owner",
+      "command": "success",
+      "compactionWrites": 0,
+      "syntheticCompletedTurns": 1,
+      "leakedServices": [],
+      "activeStandardModules": 27,
+      "standardCompactionRows": [
+        {
+          "id": "compaction-basic",
+          "module": "fixture/stock-engine",
+          "disabled": false
+        },
+        {
+          "id": "command-compact",
+          "module": "@deepseek-ai/dsh-command-compact",
+          "disabled": false
+        },
+        {
+          "id": "tool-result-pruner",
+          "module": "@deepseek-ai/dsh-compaction-tool-result-pruner",
+          "disabled": false
+        }
+      ],
+      "optionalHooks": {
+        "imageOffload": {
+          "status": "not-exercised",
+          "serviceObserved": {
+            "root": false,
+            "preset": false
+          },
+          "declaredInStandardPreset": false,
+          "reason": "RC2 exposes no public image-offload service; @deepseek-ai/dsh-compaction-image-offload is a listener-only plugin (apply/inject, no Cordis service), and the standard preset compaction group declares no image-offload row. No image-offload owner exists in this probe composition to exercise."
+        },
+        "summaryErrorRecovery": {
+          "status": "not-exercised",
+          "serviceObserved": {
+            "root": false,
+            "preset": false
+          },
+          "declaredInStandardPreset": false,
+          "reason": "RC2 exposes no public summary-error recovery service; compaction-basic dispatches the compaction/summary-error Cordis waterfall with a false default and exposes no public ownership API. The standard preset declares no recovery row, so no recovery owner exists to exercise."
+        }
+      }
+    },
+    {
+      "mode": "full-standard-missing",
+      "presetKind": "standard",
+      "declaredEngines": 0,
+      "constructedEngines": 0,
+      "broken": "command-compact (@deepseek-ai/dsh-command-compact): waiting for compaction",
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 0,
+      "activeOwnerModules": [],
+      "constructedModuleIdentities": [],
+      "preflight": {
+        "admitted": false,
+        "reason": "host-preset-broken"
+      },
+      "standardCompactionRows": [
+        {
+          "id": "command-compact",
+          "module": "@deepseek-ai/dsh-command-compact",
+          "disabled": false
+        },
+        {
+          "id": "tool-result-pruner",
+          "module": "@deepseek-ai/dsh-compaction-tool-result-pruner",
+          "disabled": false
+        }
+      ],
+      "admission": "rejected by installed preset registry"
+    },
+    {
+      "mode": "full-standard-duplicate",
+      "presetKind": "standard",
+      "declaredEngines": 2,
+      "constructedEngines": 1,
+      "broken": "duplicate-compaction-basic (fixture/stock-engine): service \"compaction\" has been registered at <Probe>",
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 0,
+      "activeOwnerModules": [],
+      "constructedModuleIdentities": [
+        "installed"
+      ],
+      "preflight": {
+        "admitted": false,
+        "reason": "host-preset-broken"
+      },
+      "standardCompactionRows": [
+        {
+          "id": "compaction-basic",
+          "module": "fixture/stock-engine",
+          "disabled": false
+        },
+        {
+          "id": "command-compact",
+          "module": "@deepseek-ai/dsh-command-compact",
+          "disabled": false
+        },
+        {
+          "id": "tool-result-pruner",
+          "module": "@deepseek-ai/dsh-compaction-tool-result-pruner",
+          "disabled": false
+        },
+        {
+          "id": "duplicate-compaction-basic",
+          "module": "fixture/stock-engine",
+          "disabled": false
+        }
+      ],
+      "admission": "rejected by installed preset registry"
+    }
+  ],
+  "productionAdmission": "not implemented",
+  "liveDesktop": "unverified",
+  "moduleCopy": {
+    "sameBytes": true,
+    "distinctConstructor": true,
+    "sharedHostPeers": true,
+    "engineDigest": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c"
+  },
+  "optionalHooks": {
+    "imageOffload": {
+      "status": "not-exercised",
+      "serviceObserved": {
+        "root": false,
+        "preset": false
+      },
+      "declaredInStandardPreset": false,
+      "reason": "RC2 exposes no public image-offload service; @deepseek-ai/dsh-compaction-image-offload is a listener-only plugin (apply/inject, no Cordis service), and the standard preset compaction group declares no image-offload row. No image-offload owner exists in this probe composition to exercise."
+    },
+    "summaryErrorRecovery": {
+      "status": "not-exercised",
+      "serviceObserved": {
+        "root": false,
+        "preset": false
+      },
+      "declaredInStandardPreset": false,
+      "reason": "RC2 exposes no public summary-error recovery service; compaction-basic dispatches the compaction/summary-error Cordis waterfall with a false default and exposes no public ownership API. The standard preset declares no recovery row, so no recovery owner exists to exercise."
+    }
+  },
+  "decision": "Reduced and full-standard preset ownership characterized; cross-realm ambiguity blocked by probe preflight; missing and same-group duplicate compaction rejected by the installed preset registry; image-offload and summary-error recovery ownership not exercised because RC2 exposes no public service; no production admission is provided"
+}

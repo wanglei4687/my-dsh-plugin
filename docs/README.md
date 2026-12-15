@@ -14,8 +14,11 @@ Start with the [component architecture and collaboration guide](plugins/architec
 - [Native Compression Engine](plugins/native-compression-engine.md) defines RC2 transaction boundaries, failure cases and rollout gates.
 - [Long-session Context implementation plan](plugins/context-capability-plan.md) maps compression, search, recovery and cache accounting to rollout gates.
 - [Context redesign](plugins/context-redesign.md) covers recovery, selective replacement and evaluation criteria.
+- [Context read-only deliveries](plugins/context-read-only-deliveries.md) summarizes the N0 probes, N1 scoped planning and N2 search/recovery findings, verification and boundaries.
 
 For compression work, start with the [current and target architecture](plugins/architecture.md#native-compression-architecture). Use the [native work packages](plugins/native-compression-engine.md#work-packages-and-interfaces) for implementation, the [acceptance matrix](plugins/native-compression-engine.md#acceptance-matrix) for test oracles and the [progress register](plugins/implementation.md#native-engine-progress) for actual results. The shipped Context tab remains read-only.
+
+See the [reconciled work register](plugins/progress-alignment.md) for proposed-plan IDs, delivered overlap and remaining acceptance.
 
 ## Status and evidence
 
@@ -51,4 +54,4 @@ See [ownership and storage](plugins/architecture.md#ownership-and-storage) for t
 
 Memory, Routing and Observability each own their database. Context reads the host session log. Memory and Routing remain usable without Observability. Local storage does not prevent a remote model from receiving recalled text. Keep private material out of tool summaries, diagnostics and remote prompts.
 
-Other plugins have their own documentation in [Airtable](../dsh-airtable/README.md) and [OpenRouter](../dsh-openrouter/README.md). See the [repository overview](../README.md) for the local Context package and other integrations.
+Other plugins have their own documentation in [Airtable](../dsh-airtable/README.md) and [Model Provider](../dsh-model-provider/README.md). See the [repository overview](../README.md) for the local Context package and other integrations.

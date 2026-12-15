@@ -1,7 +1,7 @@
 import { classify, refine, roles, selectV2, tasks, validateV2 } from './intelligent-routing.js'
 import { randomUUID, createHash } from 'node:crypto'
 import { homedir } from 'node:os'
-import { defaultAuxiliaryTiers, editScope, formatTaskBinding, hasImageContent, parseTaskBinding, parseTaskTarget, pickRoute, taskTiers, tiers, validateConfig } from './policy.js'
+import { buildAliasIndex, defaultAuxiliaryTiers, editScope, formatTaskBinding, hasImageContent, parseTaskBinding, parseTaskTarget, pickRoute, resolveModelIdentity, taskTiers, tiers, validateConfig } from './policy.js'
 import { auxiliary, resolvePool, streamPool } from './auxiliary.js'
 import { openRoutingStore, routingStoragePaths } from './routing-store.js'
 
@@ -62,6 +62,10 @@ async function delegationContext(ctx, session, lookup) {
 // summary text must never be copied into an envelope. Unknown trace/span ids are
 // legal for producers; ingest resolves them from sessionId. The trace service is
 // optional — missing, throwing, or rejecting services must not affect routing.
+// appliedModel is intentionally omitted: the decision is published before the child
+// configures or executes, so no verified execution source exists here and the field
+// must not be fabricated as the recommendation. The runtime's model.call span carries
+// executedModel once the child actually runs.
 function publishRoutingDecision(ctx, fields) {
   const { decisionEventId, recommendationId, requestedModel, route, reason, mode, sessionId } = fields
   // Without a sessionId ingest cannot attribute the event to an active trace.
@@ -118,12 +122,35 @@ function childBudget(args) {
   return { requested: args.tokens, componentTotal: total, required: Math.max(args.tokens,total), output: parts.output }
 }
 
+// The exact-endpoint requirement shared by all engines: an explicit strict target
+// must be the selected endpoint or the decision is null. V2 already applies the same
+// rule via the 'strict-model' ranking reason; this boundary covers V1's pin/tier/Jev
+// selection and reports the first terminal rejection reason for the strict target.
+function sameEndpoint(a, b) {
+  return !!a && !!b && a.provider === b.provider && a.model === b.model
+}
+function enforceStrict(strict, decision, pool, rejected, unresolvedReason, binding) {
+  if (unresolvedReason) return { route: null, reason: unresolvedReason }
+  if (!strict) return decision
+  const eligible = pool.find(r => sameEndpoint(r, strict))
+  // A closed strategy binding (fallback 'none') must not be widened by an explicit
+  // strict target outside its candidate set, even when that target is otherwise eligible.
+  if (eligible && binding?.kind === 'strategy' && binding.fallback === 'none' &&
+      !binding.candidates.some(c => sameEndpoint(c, strict))) {
+    return { route: null, reason: 'no-eligible-route' }
+  }
+  if (eligible) return { route: { provider: eligible.provider, model: eligible.model }, reason: 'task-rule' }
+  const reason = rejected.find(r => sameEndpoint(r, strict))?.reason ?? 'unknown-model'
+  return { route: null, reason }
+}
+
 export function apply(ctx, raw = {}) {
   const config = { routes: [], ...raw }
   validateConfig(config)
   validateV2(config)
   const engine = config.engineVersion ?? 'v1'
   const settings = config.v2 ?? {}
+  const aliases = buildAliasIndex(config.modelAliases, config.routes)
   const taskNames = engine === 'v1' ? [...taskTiers.keys()] : tasks
   if (config.enabled === false) return
   const policyId = createHash('sha256').update(JSON.stringify(config)).digest('hex').slice(0, 16)
@@ -172,17 +199,28 @@ export function apply(ctx, raw = {}) {
   // pickRoute/selectV2; when absent (plain tier/pin decisions) it is synthesized.
   function describeSelection(binding, base, reason, route, rejected, ranking) {
     const candidates = binding?.kind === 'pin' ? [{ provider: binding.provider, model: binding.model }]
+      : binding?.kind === 'preferred'
+        ? (binding.provider && binding.model ? [{ provider: binding.provider, model: binding.model }] : null)
       : binding?.kind === 'strategy' ? binding.candidates.map(c => ({ ...c })) : null
     const keys = new Set((candidates ?? []).map(c => c.provider + '/' + c.model))
     const full = base ?? {
-      source: binding?.kind === 'pin' ? 'pin' : binding?.kind === 'strategy' ? 'strategy' : 'tier',
+      source: binding?.kind === 'pin' ? 'pin' : binding?.kind === 'preferred' ? 'preferred'
+        : binding?.kind === 'strategy' ? 'strategy' : 'tier',
       candidates,
-      configuredStrategy: binding?.kind === 'pin' ? 'priority' : binding?.kind === 'strategy' ? binding.strategy : null,
-      configuredFallback: binding?.kind === 'pin' ? 'eligible' : binding?.kind === 'strategy' ? binding.fallback : null,
-      actualStrategy: binding?.kind === 'pin'
-        ? (reason === 'task-rule' ? 'priority' : 'tier')
+      configuredStrategy: binding?.kind === 'pin' ? 'priority'
+        : binding?.kind === 'preferred' ? null
+        : binding?.kind === 'strategy' ? binding.strategy : null,
+      configuredFallback: binding?.kind === 'pin' ? 'eligible'
+        : binding?.kind === 'preferred' ? 'eligible'
+        : binding?.kind === 'strategy' ? binding.fallback : null,
+      actualStrategy: binding?.kind === 'preferred'
+        ? (reason === 'preferred-model' ? 'priority' : 'tier')
+        : binding?.kind === 'pin'
+          ? (reason === 'task-rule' ? 'priority' : 'tier')
         : (reason === 'task-rule' || reason === 'v2-ranked' ? (binding?.strategy ?? 'priority') : 'tier'),
-      fallbackUsed: binding?.kind === 'pin' && reason !== 'task-rule',
+      fallbackUsed: binding?.kind === 'preferred'
+        ? reason !== 'preferred-model'
+        : binding?.kind === 'pin' && reason !== 'task-rule',
     }
     // Only candidates with a real exclusion basis belong in candidateRejections:
     // a hard-constraint rejection from resolvePool, a V2 ranking reason, or (for a
@@ -205,8 +243,7 @@ export function apply(ctx, raw = {}) {
   const purposeTiers = config.auxiliaryTiers ?? defaultAuxiliaryTiers
   ctx.on('session/event', async (session, event) => {
     if (!session.isOwnSeq(event.seq)) return
-    if (event.type !== 'subagent/descriptor' && event.type !== 'turn/end' &&
-        !(engine !== 'v1' && event.type === 'assistant/message')) return
+    if (event.type !== 'subagent/descriptor' && event.type !== 'turn/end' && event.type !== 'assistant/message') return
     const policy = await delegationContext(ctx, session, lookup)
     if (!policy.recommendationId) return
     const link = { recommendationId: policy.recommendationId, sessionId: session.id,
@@ -349,6 +386,8 @@ export function apply(ctx, raw = {}) {
                 [task, formatTaskBinding(t)])),
               editModels: config.taskModel?.edit ? null : Object.fromEntries(Object.entries(config.editModels ?? {}).map(([s, t]) =>
                 [s, formatTaskBinding(t)])),
+              modelAliases: Object.fromEntries(Object.entries(config.modelAliases ?? {}).map(([key, target]) =>
+                [key, formatTaskBinding(target)])),
               hostSelection,
               sessionTitles,
             })
@@ -396,10 +435,18 @@ export function apply(ctx, raw = {}) {
           role: { type: 'string', enum: roles }, project: { type: 'string', maxLength: 128 },
           cacheReadTokens: { type: 'integer', minimum: 0 }, cacheWriteTokens: { type: 'integer', minimum: 0 },
           outputTokens: { type: 'integer', minimum: 0, description: 'Expected output portion of the combined token budget.' },
-          ...(engine !== 'v2-active' ? {} : { maxCostUsd: { type: 'number', minimum: 0 }, structuredOutput: { type: 'boolean', description: 'Require declared structured output support.' },
-            strictModel: { type: 'object', additionalProperties: false, required: ['provider','model'],
-              properties: { provider: { type: 'string' }, model: { type: 'string' } }, description: 'Require this exact endpoint or return no route.' } }),
+          ...(engine !== 'v2-active' ? {} : { maxCostUsd: { type: 'number', minimum: 0 }, structuredOutput: { type: 'boolean', description: 'Require declared structured output support.' } }),
         }),
+        strictModel: { oneOf: [
+          { type: 'object', additionalProperties: false, required: ['provider', 'model'],
+            properties: { provider: { type: 'string' }, model: { type: 'string' } } },
+          { type: 'string' },
+        ], description: 'Require this exact endpoint (a canonical {provider,model} or a configured alias) or return no route.' },
+        preferredModel: { oneOf: [
+          { type: 'object', additionalProperties: false, required: ['provider', 'model'],
+            properties: { provider: { type: 'string' }, model: { type: 'string' } } },
+          { type: 'string' },
+        ], description: 'Prefer this endpoint (a canonical {provider,model} or a configured alias); fall back to ordinary eligible selection when it is unavailable. Mutually exclusive with strictModel.' },
         editScope: { type: 'string', enum: ['routine', 'complex'], description: 'Only for task edit or unknown. Omit for review. Use complex for coupled changes across modules or a data migration. Use routine for focused changes such as a typo or documentation update.' },
         handoff: { type: 'object', additionalProperties: false, required: components,
           description: 'Optional child token estimates per component. Include positive task and output, and positive tool or image costs when required. The sum can raise the combined budget.',
@@ -422,8 +469,22 @@ export function apply(ctx, raw = {}) {
       if ([args.cacheReadTokens,args.cacheWriteTokens].some(n => n !== undefined && !(Number.isSafeInteger(n) && n >= 0)) ||
           ((args.cacheReadTokens ?? 0) + (args.cacheWriteTokens ?? 0) > 0 &&
             (args.outputTokens == null || (args.cacheReadTokens ?? 0) + (args.cacheWriteTokens ?? 0) + args.outputTokens > args.tokens))) throw Error('Invalid cache token split')
-      if (args.strictModel !== undefined && (!active || typeof args.strictModel?.provider !== 'string' ||
-          !args.strictModel.provider || typeof args.strictModel.model !== 'string' || !args.strictModel.model)) throw Error('Invalid strictModel')
+      if (args.strictModel !== undefined && args.preferredModel !== undefined) {
+        throw Error('Invalid strictModel and preferredModel are mutually exclusive')
+      }
+      // Resolve an explicit model request (canonical object or alias string) once,
+      // before selection. A malformed request is a tool error; a well-formed but
+      // unresolvable request degrades to no route with a stable machine-readable reason.
+      const strictRequest = args.strictModel === undefined ? null : resolveModelIdentity(args.strictModel, config.routes, aliases)
+      if (strictRequest?.error === 'invalid') throw Error('Invalid strictModel')
+      const preferredRequest = args.preferredModel === undefined ? null : resolveModelIdentity(args.preferredModel, config.routes, aliases)
+      if (preferredRequest?.error === 'invalid') throw Error('Invalid preferredModel')
+      const strictModel = strictRequest?.target ?? null
+      const strictUnresolvedReason = strictRequest?.error ?? null
+      const preferredModel = preferredRequest?.target ?? null
+      // A well-formed but unresolvable preference (unknown or ambiguous target)
+      // never fails selection: it is recorded as unresolved and ordinary selection runs.
+      const preferredUnresolvedReason = preferredRequest && !preferredRequest.target ? preferredRequest.error : null
       if (args.role != null && !roles.includes(args.role) ||
           args.project != null && (typeof args.project !== 'string' || args.project.length > 128) ||
           args.outputTokens != null && !(Number.isSafeInteger(args.outputTokens) && args.outputTokens >= 0 && args.outputTokens <= args.tokens) ||
@@ -441,7 +502,8 @@ export function apply(ctx, raw = {}) {
       const scope = args.task === 'edit' && config.editModels && !config.taskModel?.edit
         ? args.editScope ?? editScope(args.summary) : null
       const taskModel = scope ? { edit: config.editModels[scope] } : config.taskModel
-      const req = { ...args, localOnly: locality.effective, taskModel, withProfile: engine !== 'v1' }
+      const req = { ...args, strictModel: strictModel ?? undefined, preferredModel: preferredModel ?? undefined,
+        localOnly: locality.effective, taskModel, withProfile: engine !== 'v1' }
       // respectHostAuthorization:false selects single-point mode: the configured
       // routes are the authorization list and the host subagent-model selection
       // setting is not consulted, so models are maintained in one place (here).
@@ -460,14 +522,29 @@ export function apply(ctx, raw = {}) {
         if (credentials) return (await credentials.resolve('OPENROUTER_API_KEY'))?.value
         return process.env.OPENROUTER_API_KEY
       }
+      const taskBinding = parseTaskBinding(taskModel?.[args.task])
       let decision = await pickRoute(pool, req, !active && config.jev === true, getKey, exec.signal, fetch, async dispatch => {
         await persist({ kind: 'auxiliary', purpose: 'model-decision', logicalId: jevLogicalId,
           sessionId: exec.agent?.session?.id ?? null, ...dispatch })
       })
-      const v1Binding = parseTaskBinding(taskModel?.[args.task])
-      const v1Selection = describeSelection(v1Binding, decision.selection, decision.reason, decision.route, rejected)
+      // Strict exact-endpoint boundary: V1's pin/tier/Jev strategies must not escape
+      // an explicit strict target, and must not silently fall back to another model.
+      if (strictModel || strictUnresolvedReason) {
+        decision = enforceStrict(strictModel, decision, pool, rejected, strictUnresolvedReason, taskBinding)
+      }
+      const v1Binding = strictModel ? { kind: 'pin', provider: strictModel.provider, model: strictModel.model }
+        : taskBinding
+      // A resolved preferredModel is represented as a soft preference descriptor for
+      // the V1 decision; it is never turned into a hard binding or enforceStrict input.
+      const preferenceBinding = args.preferredModel !== undefined
+        ? { kind: 'preferred', ...(preferredModel ? { provider: preferredModel.provider, model: preferredModel.model } : {}) }
+        : null
+      const preferenceAppliedV1 = decision.selection?.source === 'preferred'
+      const selectionBinding = preferenceAppliedV1 ? preferenceBinding
+        : (v1Binding ?? preferenceBinding)
+      const v1Selection = describeSelection(selectionBinding, decision.selection, decision.reason, decision.route, rejected)
       let comparison, replay, history, v2EditScope = null
-      if (engine !== 'v1') {
+      if (engine !== 'v1' && !strictUnresolvedReason) {
         try {
           const facts = (await store()).facts(exec.agent?.session?.id, args.project, pool)
           let profile = classify(req, facts.previous)
@@ -497,6 +574,7 @@ export function apply(ctx, raw = {}) {
           const scoringRequest = { task: profile.task, tokens: req.tokens, outputTokens: req.outputTokens,
             cacheReadTokens: args.cacheReadTokens, cacheWriteTokens: args.cacheWriteTokens, maxCostUsd: req.maxCostUsd,
             structuredOutput: req.structuredOutput, strictModel: req.strictModel && pair(req.strictModel), taskModel: config.taskModel,
+            preferredModel: preferredModel ? pair(preferredModel) : null,
             binding: v2Binding, preferredEdit: v2EditScope ? config.editModels[v2EditScope] : null }
           const candidates = pool.map(({ provider, model, tier, revision, capabilities, pricing, canonicalModel,
             roles, projects, images, structuredOutput, runtimeProfile }) => ({ provider, model, tier, revision,
@@ -524,11 +602,42 @@ export function apply(ctx, raw = {}) {
             baselineSelection: v1Selection, selection: v1Selection }
           if (active) decision = { route: null, reason: 'v2-unavailable' }
         }
+      } else if (engine !== 'v1') {
+        // An unresolved strict request has no V2 comparison to compute and no replay
+        // artifact to persist. Emit only the mode marker so the null decision is never
+        // replaced by a ranked fallback and shadow still records its mode.
+        comparison = { mode: active ? 'active' : 'shadow', route: null, baseline: pair(decision.route),
+          selection: v1Selection }
       }
       // Diagnose the task→model pin relative to the configured routes and the
       // resolved pool so the delegation detail can explain any override.
       const requestedTask = active ? comparison?.profile?.task ?? args.task : args.task
-      const requestedModel = args.strictModel ?? parseTaskTarget((active ? config.taskModel : taskModel)?.[requestedTask])
+      // Machine-readable distinction for the explicit preference: applied selects
+      // the target, unresolved means the input did not resolve, and fallback means
+      // a resolved target was not the final selection.
+      const preferredModelStatus = args.preferredModel === undefined ? null
+        : preferredUnresolvedReason ? 'unresolved'
+        : preferredModel && decision.route && sameEndpoint(decision.route, preferredModel) ? 'applied'
+        : 'fallback'
+      const preferredModelError = preferredUnresolvedReason
+      // Persist the resolved requested identity and its request mode. Legacy records
+      // simply lack requestMode and are never reinterpreted.
+      let requestedModel = null, requestMode = null
+      if (args.strictModel !== undefined) {
+        if (typeof args.strictModel === 'string') {
+          requestMode = strictRequest?.mode ?? 'alias'
+          requestedModel = strictModel ?? null
+        } else {
+          requestMode = strictRequest?.mode ?? 'strict'
+          requestedModel = strictModel ?? parseTaskTarget(args.strictModel)
+        }
+      } else if (args.preferredModel !== undefined) {
+        requestMode = 'preferred'
+        requestedModel = preferredModel ?? null
+      } else {
+        const pin = parseTaskTarget((active ? config.taskModel : taskModel)?.[requestedTask])
+        if (pin) { requestMode = 'preferred'; requestedModel = pin }
+      }
       let pinStatus
       if (requestedModel) {
         const configured = config.routes.some(r => r.provider === requestedModel.provider && r.model === requestedModel.model)
@@ -537,7 +646,8 @@ export function apply(ctx, raw = {}) {
         if (!configured) pinStatus = 'pin-not-configured'
         else if (applied) pinStatus = 'applied'
         else pinStatus = rejected.find(r => r.provider === requestedModel.provider && r.model === requestedModel.model)?.reason
-          ?? comparison?.ranking?.find(r => r.provider === requestedModel.provider && r.model === requestedModel.model)?.reasons[0] ?? 'pin-not-configured'
+          ?? comparison?.ranking?.find(r => r.provider === requestedModel.provider && r.model === requestedModel.model)?.reasons[0]
+          ?? (args.preferredModel !== undefined ? 'preferred-not-selected' : 'pin-not-configured')
       }
       const recommendationId = decision.route ? randomUUID() : null
       const decisionEventId = randomUUID()
@@ -565,6 +675,13 @@ export function apply(ctx, raw = {}) {
         engine: returnedEngine,
         task: effectiveTask,
         inputTask: args.task,
+        ...(requestMode ? { requestMode } : {}),
+        ...(requestedModel ? { requested: pair(requestedModel) } : {}),
+        ...(args.preferredModel !== undefined ? {
+          preferredModel: preferredModel ? pair(preferredModel) : null,
+          preferredModelStatus,
+          ...(preferredModelError ? { preferredModelError } : {}),
+        } : {}),
         ...(effectiveEditScope ? { editScope: effectiveEditScope, editScopeSource: args.editScope ? 'caller' : 'summary' } : {}),
         binding: {
           source: selection.source ?? null,
@@ -584,6 +701,11 @@ export function apply(ctx, raw = {}) {
       const output = { ...(active ? { engineVersion: engine } : {}), reason: decision.reason, route: pair(decision.route), policyId, recommendationId,
         decisionEventId, verdict: 'pending', task: effectiveTask,
         ...(args.task !== effectiveTask ? { requestTask: args.task } : {}),
+        ...(args.preferredModel !== undefined ? {
+          preferredModel: preferredModel ? pair(preferredModel) : null,
+          preferredModelStatus,
+          ...(preferredModelError ? { preferredModelError } : {}),
+        } : {}),
         summary: args.summary.slice(0, 120),
         ...(exec.callId ? { toolCallId: exec.callId } : {}),
         ...(Number.isFinite(decision.decisionCostUsd) ? { decisionCostUsd: decision.decisionCostUsd } : {}),
@@ -626,7 +748,12 @@ export function apply(ctx, raw = {}) {
       // The digest is capped at 120 characters here and in the persisted row;
       // the observability projection only keeps identifiers, never this text.
       await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation',
-        ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), rejected, requestedModel,
+        ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), rejected, requestedModel, requestMode,
+        preferredModel: preferredModel ? pair(preferredModel) : null,
+        ...(args.preferredModel !== undefined ? {
+          preferredModelStatus,
+          ...(preferredModelError ? { preferredModelError } : {}),
+        } : {}),
         sessionId: exec.agent?.session?.id ?? null })
       publishRoutingDecision(ctx, { decisionEventId, recommendationId, requestedModel, route: decision.route,
         reason: decision.reason, mode: comparison?.mode, sessionId: exec.agent?.session?.id ?? null })

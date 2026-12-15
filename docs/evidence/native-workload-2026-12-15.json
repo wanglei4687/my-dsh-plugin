@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "fixtureVersion": 1,
+  "seed": 20261215,
+  "transcriptDigest": "b13a09c1dafa00e252497d7c6057fc42d84ebafb09dcec5286005d88e51b5ae0",
+  "turns": 65,
+  "measurement": "UTF-16 character proxy, not provider tokens",
+  "stock": {
+    "protectedChanged": 3
+  },
+  "observe": {
+    "appendedEvents": 0,
+    "protectedChanged": 0,
+    "preview": {
+      "candidates": [
+        9,
+        15,
+        21,
+        27,
+        33,
+        39,
+        45,
+        51,
+        57,
+        63,
+        69,
+        75,
+        81,
+        87,
+        93,
+        99,
+        105,
+        111,
+        117,
+        123,
+        129,
+        135,
+        141,
+        147,
+        153,
+        159,
+        165,
+        171,
+        177,
+        183,
+        189,
+        195
+      ],
+      "estimatedSavings": 219832,
+      "partial": true
+    }
+  },
+  "providerCost": null,
+  "delivery": "unverified",
+  "expansion": "unverified",
+  "decision": "Keep observe; stock whole-surface pruning does not enforce protection oracle"
+}

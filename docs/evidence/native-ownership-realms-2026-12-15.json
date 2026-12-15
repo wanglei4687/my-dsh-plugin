@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 2,
+  "runtime": "0.3.0-rc.2",
+  "node": "v24.22.3",
+  "scope": "disposable reduced preset, installed public SDK",
+  "fixtureDigest": "360c089917e5c0777253bae8534df943b42075fe9ade029235b91e2764214b2f",
+  "engineDigest": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c",
+  "providerCalls": 0,
+  "syntheticAdapterCalls": 1,
+  "cases": [
+    {
+      "mode": "stock",
+      "declaredEngines": 1,
+      "constructedEngines": 1,
+      "broken": null,
+      "dispatched": true,
+      "calls": [
+        {
+          "owner": "stock-0",
+          "method": "compactNow",
+          "commandIdPresent": true
+        },
+        {
+          "owner": "stock-0",
+          "method": "compactIfNeeded",
+          "trigger": "pressure",
+          "sameSession": true
+        }
+      ],
+      "activeOwners": 1,
+      "preflight": {
+        "admitted": true,
+        "reason": "one-fixture-owner"
+      },
+      "admission": "one isolated owner",
+      "command": "success",
+      "compactionWrites": 0,
+      "syntheticCompletedTurns": 1,
+      "leakedServices": []
+    },
+    {
+      "mode": "missing",
+      "declaredEngines": 0,
+      "constructedEngines": 0,
+      "broken": "command (@deepseek-ai/dsh-command-compact): waiting for compaction",
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 0,
+      "preflight": {
+        "admitted": false,
+        "reason": "host-preset-broken"
+      },
+      "admission": "rejected by installed preset registry"
+    },
+    {
+      "mode": "duplicate",
+      "declaredEngines": 2,
+      "constructedEngines": 1,
+      "broken": "duplicate-engine (fixture/stock-engine): service \"compaction\" has been registered at <Probe>",
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 0,
+      "preflight": {
+        "admitted": false,
+        "reason": "host-preset-broken"
+      },
+      "admission": "rejected by installed preset registry"
+    },
+    {
+      "mode": "duplicate-realms",
+      "declaredEngines": 2,
+      "constructedEngines": 2,
+      "broken": null,
+      "dispatched": false,
+      "calls": [],
+      "activeOwners": 2,
+      "preflight": {
+        "admitted": false,
+        "reason": "multiple-owners"
+      },
+      "agentComposed": true,
+      "resolverReturnedOwner": "duplicate-realms-0",
+      "admission": "blocked by probe preflight; host registry reports healthy",
+      "compactionWrites": 0
+    }
+  ],
+  "productionAdmission": "not implemented",
+  "liveDesktop": "unverified",
+  "decision": "Cross-realm ambiguity reproduced and blocked by probe preflight; no production admission is provided"
+}

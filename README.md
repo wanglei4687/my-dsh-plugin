@@ -15,7 +15,7 @@ Current Desktop baseline: **DSH 0.3.0-rc.2**. See [compatibility and acceptance]
 | Plugin | Package | Version | Install source |
 |---|---|---|---|
 | Airtable MCP | `@local/dsh-airtable` | 1.0.1 | local `link:` |
-| OpenRouter | `@local/dsh-openrouter` | 1.1.0 | local `link:` |
+| Model Provider | `@local/dsh-model-provider` | 1.1.0 | local `link:` |
 | Memory | `@local/dsh-plugin-memory` | 0.1.0 | local `link:` |
 | Model Routing | `@local/dsh-model-routing` | 0.1.0 | local `link:` |
 | Observability | `@local/dsh-observability` | 0.1.0 | local `link:` |
@@ -49,42 +49,9 @@ Current Desktop baseline: **DSH 0.3.0-rc.2**. See [compatibility and acceptance]
 
 ---
 
-### 2. @local/dsh-openrouter
+### 2. Model Provider
 
-**Description**: OpenRouter MCP server connector, plus native read-only account tools using OpenRouter API key.
-
-**Capabilities**:
-
-#### MCP Tools (`mcp__openrouter__*` namespace):
-- **Models and Pricing**: Search live catalog (`list-models`), read full details of single models (`get-model`), see which providers serve a model with price/latency/throughput (`list-model-endpoints`), browse image models, list routing providers
-- **Account Info**: Remaining credits (`get-credits`) and cost/token count/provider for specific generations (`get-generation`)
-- **Rankings and Benchmarks**: Daily model rankings by token volume (`list-daily-model-rankings`), app traffic rankings (`list-app-rankings`), third-party quality scores (`list-benchmarks`), task classifications (`list-task-classifications`)
-- **Documentation Search** (`search-docs`) and connection health check (`ping`)
-- **Test Messages and Images**: `send-message` (supports `:online` / `:nitro` / `:floor` / `free` suffixes) and `generate-image` (**billable operation**)
-
-#### Native Account Tools:
-| Tool | Endpoint | Returns |
-|---|---|---|
-| `openrouter_check_credits` | `GET /credits` | Total credits purchased, total usage, remaining balance |
-| `openrouter_check_key` | `GET /key` | Key label, usage, spend limit and remaining, free-tier and disabled flags |
-| `openrouter_list_models` | `GET /models` | Up to 100 models: id, name, context length, prompt/completion prices, top provider |
-| `openrouter_get_model` | `GET /models/{author}/{slug}` | Single model description, context, architecture, pricing, first 20 endpoints |
-| `openrouter_get_model_endpoints` | `GET /models/{author}/{slug}/endpoints` | Up to 100 endpoints: provider, status, pricing, quantization, supported parameters |
-
-**Usage**:
-1. Open **Plugins** → **OpenRouter MCP**
-2. Click **Connect OpenRouter** to start the browser OAuth flow
-3. Approve the consent page
-
-**Configuration Options**:
-| Field | Default | Description |
-|---|---|---|
-| `url` | `"https://mcp.openrouter.ai/mcp"` | Streamable HTTP endpoint for OpenRouter MCP server |
-| `toolLoading` | `"on-demand"` | `"on-demand"` or `"eager"` |
-| `tools` | `true` | Register native account tools; set to `false` to disable them |
-| `modelsCap` | `100` | Maximum number of models returned by `openrouter_list_models` (1–500) |
-| `clientId` | `undefined` | Optional pre-registered OAuth client ID |
-| `scope` | `undefined` | Optional OAuth scope override |
+The bundle provides native OpenRouter account, key and model reads, DeepSeek model and balance reads, and Kimi Admin organization, billing and usage reads. OpenRouter account and key inventory use `OPENROUTER_MANAGEMENT_KEY`. OpenRouter model metadata comes from the public catalog. See the [Model Provider guide](dsh-model-provider/README.md) for tool names and credential requirements.
 
 ---
 
@@ -169,7 +136,7 @@ Start with the [handbook](docs/README.md) and [development and verification guid
 ## Reference Documentation
 
 - [Airtable Plugin Details](./dsh-airtable/README.md)
-- [OpenRouter Plugin Details](./dsh-openrouter/README.md)
+- [Model Provider Plugin Details](./dsh-model-provider/README.md)
 - [Memory Plugin Architecture](docs/plugins/memory.md)
 - [Model Routing](./dsh-model-routing/README.md) · [Implementation guide](docs/plugins/model-routing.md)
 - [Observability](./dsh-observability/README.md) · [Implementation guide](docs/plugins/observability.md)

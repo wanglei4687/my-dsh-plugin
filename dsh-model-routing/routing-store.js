@@ -101,9 +101,11 @@ function delegations(db, sessionId) {
       ...(recommendation.editScope ? { editScope: recommendation.editScope, editScopeSource: recommendation.editScopeSource } : {}),
       reason: recommendation.reason ?? null,
       route: recommendation.route ?? null,
-      ...(recommendation.v2 ? { v2: recommendation.v2, executed: bucket.executed ?? null } : {}),
+      ...(recommendation.v2 ? { v2: recommendation.v2 } : {}),
+      executed: bucket.executed ?? null,
       rejected: recommendation.rejected ?? [],
       requestedModel: recommendation.requestedModel ?? null,
+      requestMode: Object.hasOwn(recommendation, 'requestMode') ? recommendation.requestMode : 'Unknown',
       pinStatus: recommendation.pinStatus ?? null,
       selection: recommendation.selection ?? null,
       // R2 locality diagnostics, read from the single persisted decision snapshot.

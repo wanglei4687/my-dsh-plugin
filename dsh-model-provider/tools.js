@@ -1,9 +1,7 @@
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { credentialRef, resolveCredentialRef } from '@deepseek-ai/dsh-credentials'
+import { providerGet, requestTimeout as REQUEST_TIMEOUT_MS } from './provider-http.js'
 
 const API_BASE = 'https://openrouter.ai/api/v1'
-const REQUEST_TIMEOUT_MS = 30_000
-const API_KEY_REF = credentialRef('OPENROUTER_API_KEY')
 const MODEL_ENDPOINT_PREVIEW_CAP = 20
 const ENDPOINT_LIST_CAP = 100
 const DESCRIPTION_CAP = 400
@@ -31,53 +29,41 @@ function textOf(value) {
 
 function splitModelId(raw) {
   const id = String(raw ?? '').trim()
-  const slash = id.indexOf('/')
-  if (slash <= 0 || slash === id.length - 1) {
+  const [author, slug, ...rest] = id.split('/')
+  const valid = part => /^[a-z0-9_][a-z0-9_.:-]*$/i.test(part ?? '')
+  if (rest.length || !valid(author) || !valid(slug)) {
     throw new ToolArgsError(['id must be "author/slug", e.g. "openai/gpt-4o-mini"'])
   }
-  return { author: id.slice(0, slash), slug: id.slice(slash + 1) }
+  return { author, slug }
 }
 
-async function openrouterGet(ctx, exec, path, query = {}) {
-  const apiKey = await resolveCredentialRef(ctx, API_KEY_REF)
-  if (apiKey === undefined) {
-    throw new Error(
-      'No OpenRouter API key is configured. Set the OPENROUTER_API_KEY credential in Settings → Credentials, '
-      + 'or export it in the environment — the same key used for the OpenRouter LLM provider.',
-    )
-  }
-  const url = new URL(API_BASE + path)
-  for (const [key, value] of Object.entries(query)) {
-    if (typeof value === 'string' && value !== '') url.searchParams.set(key, value)
-  }
-  let response
-  try {
-    response = await fetch(url, {
-      headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
-      signal: AbortSignal.any([exec.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
-    })
-  } catch (error) {
-    throw new Error(`OpenRouter API request failed: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  let body
-  try {
-    body = await response.json()
-  } catch {
-    body = undefined
-  }
-  if (response.status === 401) {
-    throw new Error(
-      'The configured OpenRouter API key was rejected (401). It is invalid or revoked — '
-      + 'update the OPENROUTER_API_KEY credential in Settings → Credentials.',
-    )
-  }
-  if (!response.ok) {
-    const message = body && body.error && typeof body.error.message === 'string'
-      ? body.error.message
-      : `HTTP ${response.status}`
-    throw new Error(`OpenRouter API error: ${message}`)
-  }
-  return body
+const managementCredential = 'OPENROUTER_MANAGEMENT_KEY'
+const inferenceCredential = 'OPENROUTER_API_KEY'
+function openrouterGet(ctx, exec, path, query, credential) {
+  return providerGet(ctx, exec, { provider:'OpenRouter', url:API_BASE+path, credential,
+    scope:credential === managementCredential ? 'management access' : undefined }, query)
+}
+
+function amount(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+function tokenPrice(value) {
+  const price = amount(value)
+  return price === null || !Number.isFinite(price * 1e6) ? null : price * 1e6
+}
+const nullableNumber = { oneOf:[{type:'number'},{type:'null'}] }
+const formatPrice = (value, unit) => value === null ? 'unknown' : `$${value}/${unit}`
+function requiredData(body) {
+  if (!body.data || typeof body.data !== 'object') throw Error('OpenRouter response is missing data.')
+  return body.data
+}
+function endpointRows(body) {
+  const data = requiredData(body)
+  if (!Array.isArray(data.endpoints) && !Array.isArray(data))
+    throw Error('OpenRouter response is missing endpoint data.')
+  return Array.isArray(data) ? data : data.endpoints
 }
 
 function checkCreditsTool(ctx) {
@@ -106,69 +92,89 @@ function checkCreditsTool(ctx) {
     timeoutMs: REQUEST_TIMEOUT_MS,
     isConcurrencySafe: () => true,
     async execute(_args, exec) {
-      const body = await openrouterGet(ctx, exec, '/credits')
-      const data = body && typeof body === 'object' ? body.data : undefined
-      const totalCredits = toNumber(data && data.total_credits)
-      const totalUsage = toNumber(data && data.total_usage)
+      const body = await openrouterGet(ctx, exec, '/credits', undefined, managementCredential)
+      const data = requiredData(body)
+      const totalCredits = amount(data.total_credits), totalUsage = amount(data.total_usage)
+      if (totalCredits === null || totalUsage === null) throw Error('OpenRouter response is missing credit amounts.')
       return { totalCredits, totalUsage, remaining: totalCredits - totalUsage }
     },
   })
 }
 
+const nullableBoolean = { oneOf:[{type:'boolean'},{type:'null'}] }
+const keyFields = {
+  label:{type:'string'}, usage:nullableNumber, limit:nullableNumber, limitRemaining:nullableNumber,
+  isFreeTier:nullableBoolean, isManagementKey:nullableBoolean, disabled:nullableBoolean,
+}
+const booleanOrNull = value => typeof value === 'boolean' ? value : null
+function keyDetails(data) {
+  return {
+    label:textOf(data.label),
+    usage:amount(data.usage),
+    limit:amount(data.limit),
+    limitRemaining:amount(data.limit_remaining),
+    isFreeTier:booleanOrNull(data.is_free_tier),
+    isManagementKey:booleanOrNull(data.is_management_key ?? data.is_provisioning_key),
+    disabled:booleanOrNull(data.disabled),
+  }
+}
+
 function checkKeyTool(ctx) {
   return defineTool({
-    name: 'openrouter_check_key',
-    description:
-      'Check the configured OpenRouter API key: label, usage, optional spend limit with the remaining amount, '
-      + 'and whether it is a disabled or free-tier key. Use this to verify the key works and to see how close '
-      + 'it is to its limit.',
-    parameters: {},
-    output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          label: { type: 'string' },
-          usage: { type: 'number' },
-          limit: { oneOf: [{ type: 'number' }, { type: 'null' }] },
-          limitRemaining: { oneOf: [{ type: 'number' }, { type: 'null' }] },
-          isFreeTier: { type: 'boolean' },
-          disabled: { type: 'boolean' },
-        },
-      },
-      render: (_args, value) => {
-        const lines = [
-          `OpenRouter API key: ${value.label === '' ? 'unnamed' : value.label}`,
-          value.disabled
-            ? '- Status: DISABLED — the key cannot be used until you re-enable it at openrouter.ai/settings/keys.'
-            : '- Status: active',
-          `- Usage: $${value.usage.toFixed(4)}${
-            value.limit === null
-              ? ' (no limit)'
-              : ` of $${value.limit.toFixed(4)} ($${value.limitRemaining.toFixed(4)} remaining)`
-          }`,
-        ]
-        if (value.isFreeTier) lines.push('- Free tier: $1 per day limit on model requests, and some models are unavailable.')
-        return [{ type: 'text', text: lines.join('\n') }]
-      },
+    name:'openrouter_check_key',
+    description:'Inspect the credential sent to OpenRouter. Defaults to the management key. Select inference to inspect the configured inference key.',
+    parameters:{ keyType:{type:'string',enum:['management','inference'],description:'Credential to inspect. Default is management.'} },
+    output:{
+      schema:{type:'object',additionalProperties:false,properties:{ keyType:{type:'string'}, ...keyFields }},
+      render:(_args,value)=>[{type:'text',text:JSON.stringify(value,null,2)}],
     },
-    timeoutMs: REQUEST_TIMEOUT_MS,
-    isConcurrencySafe: () => true,
-    async execute(_args, exec) {
-      const body = await openrouterGet(ctx, exec, '/key')
-      const data = body && typeof body === 'object' ? body.data : undefined
-      const limit = data && data.limit !== null && data.limit !== undefined ? toNumber(data.limit) : null
-      const limitRemaining = data && data.limit_remaining !== null && data.limit_remaining !== undefined
-        ? toNumber(data.limit_remaining)
-        : null
-      return {
-        label: textOf(data && data.label),
-        usage: toNumber(data && data.usage),
-        limit,
-        limitRemaining,
-        isFreeTier: Boolean(data && data.is_free_tier),
-        disabled: Boolean(data && data.disabled),
-      }
+    timeoutMs:REQUEST_TIMEOUT_MS,
+    isConcurrencySafe:()=>true,
+    async execute({keyType='management'},exec) {
+      if (keyType !== 'management' && keyType !== 'inference') throw new ToolArgsError(['Invalid key type.'])
+      const credential = keyType === 'management' ? managementCredential : inferenceCredential
+      const data = requiredData(await openrouterGet(ctx,exec,'/key',undefined,credential))
+      if (Array.isArray(data)) throw Error('OpenRouter returned invalid key details.')
+      return { keyType, ...keyDetails(data) }
+    },
+  })
+}
+
+function listKeysTool(ctx) {
+  return defineTool({
+    name:'openrouter_list_keys',
+    description:'List OpenRouter API key metadata and spend limits in a workspace using the management key. Returns up to 50 entries without secret key values.',
+    parameters:{
+      offset:{type:'integer',description:'Number of keys to skip. Default is zero.'},
+      includeDisabled:{type:'boolean',description:'Include disabled keys.'},
+      workspaceId:{type:'string',description:'Workspace UUID. Omit to query the default workspace.'},
+    },
+    output:{
+      schema:{type:'object',additionalProperties:false,properties:{
+        count:{type:'integer'}, nextOffset:nullableNumber,
+        keys:{type:'array',items:{type:'object',additionalProperties:false,properties:{
+          ...keyFields, name:{type:'string'}, workspaceId:{type:'string'},
+        }}},
+      }},
+      render:(_args,value)=>[{type:'text',text:JSON.stringify(value,null,2)}],
+    },
+    timeoutMs:REQUEST_TIMEOUT_MS,
+    isConcurrencySafe:()=>true,
+    async execute({offset=0,includeDisabled,workspaceId},exec) {
+      if (!Number.isSafeInteger(offset) || offset<0 || offset>Number.MAX_SAFE_INTEGER-50)
+        throw new ToolArgsError(['Invalid key offset.'])
+      if (workspaceId !== undefined && !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(workspaceId))
+        throw new ToolArgsError(['workspaceId must be a UUID.'])
+      const body = await openrouterGet(ctx,exec,'/keys',{
+        offset,include_disabled:includeDisabled,workspace_id:workspaceId,
+      },managementCredential)
+      if (!Array.isArray(body.data) || body.data.some(row=>!row || typeof row!=='object' || Array.isArray(row)))
+        throw Error('OpenRouter response is missing key rows.')
+      const keys = body.data.slice(0,50).map(row=>({
+        ...keyDetails(row), name:textOf(row.name), workspaceId:textOf(row.workspace_id),
+      }))
+      // The API exposes offsets. A further read can establish the end of a server page.
+      return { count:keys.length, nextOffset:keys.length ? offset+keys.length : null, keys }
     },
   })
 }
@@ -204,8 +210,8 @@ function listModelsTool(ctx, config) {
                 id: { type: 'string' },
                 name: { type: 'string' },
                 contextLength: { type: 'number' },
-                promptCost: { type: 'number' },
-                completionCost: { type: 'number' },
+                promptCost: nullableNumber,
+                completionCost: nullableNumber,
                 topProvider: { type: 'string' },
               },
             },
@@ -216,7 +222,7 @@ function listModelsTool(ctx, config) {
         if (value.models.length === 0) return [{ type: 'text', text: 'No OpenRouter models matched.' }]
         const lines = value.models.map(model =>
           `- ${model.id} — ${model.name} (context ${model.contextLength}, `
-          + `$${model.promptCost}/M prompt, $${model.completionCost}/M completion, `
+          + `${formatPrice(model.promptCost,'M')} prompt, ${formatPrice(model.completionCost,'M')} completion, `
           + `top provider ${model.topProvider === '' ? 'n/a' : model.topProvider})`,
         )
         if (value.truncated) {
@@ -229,15 +235,17 @@ function listModelsTool(ctx, config) {
     isConcurrencySafe: () => true,
     async execute(args, exec) {
       const body = await openrouterGet(ctx, exec, '/models', {
-        endpoint: args.endpoint,
+        providers: args.endpoint,
         supported_parameters: args.supportedParameters,
       })
-      const all = body && Array.isArray(body.data) ? body.data : []
+      const all = requiredData(body)
+      if (!Array.isArray(all)) throw Error('OpenRouter response is missing model rows.')
       const needle = typeof args.query === 'string' && args.query.trim() !== ''
         ? args.query.trim().toLowerCase()
         : undefined
       const matched = all
         .filter(model => {
+          if (typeof model?.id !== 'string' || !model.id) return false
           if (needle === undefined) return true
           const id = textOf(model.id).toLowerCase()
           const name = textOf(model.name).toLowerCase()
@@ -247,8 +255,8 @@ function listModelsTool(ctx, config) {
           id: textOf(model.id),
           name: textOf(model.name),
           contextLength: toNumber(model.context_length),
-          promptCost: toNumber(model.pricing && model.pricing.prompt),
-          completionCost: toNumber(model.pricing && model.pricing.completion),
+          promptCost: tokenPrice(model.pricing?.prompt),
+          completionCost: tokenPrice(model.pricing?.completion),
           topProvider: textOf(model.top_provider),
         }))
       const truncated = matched.length > cap
@@ -261,10 +269,10 @@ function listModelsTool(ctx, config) {
 function mapEndpoint(endpoint) {
   return {
     provider: textOf(endpoint.provider_name),
-    status: textOf(endpoint.status) || 'unknown',
+    status: Number.isFinite(endpoint.status) ? String(endpoint.status) : textOf(endpoint.status) || 'unknown',
     contextLength: toNumber(endpoint.context_length),
-    promptCost: toNumber(endpoint.pricing && endpoint.pricing.prompt),
-    completionCost: toNumber(endpoint.pricing && endpoint.pricing.completion),
+    promptCost: tokenPrice(endpoint.pricing?.prompt),
+    completionCost: tokenPrice(endpoint.pricing?.completion),
     quantization: textOf(endpoint.quantization),
   }
 }
@@ -287,9 +295,9 @@ function getModelTool(ctx) {
           description: { type: 'string' },
           contextLength: { type: 'number' },
           architecture: { type: 'string' },
-          promptCost: { type: 'number' },
-          completionCost: { type: 'number' },
-          imageCost: { type: 'number' },
+          promptCost: nullableNumber,
+          completionCost: nullableNumber,
+          imageCost: nullableNumber,
           topProvider: { type: 'string' },
           endpointCount: { type: 'number' },
           endpointsTruncated: { type: 'boolean' },
@@ -302,8 +310,8 @@ function getModelTool(ctx) {
                 provider: { type: 'string' },
                 status: { type: 'string' },
                 contextLength: { type: 'number' },
-                promptCost: { type: 'number' },
-                completionCost: { type: 'number' },
+                promptCost: nullableNumber,
+                completionCost: nullableNumber,
                 quantization: { type: 'string' },
               },
             },
@@ -315,13 +323,13 @@ function getModelTool(ctx) {
           `# ${value.id} — ${value.name}`,
           value.description === '' ? '' : `> ${value.description}`,
           `- Context: ${value.contextLength} tokens; architecture: ${value.architecture === '' ? 'n/a' : value.architecture}`,
-          `- Pricing: $${value.promptCost}/M prompt, $${value.completionCost}/M completion`
+          `- Pricing: ${formatPrice(value.promptCost,'M')} prompt, ${formatPrice(value.completionCost,'M')} completion`
             + `${value.imageCost > 0 ? `, $${value.imageCost}/image` : ''}`,
           `- Top provider: ${value.topProvider === '' ? 'n/a' : value.topProvider}; `
             + `${value.endpointCount} endpoint(s)${value.endpointsTruncated ? ' (first 20 listed)' : ''}`,
           ...value.endpoints.map(endpoint =>
             `  - ${endpoint.provider} — ${endpoint.status} (context ${endpoint.contextLength}, `
-            + `$${endpoint.promptCost}/M prompt, $${endpoint.completionCost}/M completion`
+            + `${formatPrice(endpoint.promptCost,'M')} prompt, ${formatPrice(endpoint.completionCost,'M')} completion`
             + `${endpoint.quantization === '' ? '' : `, ${endpoint.quantization}`})`,
           ),
         ]
@@ -332,25 +340,23 @@ function getModelTool(ctx) {
     isConcurrencySafe: () => true,
     async execute(args, exec) {
       const { author, slug } = splitModelId(args.id)
-      const body = await openrouterGet(
-        ctx,
-        exec,
-        `/models/${encodeURIComponent(author)}/${encodeURIComponent(slug)}`,
-      )
-      const data = body && typeof body === 'object' ? body.data : undefined
-      if (data === undefined || typeof data !== 'object') {
-        throw new Error('OpenRouter returned no data for this model — the id may not exist.')
-      }
-      const endpoints = Array.isArray(data.endpoints) ? data.endpoints : []
+      const modelPath = `${encodeURIComponent(author)}/${encodeURIComponent(slug)}`
+      const [modelBody, endpointBody] = await Promise.all([
+        openrouterGet(ctx, exec, `/model/${modelPath}`),
+        openrouterGet(ctx, exec, `/models/${modelPath}/endpoints`),
+      ])
+      const data = requiredData(modelBody)
+      if (typeof data.id !== 'string') throw Error('OpenRouter returned no model identifier.')
+      const endpoints = endpointRows(endpointBody)
       return {
         id: textOf(data.id),
         name: textOf(data.name),
         description: truncate(textOf(data.description), DESCRIPTION_CAP),
         contextLength: toNumber(data.context_length),
         architecture: textOf(data.architecture && data.architecture.modality),
-        promptCost: toNumber(data.pricing && data.pricing.prompt),
-        completionCost: toNumber(data.pricing && data.pricing.completion),
-        imageCost: toNumber(data.pricing && data.pricing.image),
+        promptCost: tokenPrice(data.pricing?.prompt),
+        completionCost: tokenPrice(data.pricing?.completion),
+        imageCost: amount(data.pricing?.image),
         topProvider: textOf(data.top_provider),
         endpointCount: endpoints.length,
         endpointsTruncated: endpoints.length > MODEL_ENDPOINT_PREVIEW_CAP,
@@ -385,8 +391,8 @@ function getModelEndpointsTool(ctx) {
                 provider: { type: 'string' },
                 status: { type: 'string' },
                 contextLength: { type: 'number' },
-                promptCost: { type: 'number' },
-                completionCost: { type: 'number' },
+                promptCost: nullableNumber,
+                completionCost: nullableNumber,
                 quantization: { type: 'string' },
                 supportedParameters: { type: 'array', items: { type: 'string' } },
               },
@@ -402,7 +408,7 @@ function getModelEndpointsTool(ctx) {
         for (const endpoint of value.endpoints) {
           lines.push(
             `- ${endpoint.provider} — ${endpoint.status} (context ${endpoint.contextLength}, `
-            + `$${endpoint.promptCost}/M prompt, $${endpoint.completionCost}/M completion`
+            + `${formatPrice(endpoint.promptCost,'M')} prompt, ${formatPrice(endpoint.completionCost,'M')} completion`
             + `${endpoint.quantization === '' ? '' : `, ${endpoint.quantization}`}`
             + `${endpoint.supportedParameters.length === 0 ? '' : `, supports: ${endpoint.supportedParameters.join(', ')}`})`,
           )
@@ -420,7 +426,7 @@ function getModelEndpointsTool(ctx) {
         exec,
         `/models/${encodeURIComponent(author)}/${encodeURIComponent(slug)}/endpoints`,
       )
-      const all = body && Array.isArray(body.data) ? body.data : []
+      const all = endpointRows(body)
       const endpoints = all.slice(0, ENDPOINT_LIST_CAP).map(endpoint => ({
         ...mapEndpoint(endpoint),
         supportedParameters: Array.isArray(endpoint.supported_parameters)
@@ -437,6 +443,7 @@ export function registerResourceTools(ctx, config) {
     const disposers = [
       ctx.tools.register(checkCreditsTool(ctx)),
       ctx.tools.register(checkKeyTool(ctx)),
+      ctx.tools.register(listKeysTool(ctx)),
       ctx.tools.register(listModelsTool(ctx, config)),
       ctx.tools.register(getModelTool(ctx)),
       ctx.tools.register(getModelEndpointsTool(ctx)),

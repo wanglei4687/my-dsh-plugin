@@ -122,7 +122,7 @@ function uiCard(children, opts) {
 }
 function uiSectionTitle(label, right) {
   return h('div', {
-    style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', overflowWrap: 'anywhere', gap: 8 },
   },
     h('span', { style: { fontSize: '14px', fontWeight: 600 } }, label),
     right ?? null)
@@ -223,7 +223,7 @@ function uiPageHeader({ title, subtitle, actions, meta }) {
 function uiMetrics(items) {
   return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,180px),1fr))',
     gap: '12px', minWidth: 0 } },
-    (items ?? []).slice(0, 3).map((item, index) => h('div', {
+    (items ?? []).map((item, index) => h('div', {
       key: item.key ?? index,
       title: item.title,
       style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
@@ -289,16 +289,16 @@ function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, a
     h('button', {
       type: 'button', onClick: onOpen, 'aria-label': ariaLabel, 'aria-haspopup': 'dialog',
       'aria-expanded': !!selected,
-      style: { width: '100%', minHeight: '56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center',
+      style: { width: '100%', minHeight: '56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center', flexWrap: 'wrap',
         gap: '12px', padding: '12px 14px', textAlign: 'left', font: 'inherit', color: UI.text,
         border: '1px solid ' + (selected ? UI.accent : UI.border), borderRadius: '10px',
         background: selected ? UI.accentSoft : 'transparent', cursor: 'pointer' },
     },
       leading ?? null,
-      h('span', { style: { display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 auto', minWidth: 0 } },
+      h('span', { style: { display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 180px', minWidth: 0 } },
         h('span', { style: { fontSize: '14px', fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' } }, title),
         meta ? h('span', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.45, overflowWrap: 'anywhere' } }, meta) : null),
-      status ? h('span', { style: { flex: '0 1 auto', fontSize: '12px', minWidth: 0 } }, status) : null,
+      status ? h('span', { style: { flex: '0 1 auto', fontSize: '12px', minWidth: 0, overflowWrap: 'anywhere' } }, status) : null,
       trailing ?? null))
 }
 
@@ -463,6 +463,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       reject_context_unknown: 'context window unknown', reject_effort_unsupported: 'reasoning effort unsupported',
       reject_model_disabled: 'disabled',
       requested_model: 'Requested model', recommended_model: 'Recommended model',
+      preferred_target: 'Preferred target', preferred_not_selected: 'not selected',
       pin_status: 'Specified {requested} → recommended {recommended} ({reason})',
       estimate_usd: 'Est. USD', timing: 'Mean latency',
       excluded_budget: 'budget or price unknown', excluded_cooldown: 'endpoint cooldown', excluded_quality: 'below quality floor',
@@ -493,6 +494,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       loaded_scope: 'Loaded: {n} decisions', funnel_recommended: 'Recommended', funnel_launched: 'Launch evidence',
       funnel_responded: 'Response known', funnel_recommended_hint: 'of {n} loaded decisions',
       funnel_launched_hint: 'of {n} recommended', funnel_responded_hint: 'of {n} launched',
+      model_mismatch: 'Model mismatch', mismatch_hint: 'The recorded response model differs from the requested, recommended or dispatched endpoint. Review the execution evidence.',
+      decision_search: 'Search loaded decisions', decision_search_hint: 'Task, model or decision ID', evidence_filter: 'Execution evidence',
+      evidence_all: 'All', evidence_match: 'Matched response', evidence_mismatch: 'Mismatch', evidence_unknown: 'Unconfirmed', evidence_failed: 'Failed execution', execution_failed: 'Execution failed',
+      decision_matches: '{matching} of {loaded} loaded decisions', decision_no_matches: 'No loaded decisions match these filters.',
+      request_mode: 'Selection intent', mode_strict: 'Exact model', mode_alias: 'Exact alias', mode_preferred: 'Preference', mode_auto: 'Automatic',
       fact_requested: 'Requested', fact_recommended: 'Recommended', fact_dispatched: 'Dispatched', fact_responded: 'Responded',
       model_unknown: 'model unknown', recommended_no_launch: 'Recommended · no launch evidence',
       dispatched_no_response: 'Dispatched · response model unknown', responded_status: 'Responded', no_launch: 'No launch evidence',
@@ -546,6 +552,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       reject_context_unknown: '上下文窗口未知', reject_effort_unsupported: '不支持所选推理档',
       reject_model_disabled: '已停用',
       requested_model: '请求的模型', recommended_model: '推荐的模型',
+      preferred_target: '偏好目标', preferred_not_selected: '未选中',
       pin_status: '指定 {requested} → 推荐 {recommended}（{reason}）',
       estimate_usd: '预估费用（USD）', timing: '平均耗时',
       excluded_budget: '超出预算或费用未知', excluded_cooldown: '端点冷却中', excluded_quality: '低于质量门槛',
@@ -576,6 +583,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       loaded_scope: '已加载：{n} 条决策', funnel_recommended: '已推荐', funnel_launched: '启动证据',
       funnel_responded: '已知响应', funnel_recommended_hint: '共加载 {n} 条决策',
       funnel_launched_hint: '在 {n} 条已推荐中', funnel_responded_hint: '在 {n} 条已启动中',
+      model_mismatch: '模型不一致', mismatch_hint: '记录的响应模型与请求、推荐或派发的端点不一致，请检查执行证据。',
+      decision_search: '搜索已加载决策', decision_search_hint: '任务、模型或决策 ID', evidence_filter: '执行证据',
+      evidence_all: '全部', evidence_match: '响应匹配', evidence_mismatch: '不一致', evidence_unknown: '尚未确认', evidence_failed: '执行失败', execution_failed: '执行失败',
+      decision_matches: '已加载 {loaded} 条，匹配 {matching} 条', decision_no_matches: '已加载决策中没有匹配结果。',
+      request_mode: '选模意图', mode_strict: '精确模型', mode_alias: '精确别名', mode_preferred: '偏好', mode_auto: '自动',
       fact_requested: '请求', fact_recommended: '推荐', fact_dispatched: '已派发', fact_responded: '已响应',
       model_unknown: '模型未知', recommended_no_launch: '已推荐 · 无启动证据',
       dispatched_no_response: '已派发 · 响应模型未知', responded_status: '已响应', no_launch: '无启动证据',
@@ -616,6 +628,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       'effort-unsupported': 'reject_effort_unsupported',
       'model-disabled': 'reject_model_disabled',
       'pin-not-configured': 'pin_not_configured',
+      'preferred-not-selected': 'preferred_not_selected',
     }
     // U5: each actionable rejection maps to a localized "next action" so the UI
     // can tell the user what to change, not just what was rejected.
@@ -686,7 +699,12 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const candidates = Array.isArray(item?.selection?.candidates) ? item.selection.candidates : []
       const route = item?.route ?? null
       const dispatched = !!item?.childRequestedModel
-      const responded = !!item?.executed
+      const validPair = pair => typeof pair?.provider === 'string' && pair.provider.trim() && typeof pair?.model === 'string' && pair.model.trim()
+      const responded = !!validPair(item?.executed)
+      const expected = [item?.childRequestedModel, item?.route,
+        ...(['strict', 'alias'].includes(item?.requestMode) ? [item?.requestedModel] : [])].filter(validPair)
+      const mismatch = responded && expected.some(pair => pair.provider !== item.executed.provider || pair.model !== item.executed.model)
+      const matched = responded && expected.length > 0 && !mismatch
       const recommended = !!route
       const selectedIndex = route
         ? candidates.findIndex(c => c.provider === route.provider && c.model === route.model)
@@ -694,16 +712,31 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       return {
         recommended,
         dispatched,
-        responded,
+        responded, mismatch, matched, failed: failureOutcomes.has(item?.lastOutcome),
         fallbackUsed: !!item?.selection?.fallbackUsed,
         candidateCount: candidates.length,
         selectedIndex,
         candidateRejectionCount: (item?.selection?.candidateRejections ?? []).length,
-        evidence: responded ? 'responded'
+        evidence: mismatch ? 'mismatch' : responded ? 'responded'
           : dispatched ? 'dispatched-unknown'
           : recommended ? 'recommended-no-launch'
           : 'not-delegated',
       }
+    }
+
+    function filterDecisions(items, query = '', evidence = 'all') {
+      const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
+      return items.filter(item => {
+        const state = classifyDecision(item)
+        if (evidence === 'match' && !state.matched) return false
+        if (evidence === 'mismatch' && !state.mismatch) return false
+        if (evidence === 'failed' && !state.failed) return false
+        if (evidence === 'unknown' && (state.matched || state.mismatch || state.failed)) return false
+        const text = [item.summary,item.task,item.recommendationId,item.eventId,item.childSessionId,
+          ...[item.requestedModel,item.route,item.childRequestedModel,item.executed].map(pair => pair ? pair.provider+'/'+pair.model : '')]
+          .filter(Boolean).join(' ').toLocaleLowerCase()
+        return words.every(word => text.includes(word))
+      })
     }
 
     // U5: first candidate/pool rejection whose reason has a known label. Returns
@@ -809,7 +842,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
       function decisionEvidence(item) {
         const cls = classifyDecision(item)
-        if (cls.evidence === 'responded') return { tone: 'ok', label: t('responded_status') + ' · ' + fmtPair(item.executed) }
+        if (cls.mismatch) return { tone: 'fail', label: t('model_mismatch') + ' · ' + fmtPair(item.executed) }
+        if (cls.failed) return { tone: 'fail', label: t('execution_failed') + ' · ' + item.lastOutcome }
+        if (cls.evidence === 'responded') return { tone: cls.matched ? 'ok' : 'idle', label: t('responded_status') + ' · ' + fmtPair(item.executed) }
         if (cls.evidence === 'dispatched-unknown') return { tone: 'warn', label: t('dispatched_no_response') }
         if (cls.evidence === 'recommended-no-launch') return { tone: 'idle', label: t('recommended_no_launch') }
         return { tone: 'idle', label: delegationStatus(item.status) }
@@ -853,6 +888,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       function decisionDetail(item, titles, outcome, onOutcome) {
         const selection = item.selection
         const requested = item.requestedModel ? monoPair(item.requestedModel) : factMissing(t('not_observed'))
+        // A resolved preferred target is shown where strict/alias requests show
+        // their requested endpoint. An unresolved preference has requestedModel
+        // null and stays an explicit missing value instead of an exact model.
+        const requestedRow = item.requestMode === 'preferred' && item.requestedModel
+          ? h('div', { style: { fontSize: '12px' } },
+              h('span', { style: { opacity: .7 } }, t('preferred_target') + ' · '),
+              monoPair(item.requestedModel))
+          : requested
         const pinNote = item.requestedModel && item.route && item.pinStatus &&
           (item.requestedModel.provider !== item.route.provider || item.requestedModel.model !== item.route.model)
           ? h('div', { style: { fontSize: '12px', opacity: .75 } },
@@ -944,7 +987,10 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
               style: { fontSize: '12px' } }, t('view_timeline'))
           : null
         return h('div', { style: { display: 'grid', gap: '10px' } },
-          factSection(t('fact_requested'), h('div', { style: { display: 'grid', gap: '4px' } }, requested, pinNote)),
+          classifyDecision(item).mismatch && uiErrorBox(t('model_mismatch') + ' · ' + t('mismatch_hint')),
+          h('div', { style: { fontSize: '12px' } }, t('request_mode') + ' · ' +
+            t(({strict:'mode_strict',alias:'mode_alias',preferred:'mode_preferred'})[item.requestMode] ?? (item.requestMode === null ? 'mode_auto' : 'unknown'))),
+          factSection(t('fact_requested'), h('div', { style: { display: 'grid', gap: '4px' } }, requestedRow, pinNote)),
           factSection(t('fact_recommended'), h('div', { style: { display: 'grid', gap: '4px' } },
             recommended, reason, selectionSummary, candidateOrder, candidateRejectionRows, poolRejectionRows, shadow)),
           factSection(t('fact_dispatched'), dispatched),
@@ -1155,10 +1201,13 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const [result, setResult] = useState(null)
         const [outcome, setOutcome] = useState({})
         const [selectedId, setSelectedId] = useState(null)
+        const [decisionQuery, setDecisionQuery] = useState('')
+        const [evidenceFilter, setEvidenceFilter] = useState('all')
         // U7: stable focus-restore target (the observed-events block, never
         // unmounted by a selection change) so drawer close returns focus here
         // instead of racing the selection-clear cleanup.
         const listRef = useRef(null)
+        const hostRef = useRef(null)
         const params = new URLSearchParams()
         if (sessionId) params.set('sessionId', sessionId)
         if (selected.length) params.set('kind', selected.join(','))
@@ -1180,6 +1229,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           setSelected([])
           setSelectedId(null)
           setOutcome({})
+          setDecisionQuery('')
+          setEvidenceFilter('all')
           setResult({owner:true})
         }
         useEffect(() => {
@@ -1262,6 +1313,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
         const decisions = data?.delegations ?? []
         const totalLoaded = decisions.length
+        const visibleDecisions = filterDecisions(decisions, decisionQuery, evidenceFilter)
         const recommendedCount = decisions.filter(d => d.route).length
         const launchedCount = decisions.filter(d => d.childRequestedModel).length
         const respondedCount = decisions.filter(d => d.executed).length
@@ -1301,9 +1353,16 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         const decisionsBlock = h('div', { style: { display: 'grid', gap: '8px', minWidth: 0 } },
           uiSectionTitle(t('decisions_title'), h('span', { style: { fontSize: '12px', color: UI.text2 } },
             uiInterp(t('loaded_scope'), { n: totalLoaded }))),
-          decisionsEmpty
-            ? h('div', { style: { fontSize: '12px', color: UI.text2 } }, t(decisionsEmpty))
-            : decisionList(decisions, data?.sessionTitles, outcome, recordOutcome, selectedId, setSelectedId))
+          h(React.Fragment, null,
+                h('div', { style: { display:'flex', flexWrap:'wrap', gap:'8px', alignItems:'flex-end' } },
+                  h(uiSearch, { value:decisionQuery, label:t('decision_search'), placeholder:t('decision_search_hint'),
+                    onCommit:value=>{setSelectedId(null);setDecisionQuery(value)} }),
+                  h(uiSegmented, { label:t('evidence_filter'), value:evidenceFilter,
+                    options:['all','match','mismatch','failed','unknown'].map(value=>({value,label:t('evidence_'+value)})),
+                    onChange:value=>{setSelectedId(null);setEvidenceFilter(value)} }),
+                  (decisionQuery || evidenceFilter !== 'all') && uiBtn(t('clear_filters'),()=>{setSelectedId(null);setDecisionQuery('');setEvidenceFilter('all')})),
+                h('small', {style:{color:UI.text2}},uiInterp(t('decision_matches'),{matching:visibleDecisions.length,loaded:totalLoaded})),
+                !visibleDecisions.length ? uiEmpty(t(decisionsEmpty ?? 'decision_no_matches')) : decisionList(visibleDecisions, data?.sessionTitles, outcome, recordOutcome, selectedId, setSelectedId)))
 
         const observedBlock = h('div', { ref: listRef, tabIndex: -1, style: { display: 'grid', gap: '8px', minWidth: 0, outline: 'none' } },
           uiSectionTitle(t('observed_calls'), h('span', { style: { fontSize: '12px', color: UI.text2 } },
@@ -1341,7 +1400,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           data?.databasePath && h('small', { style: { overflowWrap: 'anywhere', opacity: .7 } },
             t('database') + ' · ' + data.databasePath))
 
-        return h('div', { style: { padding: '16px', minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: '14px' } },
+        return h('div', { ref: hostRef, style: { padding: '16px', minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: '14px' } },
           h(uiPageHeader, {
             title: t('tab_label'),
             subtitle: t('decisions_subtitle'),
@@ -1363,7 +1422,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             open: !!selectedItem, onClose: () => setSelectedId(null), width: 640,
             title: selectedItem ? (selectedItem.summary ?? selectedItem.task ?? t('details')) : t('details'),
             closeLabel: t('close'),
-            fallbackFocusRef: listRef,
+            fallbackFocusRef: listRef, hostRef,
             children: selectedItem ? decisionDetail(selectedItem, data?.sessionTitles, outcome, recordOutcome) : null,
           }))
       }
@@ -1377,6 +1436,6 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       }, RoutingTab))
     }
 
-    return { inject: ['slots', 'locale'], apply, __test: { classifyDecision, firstActionableRejection, executionStateSummary } }
+    return { inject: ['slots', 'locale'], apply, __test: { filterDecisions, classifyDecision, firstActionableRejection, executionStateSummary } }
   },
 })

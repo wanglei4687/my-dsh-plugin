@@ -184,7 +184,7 @@ test('run-detail drawer is explicitly 1120px so the 672px container breakpoint f
   // = 1088px, which clears the 672px breakpoint → two-column inspector on
   // desktop. On a 360px viewport the 100vw cap yields 360px (content 328px <
   // 672) → single column, no horizontal overflow.
-  assert.match(clientSource, /trace_drawer_close'\),width:1120,fallbackFocusRef:listRef\}/)
+  assert.match(clientSource, /trace_drawer_close'\),width:1120,fallbackFocusRef:listRef,hostRef\}/)
   assert.ok(1120 - 32 >= 672) // 1088px actual content width reaches the breakpoint
   assert.ok(360 - 32 < 672) // 328px actual content width stays single-column
   // The shared uiDetailDrawer default width is NOT changed (520px stays intact).

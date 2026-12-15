@@ -258,6 +258,27 @@ test('taskModel pin falls back to the tier rule when the pinned model is absent'
   assert.deepEqual(await decide(), { reason: 'tier-rule', route: strong })
 })
 
+test('V1 pickRoute selects a resolved preferredModel when eligible and otherwise keeps tier/Jev', async () => {
+  let keyCalls = 0, sends = 0
+  const preferred = { provider: small.provider, model: small.model }
+  const hit = await pickRoute([small, strong], { ...args, preferredModel: preferred }, true,
+    async () => { keyCalls++; return 'key' }, undefined, async () => { sends++; throw Error('must not send') }, async () => {})
+  assert.deepEqual(hit.route, small)
+  assert.equal(hit.reason, 'preferred-model')
+  assert.equal(hit.selection.source, 'preferred')
+  assert.equal(hit.selection.actualStrategy, 'priority')
+  assert.equal(hit.selection.fallbackUsed, false)
+  assert.deepEqual(hit.selection.candidates, [{ provider: small.provider, model: small.model }])
+  assert.equal(keyCalls, 0)
+  assert.equal(sends, 0)
+
+  const miss = await pickRoute([small, strong], { ...args, preferredModel: { provider: 'cloud', model: 'missing' } },
+    true, async () => { keyCalls++; return 'unused' }, undefined, async () => { sends++; throw Error('must not send') })
+  assert.equal(miss.route.model, strong.model)
+  assert.equal(miss.reason, 'tier-rule')
+  assert.equal(miss.selection, undefined)
+})
+
 test('taskModel validates task names, target shapes and map type', () => {
   assert.throws(() => validateConfig({ routes: [], taskModel: [] }), /taskModel/)
   assert.throws(() => validateConfig({ routes: [], taskModel: { code: 'a/b' } }), /taskModel/)

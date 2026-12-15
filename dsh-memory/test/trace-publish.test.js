@@ -5,6 +5,7 @@
 // never affects the memory tools.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -30,17 +31,20 @@ function makeHost(t, { traceService, withGet = true } = {}) {
   const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
     baseUrl: 'http://embedding.invalid/v1' }
   const tools = {}
+  const routes = new Map(), sessions = new Map()
   const disposers = []
   const ctx = {
     tools: { register(tool) { tools[tool.name] = tool } },
     systemPrompt: { section() {} },
     effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
     on() {},
-    inject(_keys, fn) { fn({ webServer: { register() { return () => {} }, getOrigin() { return '' } } }) },
+    inject(_keys, fn) { fn({ sessions, effect:ctx.effect, webServer: {
+      register(route) { routes.set(route.path,route); return () => routes.delete(route.path) }, getOrigin() { return '' },
+    } }) },
   }
   if (withGet) ctx.get = name => (name === 'workflowTrace' ? traceService : undefined)
   apply(ctx, { databasePath, embedding })
-  const host = { tools, dir, close() { for (const fn of disposers.reverse()) fn() } }
+  const host = { tools, dir, databasePath, routes, sessions, close() { for (const fn of disposers.reverse()) fn() } }
   t.after(() => { host.close(); rmSync(dir, { recursive: true, force: true }) })
   return host
 }
@@ -246,6 +250,64 @@ test('workflow checkpoint is project scoped, optimistic and independent of embed
   assert.equal((await run({action:'read'},makeExec(tmpdir()))).found,false)
   assert.equal((await run({action:'delete',revision:1})).found,false)
   await assert.rejects(run(save),/changed/)
+})
+
+test('checkpoint UI reads bounded owner-only summaries and details for the current lead project', async t=>{
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('Checkpoint reads must not call embeddings'))
+  const host = makeHost(t)
+  const lead = makeExec(host.dir)
+  const session = lead.agent.session
+  session.header.version = 3
+  host.sessions.set(session.id,session)
+  const path = '/memory-status/checkpoints'
+  const endpoint = host.routes.get(path)
+  assert.equal(endpoint.auth,'required')
+  async function read(query, { principal = 'owner', method = 'GET' } = {}) {
+    let status, body, headers
+    await endpoint.handler({ method, url:path+'?'+query },{
+      writeHead(code,fields) { status=code; headers=fields }, end(text) { body=JSON.parse(text) },
+    },{ principal:{kind:principal} })
+    assert.equal(headers['cache-control'],'private, no-store')
+    return { status, body }
+  }
+  const query = 'sessionId='+session.id
+  assert.deepEqual(await read(query,{principal:'guest'}),{status:403,body:{}})
+  assert.equal((await read(query,{method:'POST'})).status,405)
+  for (const invalid of ['','sessionId=','sessionId=a&sessionId=b',query+'&workflow=bad%20slug',
+    query+'&workflow=a&workflow=b',query+'&project=foreign']) assert.equal((await read(invalid)).status,400)
+  assert.deepEqual((await read(query)).body,{
+    sessionId:session.id,version:3,available:true,checkpoints:[],truncated:false,
+  })
+  const reader = new DatabaseSync(host.databasePath,{readOnly:true})
+  try {
+    assert.equal(reader.prepare("SELECT name FROM sqlite_schema WHERE name='workflow_checkpoints'").get(),undefined)
+  } finally { reader.close() }
+  const run = (args,exec=lead) => host.tools.workflow_checkpoint.execute({trigger:'explicit',...args},exec)
+  for (let i=0;i<21;i++) await run({action:'save',workflow:'task-'+i,revision:0,pending:['check-ui'],failed:['test-ui']})
+  const list = (await read(query)).body
+  assert.equal(list.checkpoints.length,20)
+  assert.equal(list.truncated,true)
+  assert.deepEqual(list.checkpoints[0].counts,{completed:0,pending:1,blocked:0,passed:0,failed:1})
+  assert.doesNotMatch(JSON.stringify(list),/check-ui|test-ui|payload|projectKey/)
+  const detailQuery = query+'&workflow=task-0'
+  const detail = (await read(detailQuery)).body.checkpoint
+  assert.deepEqual(detail.pending,['check-ui'])
+  assert.equal(detail.next,'test-ui')
+  assert.equal(detail.revision,1)
+  assert.equal(detail.revalidate,true)
+  const foreign = makeExec(tmpdir(),{sessionId:'other'})
+  foreign.agent.session.header.version = 1
+  host.sessions.set('other',foreign.agent.session)
+  assert.equal((await read('sessionId=other&workflow=task-0')).body.checkpoint,null)
+  const pending = read(detailQuery)
+  session.header.version++
+  assert.equal((await pending).body.reason,'session-unavailable')
+  session.header.parentSession = 'parent'
+  assert.equal((await read(query)).body.reason,'session-unavailable')
+  delete session.header.parentSession
+  await run({action:'delete',workflow:'task-0',revision:1})
+  assert.equal((await read(detailQuery)).body.checkpoint,null)
+  assert.equal((await read(query)).body.truncated,false)
 })
 
 test('Desktop registration accepts a typed object or a union of typed output branches', t => {

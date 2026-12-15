@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "runtime": "0.3.0-rc.2",
+  "node": "v24.22.3",
+  "scope": "disposable reduced preset, installed public SDK",
+  "fixtureDigest": "1e2a400eb5301c85ae85315596029afc6398c52f9fe4b9ed1acf60e7e5eee8b4",
+  "engineDigest": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c",
+  "providerCalls": 0,
+  "syntheticAdapterCalls": 1,
+  "cases": [
+    {
+      "mode": "stock",
+      "declaredEngines": 1,
+      "constructedEngines": 1,
+      "broken": null,
+      "dispatched": true,
+      "calls": [
+        {
+          "owner": "stock-0",
+          "method": "compactNow",
+          "commandIdPresent": true
+        },
+        {
+          "owner": "stock-0",
+          "method": "compactIfNeeded",
+          "trigger": "pressure",
+          "sameSession": true
+        }
+      ],
+      "admission": "one isolated owner",
+      "command": "success",
+      "compactionWrites": 0,
+      "syntheticCompletedTurns": 1,
+      "leakedServices": []
+    },
+    {
+      "mode": "missing",
+      "declaredEngines": 0,
+      "constructedEngines": 0,
+      "broken": "command (@deepseek-ai/dsh-command-compact): waiting for compaction",
+      "dispatched": false,
+      "calls": [],
+      "admission": "rejected by installed preset registry"
+    },
+    {
+      "mode": "duplicate",
+      "declaredEngines": 2,
+      "constructedEngines": 1,
+      "broken": "duplicate-engine (fixture/stock-engine): service \"compaction\" has been registered at <Probe>",
+      "dispatched": false,
+      "calls": [],
+      "admission": "rejected by installed preset registry"
+    }
+  ],
+  "productionAdmission": "not implemented",
+  "liveDesktop": "unverified",
+  "decision": "Reduced preset ownership characterized; N3 remains blocked by commit guard and live acceptance"
+}

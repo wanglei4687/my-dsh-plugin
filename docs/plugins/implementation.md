@@ -34,11 +34,40 @@ As of 14 December 2026, **all six integration phases have some working code or a
 | 2. Context | [Context](../../dsh-context/README.md) offers pressure bands, a read-only shadow plan, a read-only fallback and recovery from owned native replacements. | Native zstd JSONL reopen passed across Electron processes. Verify a full Desktop restart separately. Active selective pruning remains unavailable until a host adapter can enforce exclusions. |
 | 3. Routing | [Routing](model-routing.md) consults recent endpoint health in V2 shadow comparisons and stores local counts for paired offline replay. Optional [child budgets](model-routing.md#child-context-budget) set a minimum required window in all three engines. | Evaluate the counterfactual rankings against owner feedback before changing live weights. |
 | 4. Memory | [Memory](memory.md) supports optional owner approval, first-step project pins and [metered automatic searches](memory.md#automatic-search-budget). | Check human approval separately from the [local recall baseline](memory.md#local-recall-baseline). Check [expiry and conflict handling](memory.md#review-expiry-and-conflicts) in the live owner panel. |
-| 5. Presentation and connectors | Overview shows reliability. Timeline shows the [live Context estimate](observability.md#read-the-live-context-estimate). Airtable and OpenRouter recognize configured MCP namespaces. OpenRouter retains five read-only native tools. | Test OAuth and account UI in isolated accounts. Keep existing trace pages until equivalent host navigation is verified. Remote catalog polling is not enabled. |
+| 5. Presentation and connectors | Overview shows reliability. Timeline shows the [live Context estimate](observability.md#read-the-live-context-estimate). Airtable recognizes its configured MCP namespace. Model Provider (`model-provider`) registers native read-only OpenRouter, DeepSeek and Kimi tools only; it owns no `mcp__openrouter__*` MCP namespace and no OAuth account. | Test native credential selection, anonymous public catalog behavior, response redaction and synthetic authenticated reads. Test any separately configured OpenRouter MCP server's namespace and OAuth independently. Keep existing trace pages until equivalent host navigation is verified. Remote catalog polling is not enabled. |
 
 ## Six-plugin verification baseline
 
 **14 December 2026 · c59befb with local changes · Node 26.15.0 · Desktop 0.3.0-rc.2.** The [expanded release command](#verification-and-rollback) passed 518 source tests with no skips. Six isolated packages passed 468 tests. The Context V2 envelope case was excluded and the Observability lifecycle case skipped in isolation. Both passed in the repository. The separate profile check accepted all six bundles. Installed validators covered ten output schemas, thirteen routes and five owner/guest probes. Context SDK and reopen, Memory approval and Observability smoke passed with synthetic data. The native pruner negative control still shows protected changes. This run supplies no N0 transaction results or live Desktop acceptance. It is the later aggregate baseline; the Context-tab run below remains earlier milestone evidence rather than a competing current total.
+
+## Explicit Model Routing delivery
+
+**14 December 2026 · later than the six-plugin baseline above · base `1f753ed` with uncommitted Model Routing changes · Node v26.5.0 · Desktop 0.3.0-rc.2.** This entry records Phase 6 of the independent Explicit Model Routing workstream. It preserves the historical counts above and keeps source, isolated-package, installed SDK and live Desktop evidence separate.
+
+Source delivered in `dsh-model-routing/index.js`, `policy.js`, `intelligent-routing.js`, `routing-store.js`, `auxiliary.js`, `replay.js`, `feedback.js` and `client.js`; the behavior guide is [Model routing](model-routing.md#request-a-specific-child-model) and the new regression file is [explicit-model-routing.test.js](../../dsh-model-routing/test/explicit-model-routing.test.js). `strictModel` now works in V1, `v2-shadow` and `v2-active` for every task supported by each engine, accepting a canonical `{ provider, model }` object or a `provider/model` or alias string. Canonical string resolution precedes `modelAliases`; alias keys match case-insensitively with collapsed whitespace, and validation rejects duplicate normalized keys, route-ID collisions, malformed keys or targets and unknown or ambiguous (case-variant route) targets. The shared eligibility path keeps the strict target exact-or-null with `unknown-model`, `ambiguous-model-alias` and `no-eligible-route` refusals, respects `fallback: none` closure and never silently widens it. V1 now records `delegation-executed` from a linked child's `assistant/message` source and `delegations[].executed` covers all recommendations. `requestMode` persists `strict`, `alias` or `preferred`, distinguishes present `null` from legacy `Unknown`, and `routing.decided` still omits `appliedModel`. Independent review fixes added canonical-string `strict` persistence and the strict-target outside a `fallback: none` candidate-set regression.
+
+| Command | Observed result |
+| --- | --- |
+| `node --test dsh-model-routing/test/*.test.js` | 216 passed, 0 failed, 0 skipped. |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs sdk` | Passed; 1/1 profile compatibility test and installed owner/guest, schema, Context, Memory and Observability probes. |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs all` | 548 passed, 0 failed, 0 skipped. |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs docs` | Failed with 8 trailing-whitespace problems in `docs/plugins/architecture-consolidation-review-and-improvement-plan.md` lines 3–6 and `docs/plugins/project-aware-adaptive-memory-design.md` lines 3–6. Both files are untracked and outside this workstream. The Model Routing documents produced no reported problem. |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs release` | Failed only at the Documentation check above. Repository tests passed 548; plan checks passed; the six isolated packages reported 498 passed and 1 intentional Observability lifecycle skip; desktop profile compatibility and the installed SDK checks passed. |
+
+The selector remains advisory: the lead maps explicit owner wording to a `strictModel` or alias request, the host performs the actual child dispatch, and recommendation evidence is not execution evidence. Live Desktop confirmation of actual child dispatch, P2 optional objectives and cleanup of the two unrelated untracked documents remain open.
+
+## Routing preferredModel soft preference
+
+**15 December 2026 · after N5a · base `1f753ed` with existing local changes plus `preferredModel` · shell Node v26.5.0.** `select_subagent_model` now accepts an optional `preferredModel` soft preference using the same shapes as `strictModel` (canonical object, `provider/model` string or configured alias). Supplying both `strictModel` and `preferredModel` is a tool error. Malformed input throws `Invalid preferredModel`; an unknown or ambiguous target is an unresolved preference and ordinary selection proceeds rather than failing.
+
+- V1 selects the resolved preference only when its endpoint is already eligible and otherwise runs the normal tier/Jev decision; the reason is `preferred-model`.
+- V2 applies the resolved preference as a soft score input (preference 100) and never as a hard pin or a strict-model exclusion; configured task/edit pins keep precedence.
+- Persistence records `requestMode: "preferred"`, `requestedModel` (resolved pair or `null`), plus `preferredModelStatus` (`applied`/`fallback`/`unresolved`) and `preferredModelError` when unresolved. Replay inputs carry the preference so a decision reproduces offline; older records stay readable.
+- The client shows a resolved preferred target and a `preferred-not-selected` status without treating a legitimate fallback as a model mismatch.
+
+Model execution evidence: work ID `routing-preferred-model` (recommendation `b9869a3a-dae3-4adb-858f-59a659d0f4d7`) was requested with `strictModel` `{provider: deepseek-official, model: deepseek-flash}`; a read-only Routing-store query confirmed the selector returned the same pair, `delegation-executed` source was `deepseek-official/deepseek-flash` and the final `delegation-turn` was `completed`.
+
+Lead independent review reran the checks: `node --test dsh-model-routing/test/*.test.js` passed 228/228; `verify routing` passed 228/228; `verify ui` passed 120/120. No full release, isolated package matrix, installed SDK scope, live Desktop acceptance or live provider call was run for this iteration.
 
 ## Native engine progress
 
@@ -105,7 +134,7 @@ The [four-plugin review](review-plan.md) reproduced **2 P0 and 5 P1 findings** a
 | 2 | Switch models during a pending estimate, refresh Timeline, then reopen Desktop. Repeat with Context removed and with a guest account. | No previous-model snapshot, no blocked history for the owner, guest denied. Validate narrow English and Chinese layouts. Check 65 references after restart in an isolated prune fixture. |
 | 3 | Use the 17,000-token handoff example against a local 16,000-token route, then an authorized 32,000-token route with equal capabilities. | Small route excluded. The larger route reports 15,000 tokens remaining if selected. Confirm actual child identity separately. |
 | 4 | Collect new paired health decisions with owner verdicts. Run the [offline comparison](model-routing.md#compare-endpoint-health-offline). Test Memory approval in Desktop. Check [exact fact lookup](memory.md#look-up-a-known-fact) in larger projects with unknown and ambiguous keys. Verify that the agent checks recorded attributes before answering. | Report pair count, changed winners, confirmed outcomes and unjudged reasons. Keep defaults unchanged until enough matched evidence exists. |
-| 5 | In isolated accounts, test each connector with a configured host namespace, then a removed entry. | One active owner per namespace. Verify OAuth, account display and the configured native tools. |
+| 5 | In isolated accounts, test Airtable's configured host namespace and its removed entry. Test Model Provider's native credential selection, anonymous public catalog behavior, response redaction and synthetic authenticated reads. Test any separately configured OpenRouter MCP server separately for its own namespace and OAuth ownership. | One active owner per configured namespace. Native tools register without an `mcp__openrouter__*` namespace or OAuth account; only a separately configured OpenRouter MCP server can own that namespace and OAuth. Public catalog requests send no credential and response redaction holds. |
 
 ## Reproduce and interpret the baseline
 
@@ -150,7 +179,7 @@ The owner inventory separates archived and expired rows. Restore rejects an inde
 
 ### Connectors
 
-The MCP manager can retain removed instances. Only a matching name with configured true counts as occupied. A host-owned Airtable namespace keeps its own credentials and projection. A host-owned OpenRouter namespace keeps its own account and guidance. Native REST tools remain controlled by the existing tools option. Avoid configuring a second owner for the same namespace.
+The MCP manager can retain removed instances. Only a matching name with configured true counts as occupied. A host-owned Airtable namespace keeps its own credentials and projection. The Model Provider bundle (`model-provider`) registers native read-only OpenRouter, DeepSeek and Kimi tools only and owns no `mcp__openrouter__*` namespace or OAuth account. Native REST tools remain controlled by the existing `tools` option, resolve credentials on invocation, send no credential for public OpenRouter catalog reads, redact secret fields from projections and are exercised with synthetic authenticated reads. A separately configured OpenRouter MCP server may independently own that namespace and OAuth account and must be tested separately. Avoid configuring a second owner for the same namespace.
 
 ## Verification and rollback
 
@@ -178,3 +207,193 @@ The historical 13 December rerun used Node 26.15.0 and Desktop SDK 0.3.0-rc.1. T
 For live acceptance follow [Desktop checks](../development.md#desktop-and-ui-acceptance). Use a disposable profile, record the loaded versions, inspect a retry and an unsuccessful search, then disable each optional service in turn. Verify that switching models clears stale estimates, reopening restores permitted evidence, and changing the project does not leak pins. Check that a host-managed MCP entry remains the sole owner.
 
 Omit the optional handoff breakdown to resume total-only budgeting. Follow [read-only rollback](context-redesign.md#rollback-and-verification) with allowRecovery enabled if original reads are still needed. Roll back a trial by setting Context to observe, suggestSave and adaptiveRecall to false and Routing to v1 if shadow comparisons are unwanted. Disable optional bundles in the disposable profile. Removing a plugin cannot reverse durable native pruning. Use a disposable session for every destructive comparison. No database migration is required.
+
+## Progress alignment and N0 repository probes
+
+**15 December 2026 · base 1f753ed with existing local changes and this iteration · Desktop 0.3.0-rc.2 · Electron Node v24.22.3.** See the [work-ID mapping](progress-alignment.md). Existing strict selection, failure recovery, basic checkpoints and read-only UI are reused; proposed expansions remain separately open.
+
+The explicit [SDK negative control](../../dsh-context/test/native-engine-sdk.mjs) ran seven cases on temporary zstd JSONL sessions using exported BasicCompactionEngine with auto disabled and deterministic summaries. Veto, oversize, pre-start and cooperative during-summary cancellation left zero replacements. Control and post-write cancellation produced one scoped replacement. The return microtask aborted at `[2,7,12]`, but replacement still persisted as `[18,7,12]`: the stock defect is reproduced. Every case preserved original events and the protected tail across same-process close/reopen and a fresh Electron subprocess for each case. The standalone data handle was the sole persistence owner. No model endpoint was called. See the [machine-readable SDK report](../evidence/native-n0-2026-12-15.json).
+
+The [paired workload](../../dsh-context/eval/long-session.mjs) seeded identical 65-turn tool transcripts. Observe preview appended zero events, selected 32 candidates and excluded protected results. Stock whole-surface pruning changed all three protected results (one failure and two recent results). The meter is an explicit UTF-16 character proxy. Provider cost, next-input delivery and expansion remain unknown. See the [workload report](../evidence/native-workload-2026-12-15.json).
+
+N0 is **partial**, not complete: actual preset/agent/command resolution, duplicate/missing owner admission, actual store-owned persistence and interrupted replay remain pending. Candidate-only commit boundaries remain blocked. N3 is not activated. Electron printed a macOS task_name_for_pid diagnostic; both commands exited successfully.
+
+
+Verification for this iteration (15 December, Node v26.15.0): `verify all` passed 548 source cases with zero failures/skips; helper self-tests passed 16/16. `verify plan` passed after reconciliation. The two explicit N0 commands passed their stock-characterization assertions, including seven independent-process summary reopens. Isolated packages and the full installed SDK scope were not rerun; existing historical evidence is retained. Live Desktop acceptance, actual adapter delivery and E01 preset ownership remain unverified. Existing unrelated working changes were preserved; no production bundle, profile or write default was changed.
+
+## Reduced-preset ownership probe
+
+**15 December 2026 · later than the progress-alignment run above · base `1f753ed` with existing local changes plus `native-ownership-sdk.mjs` · shell Node v26.15.0 · installed Desktop 0.3.0-rc.2 / Electron Node v24.22.3.** The [new probe](../../dsh-context/test/native-ownership-sdk.mjs), [fixture](../../dsh-context/test/fixtures/native-ownership.json) and [JSON report](../evidence/native-ownership-2026-12-15.json) characterize an explicitly reduced disposable preset using installed public SDK classes. The report includes fixture and installed engine digests. No running Desktop profile was loaded or changed.
+
+| Case | Observed result | Boundary |
+| --- | --- | --- |
+| Single engine | Real Agent, `/compact` and one automatic pressure hook resolved the same fixture-marked owner. One synthetic adapter call completed one turn. Compaction and pruner stayed isolated; zero summary writes. | The probe subclasses the stock engine for instrumentation and refuses summarization; it does not establish full-standard-preset equivalence. |
+| Missing engine | Command waited for compaction; registry marked the preset broken and Agent setup rejected. No engine dispatch. | Not a production candidate admission implementation. |
+| Duplicate declaration | Second same-group engine failed service registration; registry marked the preset broken and Agent setup rejected. No engine dispatch. | Separate isolated groups and duplicate SDK module instances remain unverified. |
+
+Verification: `verify context` passed 29/29 source cases with zero skips. The ownership command passed three composition cases and its completed-turn/dispatch assertions. The previous transaction and long-session probes are retained separately and were not rerun in this ownership-only iteration. `verify plan` checks the updated document links, structured plan and whitespace. No isolated package run, full SDK matrix, real provider or live Desktop acceptance is claimed. Electron emitted the known task_name_for_pid diagnostic and exited successfully. Independent model review was not executed.
+
+Current N0 baseline: scoped replacement, cancellation negative control, independent-process summary reopen, paired tool-output workload and reduced-preset ownership have repository probes. Remaining E01 scope is full-standard-preset and duplicate-realm/module ownership plus optional image-offload/recovery hooks. Store-owned compaction flush, interrupted replay, next-adapter delivery and candidate-only commit boundaries remain open. N3 stays blocked; observer defaults and all production bundles are unchanged.
+
+## Cross-realm ownership follow-up
+
+**15 December 2026 · later than the reduced-preset run above · base `1f753ed` with existing changes plus fixture v2 and probe-only admission tests · shell Node v26.15.0 · Desktop 0.3.0-rc.2 / Electron Node v24.22.3.** The updated [ownership probe](../../dsh-context/test/native-ownership-sdk.mjs) adds two separately isolated engine groups. Both engines activate, the registry reports no broken preset and the real Agent factory successfully composes the Agent. Public composition inspection returns two active engine rows, while `serviceFor` returns only one instance. This demonstrates an ownership ambiguity; a successful resolver lookup is not an exclusivity guarantee.
+
+The [fixture-only preflight](../../dsh-context/test/fixtures/native-admission.mjs) rejects this case with `multiple-owners` using both active module rows and constructed instance counts. The Agent is inspected without starting a turn or invoking a command; zero compression method calls and zero compaction events are asserted. Missing, malformed and broken ownership evidence also refuses admission in portable tests. No production guard, candidate writer or generic module-identity scanner is introduced. See the [new report](../evidence/native-ownership-realms-2026-12-15.json); the earlier three-case report is preserved as historical evidence.
+
+| Verification layer | Result |
+| --- | --- |
+| Context source | `verify context`: 32 passed, zero failures/skips, including three new admission tests |
+| Explicit installed ownership probe | Four composition cases characterized; one synthetic adapter turn only in the single-owner control; cross-realm case composed for inspection but never dispatched |
+| Isolated Context package | `node scripts/release-matrix.mjs context`: 31 passed, zero failures/skips; the V2 sibling envelope case is excluded in isolation and passed in source; package has seven runtime files and no test helpers |
+| Documentation | `verify plan` checks links, work-package artifacts and whitespace |
+| Not rerun / unverified | Other five source suites, full SDK matrix, transaction negative control, independent model review and live Desktop acceptance |
+
+Current N0 baseline now includes cross-realm ambiguity characterization and a probe-only refusal regression. Remaining: full-standard-preset composition, independent SDK module copies, optional image-offload and summary-error recovery ownership, store-owned flush, interrupted replay and next-adapter delivery. N3 remains blocked on the supported in-transaction guard, authorization and live gates. No production configuration or runtime module was changed. The explicit probe emitted the known task_name_for_pid diagnostic and exited successfully.
+
+## Independent engine-module copy follow-up
+
+**15 December 2026 · later than the cross-realm run above · base `1f753ed` with existing changes plus ownership fixture v3 · shell Node v26.15.0 · installed Desktop 0.3.0-rc.2 / Electron Node v24.22.3.** The [ownership probe](../../dsh-context/test/native-ownership-sdk.mjs) now copies the installed public bundled engine entry and package metadata into a temporary package. SHA-256 bytes match and the imported engine constructor differs from the installed constructor. Host peers remain shared. An entry-scoped Node resolve hook supplies those public dependencies only during the copy's import, and deregisters before preset mounting. No SDK source or production files are modified; the temporary package is removed on exit.
+
+| New case | Observed result |
+| --- | --- |
+| Copied-only control | One copied owner, one `/compact` invocation, one automatic pressure hook, one completed synthetic adapter turn and zero compaction events |
+| Installed plus copied module in one realm | Second service registration fails; preset is broken and Agent setup rejects before dispatch |
+| Installed plus copied module across realms | Both constructors activate and a real Agent composes; inspection reports both distinct module names while the resolver returns one. Probe preflight rejects with `multiple-owners`; no compression method or turn is dispatched |
+
+The [seven-case JSON report](../evidence/native-ownership-modules-2026-12-15.json) records fixture and engine digests, distinct-constructor and shared-peer evidence. Existing installed-only, missing, same-group and cross-realm cases remain covered. Two synthetic turns are completed in total, one per single-owner control; zero remote provider calls and zero compaction events are asserted. This is engine-entry duplication coverage, not a fully duplicated SDK dependency graph or a production ownership implementation.
+
+Verification: `verify context` passed 33/33 source cases with zero failures/skips, including four probe-admission tests. `node scripts/release-matrix.mjs context` passed 32 isolated cases with zero failures/skips; the sibling V2 envelope case is excluded there and passes in source, and the package still contains seven runtime files with no test helpers. `verify plan` checks the synchronized documentation. Other plugin suites, full SDK/release checks, transaction probes, independent model review and live Desktop were not rerun. The explicit probe emitted the known task_name_for_pid diagnostic and exited successfully.
+
+Current N0 baseline adds byte-identical independent engine-module copies with shared host peers and a copied-only dispatch control. Next scope is full-standard-preset composition and optional image-offload/recovery ownership, followed by store-owned compaction flush and interrupted reopen. Fully copied peer graphs and actual next-provider delivery remain unverified. N3 stays blocked; no production writer or activation was added.
+
+## Full-standard-preset ownership
+
+**15 December 2026 · later than the engine-module copy run above · base `1f753ed` with existing changes plus full-standard ownership probe · shell Node v26.5.0 · installed Desktop 0.3.0-rc.2 / Electron Node v24.22.3.** The [ownership probe](../../dsh-context/test/native-ownership-sdk.mjs) now loads the installed `@deepseek-ai/dsh-sdk-preset/presets/standard.patch.yml`, hashes its raw bytes, resolves its `!!js` nodes deterministically and mounts the full standard preset with real compaction, command and pruner rows plus benign no-op descriptors for the remaining rows. See the [report](../evidence/native-ownership-standard-2026-12-15.json).
+
+| Case | Observed result |
+| --- | --- |
+| `full-standard` | One admitted owner resolves for Agent, `/compact` and one automatic pressure hook; 27 enabled standard rows compose with zero leaks; zero `compaction/*` writes; one completed synthetic turn; one real `ToolResultPruner` with 8192/4096/1024 config. |
+| `full-standard-missing` | Removing the compaction engine reports the preset broken (`waiting for compaction`) and Agent setup rejects before dispatch. |
+| `full-standard-duplicate` | A second same-group engine reports the preset broken (`service "compaction" has been registered`) and Agent setup rejects before dispatch. |
+
+Optional image-offload and summary-error recovery ownership are recorded `not-exercised`: RC2 exposes no public image-offload service (the package is listener-only) and no public summary-error recovery service, and the standard preset declares no such rows. These findings are limits, not fabricated coverage. Production admission remains not implemented and live Desktop remains unverified.
+
+Verification: `verify context` passed 38/38 source cases; `node --test dsh-context/test/native-admission.test.js` passed 4/4; the explicit ownership command passed its ten cases and exited 0. No provider call, isolated-package, SDK/Desktop acceptance or live Desktop run was performed. Independent model review was not executed.
+
+## Active-store persistence and replay
+
+**15 December 2026 · later than the full-standard ownership run above · base `1f753ed` with existing changes plus `native-persistence-sdk.mjs` · shell Node v26.5.0 · installed Desktop 0.3.0-rc.2 / Electron Node v24.22.3.** The new [probe](../../dsh-context/test/native-persistence-sdk.mjs) mounts jsonl persistence, `ctx.sessionData`, `ctx.sessions` SessionStore, Projections and Meter, creates a real Agent and asserts `ctx.sessions.get(id) === agent.session`. Durability uses `ctx.sessions.flush`, never a direct data handle. See the [report](../evidence/native-persistence-2026-12-15.json).
+
+| Case | Classification |
+| --- | --- |
+| Manual store flush | `Durable`; same-process and fresh-process reopen both show `[18,7,12]` with the matching replacement digest and unchanged originals/tail. |
+| Automatic no explicit flush | `Durable` only from reopened evidence after orderly context disposal; recorded `explicitStoreFlush: false`. |
+| Interrupted before flush | `Absent`; both reopen paths show `[2,7,12]` and no compaction or replacement events. |
+| Interrupted after store flush | `Durable`; both reopen paths show `[18,7,12]`. |
+| Flush-fault | `not-exercised`: RC2 exposes no public fault seam and reproducing it would require monkey-patching private internals. Post-commit cancellation is not treated as clean rollback. |
+
+The [portable classifier test](../../dsh-context/test/native-persistence-classify.test.js) covers Durable, Absent and Uncertain. `node --test` passed 3/3 and the explicit probe exited 0. This does not verify a supported public pre-commit guard, so N3 stays blocked; no candidate writer is authorized.
+
+## Supported UI review and delivery
+
+**15 December 2026 · later than the engine-module copy run above · base `1f753ed` with the existing dirty tree plus four client files, canonical kit and UI regression changes · Node v26.15.0.** The UI-specific request superseded the immediate N0 probe queue for this bounded iteration. Reviewed the canonical UI and Context guides, unified UI proposal, Observability view mapping and current clients. No tool schemas, routes, production profiles, write controls or provider calls changed.
+
+Delivered: Routing highlights actual endpoint mismatch against recommendation/dispatch and exact strict/alias requests, displays selection intent, keeps known execution failures red, and does not treat response-only evidence as verified model agreement. Local loaded-decision AND-word search and five evidence filters preserve scope, show matching/loaded counts, retain Clear filters at zero results and close incompatible details without new HTTP calls. English and Chinese labels are synchronized. Model matching is separate from task acceptance.
+
+Memory, Routing and Observability Traces now supply the real host panel reference to the existing responsive drawer; Context already did. The canonical kit and all four embedded copies retain every metric (including Memory's fourth expiry card), wrap section headings and evidence rows, and preserve existing IME, focus, denial and stale-response controls. Shared-copy parity now covers all four clients. Backend-dependent proposal views remain gated rather than represented by invented data.
+
+| Verification layer | Actual result |
+| --- | --- |
+| UI scope | `verify ui`: 117 passed, zero failures/skips |
+| Integrated source | `verify all`: 560 passed, zero failures/skips; includes cross-plugin lifecycle and Context sibling-envelope case |
+| Isolated packages | Memory 78; Routing 219; Context 32; Observability 125 passed plus one intentional combined-lifecycle skip. Context sibling-envelope case excluded in isolation. Package checks passed and contain no development fixtures. Counts overlap source and are not additive. |
+| Docs | `verify plan` plus working-tree whitespace check |
+| Not claimed | Installed SDK rerun, release scope, live Desktop loading, actual browser rendering at 360 px/200% zoom, physical IME, screen reader and independent model review |
+
+New regressions cover mismatch versus preference fallback, unverified/orphan responses, separate failure outcomes, bilingual controls, filter reset/no-extra-read behavior (including a refresh to zero loaded records), denial clearing, all-four kit parity and retention of the fourth metric. Initial local checks exposed two obsolete assertions (old mismatch status and exact drawer-prop pattern); these were updated to require the new behavior. The final runs above have no failures. Remaining host acceptance follows the existing Desktop procedure in a disposable profile. This source delivery does not certify that a running Desktop process loaded the checkout.
+
+## Memory continuity read contract
+
+**15 December 2026 · after the supported UI delivery · base `1f753ed` with existing changes plus the Memory checkpoint HTTP projection, route regression and SDK smoke coverage · Node v26.15.0.** The owner frontend can read up to 20 recent active checkpoints and fetch one workflow's detail for the current lead session's project. The route rechecks host session identity, version and working directory after asynchronous project resolution. List responses expose bounded counts. Detail responses expose validated checkpoint labels and the next action hint. Both use the existing checkpoint table through a read-only SQLite connection without loading the vector extension. See the [contract](workflow-governance.md#read-project-continuity-in-desktop).
+
+The existing checkpoint identity groups Git worktrees by common Git directory. The frontend should present the records as project history requiring revalidation. Worktree and source provenance, resume actions and the Continuity view remain open.
+
+| Verification layer | Actual result |
+| --- | --- |
+| Memory source | 79 passed, zero failures or skips. The new route regression covers owner denial, project isolation, a changed session version, bounded lists, deleted records, distinct list and detail data, and the absence of implicit table creation. |
+| Integrated source | 561 passed, zero failures or skips. |
+| Isolated Memory package | 79 passed, zero failures or skips. Pack metadata validated. |
+| Installed Desktop SDK | RC2 compatibility and smoke passed. Ten output schemas and 14 routes registered. The checkpoint route returned owner 200 and guest 403. |
+| Documentation | `verify plan` and working-tree whitespace check. |
+| Live Desktop | Continuity frontend integration and live profile acceptance pending. |
+
+## Context input composition
+
+**15 December 2026 · after the Memory Continuity backend delivery · base `1f753ed` plus current local changes · Node v26.15.0.** The Context owner status route optionally returns reconciled whole-message categories from the host measurement already used for pressure. Pending messages and unattributed pressure are separate. The projection classifies up to 256 ordered surface nodes and reports earlier prices as unscanned. Incompatible measurements retain the headline estimate. The Budget drawer renders the aggregates and their coverage in English and Chinese with no extra request. See the [response contract](context-ui.md#input-composition) and [UI backlog](../roadmap.md#ui-and-backend-delivery-order).
+
+| Verification layer | Observed result |
+| --- | --- |
+| Source | Context 35, UI 118 and integrated 564 passed. These are overlapping scopes. No failures or skips. |
+| Isolated Context | 34 passed and package manifest checked. The repository-only sibling case was excluded in isolation. |
+| Installed RC2 SDK | Compatibility and smoke passed, including the Context owner/guest and persisted-session probes. |
+| Docs | Structural plan and whitespace passed. The final documentation sweep found two existing README references to the OpenRouter README, which was removed by separate working-tree changes during this iteration. |
+| Remaining | Live Desktop verification, Memory Continuity frontend wiring, and Context estimate history. |
+
+The browser receives aggregate counts and the baseline kind. Existing authorization, provider behavior and compression safety gates are unchanged.
+
+## Model Provider API support
+
+**15 December 2026 · after Context input composition · base `1f753ed` with local source changes.** The [Model Provider bundle](../../dsh-model-provider/README.md) provides read-only DeepSeek model catalog and balance tools plus Kimi Admin organization, balance, daily charges and usage reads. The package keeps the existing OpenRouter ID and MCP namespace. OpenRouter REST now uses the documented model and endpoint paths, provider query, management key for credits, and USD per million token output. Provider keys are isolated, no redirects are followed, and upstream error text is excluded from tool errors.
+
+The RC2 release command passed 569 source checks, the plan checks, all six isolated packages and installed SDK checks. The Model Provider package passed all 21 tests, and the SDK registered 21 output schemas across checked bundles. The existing isolated Context exclusion and Observability lifecycle skip remain as documented. Native financial and account requests were covered by synthetic fixtures. The public OpenRouter catalog responded through external retrieval. Direct workstation requests returned DNS errors, leaving authenticated provider access and Desktop OAuth unverified.
+
+## Model Provider legacy metadata path
+
+**15 December 2026 · after Model Provider API support.** The workspace previously kept a legacy relative link from the former OpenRouter package path to `dsh-model-provider`. That link was removed, and the package now uses `@local/dsh-model-provider` as its only identity. The compatibility test checks only the current source link from a disposable resolution base, including the Chinese locale file. The SDK compatibility test and 21 Model Provider source tests passed.
+
+## OpenRouter native credential queries
+
+**15 December 2026 · after the Model Provider legacy metadata fix.** The bundle now registers native tools only. OpenRouter account credits and workspace key inventory use `OPENROUTER_MANAGEMENT_KEY`. The current-key check defaults to that credential and accepts an explicit inference option. Public catalog, detail and endpoint reads send no credential. The key-list response projects usage, limits and status, excluding upstream hashes and secret fields. See the [tool and credential matrix](../../dsh-model-provider/README.md).
+
+The RC2 release scope passed 566 integrated source tests, all isolated package checks and the installed SDK checks with 22 registered output schemas. Eighteen Model Provider tests cover native registration, credential selection, anonymous catalog requests and key-list redaction. Public catalog, detail and endpoint data were retrieved without authentication. Authenticated checks used synthetic keys. The running Desktop profile and stored third-party grants were not modified.
+
+## Model Provider identifier convergence
+
+**15 December 2026 · after OpenRouter native credential queries · base `1f753ed` with local source changes.** The Model Provider Cordis plugin `name` export and bundle patch entry `id` now use `model-provider`, and the package ID is `@local/dsh-model-provider`; the legacy OpenRouter package path and symlink are removed. The README and DETAIL now state explicitly that the bundle does not provide the `mcp__openrouter__*` MCP tool namespace; those tools come only from a separately configured OpenRouter MCP server. The Model Provider source suite and the `model-provider` verification scope passed.
+
+## Documentation consistency remediation
+
+**15 December 2026 · after Model Provider identifier convergence · base `1f753ed` with existing local changes plus documentation-only edits · Node v26.5.0.** Seven documentation findings were remediated across the architecture and adaptive-Memory proposals, current Model Provider guidance, Observability telemetry rules, the N0 roadmap, shared UI status and the two synthetic HTML prototypes. The proposals now retain the DSH session event log as the authoritative transcript, keep Committed, Durable and Delivered distinct, and preserve N0 as partial with no writer authorized. Dated historical entries above were preserved.
+
+Model execution evidence is separate from the routing recommendation. The owner requested `strictModel` `{provider: deepseek-official, model: deepseek-flash}` for work ID `docs-review-remediation-20261215`. Selector recommendation `cd967e66-994c-4687-8150-d680d46c887d` returned the same pair and `requestMode: strict`. A read-only query of the Routing store found the linked delegation start, repeated `delegation-executed` records whose assistant-message source was `deepseek-official/deepseek-flash`, and a final `delegation-turn` with `outcome: completed`. The exact returned description prefix was used for the child. No alternate model was substituted.
+
+Lead integration review was independent of the Flash implementation. It corrected per-view denial recovery so a task, trace or episode selection cannot unlock details in another view, and aligned the remaining lifecycle and historical-verification wording. Final lead-run checks passed: `verify docs`, `verify plan`, all 16 helper self-tests, `git diff --check -- docs`, syntax compilation of both HTML inline scripts, and VM state assertions for denial clearing, independent explicit selection and initial ready behavior. The first evidence query and two VM harness attempts were corrected for SQL JSON-path quoting, a constant reassignment and cross-realm object comparison respectively; the final checks above all passed.
+
+This was a documentation-only change. No full source suite, isolated package matrix, installed SDK scope, native compression probe, live browser or Desktop acceptance was run for this iteration. The edited prototypes have no current browser acceptance evidence; their earlier ad hoc Chrome observations remain historical and non-reproducible. No production profile, credential, routing assignment, plugin source outside `docs/` or write default was changed.
+
+## N1/N2 read-only planning, search and recovery
+
+**15 December 2026 · after the documentation consistency remediation · base `1f753ed` with existing local changes plus N1/N2 source · shell Node v26.5.0.** Two read-only Context work packages landed with disjoint file ownership.
+
+- **N1 scoped planning** adds [engine/snapshot.js](../../dsh-context/engine/snapshot.js) (ordered-surface snapshot, balanced group boundaries, protection reasons, digests) and [engine/plan.js](../../dsh-context/engine/plan.js) (pressure/reserve evaluation, one immutable single-use plan bound to lineage/route/turn/step/policy/authority/surface, and pure `validatePlan`/`claimPlan`). No writes or model calls. [engine-plan.test.js](../../dsh-context/test/engine-plan.test.js) covers E04–E06 (12 cases).
+- **N2 search and recovery** adds [engine/catalog.js](../../dsh-context/engine/catalog.js) (resumable full-log lineage catalog with bounds/cancellation/scope) and [engine/search.js](../../dsh-context/engine/search.js) (bounded local keyword search, opaque scoped cursors/bookmarks). `index.js` now registers `context_search` and extends `context_read` when `allowRecovery` is enabled; existing `context_status`/`context_read` contracts are preserved. [engine-search.test.js](../../dsh-context/test/engine-search.test.js) covers E07–E08 (11 cases), including >4,096 events, nested prune/summary lineage, 65 byte-for-byte originals across a simulated restart, CJK/emoji pages, cancellation/resume, scope/fork/child denial, redaction, deletion and stale/tampered cursor rejection. Search never calls `fetch` or a provider.
+
+`dsh-context/package.json` now ships `engine/` in the packed plugin so the new modules resolve after install.
+
+Model execution evidence: both work packages were requested with `strictModel` `{provider: deepseek-official, model: deepseek-flash}` under work IDs `n1-scoped-planning` (recommendation `8f480306-8999-4be3-8c14-02000d050906`) and `n2-search-recovery` (recommendation `6552bb29-4a8c-4510-aa6a-cb2e26475ff2`). Read-only Routing-store queries confirmed the selector returned the same pair, `delegation-executed` assistant-message source was `deepseek-official/deepseek-flash`, and the final `delegation-turn` was `completed` for both.
+
+Lead independent review reran the affected tests and structural checks. `node --test dsh-context/test/*.test.js` passed 61/61 (including N1/N2 and the fixture admission/persistence classifier cases); `verify context` passed 61/61; `verify docs` and `verify plan` passed. No full release, isolated package matrix, installed SDK scope, live Desktop acceptance or provider call was run for this iteration. N3 remains blocked and no candidate writer is authorized.
+
+## N5a read-only reporting
+
+**15 December 2026 · after N1/N2 · base `1f753ed` with existing local changes plus N5a source · shell Node v26.5.0.** Context now records a bounded, sanitized measurement history per session and renders it read-only without an extra request.
+
+- [engine/history.js](../../dsh-context/engine/history.js) keeps at most 16 metadata-only records (`measuredAt`, `mode`, `action`, `band`, `pressure`, `tokens`, `budget`, `reserve`, `window`, `remaining`) and validates every projected entry. No candidates, sequences, composition, memory content, IDs or text are retained.
+- `index.js` records one record per admitted step, resets history on scope/identity change and clears it on `agent/disposed`. The `context_status` tool output is unchanged and never exposes history.
+- `status.js` projects `history` only when the current measurement validates to `available:true`, so invalidation, unavailable or scope-change responses do not leak earlier entries.
+- `client.js` renders a bounded History card from the already-fetched response with no additional request; refresh reuses the single `/context-status/session` call. Transient failure keeps history under the stale banner; 401/403 clears it and requires a manual retry. English and Chinese labels are synchronized.
+
+Model execution evidence: work ID `n5a-readonly-reporting` (recommendation `cd267469-470c-4e2a-99e3-192ee9df6df4`) was requested with `strictModel` `{provider: deepseek-official, model: deepseek-flash}`; a read-only Routing-store query confirmed the selector returned the same pair, `delegation-executed` source was `deepseek-official/deepseek-flash` and the final `delegation-turn` was `completed`.
+
+Lead independent review reran the checks: `node --test dsh-context/test/context.test.js` passed 34/34; `scripts/ui/shared-ui-kit.test.js` passed 25/25; `verify context` passed 64/64; `verify ui` passed 119/119. No full release, isolated package matrix, installed SDK scope, live Desktop acceptance or provider call was run. N3 remains blocked and no candidate writer or action tool is authorized.

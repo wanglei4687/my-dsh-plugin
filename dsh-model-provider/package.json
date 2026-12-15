@@ -1,12 +1,15 @@
 {
-  "name": "@local/dsh-openrouter",
+  "name": "@local/dsh-model-provider",
   "version": "1.1.0",
   "scripts": {
     "test": "node --test index.test.js"
   },
-  "description": "Connect OpenRouter's hosted MCP server and native account tools to look up live models, pricing, endpoints, credits, benchmarks, rankings, and docs, and send test messages or generate images.",
+  "description": "Read OpenRouter, DeepSeek and Kimi provider resources through native tools.",
   "private": true,
   "type": "module",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "3.20.0-alpha.1"
+  },
   "icon": "./icon.svg",
   "engines": {
     "dsh": "^0.2.3-alpha.2 || ^0.3.0-rc.1"
@@ -21,6 +24,8 @@
   "files": [
     "index.js",
     "tools.js",
+    "direct-tools.js",
+    "provider-http.js",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",

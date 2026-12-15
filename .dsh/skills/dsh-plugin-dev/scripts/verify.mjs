@@ -1,82 +1,195 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = resolve(import.meta.dirname, '../../../..')
-const mode = process.argv[2]
-const plugins = ['memory','context','routing','observability']
-const connectors = ['airtable','openrouter']
-const modes = [...plugins,...connectors,'ui','docs','all','sdk','release']
-if (process.argv.length !== 3 || !modes.includes(mode)) {
-  console.error('Expected one scope: ' + modes.join(' | '))
-  process.exit(2)
+export const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
+export const SCOPES = [
+  'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider',
+  'ui', 'docs', 'plan', 'all', 'sdk', 'release',
+]
+
+export function parseTimeoutMs(env = process.env) {
+  const raw = env.DSH_VERIFY_TIMEOUT_MS
+  if (raw === undefined || raw.trim() === '') return DEFAULT_TIMEOUT_MS
+  const text = raw.trim()
+  if (!/^\d+$/.test(text)) {
+    throw Error('DSH_VERIFY_TIMEOUT_MS must be a positive integer number of milliseconds')
+  }
+  const value = Number(text)
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw Error('DSH_VERIFY_TIMEOUT_MS must be a positive integer number of milliseconds')
+  }
+  return value
 }
-process.chdir(root)
-const failures = []
-function run(label, bin, args, env = process.env) {
-  console.log('\n--- ' + label + ' ---')
-  const child = spawnSync(bin, args, { stdio:'inherit', env })
+
+export function classifyChildResult(child, timeoutMs = DEFAULT_TIMEOUT_MS) {
+  if (child.error) {
+    const timedOut = child.error.code === 'ETIMEDOUT' || /timed? out/i.test(child.error.message ?? '')
+    if (timedOut) return { kind: 'timeout', message: 'timed out after ' + timeoutMs + ' ms' }
+    return { kind: 'unavailable', message: child.error.message ?? String(child.error) }
+  }
+  if (child.signal) return { kind: 'failed', message: 'terminated by ' + child.signal }
   if (child.status !== 0) {
-    console.error(label, child.error?.message ?? child.signal ?? 'exit ' + child.status)
-    failures.push(label)
+    return { kind: 'failed', message: child.status === null ? 'no exit status' : 'exit ' + child.status }
   }
+  return { kind: 'passed', message: '' }
 }
-const full = mode === 'all' || mode === 'release'
-const suites = []
-function tests(dir, pattern) {
-  const paths = readdirSync(dir).filter(name=>pattern.test(name)).sort().map(name=>join(dir,name))
-  if (!paths.length) throw Error('No tests in ' + dir)
-  suites.push(...paths)
+
+function createRunner(timeoutMs) {
+  const state = { failures: [], skipped: [], unverified: [] }
+
+  function run(label, bin, args, env = process.env, options = {}) {
+    const capture = options.capture === true
+    console.log('\n--- ' + label + ' ---')
+    const spawnOptions = {
+      stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+      env,
+      timeout: timeoutMs,
+    }
+    if (capture) spawnOptions.encoding = 'utf8'
+    const child = spawnSync(bin, args, spawnOptions)
+    if (capture) {
+      if (child.stdout) process.stdout.write(child.stdout)
+      if (child.stderr) process.stderr.write(child.stderr)
+    }
+    const outcome = classifyChildResult(child, timeoutMs)
+    if (outcome.kind === 'timeout') {
+      const message = 'TIMEOUT ' + label + ': ' + outcome.message
+      console.error(message)
+      state.failures.push({ label, kind: 'timeout', message: outcome.message })
+    } else if (outcome.kind === 'failed') {
+      const message = 'FAILED ' + label + ': ' + outcome.message
+      console.error(message)
+      state.failures.push({ label, kind: 'failed', message: outcome.message })
+    } else if (outcome.kind === 'unavailable') {
+      const message = 'UNAVAILABLE ' + label + ': ' + outcome.message
+      console.error(message)
+      state.failures.push({ label, kind: 'unavailable', message: outcome.message })
+    } else if (capture && typeof child.stdout === 'string' &&
+        child.stdout.includes('Passed with unverified references')) {
+      const match = child.stdout.match(/Passed with unverified references: (\d+)/)
+      state.unverified.push({ label, count: match ? Number(match[1]) : null })
+    }
+    return outcome
+  }
+
+  return { run, state }
 }
-for (const id of plugins) {
-  if (!full && mode !== id && mode !== 'ui') continue
-  // The Context conversation tests live in the shared kit suite.
-  if (mode === 'ui' && id === 'context') continue
-  const dir = id === 'routing' ? 'dsh-model-routing' : 'dsh-' + id
-  if (id === 'memory' && mode !== 'ui') suites.push(dir + '/test-memory-policy.mjs')
-  tests(dir+'/test',mode === 'ui' ? /^(client|ui-contract)\.test\.js$/ : /\.test\.js$/)
-}
-for (const id of connectors) {
-  if (full || mode === id) suites.push('dsh-'+id+'/index.test.js')
-}
-if (full || mode === 'ui') suites.push('scripts/ui/shared-ui-kit.test.js')
-if (full) {
-  if (existsSync('experiments/e1/test')) tests('experiments/e1/test',/\.test\.mjs$/)
-  else console.warn('SKIP E1: experiments/e1/test absent')
-}
-if (suites.length) {
-  const env = { ...process.env }
-  delete env.DSH_ISOLATED_PLUGIN
-  run('Repository tests',process.execPath,['--test',...suites],env)
-}
-if (mode === 'docs' || mode === 'release') {
-  run('Documentation',process.execPath,[join(import.meta.dirname,'check-docs.mjs')])
-}
-if (mode === 'release') run('Isolated packages',process.execPath,['scripts/release-matrix.mjs'])
-if (mode === 'sdk' || mode === 'release') {
-  const app = resolve(process.env.DSH_APP || '/Applications/DeepSeek Harness.app')
-  const electron = join(app,'Contents/MacOS/DeepSeek Harness')
-  const env = { ...process.env, DSH_APP:app }
-  delete env.ELECTRON_RUN_AS_NODE
-  if (!existsSync(electron)) {
-    console.error('Desktop unavailable:',electron)
-    failures.push('Desktop SDK')
+
+function printSummary(mode, state) {
+  const labels = kind => state.failures.filter(failure => failure.kind === kind)
+    .map(failure => failure.label)
+  const failed = labels('failed')
+  const timedOut = labels('timeout')
+  const unavailable = labels('unavailable')
+  const unverified = state.unverified.map(entry =>
+    entry.label + (entry.count === null ? '' : ' (' + entry.count + ' unverified references)'))
+  console.log('\n--- Summary ---')
+  console.log('Failed: ' + (failed.length ? failed.join(', ') : 'none'))
+  console.log('Timed out: ' + (timedOut.length ? timedOut.join(', ') : 'none'))
+  console.log('Unavailable: ' + (unavailable.length ? unavailable.join(', ') : 'none'))
+  console.log('Skipped: ' + (state.skipped.length ? state.skipped.join(', ') : 'none'))
+  console.log('Unverified: ' + (unverified.length ? unverified.join(', ') : 'none'))
+  console.log('Live Desktop acceptance and native E01-E18 cases are not covered by this verifier.')
+  if (state.failures.length) {
+    console.error('Failed or unavailable: ' + state.failures.map(failure => failure.label).join(', '))
+    process.exitCode = 1
   } else {
-    run('Desktop profile compatibility',process.execPath,['--test','scripts/desktop-compatibility.test.mjs'],env)
-    const probes = [
-      ['Desktop SDK',join(import.meta.dirname,'sdk-smoke.mjs'),app],
-      ['Context tools','dsh-context/test/sdk.mjs'],
-      ['Context persistence','dsh-context/test/persistence.mjs'],
-      ['Memory approval','dsh-memory/test/approval-sdk.mjs'],
-      ['Observability Desktop','dsh-observability/test/desktop-smoke.mjs'],
-    ]
-    for (const [label,...args] of probes) run(label,electron,args,{...env,ELECTRON_RUN_AS_NODE:'1'})
-    console.log('Native engine E01–E18 and live Desktop acceptance are outside this suite.')
+    console.log('Passed: ' + mode)
   }
 }
-run('Working tree whitespace','git',['diff','--check'])
-run('Staged whitespace','git',['diff','--cached','--check'])
-if (failures.length) {
-  console.error('Failed or unavailable: '+failures.join(', '))
-  process.exitCode = 1
-} else console.log('Passed: '+mode)
+
+function main() {
+  const root = resolve(import.meta.dirname, '../../../..')
+  const mode = process.argv[2]
+  const plugins = ['memory', 'context', 'routing', 'observability']
+  const connectors = ['airtable', 'model-provider']
+  if (process.argv.length !== 3 || !SCOPES.includes(mode)) {
+    console.error('Expected one scope: ' + SCOPES.join(' | '))
+    process.exit(2)
+  }
+  let timeoutMs
+  try {
+    timeoutMs = parseTimeoutMs(process.env)
+  } catch (error) {
+    console.error(error.message)
+    process.exit(2)
+  }
+  process.chdir(root)
+  const { run, state } = createRunner(timeoutMs)
+  const full = mode === 'all' || mode === 'release'
+  const suites = []
+  function tests(dir, pattern) {
+    const paths = readdirSync(dir).filter(name => pattern.test(name)).sort().map(name => join(dir, name))
+    if (!paths.length) throw Error('No tests in ' + dir)
+    suites.push(...paths)
+  }
+  for (const id of plugins) {
+    if (!full && mode !== id && mode !== 'ui') continue
+    // The Context conversation tests live in the shared kit suite.
+    if (mode === 'ui' && id === 'context') continue
+    const dir = id === 'routing' ? 'dsh-model-routing' : 'dsh-' + id
+    if (id === 'memory' && mode !== 'ui') suites.push(dir + '/test-memory-policy.mjs')
+    tests(dir + '/test', mode === 'ui' ? /^(client|ui-contract)\.test\.js$/ : /\.test\.js$/)
+  }
+  for (const id of connectors) {
+    if (full || mode === id) suites.push('dsh-' + id + '/index.test.js')
+  }
+  if (full || mode === 'ui') suites.push('scripts/ui/shared-ui-kit.test.js')
+  if (full) {
+    if (existsSync('experiments/e1/test')) tests('experiments/e1/test', /\.test\.mjs$/)
+    else {
+      console.warn('SKIP E1: experiments/e1/test absent')
+      state.skipped.push('E1 experiments (experiments/e1/test absent)')
+    }
+  }
+  if (suites.length) {
+    const env = { ...process.env }
+    delete env.DSH_ISOLATED_PLUGIN
+    run('Repository tests', process.execPath, ['--test', ...suites], env)
+  }
+  if (mode === 'docs' || mode === 'plan' || mode === 'release') {
+    run('Documentation', process.execPath, [join(import.meta.dirname, 'check-docs.mjs')],
+      process.env, { capture: true })
+  }
+  if (mode === 'plan' || mode === 'release') {
+    run('Plan', process.execPath, [join(import.meta.dirname, 'check-plan.mjs')],
+      process.env, { capture: true })
+  }
+  if (mode === 'release') run('Isolated packages', process.execPath, ['scripts/release-matrix.mjs'])
+  if (mode === 'sdk' || mode === 'release') {
+    const app = resolve(process.env.DSH_APP || '/Applications/DeepSeek Harness.app')
+    const electron = join(app, 'Contents/MacOS/DeepSeek Harness')
+    const env = { ...process.env, DSH_APP: app }
+    delete env.ELECTRON_RUN_AS_NODE
+    if (!existsSync(electron)) {
+      console.error('UNAVAILABLE Desktop SDK: Desktop unavailable: ' + electron)
+      state.failures.push({ label: 'Desktop SDK', kind: 'unavailable', message: 'Desktop unavailable: ' + electron })
+      state.skipped.push('Desktop SDK probes')
+    } else {
+      run('Desktop profile compatibility', process.execPath, ['--test', 'scripts/desktop-compatibility.test.mjs'], env)
+      const probes = [
+        ['Desktop SDK', join(import.meta.dirname, 'sdk-smoke.mjs'), app],
+        ['Context tools', 'dsh-context/test/sdk.mjs'],
+        ['Context persistence', 'dsh-context/test/persistence.mjs'],
+        ['Memory approval', 'dsh-memory/test/approval-sdk.mjs'],
+        ['Observability Desktop', 'dsh-observability/test/desktop-smoke.mjs'],
+      ]
+      for (const [label, ...args] of probes) {
+        run(label, electron, args, { ...env, ELECTRON_RUN_AS_NODE: '1' })
+      }
+      console.log('Native engine E01–E18 and live Desktop acceptance are outside this suite.')
+    }
+  }
+  run('Working tree whitespace', 'git', ['diff', '--check'])
+  run('Staged whitespace', 'git', ['diff', '--cached', '--check'])
+  printSummary(mode, state)
+}
+
+function isMain() {
+  const entry = process.argv[1]
+  return Boolean(entry) && resolve(entry) === fileURLToPath(import.meta.url)
+}
+
+if (isMain()) main()

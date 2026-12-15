@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "模型供应商",
+    "description": "读取 OpenRouter、DeepSeek 和 Kimi 的模型与账户信息。",
+    "detail": "docs/DETAIL.md"
+  }
+}

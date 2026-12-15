@@ -112,7 +112,7 @@ function uiCard(children, opts) {
 }
 function uiSectionTitle(label, right) {
   return h('div', {
-    style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', overflowWrap: 'anywhere', gap: 8 },
   },
     h('span', { style: { fontSize: '14px', fontWeight: 600 } }, label),
     right ?? null)
@@ -213,7 +213,7 @@ function uiPageHeader({ title, subtitle, actions, meta }) {
 function uiMetrics(items) {
   return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,180px),1fr))',
     gap: '12px', minWidth: 0 } },
-    (items ?? []).slice(0, 3).map((item, index) => h('div', {
+    (items ?? []).map((item, index) => h('div', {
       key: item.key ?? index,
       title: item.title,
       style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
@@ -279,16 +279,16 @@ function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, a
     h('button', {
       type: 'button', onClick: onOpen, 'aria-label': ariaLabel, 'aria-haspopup': 'dialog',
       'aria-expanded': !!selected,
-      style: { width: '100%', minHeight: '56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center',
+      style: { width: '100%', minHeight: '56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center', flexWrap: 'wrap',
         gap: '12px', padding: '12px 14px', textAlign: 'left', font: 'inherit', color: UI.text,
         border: '1px solid ' + (selected ? UI.accent : UI.border), borderRadius: '10px',
         background: selected ? UI.accentSoft : 'transparent', cursor: 'pointer' },
     },
       leading ?? null,
-      h('span', { style: { display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 auto', minWidth: 0 } },
+      h('span', { style: { display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 180px', minWidth: 0 } },
         h('span', { style: { fontSize: '14px', fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' } }, title),
         meta ? h('span', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.45, overflowWrap: 'anywhere' } }, meta) : null),
-      status ? h('span', { style: { flex: '0 1 auto', fontSize: '12px', minWidth: 0 } }, status) : null,
+      status ? h('span', { style: { flex: '0 1 auto', fontSize: '12px', minWidth: 0, overflowWrap: 'anywhere' } }, status) : null,
       trailing ?? null))
 }
 
@@ -439,12 +439,38 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       recover:['In this conversation, use context_status to find an available result, then context_read to read it. Some originals may be unavailable.','在当前会话中通过 context_status 查询可用结果，再用 context_read 读取。部分原文可能无法恢复。'],
       pins:['Memory pins','固定记忆'], included:['Included','已包含'], omitted:['Omitted','已省略'],
       pinNote:['These counts cannot confirm delivery to the model.','计数无法确认模型是否收到这些记忆。'],
+      composition:['Input composition','输入构成'],
+      compositionMissing:['Breakdown unavailable for this measurement.','本次测量暂无分类明细。'],
+      compositionCoverage:['Host estimate · {scanned} of {total} messages scanned','宿主估算 · 已扫描 {scanned}/{total} 条消息'],
+      compositionUsage:['Calibrated with prior model usage','使用历史模型用量校准'],
+      compositionEstimated:['Estimated baseline','估算基线'], compositionNone:['No prior baseline','无历史基线'],
+      compositionSystem:['System messages','系统消息'], compositionConversation:['Conversation messages','对话消息'],
+      compositionToolResults:['Tool results','工具结果'], compositionOther:['Other messages','其他消息'],
+      compositionUnscanned:['Unscanned messages','未扫描消息'], compositionPending:['Pending input','待发送输入'],
+      compositionUnattributed:['Unattributed estimate','未归因估算'],
+      compositionNote:['Whole-message estimates can include framing and embedded material. Output reserve is shown separately.','整条消息的估算可能包含格式开销和嵌入内容。输出预留单独计量。'],
+      history:['History','历史'],
     }
     const count = n => Number.isSafeInteger(n) && n >= 0
     function valid(d) {
       return d?.available === true && [d.tokens,d.budget,d.window,d.reserve,d.remaining,d.measuredAt].every(count) &&
         d.measuredAt > 0 && d.budget > 0 && d.window-d.reserve === d.budget &&
         d.remaining === Math.max(0,d.budget-d.tokens)
+    }
+    const historyModes = ['observe','shadow'], historyActions = ['none','unavailable','turn-unverified','proposed','no-gain']
+    const historyBands = ['healthy','normal','elevated','high','critical'], historyPressures = ['normal','high']
+    function historyRecord(record) {
+      if (!record || typeof record !== 'object' || Array.isArray(record)) return null
+      const { measuredAt,mode,action,band,pressure,tokens,budget,reserve,window,remaining } = record
+      if (![measuredAt,tokens,budget,reserve,window,remaining].every(count) || !measuredAt || !budget ||
+          !historyModes.includes(mode) || !historyActions.includes(action) || !historyBands.includes(band) ||
+          !historyPressures.includes(pressure) || window-reserve !== budget ||
+          remaining !== Math.max(0,budget-tokens)) return null
+      return { measuredAt,mode,action,band,pressure,tokens,budget,reserve,window,remaining }
+    }
+    function historyEntries(d) {
+      if (!Array.isArray(d?.history) || d.history.length > 16) return []
+      return d.history.map(historyRecord).filter(Boolean)
     }
     function summary(d, t, open, choose, stale) {
       const num = uiFmtNum
@@ -466,9 +492,26 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         : d.action==='turn-unverified' ? t('turn-unverified')
         : d.action==='none' && d.pressure==='normal' ? t('none') : t('missing')
       const fallback = d.fallback==='no-scoped-adapter'
+      const composition = d.composition
+      const buckets = {system:'compositionSystem',conversation:'compositionConversation',toolResults:'compositionToolResults',
+        other:'compositionOther',unscannedSurface:'compositionUnscanned',pending:'compositionPending',unattributed:'compositionUnattributed'}
+      const pieces = Object.keys(buckets).map(key=>composition?.[key])
+      const basis = { usage:'compositionUsage',estimated:'compositionEstimated',none:'compositionNone' }
+      const showComposition = available && composition?.source==='host-token-meter' &&
+        Object.hasOwn(basis,composition.basis) && count(composition.totalNodes) &&
+        composition.scannedNodes===Math.min(256,composition.totalNodes) && pieces.every(count) &&
+        pieces.reduce((sum,value)=>sum+value,0)===d.tokens
+      const breakdown = h('section',{ 'aria-label':t('composition'),style:{display:'grid',gap:'6px'} },
+        h('strong',null,t('composition')),
+        showComposition ? h(React.Fragment,null,
+          note(uiInterp(t('compositionCoverage'),{scanned:num(composition.scannedNodes),total:num(composition.totalNodes)}) +
+            ' · '+t(basis[composition.basis])),
+          Object.entries(buckets).filter(([key])=>key!=='unscannedSurface' || composition.scannedNodes<composition.totalNodes)
+            .map(([key,text])=>h('div',{key},label(text,unit(composition[key])))),
+          note(t('compositionNote'))) : note(t('compositionMissing')))
       const details = {
         budget:[label('window',unit(d.window)),label('reserve',unit(d.reserve)),label('budget',unit(d.budget)),
-          label('input',unit(d.tokens)),label('left',num(d.remaining)),t('estimate')],
+          label('input',unit(d.tokens)),label('left',num(d.remaining)),t('estimate'),breakdown],
         preview:[preview,fallback && t('fallback'),t('unchanged')],
         recovery:[a && label('pairs',num(a.pairs)),a && delta,a?.partial && t('partial'),usage,t('recover')],
       }
@@ -479,6 +522,18 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const badgeStyle = {display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap'}
       const stack = {display:'grid',gap:'12px',minWidth:0,overflowWrap:'anywhere'}
       const pins = d.memory
+      const entries = available ? historyEntries(d) : []
+      const history = entries.length ? uiCard(h('div',{style:stack},
+        uiSectionTitle(t('history')),
+        h('div',{role:'list',style:{display:'grid',gap:'8px',minWidth:0}},
+          entries.map((entry,index)=>h('div',{key:index,role:'listitem',
+            style:{display:'flex',flexWrap:'wrap',gap:'8px',alignItems:'center',minWidth:0,
+              padding:'8px 10px',border:'1px solid '+UI.border,borderRadius:'8px',fontSize:'12px'}},
+            uiChip(t(entry.mode)),
+            uiStatusBadge(entry.tokens>entry.budget?'fail':['critical','high','elevated'].includes(entry.band)?'warn':'ok',t(entry.band)),
+            h('span',{style:{color:UI.text2}},uiFmtTime(entry.measuredAt)),
+            h('span',null,[label('input',unit(entry.tokens)),label('budget',unit(entry.budget)),
+              label('left',num(entry.remaining))].join(' · '))))))) : null
       const content = h('div',{style:stack},
         h('div',{style:badgeStyle},
           available && uiChip(t(d.mode)), available && uiStatusBadge(tone,t(d.band)),
@@ -496,6 +551,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             value:Math.min(d.tokens,d.budget),style:{width:'100%',height:'14px',accentColor:color}}),
           d.tokens>=d.budget && h('strong',{style:{color}},d.tokens===d.budget?t('full'):label('over',num(d.tokens-d.budget))),
           note(label('window',unit(d.window))))),
+        history,
         !stale && (available || reader!=null) && uiCard(h('div',{style:stack},
           available && fallback && note(t('fallback')),
           h('div',{role:'list',style:stack},

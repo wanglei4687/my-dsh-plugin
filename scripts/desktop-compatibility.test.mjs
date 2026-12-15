@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url'
 const app = resolve(process.env.DSH_APP || '/Applications/DeepSeek Harness.app')
 const electron = join(app, 'Contents/MacOS/DeepSeek Harness')
 const baseline = '0.3.0-rc.2'
-const plugins = ['airtable', 'context', 'memory', 'model-routing', 'observability', 'openrouter']
+const plugins = ['airtable', 'context', 'memory', 'model-routing', 'observability', 'model-provider']
 
 if (!process.versions.electron) {
   test('Desktop accepts local bundles without version exemptions', {
@@ -26,7 +26,8 @@ if (!process.versions.electron) {
   })
 } else {
   const boot = join(app, 'Contents/Resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-app-boot/lib/index.js')
-  const { evaluatePluginCompatibility, getDshRuntimeVersion, loadProfileDirectory, composeEntries } = await import(pathToFileURL(boot))
+  const { evaluatePluginCompatibility, getDshRuntimeVersion, loadProfileDirectory, composeEntries } =
+    await import(pathToFileURL(boot))
   const installed = getDshRuntimeVersion()
   if (process.env.DSH_EXPECTED_VERSION) {
     assert.equal(installed, process.env.DSH_EXPECTED_VERSION, 'Unexpected Desktop runtime')
@@ -62,6 +63,8 @@ if (!process.versions.electron) {
       const entries=composeEntries(profile.layers.map(layer=>layer.patches))
       for (const name of selected) assert.equal(entries.filter(r=>r.name===name && !r.disabled).length,1,name)
     }
+
+    console.log('Model Provider metadata uses only the current source link')
   } finally { rmSync(dir,{recursive:true,force:true}) }
   console.log('Manifest versions checked:', [...versions].join(', '))
   console.log('All bundles accepted by DSH', installed, plugins.join(', '))

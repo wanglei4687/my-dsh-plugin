@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 4,
+  "presetIdPrefix": "n0-ownership",
+  "modes": [
+    "stock",
+    "missing",
+    "duplicate",
+    "duplicate-realms",
+    "duplicate-modules",
+    "duplicate-modules-realms",
+    "copied-stock"
+  ],
+  "standard": {
+    "source": "dsh-sdk-preset/presets/standard.patch.yml",
+    "presetId": "standard",
+    "presetRowId": "preset-standard",
+    "compactionGroupId": "compaction",
+    "engineRowId": "compaction-basic",
+    "engineModule": "@deepseek-ai/dsh-compaction-basic",
+    "fixtureEngineModule": "fixture/stock-engine",
+    "commandModule": "@deepseek-ai/dsh-command-compact",
+    "prunerModule": "@deepseek-ai/dsh-compaction-tool-result-pruner",
+    "modes": [
+      "full-standard",
+      "full-standard-missing",
+      "full-standard-duplicate"
+    ]
+  },
+  "engine": {
+    "auto": true
+  },
+  "isolatedServices": {
+    "compaction": true,
+    "toolResultPruner": true
+  },
+  "route": {
+    "provider": "fixture",
+    "model": "synthetic"
+  },
+  "contextWindow": 100000
+}

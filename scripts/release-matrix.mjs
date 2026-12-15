@@ -15,8 +15,8 @@ const definitions = [
   { id: 'context', source: 'dsh-context', required: ['status.js','planner.js'],
     siblingTest: '^Observability accepts a real v2 envelope in an active trace$' },
   { id: 'airtable', source: 'dsh-airtable', rootTest: true, required: ['icon.svg'] },
-  { id: 'openrouter', source: 'dsh-openrouter', rootTest: true, required: ['icon.svg','tools.js'],
-    hostPackages: ['dsh-tools','dsh-credentials'] },
+  { id: 'model-provider', source: 'dsh-model-provider', rootTest: true, required: ['icon.svg','tools.js','direct-tools.js','provider-http.js'],
+    hostPackages: ['dsh-tools','dsh-credentials','schemastery'] },
   { id: 'routing', source: 'dsh-model-routing' },
   { id: 'observability', source: 'dsh-observability' },
 ]

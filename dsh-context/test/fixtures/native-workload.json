@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "seed": 20261215,
+  "turns": 3,
+  "charactersPerTurn": 12000,
+  "selectedIndex": 0,
+  "protectedIndices": [1, 2],
+  "anchor": "synthetic-build-checkpoint"
+}

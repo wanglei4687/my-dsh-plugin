@@ -1,7 +1,9 @@
 // The browser never receives the tool result, candidate sequences or recovery IDs.
+import { projectHistory } from './engine/history.js'
+
 const count = n => Number.isSafeInteger(n) && n >= 0
 
-function project({ status, safety, memory, accounting, invalidated }) {
+function project({ status, safety, memory, accounting, invalidated, composition, history }) {
   const result = { available:false, safety }
   if (['scope-changed','model-limits-changed'].includes(invalidated)) result.invalidated = invalidated
   if (safety.recovery && accounting) {
@@ -21,12 +23,26 @@ function project({ status, safety, memory, accounting, invalidated }) {
   Object.assign(result, { available:true, measuredAt, window, reserve, budget, tokens, remaining,
     band, pressure, mode, action })
   if (memory) result.memory = memory
+  if (composition) {
+    const { basis, scannedNodes, totalNodes, system, conversation, toolResults, other,
+      unscannedSurface, pending, unattributed } = composition
+    const values = [system,conversation,toolResults,other,unscannedSurface,pending,unattributed]
+    if (['none','estimated','usage'].includes(basis) && count(scannedNodes) && count(totalNodes) &&
+        scannedNodes === Math.min(256,totalNodes) && (scannedNodes < totalNodes || unscannedSurface === 0) &&
+        values.every(count) && values.reduce((sum,value)=>sum+value,0) === tokens)
+      result.composition = { source:'host-token-meter', basis, scannedNodes, totalNodes, system,
+        conversation, toolResults, other, unscannedSurface, pending, unattributed }
+  }
   if (status.fallback === 'no-scoped-adapter') result.fallback = status.fallback
   if (action === 'proposed' || action === 'no-gain') {
     if (Array.isArray(proposal?.candidates) && count(proposal.estimatedSavings) && typeof proposal.partial === 'boolean')
       result.proposal = { count:proposal.candidates.length, estimatedSavings:proposal.estimatedSavings, partial:proposal.partial }
     else result.action = 'unavailable'
   }
+  // History follows only a valid, available measurement. Invalidation or a
+  // missing status never leaks earlier entries.
+  const projectedHistory = projectHistory(history)
+  if (projectedHistory) result.history = projectedHistory
   return result
 }
 

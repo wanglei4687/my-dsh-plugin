@@ -191,6 +191,8 @@ function scorePool(pool, req, profile, facts, opts, now, pins) {
   const mix = opts.weights?.[complexity] ? dimensions.map(d => opts.weights[complexity][d]) : defaults
   const threshold = opts.thresholds?.[complexity] ?? baseFloor
   const limit = Math.min(opts.maxCostUsd ?? Infinity, req.maxCostUsd ?? Infinity)
+  const preferredEdit = parseTaskTarget(req.preferredEdit)
+  const preferredModel = parseTaskTarget(req.preferredModel)
   const rows = pool.map(route => {
     const id = key(route), version = route.revision ?? 'default'
     const runtime = route.runtimeProfile ?? {}
@@ -225,7 +227,11 @@ function scorePool(pool, req, profile, facts, opts, now, pins) {
       costUsd = (uncached * pricing.input + req.outputTokens * pricing.output +
         reads * (pricing.cacheRead ?? 0) + writes * (pricing.cacheWrite ?? 0)) / 1e6
     }
-    const preferred = same(parseTaskTarget(req.preferredEdit),route) || (route.roles ?? []).includes(profile.role) || (route.projects ?? []).includes(profile.project)
+    // A configured legacy edit preference keeps precedence over the caller's
+    // preferredModel. Otherwise the caller preference is a soft score input,
+    // analogous to preferredEdit, not a pin or a strict-model exclusion.
+    const preferred = same(preferredEdit, route) || (!preferredEdit && same(preferredModel, route))
+      || (route.roles ?? []).includes(profile.role) || (route.projects ?? []).includes(profile.project)
     const sticky = same(prior?.route, route) && prior.task === profile.task && prior.verdict !== 'rework'
     const components = { quality, cost: costUsd === null ? 50 : 100 / (1 + costUsd / .05),
       latency: observed.latencyMs == null ? 50 : 100 / (1 + observed.latencyMs / 3000),

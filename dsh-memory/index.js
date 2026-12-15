@@ -1,4 +1,4 @@
-import { checkpointTool } from './checkpoints.js'
+import { checkpointTool, registerCheckpointStatus } from './checkpoints.js'
 import { openStore } from './storage-sqlite.js'
 import chineseLocale from './locale/zh.json' with { type: 'json' }
 import { homedir } from 'node:os'
@@ -2266,6 +2266,9 @@ export function apply(ctx, rawConfig) {
   }, { global:true })
 
   // Read-only status endpoints on the Host's own web server (no extra port).
+  registerCheckpointStatus(ctx, () => existsSync(cfg.databasePath)
+    ? new DatabaseSync(cfg.databasePath, { readOnly:true }) : null, resolveProjectInfo, cfg)
+
   // The GUI loads from the dsh-app:// protocol, which transparently proxies a
   // relative fetch like `/memory-status/snapshot` to this server with the
   // owner cookie injected, so the default `auth: 'required'` is satisfied.

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply } from '../index.js'
+import { HISTORY_FIELDS, HISTORY_LIMIT, appendHistory, projectHistory } from '../engine/history.js'
 
 function fixture(mode = 'observe', options = {}) {
   const hooks = {}, tools = {}, services = {}, events = []
@@ -521,4 +522,124 @@ test('Context tab handles missing estimates, invalidation and optional service f
   await f.run()
   f.services.memoryPinStats={inspect(){f.session.header.cwd='private';return {included:1,omitted:0}}}
   assert.deepEqual((await web(f)).body,{sessionId:'s1',available:false})
+})
+
+test('Context owner budget classifies one host measurement and preserves its total',async()=>{
+  const f=fixture()
+  f.session.surface.nodes=[1,3,5,7,8]
+  const kinds=['system/message','user/message','assistant/message','tool/result','other/message']
+  const prices=[100,200,300,400,500]
+  f.session.eventAt=seq=>({type:kinds[f.session.surface.nodes.indexOf(seq)],data:{text:'private'}})
+  let measurements=0
+  f.ctx.tokenMeter.measure=()=>{
+    measurements++
+    return {logRevision:10,totalTokens:1800,surfaceTokens:1500,baseline:{kind:'usage',usage:{private:1}},
+      nodes:prices.map((tokens,i)=>({seq:f.session.surface.nodes[i],tokens}))}
+  }
+  await f.run()
+  const {body}=await web(f)
+  assert.equal(body.tokens,1900)
+  assert.deepEqual(body.composition,{source:'host-token-meter',basis:'usage',scannedNodes:5,totalNodes:5,
+    system:100,conversation:500,toolResults:400,other:500,unscannedSurface:0,pending:100,unattributed:300})
+  assert.equal(measurements,1)
+  assert.doesNotMatch(JSON.stringify(body),/private|logRevision|"seq"/)
+  assert.equal((await f.status()).composition,undefined)
+  f.session.requestHeader().config.maxTokens=3000
+  assert.equal((await web(f)).body.composition,undefined)
+})
+
+test('Context bounds composition work and drops mismatched measurements without dropping pressure',async()=>{
+  const f=fixture()
+  const nodes=Array.from({length:260},(_,seq)=>({seq,tokens:1}))
+  f.session.surface.nodes=nodes.map(node=>node.seq)
+  f.session.seq=260
+  let reads=0
+  f.session.eventAt=()=>{reads++;return {type:'tool/result'}}
+  const measured={logRevision:260,totalTokens:270,surfaceTokens:260,baseline:{kind:'estimated'},nodes}
+  f.ctx.tokenMeter.measure=()=>measured
+  await f.run()
+  assert.equal(reads,256)
+  const {composition}= (await web(f)).body
+  assert.equal(composition.unscannedSurface,4)
+  assert.equal(composition.toolResults,256)
+  for (const patch of [{logRevision:259},{surfaceTokens:271},{nodes:nodes.slice(1)},{baseline:null}]) {
+    f.ctx.tokenMeter.measure=()=>({...measured,...patch})
+    await f.run()
+    const {body}=await web(f)
+    assert.equal(body.tokens,370)
+    assert.equal(body.composition,undefined)
+  }
+})
+
+test('Context history stays bounded, ordered and outside the tool result',async()=>{
+  const f=fixture()
+  const expected=[]
+  for(let i=0;i<HISTORY_LIMIT+3;i++){
+    f.state.tokens=1000+i*100
+    await f.run()
+    expected.push(f.state.tokens+100)
+  }
+  const tool=await f.status()
+  assert.equal('history' in tool,false)
+  assert.equal(tool.tokens,expected.at(-1))
+  const {body}=await web(f)
+  assert.equal(body.history.length,HISTORY_LIMIT)
+  assert.deepEqual(body.history.map(entry=>entry.tokens),expected.slice(-HISTORY_LIMIT))
+  for(const entry of body.history) assert.deepEqual(Object.keys(entry).sort(),[...HISTORY_FIELDS].sort())
+  assert.equal(body.history.at(-1).tokens,body.tokens)
+  assert.equal(body.history.at(-1).mode,body.mode)
+  assert.equal(body.history.at(-1).action,body.action)
+  assert.equal(body.history.at(-1).band,body.band)
+  assert.equal(body.history.at(-1).pressure,body.pressure)
+  assert.equal(body.history.at(-1).budget,body.budget)
+  assert.equal(body.history.at(-1).reserve,body.reserve)
+  assert.equal(body.history.at(-1).window,body.window)
+  assert.equal(body.history.at(-1).remaining,body.remaining)
+})
+
+test('Context history records metadata only and clears on scope change or disposal',async()=>{
+  const f=historyFixture()
+  f.services.memoryPinStats={inspect:()=>({included:1,omitted:0,text:'private-pin'})}
+  await f.run({turn:4})
+  let body=(await web(f)).body
+  assert.equal(body.history.length,1)
+  assert.doesNotMatch(JSON.stringify(body.history),
+    /private|candidate|seq|composition|recoverable|callId|original|proposal|memory|pin/i)
+  await f.run({turn:4})
+  assert.equal((await web(f)).body.history.length,2)
+  f.session.header.cwd='/different'
+  await f.run({turn:4})
+  body=(await web(f)).body
+  assert.equal(body.history.length,1)
+  assert.equal(body.history[0].tokens,body.tokens)
+  f.session.header.cwd='/project'
+  assert.equal((await web(f)).body.history,undefined)
+  await f.run({turn:4})
+  body=(await web(f)).body
+  assert.equal(body.history.length,1)
+  assert.equal(body.history[0].tokens,body.tokens)
+  f.hooks['agent/disposed']({agent:f.agent})
+  assert.equal((await web(f)).body.history,undefined)
+  await f.run({turn:4})
+  body=(await web(f)).body
+  assert.equal(body.history.length,1)
+  assert.equal(body.history[0].tokens,body.tokens)
+})
+
+test('Context history helper bounds appends and validates every projected record',()=>{
+  assert.equal(HISTORY_LIMIT,16)
+  const valid={measuredAt:1,mode:'shadow',action:'none',band:'normal',pressure:'normal',
+    tokens:10,budget:100,reserve:10,window:110,remaining:90}
+  assert.deepEqual(projectHistory([valid]),[valid])
+  assert.deepEqual(projectHistory([{...valid,secret:'private'}]),[valid])
+  assert.deepEqual(projectHistory([valid,{...valid,mode:'prune'}]),[valid])
+  assert.deepEqual(projectHistory([valid,{...valid,remaining:1}]),[valid])
+  assert.deepEqual(projectHistory([valid,{...valid,tokens:-1}]),[valid])
+  assert.equal(projectHistory([null]),undefined)
+  assert.equal(projectHistory(Array.from({length:HISTORY_LIMIT+1},()=>valid)),undefined)
+  assert.equal(projectHistory(valid),undefined)
+  let records=[]
+  for(const token of [1,2,3]) records=appendHistory(records,{...valid,tokens:token,remaining:100-token},2)
+  assert.deepEqual(records.map(entry=>entry.tokens),[2,3])
+  assert.deepEqual(appendHistory(records,{...valid,mode:'prune'}).map(entry=>entry.tokens),[2,3])
 })

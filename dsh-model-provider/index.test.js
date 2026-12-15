@@ -1,0 +1,454 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { apply, Config, inject } from './index.js'
+
+const TOOL_NAMES = [
+  'openrouter_check_credits',
+  'openrouter_check_key',
+  'openrouter_list_keys',
+  'openrouter_list_models',
+  'openrouter_get_model',
+  'openrouter_get_model_endpoints',
+]
+
+function makeContext(state) {
+  const ctx = {
+    servers: [],
+    accounts: [],
+    sections: [],
+    toolsDefs: [],
+    effect: fn => fn(),
+    inject: (dependencies, fn) => { if (dependencies.every(name=>name in ctx)) fn(ctx) },
+    get: () => undefined,
+    mcpManager: {
+      register: (...args) => { ctx.servers.push(args); return () => {} },
+      list: () => [{ name: 'openrouter', status: { state } }],
+    },
+    mcpAccounts: { register: account => { ctx.accounts.push(account); return () => {} } },
+    systemPrompt: {
+      getSectionOrder: () => 1,
+      section: spec => { ctx.sections.push(spec); return () => {} },
+    },
+    tools: {
+      register: definition => { ctx.toolsDefs.push(definition); return () => {} },
+    },
+  }
+  return ctx
+}
+
+function findTool(ctx, name) {
+  return ctx.toolsDefs.find(definition => definition.name === name)
+}
+
+test('Config schema declares defaults and bounds modelsCap', () => {
+  assert.equal(typeof Config, 'function')
+  assert.equal(Config.type, 'object')
+
+  const defaults = Config['~standard'].validate({})
+  assert.equal(defaults.issues, undefined)
+  assert.deepEqual(defaults.value, { tools: true, modelsCap: 100, deepseek: true, kimiAdmin: true })
+
+  const minimum = Config['~standard'].validate({ modelsCap: 1 })
+  assert.equal(minimum.issues, undefined)
+  assert.equal(minimum.value.modelsCap, 1)
+  assert.equal(minimum.value.tools, true)
+
+  for (const modelsCap of [0, 501]) {
+    const result = Config['~standard'].validate({ modelsCap })
+    assert.ok(result.issues, `modelsCap ${modelsCap} must be rejected`)
+    assert.match(result.issues[0].message, /modelsCap/)
+  }
+})
+
+async function withApiKeyAndFetch(key, fetchImpl, run) {
+  const credentials = typeof key === 'object' && key !== null ? key : {
+    OPENROUTER_API_KEY:key, OPENROUTER_MANAGEMENT_KEY:key,
+  }
+  const saved = Object.fromEntries(Object.keys(credentials).map(name=>[name,process.env[name]]))
+  const savedFetch = globalThis.fetch
+  for (const [name,value] of Object.entries(credentials)) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
+  globalThis.fetch = fetchImpl
+  try {
+    await run()
+  } finally {
+    globalThis.fetch = savedFetch
+    for (const [name,value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  }
+}
+
+test('legacy MCP config cannot register a server or account', () => {
+  const ctx = makeContext('connected')
+  apply(ctx,{openrouterMcp:true,url:'https://example.invalid/mcp',toolLoading:'eager',clientId:'legacy',scope:'openid'})
+  assert.deepEqual(inject,[])
+  assert.equal(ctx.servers.length+ctx.accounts.length+ctx.sections.length,0)
+  assert.ok(findTool(ctx,'openrouter_check_credits'))
+})
+
+test('registers provider tools and retains OpenRouter tool names', () => {
+  const ctx = makeContext('connected')
+  apply(ctx, {})
+  assert.deepEqual(ctx.toolsDefs.map(definition => definition.name).sort(), [...TOOL_NAMES,'deepseek_list_models','deepseek_check_balance','kimi_admin_get_organization',
+    'kimi_admin_check_balance','kimi_admin_list_daily_bills','kimi_admin_get_usage'].sort())
+  for (const definition of ctx.toolsDefs) {
+    assert.equal(typeof definition.execute, 'function')
+    assert.ok(definition.output && definition.output.schema)
+    assert.equal(typeof definition.output.render, 'function')
+  }
+})
+
+test('omits native tools when tools is false', () => {
+  const ctx = makeContext('connected')
+  apply(ctx, { tools: false })
+  assert.equal(ctx.toolsDefs.length, 0)
+  assert.equal(ctx.sections.length,0)
+})
+
+test('check_credits reads the API and reports the balance', async () => {
+  await withApiKeyAndFetch('sk-test', async (url, init) => {
+    assert.equal(String(url), 'https://openrouter.ai/api/v1/credits')
+    assert.equal(init.headers.Authorization, 'Bearer sk-test')
+    return { ok: true, status: 200, json: async () => ({ data: { total_credits: 10.5, total_usage: 4.25 } }) }
+  }, async () => {
+    const ctx = makeContext('connected')
+    apply(ctx, {})
+    const tool = findTool(ctx, 'openrouter_check_credits')
+    const value = await tool.execute({}, { signal: new AbortController().signal })
+    assert.deepEqual(value, { totalCredits: 10.5, totalUsage: 4.25, remaining: 6.25 })
+    assert.match(tool.output.render({}, value)[0].text, /remaining/)
+  })
+})
+
+test('check_key reports key status, including null limits', async () => {
+  await withApiKeyAndFetch('sk-test', async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      data: { label: 'unlimited', usage: 3, limit: null, limit_remaining: null, is_free_tier: true, disabled: false },
+    }),
+  }), async () => {
+    const ctx = makeContext('connected')
+    apply(ctx, {})
+    const tool = findTool(ctx, 'openrouter_check_key')
+    const value = await tool.execute({}, { signal: new AbortController().signal })
+    assert.deepEqual(value, {
+      keyType: 'management',
+      label: 'unlimited',
+      usage: 3,
+      limit: null,
+      limitRemaining: null,
+      isFreeTier: true,
+      isManagementKey: null,
+      disabled: false,
+    })
+    assert.match(tool.output.render({}, value)[0].text, /isFreeTier/)
+  })
+})
+
+test('rejects when no OpenRouter management key is configured', async () => {
+  await withApiKeyAndFetch(undefined, async () => {
+    assert.fail('fetch must not be called without an API key')
+  }, async () => {
+    const ctx = makeContext('connected')
+    apply(ctx, {})
+    const tool = findTool(ctx, 'openrouter_check_key')
+    await assert.rejects(
+      tool.execute({}, { signal: new AbortController().signal }),
+      /No OpenRouter API key/,
+    )
+  })
+})
+
+test('list_models filters by query and caps at modelsCap', async () => {
+  const models = [
+    { id: 'openai/gpt-4o-mini', name: 'GPT-4o mini', context_length: 128000, pricing: { prompt: '0.00000015', completion: '0.0000006' }, top_provider: 'openai' },
+    { id: 'anthropic/claude-3.5-sonnet', name: 'Claude 3.5 Sonnet', context_length: 200000, pricing: { prompt: '0.000003', completion: '0.000015' }, top_provider: 'anthropic' },
+  ]
+  await withApiKeyAndFetch('sk-test', async () => ({ ok: true, status: 200, json: async () => ({ data: models }) }), async () => {
+    const ctx = makeContext('connected')
+    apply(ctx, { modelsCap: 1 })
+    const tool = findTool(ctx, 'openrouter_list_models')
+    const signal = { signal: new AbortController().signal }
+
+    const filtered = await tool.execute({ query: 'claude' }, signal)
+    assert.equal(filtered.models.length, 1)
+    assert.equal(filtered.models[0].id, 'anthropic/claude-3.5-sonnet')
+    assert.equal(filtered.truncated, false)
+
+    const all = await tool.execute({}, signal)
+    assert.equal(all.models.length, 1)
+    assert.equal(all.truncated, true)
+    assert.match(tool.output.render({}, all)[0].text, /truncated/)
+  })
+})
+
+test('get_model maps details and caps the endpoint preview at 20', async () => {
+  const model = {
+    id: 'openai/gpt-4o-mini',
+    name: 'GPT-4o mini',
+    description: 'x'.repeat(500),
+    context_length: 128000,
+    architecture: { modality: 'text->text' },
+    pricing: { prompt: '0.00000015', completion: '0.0000006', image: '0.007225' },
+    top_provider: 'openai',
+    endpoints: Array.from({ length: 25 }, (_, i) => ({
+      provider_name: `provider-${i}`,
+      status: 'online',
+      context_length: 128000,
+      pricing: { prompt: '1', completion: '2' },
+      quantization: 'fp16',
+    })),
+  }
+  await withApiKeyAndFetch('sk-test', async (url, options) => {
+    assert.equal(options.headers.Authorization,undefined)
+    const path = url.pathname
+    assert.ok(['/api/v1/model/openai/gpt-4o-mini','/api/v1/models/openai/gpt-4o-mini/endpoints'].includes(path))
+    const {endpoints,...metadata} = model
+    return { ok:true,status:200,json:async()=>({data:path.endsWith('/endpoints') ? {endpoints} : metadata}) }
+  }, async () => {
+    const ctx = makeContext('connected')
+    apply(ctx, {})
+    const tool = findTool(ctx, 'openrouter_get_model')
+    const value = await tool.execute({ id: 'openai/gpt-4o-mini' }, { signal: new AbortController().signal })
+    assert.equal(value.id, 'openai/gpt-4o-mini')
+    assert.equal(value.description.length, 400)
+    assert.equal(value.architecture, 'text->text')
+    assert.equal(value.imageCost, 0.007225)
+    assert.equal(value.promptCost,0.15)
+    assert.equal(value.completionCost,0.6)
+    assert.equal(value.endpointCount, 25)
+    assert.equal(value.endpointsTruncated, true)
+    assert.equal(value.endpoints.length, 20)
+    assert.match(tool.output.render({}, value)[0].text, /first 20 listed/)
+  })
+})
+
+test('id-based tools reject malformed model ids', async () => {
+  const ctx = makeContext('connected')
+  apply(ctx, {})
+  for (const name of ['openrouter_get_model', 'openrouter_get_model_endpoints']) {
+    const tool = findTool(ctx, name)
+    for (const id of ['no-slash', 'slash/', '/leading']) {
+      await assert.rejects(
+        tool.execute({ id }, { signal: new AbortController().signal }),
+        /author\/slug/,
+      )
+    }
+  }
+})
+
+test('get_model_endpoints lists endpoints with supported parameters', async () => {
+  const endpoints = [
+    {
+      provider_name: 'openai',
+      status: 'online',
+      context_length: 128000,
+      pricing: { prompt: '0.00000015', completion: '0.0000006' },
+      quantization: 'fp8',
+      supported_parameters: ['tools', 'structured_outputs'],
+    },
+  ]
+  await withApiKeyAndFetch('sk-test', async (url) => {
+    assert.equal(String(url), 'https://openrouter.ai/api/v1/models/openai/gpt-4o-mini/endpoints')
+    return { ok: true, status: 200, json: async () => ({ data: { endpoints } }) }
+  }, async () => {
+    const ctx = makeContext('connected')
+    apply(ctx, {})
+    const tool = findTool(ctx, 'openrouter_get_model_endpoints')
+    const value = await tool.execute({ id: 'openai/gpt-4o-mini' }, { signal: new AbortController().signal })
+    assert.equal(value.model, 'openai/gpt-4o-mini')
+    assert.equal(value.endpoints.length, 1)
+    assert.deepEqual(value.endpoints[0].supportedParameters, ['tools', 'structured_outputs'])
+    assert.match(tool.output.render({}, value)[0].text, /supports: tools, structured_outputs/)
+  })
+})
+
+test('surfaces OpenRouter API errors', async () => {
+  await withApiKeyAndFetch('sk-test', async () => ({
+    ok: false,
+    status: 401,
+    json: async () => ({ error: { message: 'invalid key' } }),
+  }), async () => {
+    const ctx = makeContext('connected')
+    apply(ctx, {})
+    const tool = findTool(ctx, 'openrouter_check_credits')
+    await assert.rejects(
+      tool.execute({}, { signal: new AbortController().signal }),
+      /rejected \(401\)/,
+    )
+  })
+})
+
+test('host-owned MCP keeps native tools without claiming server credentials', () => {
+  const ctx=makeContext('connected')
+  ctx.mcpManager.list=()=>[{name:'openrouter',configured:true}]
+  apply(ctx,{})
+  assert.equal(ctx.servers.length+ctx.accounts.length+ctx.sections.length,0)
+  assert.equal(ctx.toolsDefs.filter(tool=>tool.name.startsWith('openrouter_')).length,6)
+})
+
+test('credits uses only the management key and keeps malformed balances unknown', async () => {
+  const ctx = makeContext('connected')
+  apply(ctx,{})
+  const tool = findTool(ctx,'openrouter_check_credits')
+  await withApiKeyAndFetch({OPENROUTER_API_KEY:'inference',OPENROUTER_MANAGEMENT_KEY:undefined},
+    async()=>assert.fail('must not send an inference token'),async()=>{
+      await assert.rejects(tool.execute({},{}),/OPENROUTER_MANAGEMENT_KEY/)
+    })
+  await withApiKeyAndFetch({OPENROUTER_API_KEY:'inference',OPENROUTER_MANAGEMENT_KEY:'management'},
+    async(url,options)=>{
+      assert.equal(url.pathname,'/api/v1/credits')
+      assert.equal(options.headers.Authorization,'Bearer management')
+      assert.equal(options.redirect,'error')
+      return Response.json({data:{total_credits:25}})
+    },async()=>{ await assert.rejects(tool.execute({},{}),/missing credit amounts/) })
+})
+
+test('OpenRouter sends the documented provider query and preserves missing prices', async () => {
+  await withApiKeyAndFetch({OPENROUTER_API_KEY:undefined,OPENROUTER_MANAGEMENT_KEY:'management-fixture'},async(url,options)=>{
+    assert.equal(options.headers.Authorization,undefined)
+    assert.equal(url.searchParams.get('providers'),'anthropic')
+    assert.equal(url.searchParams.has('endpoint'),false)
+    assert.equal(url.searchParams.get('supported_parameters'),'tools')
+    return Response.json({data:[{id:'test/model',pricing:{prompt:'0'}}]})
+  },async()=>{
+    const ctx=makeContext('connected')
+    apply(ctx,{})
+    const result=await findTool(ctx,'openrouter_list_models').execute({endpoint:'anthropic',supportedParameters:'tools'}, {})
+    assert.equal(result.models[0].promptCost,0)
+    assert.equal(result.models[0].completionCost,null)
+  })
+})
+
+test('DeepSeek tools use isolated credentials and preserve official model capability and balance shapes',async()=>{
+  const requests=[]
+  await withApiKeyAndFetch({DEEPSEEK_API_KEY:'deepseek-fixture'},async(url,options)=>{
+    requests.push(url.pathname)
+    assert.equal(url.origin,'https://api.deepseek.com')
+    assert.equal(options.headers.Authorization,'Bearer deepseek-fixture')
+    if(url.pathname==='/models') return Response.json({data:[
+      {id:'deepseek-flash',name:'Flash',context_window:100,max_output_tokens:30,input_modalities:['text','image'],
+        effort:{supported_levels:['low','high'],default_level:'high'},
+        api_capabilities:{anthropic_messages:{tool_update:'addition-only'}},private:'omit'},
+      {id:'deepseek-basic'},
+    ]})
+    return Response.json({is_available:false,balance_infos:[
+      {currency:'CNY',total_balance:'0.00',granted_balance:'0.00',topped_up_balance:'0.00'},
+      {currency:'USD',total_balance:'-0.10',granted_balance:'0.00',topped_up_balance:'-0.10'},
+    ]})
+  },async()=>{
+    const ctx=makeContext('connected')
+    delete ctx.mcpManager
+    apply(ctx,{})
+    const models=await findTool(ctx,'deepseek_list_models').execute({}, {})
+    assert.deepEqual(models.models[1],{id:'deepseek-basic'})
+    assert.equal(models.models[0].api_capabilities.anthropic_messages.tool_update,'addition-only')
+    assert.equal(models.models[0].effort.default_level,'high')
+    assert.equal(models.models[0].private,undefined)
+    const balance=await findTool(ctx,'deepseek_check_balance').execute({}, {})
+    assert.equal(balance.is_available,false)
+    assert.deepEqual(balance.balance_infos.map(row=>[row.currency,row.total_balance]),[['CNY','0.00'],['USD','-0.10']])
+    assert.deepEqual(requests,['/models','/user/balance'])
+    assert.equal(ctx.servers.length,0)
+  })
+})
+
+test('Kimi Admin uses its own scope, bounded pages and fixed GET endpoints',async()=>{
+  const prefix='/v1/admin/organizations'
+  const requests=[]
+  await withApiKeyAndFetch({MOONSHOT_ADMIN_KEY:'admin-fixture',MOONSHOT_API_KEY:'inference-fixture'},async(url,options)=>{
+    assert.equal(url.origin,'https://api.moonshot.ai')
+    assert.equal(options.headers.Authorization,'Bearer admin-fixture')
+    assert.equal(options.method,'GET')
+    assert.equal(options.redirect,'error')
+    requests.push(url.pathname)
+    if (url.pathname===prefix) return Response.json({id:'org',auth_name:'Fixture',created_by:'omitted'})
+    if (url.pathname===prefix+'/account') return Response.json({
+      available_balance:-5,total_consume:25,total_recharge_amount:20,total_voucher_amount:0,
+    })
+    assert.equal(url.searchParams.get('limit'),'5')
+    assert.equal(url.searchParams.get('start'),'1790784000000')
+    assert.equal(url.searchParams.get('cursor'),'a+B=')
+    if (url.pathname===prefix+'/billings/daily_bills') return Response.json({
+      data:[{date:'2026-10-01',total_fee:7,recharge_fee:7,voucher_fee:0,model_details:['omit']}],has_more:false,next:null,
+    })
+    assert.equal(url.pathname,prefix+'/usage/completions')
+    assert.equal(url.searchParams.get('granularity'),'1h')
+    return Response.json({data:[{bucket_time:'2026-10-01T00:00:00Z',model_id:'fixture',request_count:1,
+      prompt_tokens:128,completion_tokens:32,cached_tokens:64}],has_more:true,next:'next-page'})
+  },async()=>{
+    const ctx=makeContext('connected')
+    apply(ctx,{openrouterMcp:false})
+    const call=(name,args={})=>findTool(ctx,'kimi_admin_'+name).execute(args,{})
+    assert.deepEqual(await call('get_organization'),{id:'org',auth_name:'Fixture'})
+    const account=await call('check_balance')
+    assert.equal(account.available_balance,-5)
+    assert.equal(account.unit,'milli-cent')
+    const args={start:1790784000000,end:1790870400000,limit:5,cursor:'a+B='}
+    const bills=await call('list_daily_bills',args)
+    assert.equal(bills.data[0].model_details,undefined)
+    assert.equal(bills.currency,'USD')
+    const usage=await call('get_usage',{...args,granularity:'1h'})
+    assert.equal(usage.next,'next-page')
+    assert.equal(usage.data[0].cached_tokens,64)
+    await assert.rejects(call('get_usage',{...args,end:args.end+1,granularity:'1m'}),/endpoint window/)
+    await assert.rejects(call('list_daily_bills',{...args,limit:101}),/limit/)
+    assert.equal(requests.length,4)
+    assert.equal(ctx.servers.length,0)
+  })
+})
+
+test('protected requests honor cancellation and redact upstream errors', async () => {
+  const ctx = makeContext('connected')
+  apply(ctx,{})
+  const tool = findTool(ctx,'kimi_admin_check_balance')
+  await withApiKeyAndFetch({MOONSHOT_ADMIN_KEY:'private-key'},async()=>Response.json({
+    error:{message:'private-key raw upstream payload'},
+  },{status:403}),async()=>{
+    await assert.rejects(tool.execute({},{}),error=>{
+      assert.match(error.message,/403.*billing:read/)
+      assert.doesNotMatch(error.message,/private-key|upstream payload/)
+      return true
+    })
+    const controller = new AbortController()
+    controller.abort()
+    await assert.rejects(tool.execute({},{signal:controller.signal}),{name:'AbortError'})
+  })
+})
+
+test('checks the selected key and lists workspace keys using the management credential', async () => {
+  const ctx = makeContext('connected')
+  apply(ctx,{})
+  const workspaceId='0df9e665-d932-5740-b2c7-b52af166bc11'
+  const seen=[]
+  await withApiKeyAndFetch({OPENROUTER_API_KEY:'inference',OPENROUTER_MANAGEMENT_KEY:'management'},
+    async(url,options)=>{
+      const credential=options.headers.Authorization
+      seen.push([url.pathname,credential])
+      if (url.pathname === '/api/v1/key') {
+        const isManagement=credential==='Bearer management'
+        return Response.json({data:{label:isManagement?'admin':'production',usage:isManagement?0:12,
+          limit:isManagement?null:20,is_management_key:isManagement}})
+      }
+      assert.equal(url.searchParams.get('offset'),'4')
+      assert.equal(url.searchParams.get('workspace_id'),workspaceId)
+      assert.equal(url.searchParams.get('include_disabled'),'true')
+      return Response.json({data:[{label:'production',name:'Prod',usage:12,limit:20,limit_remaining:8,
+        disabled:false,workspace_id:workspaceId,hash:'redact-hash',key:'redact-key'}]})
+    }, async()=>{
+      const check=findTool(ctx,'openrouter_check_key')
+      assert.equal((await check.execute({},{})).isManagementKey,true)
+      assert.equal((await check.execute({keyType:'inference'},{})).usage,12)
+      const list=await findTool(ctx,'openrouter_list_keys').execute({offset:4,workspaceId,includeDisabled:true},{})
+      assert.equal(list.nextOffset,5)
+      assert.equal(list.keys[0].limitRemaining,8)
+      assert.doesNotMatch(JSON.stringify(list),/redact/)
+      assert.deepEqual(seen,[['/api/v1/key','Bearer management'],['/api/v1/key','Bearer inference'],
+        ['/api/v1/keys','Bearer management']])
+    })
+})

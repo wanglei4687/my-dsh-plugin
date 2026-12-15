@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Model Provider",
+    "description": "Read model and account data from OpenRouter, DeepSeek and Kimi.",
+    "detail": "docs/DETAIL.md"
+  }
+}

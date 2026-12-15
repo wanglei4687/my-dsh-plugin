@@ -142,7 +142,7 @@ function createRuntime({ mobile = false } = {}) {
 function loadKit(runtime) {
   const filename = path.join(__dirname, 'shared-ui-kit.js')
   const source = fs.readFileSync(filename, 'utf8')
-    + '\n;globalThis.__kit = { uiSearch, uiDetailDrawer, uiListRow, uiSegmented, uiAsyncState }'
+    + '\n;globalThis.__kit = { uiMetrics, uiSectionTitle, uiSearch, uiDetailDrawer, uiListRow, uiSegmented, uiAsyncState }'
   const context = {
     React: runtime.React,
     h: runtime.React.createElement,
@@ -563,4 +563,148 @@ test('Context shows safety without a measurement and removes invalidated preview
   assert.match(observe,/仅观察/)
   assert.doesNotMatch(observe,/预览阈值|固定记忆|候选数/)
   panel.unmount()
+})
+
+
+test('all four clients embed exactly the canonical responsive kit', () => {
+  const kit = fs.readFileSync(path.join(__dirname,'shared-ui-kit.js'),'utf8').trim()
+  for (const plugin of ['memory','context','model-routing','observability']) {
+    const source=fs.readFileSync(path.join(__dirname,'../../dsh-'+plugin+'/client.js'),'utf8')
+    assert.ok(source.includes(kit),plugin+' must embed the complete canonical kit')
+  }
+})
+
+test('metrics retain the fourth card and rows permit wrapping at narrow panel widths', () => {
+  const runtime=createRuntime(), kit=loadKit(runtime)
+  const metrics=kit.uiMetrics(['active','archived','total','expired'].map(key=>({key,label:key,value:0})))
+  assert.equal(metrics.props.children.length,4)
+  assert.match(JSON.stringify(metrics),/expired/)
+  const row=kit.uiListRow({title:'long'.repeat(80),status:'status'.repeat(50),onOpen(){}})
+  const button=findHost(row,n=>n.type==='button')
+  assert.equal(button.props.style.flexWrap,'wrap')
+  assert.equal(kit.uiSectionTitle('Title').props.style.flexWrap,'wrap')
+})
+
+test('Routing loaded-decision search and reset stay local and close incompatible details',async()=>{
+  const {panel,requests}=await openRouting()
+  const drawer=locate(panel.tree,n=>n.type?.name==='uiDetailDrawer')
+  assert.equal(drawer.props.hostRef,panel.tree.props.ref)
+  const search=locate(panel.tree,n=>n.type?.name==='uiSearch' && n.props.label==='decision_search')
+  search.props.onCommit('no-matching-model')
+  let tree=panel.render()
+  assert.equal(requests.length,1)
+  assert.match(JSON.stringify(tree),/decision_no_matches/)
+  assert.equal(locate(tree,n=>n.type?.name==='uiDetailDrawer').props.open,false)
+  button(panel,'clear_filters').onClick()
+  tree=panel.render()
+  assert.ok(locate(tree,n=>n.type?.name==='uiListRow'))
+  assert.equal(requests.length,1)
+  panel.unmount()
+})
+
+test('Routing evidence controls have bilingual parity and denial clears search',async()=>{
+  const {panel,requests,dictionaries}=await openRouting()
+  for(const key of ['model_mismatch','mismatch_hint','decision_search','evidence_filter','evidence_all',
+    'evidence_match','evidence_mismatch','evidence_unknown','decision_matches','decision_no_matches',
+    'request_mode','mode_strict','mode_alias','mode_preferred','mode_auto']) {
+    assert.equal(typeof dictionaries.en[key],'string',key)
+    assert.equal(typeof dictionaries.zh[key],'string',key)
+  }
+  locate(panel.tree,n=>n.type?.name==='uiSearch').props.onCommit('private-search')
+  panel.render()
+  button(panel,'refresh').onClick();panel.render()
+  requests[1].respond(403)
+  await settle()
+  assert.doesNotMatch(JSON.stringify(panel.render()),/private-search|private-route/)
+  panel.unmount()
+})
+
+
+test('Routing keeps decision filters resettable when refresh returns zero loaded records',async()=>{
+  const {panel,requests}=await openRouting()
+  locate(panel.tree,n=>n.type?.name==='uiSearch').props.onCommit('query')
+  panel.render()
+  button(panel,'refresh').onClick();panel.render()
+  requests[1].respond(200,{delegations:[],rows:[]})
+  await settle()
+  panel.render()
+  assert.ok(locate(panel.tree,n=>n.type?.name==='uiSearch'))
+  button(panel,'clear_filters').onClick()
+  panel.render()
+  assert.equal(locate(panel.tree,n=>n.type?.name==='uiSearch').props.value,'')
+  panel.unmount()
+})
+
+test('Context Budget details show localized composition without a second read',async()=>{
+  for (const lang of ['en','zh']) {
+    const {panel,requests,dictionaries}=conversation('dsh-context',lang)
+    const dict=dictionaries[lang]
+    const composition={source:'host-token-meter',basis:'usage',scannedNodes:256,totalNodes:260,
+      system:500,conversation:3500,toolResults:2000,other:0,unscannedSurface:100,pending:1000,unattributed:400}
+    requests[0].respond(200,{...contextData,composition})
+    await settle()
+    panel.render()
+    button(panel,dict.details).onClick()
+    const view=JSON.stringify(panel.render())
+    for (const key of ['composition','compositionUsage','compositionSystem','compositionUnscanned','compositionUnattributed']) {
+      assert.ok(view.includes(dict[key]),key)
+    }
+    assert.equal(requests.length,1)
+    button(panel,dict.refresh).onClick()
+    requests[1].respond(200,{...contextData,composition:{...composition,pending:900}})
+    await settle()
+    panel.render()
+    button(panel,dict.details).onClick()
+    assert.ok(JSON.stringify(panel.render()).includes(dict.compositionMissing))
+    panel.unmount()
+  }
+})
+
+test('Context renders history from one response, refreshes it and clears it on denial',async()=>{
+  const entry=(tokens,band)=>({measuredAt:1000+tokens,mode:'shadow',action:'none',band,pressure:'normal',
+    tokens,budget:10000,reserve:4096,window:14096,remaining:10000-tokens})
+  for(const lang of ['en','zh']){
+    const {requests,panel,dictionaries}=conversation('dsh-context',lang)
+    const dict=dictionaries[lang]
+    requests[0].respond(200,{...contextData,
+      history:[{...entry(6421,'critical'),privateText:'history-canary'}]})
+    await settle()
+    let html=JSON.stringify(panel.render())
+    assert.ok(html.includes(dict.history),'history label '+lang)
+    assert.ok(html.includes(dict.critical),'history band '+lang)
+    assert.ok(html.includes((6421).toLocaleString()),'history tokens '+lang)
+    assert.ok(html.includes((10000-6421).toLocaleString()),'history remaining '+lang)
+    assert.doesNotMatch(html,/history-canary/)
+    assert.equal(requests.length,1)
+    button(panel,dict.refresh).onClick()
+    requests[1].respond(503)
+    await settle()
+    html=JSON.stringify(panel.render())
+    assert.ok(html.includes(dict.history),'stale history retained '+lang)
+    assert.ok(html.includes(dict.critical),'stale band retained '+lang)
+    assert.ok(html.includes(dict.stale),'stale marker '+lang)
+    assert.equal(requests.length,2)
+    button(panel,dict.retry).onClick()
+    requests[2].respond(200,{...contextData,history:[entry(6421,'normal'),entry(7333,'high')]})
+    await settle()
+    html=JSON.stringify(panel.render())
+    assert.ok(html.includes(dict.high),'updated history band '+lang)
+    assert.ok(html.includes((7333).toLocaleString()),'updated history tokens '+lang)
+    assert.equal(requests.length,3)
+    button(panel,dict.refresh).onClick()
+    requests[3].respond(403)
+    await settle()
+    html=JSON.stringify(panel.render())
+    assert.ok(html.includes(dict.denied),'denial '+lang)
+    assert.ok(!html.includes(dict.history),'denial clears history '+lang)
+    assert.ok(!html.includes((6421).toLocaleString()) && !html.includes((7333).toLocaleString()),'denial clears values '+lang)
+    assert.equal(requests.length,4)
+    button(panel,dict.retry).onClick()
+    requests[4].respond(200,{...contextData,history:[entry(8123,'healthy')]})
+    await settle()
+    html=JSON.stringify(panel.render())
+    assert.ok(html.includes((8123).toLocaleString()),'manual retry restores history '+lang)
+    assert.equal(requests.length,5)
+    panel.unmount()
+  }
 })

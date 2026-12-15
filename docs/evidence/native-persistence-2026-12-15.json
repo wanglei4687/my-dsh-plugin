@@ -1,0 +1,495 @@
+{
+  "schemaVersion": 1,
+  "scope": "disposable active-store composition (installed RC2 public SDK; not Desktop preset)",
+  "runtime": "0.3.0-rc.2",
+  "node": "v24.22.3",
+  "workloadFixture": "native-workload.json",
+  "fixtureVersion": 1,
+  "seed": 20261215,
+  "fixtureDigest": "5c5eef8dfdbe636522f6b08cad3b2dfdb368156ec3d7c57da31dc39c144f570e",
+  "selectedIndex": 0,
+  "protectedIndices": [
+    1,
+    2
+  ],
+  "sdkDigests": {
+    "dsh-session-store": "38f111e172b6cd403808462ee049be051b4a830f91070207002e509200f64451",
+    "dsh-session-data-persisted": "b1693a196ded6de157e6e0d8ec11c90e9c1b1b1a2430d6745aeba1382f765fb5",
+    "dsh-session-persistence-jsonl": "062bedf05da1c2963f1549e2dcdff875cee774e92aeef1493078df1309a3ff05",
+    "dsh-compaction-basic": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c"
+  },
+  "providerCalls": 0,
+  "syntheticAdapterCalls": 0,
+  "candidateGuard": "blocked: no supported public pre-commit guard verified",
+  "ownership": {
+    "status": "active-store",
+    "detail": "Session created through ctx.agents.create with jsonl persistence, PersistedSessionDataService (ctx.sessionData), SessionStore (ctx.sessions), Projections, Meter and AgentLoop mounted; ctx.sessions.get(id) equals agent.session; baseline/manual durability uses ctx.sessions.flush.",
+    "directDataHandleUsages": 0
+  },
+  "cases": [
+    {
+      "id": "manual-store-flush",
+      "exercised": true,
+      "classification": "Durable",
+      "evidence": {
+        "storeOwned": true,
+        "sessionStoreFlushCallbacks": true,
+        "explicitStoreFlush": true,
+        "beforeSurface": [
+          2,
+          7,
+          12
+        ],
+        "afterSurfaceInMemory": [
+          18,
+          7,
+          12
+        ],
+        "replacementSeq": 18,
+        "expectedReplacementDigests": {
+          "18": "c6b74601ae09035f54150c5572a152e612ec280aeb7ad0f9bd0ef0c83d606bec"
+        },
+        "originals": {
+          "2": "2466c782c4fdb9d8e73f9aa682543ac84b80455137fa215a02a14a8a459d78db",
+          "7": "595b0786faea689802ba47a857f4290c40a64c9b9a70af9498ca64caa379cae7",
+          "12": "fbfa0e97f199a39d6a5fee49c3d9e6997dcaf9ce0f303c3d7e81ba0b9edb4209"
+        },
+        "newEvents": [
+          {
+            "seq": 16,
+            "type": "compaction/start",
+            "digest": "c589df25def07e7489e0f322811068f843e6adb2772e6f6a74bc7f1596077aa7"
+          },
+          {
+            "seq": 17,
+            "type": "compaction/summary",
+            "digest": "8c73ce2eb28d787bf71cf3b3b5f95bdb7ad4ff9b4077bb9cb5dac20d55245f65"
+          },
+          {
+            "seq": 18,
+            "type": "user/message",
+            "digest": "c6b74601ae09035f54150c5572a152e612ec280aeb7ad0f9bd0ef0c83d606bec"
+          },
+          {
+            "seq": 19,
+            "type": "compaction/end",
+            "digest": "51a8ec3cd55fdf0830d2ba8731244a549969e19e9ada30fab3a890c4a8290991"
+          }
+        ],
+        "sameProcessReopen": {
+          "classification": "Durable",
+          "surface": [
+            18,
+            7,
+            12
+          ],
+          "persistedEventCount": 20,
+          "eventDigests": {
+            "0": "8adb435320ab6fe8c840889e1f5d14c087c703f0d93810d0ddd5e32536b6f3f8",
+            "1": "e641ec574bd624561192199fc2c67bee0e937ecbf970a93d6ef1fba9889eb913",
+            "2": "2466c782c4fdb9d8e73f9aa682543ac84b80455137fa215a02a14a8a459d78db",
+            "3": "265f1194fd6f6ff5d964a5d3e7462885ab55297d15c9ab3b394944ce6e7228f4",
+            "4": "5592ed5003899dacb018df84c1167b284027b596d11aa4a6b1e1277814689f89",
+            "5": "0d7d55a1ae3373150e814a929048e67918f1dea7b6c7a0d6dda59440c1a801dc",
+            "6": "e2d018a9a99389bd9156fe75ee4d80998fdcc23419ef3f347fff43cb60408429",
+            "7": "595b0786faea689802ba47a857f4290c40a64c9b9a70af9498ca64caa379cae7",
+            "8": "d11c228bdfe1e271dcf16336d73e25efed770d8ecc1551848e38656d135f88d7",
+            "9": "1dd9986a66908fc6fb89c2ad14941bae71484bd812adcb851d2a6faf55ac4f9d",
+            "10": "5bde78d20bb4c05ae541bf85a99b592c3a2a8f067b6f81c1a01b3c99442fabf5",
+            "11": "b02f7cb238571e18335850cf3fc64be827cdb38fcffa7c4effb080fb6a0e21af",
+            "12": "fbfa0e97f199a39d6a5fee49c3d9e6997dcaf9ce0f303c3d7e81ba0b9edb4209",
+            "13": "da8dd067731dd423a7e6d7c72c80e39708f9d8916fe70c3e7c5fe5a48e4afa6e",
+            "14": "3e286fca7d3bf668e40ce4b2f920d8c599328d14fb9496cafbc33259d40bde7b",
+            "15": "3c7089305d2b48f9bc97290e8aea03fd6505fb3024adcf25ccb4719d1df83e70",
+            "16": "c589df25def07e7489e0f322811068f843e6adb2772e6f6a74bc7f1596077aa7",
+            "17": "8c73ce2eb28d787bf71cf3b3b5f95bdb7ad4ff9b4077bb9cb5dac20d55245f65",
+            "18": "c6b74601ae09035f54150c5572a152e612ec280aeb7ad0f9bd0ef0c83d606bec",
+            "19": "51a8ec3cd55fdf0830d2ba8731244a549969e19e9ada30fab3a890c4a8290991"
+          }
+        },
+        "crossProcessReopen": {
+          "classification": "Durable",
+          "surface": [
+            18,
+            7,
+            12
+          ],
+          "persistedEventCount": 20,
+          "eventDigests": {
+            "0": "8adb435320ab6fe8c840889e1f5d14c087c703f0d93810d0ddd5e32536b6f3f8",
+            "1": "e641ec574bd624561192199fc2c67bee0e937ecbf970a93d6ef1fba9889eb913",
+            "2": "2466c782c4fdb9d8e73f9aa682543ac84b80455137fa215a02a14a8a459d78db",
+            "3": "265f1194fd6f6ff5d964a5d3e7462885ab55297d15c9ab3b394944ce6e7228f4",
+            "4": "5592ed5003899dacb018df84c1167b284027b596d11aa4a6b1e1277814689f89",
+            "5": "0d7d55a1ae3373150e814a929048e67918f1dea7b6c7a0d6dda59440c1a801dc",
+            "6": "e2d018a9a99389bd9156fe75ee4d80998fdcc23419ef3f347fff43cb60408429",
+            "7": "595b0786faea689802ba47a857f4290c40a64c9b9a70af9498ca64caa379cae7",
+            "8": "d11c228bdfe1e271dcf16336d73e25efed770d8ecc1551848e38656d135f88d7",
+            "9": "1dd9986a66908fc6fb89c2ad14941bae71484bd812adcb851d2a6faf55ac4f9d",
+            "10": "5bde78d20bb4c05ae541bf85a99b592c3a2a8f067b6f81c1a01b3c99442fabf5",
+            "11": "b02f7cb238571e18335850cf3fc64be827cdb38fcffa7c4effb080fb6a0e21af",
+            "12": "fbfa0e97f199a39d6a5fee49c3d9e6997dcaf9ce0f303c3d7e81ba0b9edb4209",
+            "13": "da8dd067731dd423a7e6d7c72c80e39708f9d8916fe70c3e7c5fe5a48e4afa6e",
+            "14": "3e286fca7d3bf668e40ce4b2f920d8c599328d14fb9496cafbc33259d40bde7b",
+            "15": "3c7089305d2b48f9bc97290e8aea03fd6505fb3024adcf25ccb4719d1df83e70",
+            "16": "c589df25def07e7489e0f322811068f843e6adb2772e6f6a74bc7f1596077aa7",
+            "17": "8c73ce2eb28d787bf71cf3b3b5f95bdb7ad4ff9b4077bb9cb5dac20d55245f65",
+            "18": "c6b74601ae09035f54150c5572a152e612ec280aeb7ad0f9bd0ef0c83d606bec",
+            "19": "51a8ec3cd55fdf0830d2ba8731244a549969e19e9ada30fab3a890c4a8290991"
+          }
+        },
+        "originalsUnchanged": true,
+        "protectedTailUnchanged": true
+      }
+    },
+    {
+      "id": "automatic-no-explicit-flush",
+      "exercised": true,
+      "classification": "Durable",
+      "committedInMemory": true,
+      "explicitStoreFlush": false,
+      "evidence": {
+        "storeOwned": true,
+        "beforeSurface": [
+          2,
+          7,
+          12
+        ],
+        "afterSurfaceInMemory": [
+          18,
+          7,
+          12
+        ],
+        "replacementSeq": 18,
+        "expectedReplacementDigests": {
+          "18": "2de4d856566177d6eb5752b260923656e3814c58446b0197ad99ceb1dacc526a"
+        },
+        "originals": {
+          "2": "80cbb658d36439b1cc109e48b397b7da721d5ca543942acafe0472316928a40f",
+          "7": "41982c591afa2f2c4e90107c746365a0b132bae256692c34af07449234d7cfd4",
+          "12": "021189aa1d4f3a54822a32bf0556182ee97fb732747fa5e2dc093e5995b6c0b0"
+        },
+        "newEvents": [
+          {
+            "seq": 16,
+            "type": "compaction/start",
+            "digest": "0a50b66337bc6dde2ca165910494b6404fa45d01d2c3731f31f6d00979567d67"
+          },
+          {
+            "seq": 17,
+            "type": "compaction/summary",
+            "digest": "a57054666b00b1e346a5253c30e010969a998a7ad3e72cea1d870be879c761e8"
+          },
+          {
+            "seq": 18,
+            "type": "user/message",
+            "digest": "2de4d856566177d6eb5752b260923656e3814c58446b0197ad99ceb1dacc526a"
+          },
+          {
+            "seq": 19,
+            "type": "compaction/end",
+            "digest": "8786e91c87e41918835eedbd464cce5f5c54283f7cb8226dd21d88d73bafb06d"
+          }
+        ],
+        "sameProcessReopen": {
+          "classification": "Durable",
+          "surface": [
+            18,
+            7,
+            12
+          ],
+          "persistedEventCount": 20,
+          "eventDigests": {
+            "0": "df8e194a874d953338c2738d40fc370adee26bdc0799f7f406754f7b13a614eb",
+            "1": "486eed04de2cc035815f83835932644dde3f7f13305726ef399bb67c116473e3",
+            "2": "80cbb658d36439b1cc109e48b397b7da721d5ca543942acafe0472316928a40f",
+            "3": "9577405bbf98475d40aee2cd400edc3cd7ce9b397da36e473936f34ae522c4f1",
+            "4": "f99f863dfe703489853d707b364bf35c543b9b2acbc44b9d5e9bbf4aaaee6205",
+            "5": "956e58a26847f61508575432f984f8749d4aab8f94ae322b2b55fab15a08df5e",
+            "6": "5eb505a1362d09d707d75a81177708fa37f5a77c403c3144bce54fd03137e2bd",
+            "7": "41982c591afa2f2c4e90107c746365a0b132bae256692c34af07449234d7cfd4",
+            "8": "aaa76278dd35346c45a23ce9f821092d8779d53915b22a9a2a3b63c4412da2dc",
+            "9": "e2d7d4c2a5b46767cd02beda48ff513cb432d38e3a78ea0247b4fdeee60c5109",
+            "10": "5da318f6e134e62de0fc8f5fb008806aa82bed5433b7b9cac3b637f381eec845",
+            "11": "7035437c2721395de35cbf4ff40a78f4590fa8622c9220d05face967b944a85a",
+            "12": "021189aa1d4f3a54822a32bf0556182ee97fb732747fa5e2dc093e5995b6c0b0",
+            "13": "1ce11f81e39fa607777b44c80d82a19713081bcc9b28ca4244d0ac4a7dd78b37",
+            "14": "63e3c19d0dda269c0de5d586422cb60d77e5627e62c57c0a0f2fa4df351c1c56",
+            "15": "e912747acb82704eb1bb8c10eabecea80d1a85c602301425090fdd70813da277",
+            "16": "0a50b66337bc6dde2ca165910494b6404fa45d01d2c3731f31f6d00979567d67",
+            "17": "a57054666b00b1e346a5253c30e010969a998a7ad3e72cea1d870be879c761e8",
+            "18": "2de4d856566177d6eb5752b260923656e3814c58446b0197ad99ceb1dacc526a",
+            "19": "8786e91c87e41918835eedbd464cce5f5c54283f7cb8226dd21d88d73bafb06d"
+          }
+        },
+        "crossProcessReopen": {
+          "classification": "Durable",
+          "surface": [
+            18,
+            7,
+            12
+          ],
+          "persistedEventCount": 20,
+          "eventDigests": {
+            "0": "df8e194a874d953338c2738d40fc370adee26bdc0799f7f406754f7b13a614eb",
+            "1": "486eed04de2cc035815f83835932644dde3f7f13305726ef399bb67c116473e3",
+            "2": "80cbb658d36439b1cc109e48b397b7da721d5ca543942acafe0472316928a40f",
+            "3": "9577405bbf98475d40aee2cd400edc3cd7ce9b397da36e473936f34ae522c4f1",
+            "4": "f99f863dfe703489853d707b364bf35c543b9b2acbc44b9d5e9bbf4aaaee6205",
+            "5": "956e58a26847f61508575432f984f8749d4aab8f94ae322b2b55fab15a08df5e",
+            "6": "5eb505a1362d09d707d75a81177708fa37f5a77c403c3144bce54fd03137e2bd",
+            "7": "41982c591afa2f2c4e90107c746365a0b132bae256692c34af07449234d7cfd4",
+            "8": "aaa76278dd35346c45a23ce9f821092d8779d53915b22a9a2a3b63c4412da2dc",
+            "9": "e2d7d4c2a5b46767cd02beda48ff513cb432d38e3a78ea0247b4fdeee60c5109",
+            "10": "5da318f6e134e62de0fc8f5fb008806aa82bed5433b7b9cac3b637f381eec845",
+            "11": "7035437c2721395de35cbf4ff40a78f4590fa8622c9220d05face967b944a85a",
+            "12": "021189aa1d4f3a54822a32bf0556182ee97fb732747fa5e2dc093e5995b6c0b0",
+            "13": "1ce11f81e39fa607777b44c80d82a19713081bcc9b28ca4244d0ac4a7dd78b37",
+            "14": "63e3c19d0dda269c0de5d586422cb60d77e5627e62c57c0a0f2fa4df351c1c56",
+            "15": "e912747acb82704eb1bb8c10eabecea80d1a85c602301425090fdd70813da277",
+            "16": "0a50b66337bc6dde2ca165910494b6404fa45d01d2c3731f31f6d00979567d67",
+            "17": "a57054666b00b1e346a5253c30e010969a998a7ad3e72cea1d870be879c761e8",
+            "18": "2de4d856566177d6eb5752b260923656e3814c58446b0197ad99ceb1dacc526a",
+            "19": "8786e91c87e41918835eedbd464cce5f5c54283f7cb8226dd21d88d73bafb06d"
+          }
+        },
+        "originalsUnchanged": true,
+        "protectedTailUnchanged": true,
+        "classificationBasis": "reopened authoritative log after orderly context disposal; no explicit flush was called"
+      }
+    },
+    {
+      "id": "interrupted-before-flush",
+      "exercised": true,
+      "classification": "Absent",
+      "interruptMechanism": "child process exits immediately without context disposal; reopened read-only in two other processes",
+      "explicitStoreFlushBeforeInterrupt": false,
+      "evidence": {
+        "storeOwned": true,
+        "inMemoryCommitted": true,
+        "beforeSurface": [
+          2,
+          7,
+          12
+        ],
+        "afterSurfaceInMemory": [
+          18,
+          7,
+          12
+        ],
+        "replacementSeq": 18,
+        "expectedReplacementDigests": {
+          "18": "38a95b605f2b071db4318fa899187f4a15028364f7c526adae579707b39ae9a5"
+        },
+        "originals": {
+          "2": "a5a6a957fe868f5901dcbec693d5df8b6793f405a1982419171d1220da807959",
+          "7": "1c2ae939f0bf755811df5bafc5548bc3f331e9c52604fb77883c73d041109269",
+          "12": "3228b6e6b41132653950f74a96d502f1c8333c982875af846611b88600ba6e71"
+        },
+        "newEvents": [
+          {
+            "seq": 16,
+            "type": "compaction/start",
+            "digest": "9e4321131ad9bef3cd752cecce62fd64673bc914dab7afa0a8d363dd1a7d4119"
+          },
+          {
+            "seq": 17,
+            "type": "compaction/summary",
+            "digest": "ec5d0c7964d5398fbf408762200b194aa6f403d19ddd447e7cd2dfcd6a0026d8"
+          },
+          {
+            "seq": 18,
+            "type": "user/message",
+            "digest": "38a95b605f2b071db4318fa899187f4a15028364f7c526adae579707b39ae9a5"
+          },
+          {
+            "seq": 19,
+            "type": "compaction/end",
+            "digest": "6fa3b20316ccbe0a92dbbfca714aeb9b716c9759542077b5e6b1886ee3865642"
+          }
+        ],
+        "storeFlushBeforeExit": null,
+        "sameProcessReopen": {
+          "classification": "Absent",
+          "surface": [
+            2,
+            7,
+            12
+          ],
+          "persistedEventCount": 16,
+          "eventDigests": {
+            "0": "434ca41eea5fd617aaa39e9a29e025ad9e10b37c34aaeb5ace7a87040545794a",
+            "1": "91197a6b7429f1571072f6d59b6103da3c8b6cf6954adf61925d294b1725a2be",
+            "2": "a5a6a957fe868f5901dcbec693d5df8b6793f405a1982419171d1220da807959",
+            "3": "7604063ed50f9fdca0e63a42eace6967d3e320ad2157d890fa5eb35237d1d7fb",
+            "4": "3076f27f4e6414018c9e8851ecc06334d15a064565df5d821ef1840c26cf3129",
+            "5": "49870d6fa9c9f10e48b9260d24eea89af0a63560c72f1cc591be9aa49bc6bb35",
+            "6": "6993eff306e5dae00dd9d7d153f1eb753ca9864a909564a355bd4edde2845d38",
+            "7": "1c2ae939f0bf755811df5bafc5548bc3f331e9c52604fb77883c73d041109269",
+            "8": "121e615b0b907150d3233ab6630e2529293c70fa3722fe7bd8c5d0cdfee226d1",
+            "9": "acecb38b6aaa2d865c36ee6135c1af3245b574905e394b0909233bc1ed21b0a0",
+            "10": "c736e48a012232410d3a35f8d8cca5092435234335b9c3503ed19542f78cb9ad",
+            "11": "3e07c910695c79a985e7dc7c12f2bfa724f7536b0a51e3742b33cd615bcefe1e",
+            "12": "3228b6e6b41132653950f74a96d502f1c8333c982875af846611b88600ba6e71",
+            "13": "fce9d79a0d323ca00e5eb72d3e54d22747e7a5c90d41ea60cb8d5bcfd1c1d806",
+            "14": "9d969eba3571922b95ddc530d594714dff289d253fb01ab0a9f3ef1f00759165",
+            "15": "82c1bc6f1dd76b9a77950efcbaef8a35552c115b7a920ca8f587d2826d901d99"
+          }
+        },
+        "crossProcessReopen": {
+          "classification": "Absent",
+          "surface": [
+            2,
+            7,
+            12
+          ],
+          "persistedEventCount": 16,
+          "eventDigests": {
+            "0": "434ca41eea5fd617aaa39e9a29e025ad9e10b37c34aaeb5ace7a87040545794a",
+            "1": "91197a6b7429f1571072f6d59b6103da3c8b6cf6954adf61925d294b1725a2be",
+            "2": "a5a6a957fe868f5901dcbec693d5df8b6793f405a1982419171d1220da807959",
+            "3": "7604063ed50f9fdca0e63a42eace6967d3e320ad2157d890fa5eb35237d1d7fb",
+            "4": "3076f27f4e6414018c9e8851ecc06334d15a064565df5d821ef1840c26cf3129",
+            "5": "49870d6fa9c9f10e48b9260d24eea89af0a63560c72f1cc591be9aa49bc6bb35",
+            "6": "6993eff306e5dae00dd9d7d153f1eb753ca9864a909564a355bd4edde2845d38",
+            "7": "1c2ae939f0bf755811df5bafc5548bc3f331e9c52604fb77883c73d041109269",
+            "8": "121e615b0b907150d3233ab6630e2529293c70fa3722fe7bd8c5d0cdfee226d1",
+            "9": "acecb38b6aaa2d865c36ee6135c1af3245b574905e394b0909233bc1ed21b0a0",
+            "10": "c736e48a012232410d3a35f8d8cca5092435234335b9c3503ed19542f78cb9ad",
+            "11": "3e07c910695c79a985e7dc7c12f2bfa724f7536b0a51e3742b33cd615bcefe1e",
+            "12": "3228b6e6b41132653950f74a96d502f1c8333c982875af846611b88600ba6e71",
+            "13": "fce9d79a0d323ca00e5eb72d3e54d22747e7a5c90d41ea60cb8d5bcfd1c1d806",
+            "14": "9d969eba3571922b95ddc530d594714dff289d253fb01ab0a9f3ef1f00759165",
+            "15": "82c1bc6f1dd76b9a77950efcbaef8a35552c115b7a920ca8f587d2826d901d99"
+          }
+        },
+        "originalsUnchanged": true,
+        "protectedTailUnchanged": true
+      }
+    },
+    {
+      "id": "interrupted-after-store-flush",
+      "exercised": true,
+      "classification": "Durable",
+      "interruptMechanism": "child process exits immediately without context disposal; reopened read-only in two other processes",
+      "explicitStoreFlushBeforeInterrupt": true,
+      "evidence": {
+        "storeOwned": true,
+        "inMemoryCommitted": true,
+        "beforeSurface": [
+          2,
+          7,
+          12
+        ],
+        "afterSurfaceInMemory": [
+          18,
+          7,
+          12
+        ],
+        "replacementSeq": 18,
+        "expectedReplacementDigests": {
+          "18": "08351506e44444aca7c9c102155b4d0514037808ed13837332c5542d38b69a05"
+        },
+        "originals": {
+          "2": "ac29d50898eef9d598585648a6f4a2bf1d4c71c2689e6069142fa5774b4cd9aa",
+          "7": "351457653251398bcfb27e086088cb39930ea37892fe6e7932dce6a4baa5cd07",
+          "12": "6977273e101eaaca01a1152a6d3b3c93da58aeb7108b5b5f42e4291f2d0727e6"
+        },
+        "newEvents": [
+          {
+            "seq": 16,
+            "type": "compaction/start",
+            "digest": "c67096b626e3e5884d8239c91d77bab5b2286a470c71c9c496c620928cc9bec0"
+          },
+          {
+            "seq": 17,
+            "type": "compaction/summary",
+            "digest": "1759d4dca7bd42d182236213e43c0100ce26d9c3e13a73252b97f939f7f3095a"
+          },
+          {
+            "seq": 18,
+            "type": "user/message",
+            "digest": "08351506e44444aca7c9c102155b4d0514037808ed13837332c5542d38b69a05"
+          },
+          {
+            "seq": 19,
+            "type": "compaction/end",
+            "digest": "874a79af73718be8ebdb857d53f9857c3664d9755b1d3bb09b9d7ffa04d3a8d4"
+          }
+        ],
+        "storeFlushBeforeExit": true,
+        "sameProcessReopen": {
+          "classification": "Durable",
+          "surface": [
+            18,
+            7,
+            12
+          ],
+          "persistedEventCount": 20,
+          "eventDigests": {
+            "0": "01ced30106c733e0732e5377558e0179b9136cd31a8d14ddffafbc219bf03765",
+            "1": "9845fb6b3ea061eebf85297f0b499489735716d22f550b854ef6c75a8d79f011",
+            "2": "ac29d50898eef9d598585648a6f4a2bf1d4c71c2689e6069142fa5774b4cd9aa",
+            "3": "65b8cf49ec1f95d3b1dd049b76538807e726a4542a6702e5cf57baf075ba096c",
+            "4": "aa131ce7f844a1e5968803fc7f6310890ab11126c954e0f06469bc72e73c6e8c",
+            "5": "bdb79e473b371973a8ec5acaacbc420610629718ac0fbdd6c9267008e54f0cd0",
+            "6": "c8142e934f25e9f7ac53d83ab9cca39f834f1d2b60193d43e1b59d9ac54527ab",
+            "7": "351457653251398bcfb27e086088cb39930ea37892fe6e7932dce6a4baa5cd07",
+            "8": "799f4291800e41f33103717c587b8ea15ecf4fcf471a2aa71cb673c900bbd700",
+            "9": "4c7421250d3e1d74b1f38ce4d6e731981539b3d7fe6f2971ea589330097671b4",
+            "10": "82886c92cd1c6e99138aea1d71a49205e34da5998194bbbdccba83fdbdc55181",
+            "11": "7fd4f682bfcac37448cfe7937d062c2514449ed99f43885e1f10715a9c6e665d",
+            "12": "6977273e101eaaca01a1152a6d3b3c93da58aeb7108b5b5f42e4291f2d0727e6",
+            "13": "2a8af966c6281bb10aebf6239109880c072375f5b6c3475deff30b00b2c41247",
+            "14": "0ccde929a029bac3b38fb75c00e8947d89d0a17182938527a881479aa8976407",
+            "15": "1d3868aadfa1659bd36eabe0f6b179a1b034900ad6df7333f72bfbc40b65a464",
+            "16": "c67096b626e3e5884d8239c91d77bab5b2286a470c71c9c496c620928cc9bec0",
+            "17": "1759d4dca7bd42d182236213e43c0100ce26d9c3e13a73252b97f939f7f3095a",
+            "18": "08351506e44444aca7c9c102155b4d0514037808ed13837332c5542d38b69a05",
+            "19": "874a79af73718be8ebdb857d53f9857c3664d9755b1d3bb09b9d7ffa04d3a8d4"
+          }
+        },
+        "crossProcessReopen": {
+          "classification": "Durable",
+          "surface": [
+            18,
+            7,
+            12
+          ],
+          "persistedEventCount": 20,
+          "eventDigests": {
+            "0": "01ced30106c733e0732e5377558e0179b9136cd31a8d14ddffafbc219bf03765",
+            "1": "9845fb6b3ea061eebf85297f0b499489735716d22f550b854ef6c75a8d79f011",
+            "2": "ac29d50898eef9d598585648a6f4a2bf1d4c71c2689e6069142fa5774b4cd9aa",
+            "3": "65b8cf49ec1f95d3b1dd049b76538807e726a4542a6702e5cf57baf075ba096c",
+            "4": "aa131ce7f844a1e5968803fc7f6310890ab11126c954e0f06469bc72e73c6e8c",
+            "5": "bdb79e473b371973a8ec5acaacbc420610629718ac0fbdd6c9267008e54f0cd0",
+            "6": "c8142e934f25e9f7ac53d83ab9cca39f834f1d2b60193d43e1b59d9ac54527ab",
+            "7": "351457653251398bcfb27e086088cb39930ea37892fe6e7932dce6a4baa5cd07",
+            "8": "799f4291800e41f33103717c587b8ea15ecf4fcf471a2aa71cb673c900bbd700",
+            "9": "4c7421250d3e1d74b1f38ce4d6e731981539b3d7fe6f2971ea589330097671b4",
+            "10": "82886c92cd1c6e99138aea1d71a49205e34da5998194bbbdccba83fdbdc55181",
+            "11": "7fd4f682bfcac37448cfe7937d062c2514449ed99f43885e1f10715a9c6e665d",
+            "12": "6977273e101eaaca01a1152a6d3b3c93da58aeb7108b5b5f42e4291f2d0727e6",
+            "13": "2a8af966c6281bb10aebf6239109880c072375f5b6c3475deff30b00b2c41247",
+            "14": "0ccde929a029bac3b38fb75c00e8947d89d0a17182938527a881479aa8976407",
+            "15": "1d3868aadfa1659bd36eabe0f6b179a1b034900ad6df7333f72bfbc40b65a464",
+            "16": "c67096b626e3e5884d8239c91d77bab5b2286a470c71c9c496c620928cc9bec0",
+            "17": "1759d4dca7bd42d182236213e43c0100ce26d9c3e13a73252b97f939f7f3095a",
+            "18": "08351506e44444aca7c9c102155b4d0514037808ed13837332c5542d38b69a05",
+            "19": "874a79af73718be8ebdb857d53f9857c3664d9755b1d3bb09b9d7ffa04d3a8d4"
+          }
+        },
+        "originalsUnchanged": true,
+        "protectedTailUnchanged": true
+      }
+    },
+    {
+      "id": "flush-fault",
+      "exercised": false,
+      "classification": "not-exercised",
+      "reason": "Installed RC2 public compaction/session/persistence APIs expose no fault-injection seam for forcing a flush failure or interrupting inside flush; reproducing one would require monkey-patching private internals. Post-commit cancellation is not treated as clean rollback."
+    }
+  ],
+  "decision": "N3 remains blocked: no supported public pre-commit guard was verified here."
+}

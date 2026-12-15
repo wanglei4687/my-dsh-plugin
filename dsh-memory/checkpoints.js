@@ -2,6 +2,15 @@
 const slug = /^[A-Za-z][A-Za-z0-9_-]{0,47}$/
 const fields = ['completed','pending','blocked','passed','failed']
 const label = { type:'string',pattern:slug.source }
+const listLimit = 20
+function isLead(session) {
+  return session?.id && session.header && !session.header.parentSession &&
+    session.header.origin !== 'subagent' && !(session.header.delegationDepth > 0)
+}
+
+function hasCheckpointTable(db) {
+  return db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='workflow_checkpoints'").get()
+}
 function handoff(row) {
   if (!row || row.payload === null) return { found:false, revision:row?.revision ?? 0 }
   const state = JSON.parse(row.payload)
@@ -21,8 +30,7 @@ export function checkpointTool(getDb, resolveProject, config) {
     isConcurrencySafe:()=>false,
     async execute(args,exec) {
       const session = exec?.agent?.session
-      if (!config.enabled || !session?.id || !session.header || session.header.parentSession ||
-          session.header.origin === 'subagent' || session.header.delegationDepth > 0)
+      if (!config.enabled || !isLead(session))
         throw Error('A lead session with project identity is required')
       const { action,workflow,revision,trigger } = args
       if (typeof workflow !== 'string' || !slug.test(workflow) || !['read','save','delete'].includes(action) ||
@@ -33,7 +41,7 @@ export function checkpointTool(getDb, resolveProject, config) {
       const project = (await resolveProject(exec))?.key
       if (!project) throw Error('Missing project identity')
       const db = getDb()
-      if (action === 'read' && !db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='workflow_checkpoints'").get())
+      if (action === 'read' && !hasCheckpointTable(db))
         return handoff(null)
       db.exec(`CREATE TABLE IF NOT EXISTS workflow_checkpoints (
         project TEXT NOT NULL, workflow TEXT NOT NULL, revision INTEGER NOT NULL,
@@ -68,4 +76,74 @@ export function checkpointTool(getDb, resolveProject, config) {
       } catch (error) { db.exec('ROLLBACK'); throw error }
     }
   }
+}
+
+function checkpointDetail(row) {
+  const state = JSON.parse(row.payload)
+  const detail = { workflow:row.workflow, revision:row.revision, updatedAt:row.updated_at }
+  if (!slug.test(row.workflow) || !Number.isSafeInteger(detail.revision) || detail.revision < 1 ||
+      !Number.isSafeInteger(detail.updatedAt) || detail.updatedAt < 0) throw Error('Invalid stored checkpoint')
+  for (const field of fields) {
+    const labels = state?.[field]
+    if (!Array.isArray(labels) || labels.length > 64 || labels.some(v => typeof v !== 'string' || !slug.test(v)))
+      throw Error('Invalid stored checkpoint labels')
+    detail[field] = labels
+  }
+  return { ...detail, next:detail.failed[0] ?? detail.pending[0] ?? detail.blocked[0] ?? null, revalidate:true }
+}
+
+export function registerCheckpointStatus(ctx, openReadOnly, resolveProject, config) {
+  ctx.inject(['webServer','sessions'], sub => {
+    const register = () => sub.webServer?.register({
+      kind:'exact', path:'/memory-status/checkpoints', auth:'required',
+      async handler(req, res, peer) {
+        const send = (status, body = {}) => {
+          res.writeHead(status, { 'content-type':'application/json', 'cache-control':'private, no-store' })
+          res.end(JSON.stringify(body))
+        }
+        if (peer?.principal?.kind !== 'owner') return send(403)
+        if (req.method !== 'GET') return send(405)
+        try {
+          const query = new URL(req.url,'http://localhost').searchParams
+          const ids = query.getAll('sessionId'), workflows = query.getAll('workflow')
+          if (ids.length !== 1 || !ids[0].trim() || workflows.length > 1 ||
+              (workflows.length && !slug.test(workflows[0])) ||
+              [...query.keys()].some(key => key !== 'sessionId' && key !== 'workflow')) return send(400)
+          const [sessionId] = ids, [workflow] = workflows
+          const unavailable = reason => send(200, { sessionId, available:false, reason })
+          if (!config.enabled) return unavailable('disabled')
+          const session = sub.sessions?.get(sessionId)
+          if (!isLead(session) || session.id !== sessionId) return unavailable('session-unavailable')
+          const { cwd, version } = session.header
+          if (!Number.isSafeInteger(version) || version < 0) return unavailable('session-unavailable')
+          const project = await resolveProject({ agent:{ session } })
+          if (sub.sessions.get(sessionId) !== session || session.id !== sessionId || !isLead(session) ||
+              session.header.version !== version || session.header.cwd !== cwd) return unavailable('session-unavailable')
+          if (!project?.key) return unavailable('project-unavailable')
+          const scope = { sessionId, version, available:true }
+          const db = openReadOnly()
+          try {
+            if (!db || !hasCheckpointTable(db)) return send(200, workflow
+              ? { ...scope, checkpoint:null } : { ...scope, checkpoints:[], truncated:false })
+            if (workflow) {
+              const row = db.prepare(`SELECT workflow,revision,updated_at,payload FROM workflow_checkpoints
+                WHERE project=? AND workflow=? AND payload IS NOT NULL`).get(project.key,workflow)
+              return send(200, { ...scope, checkpoint:row ? checkpointDetail(row) : null })
+            }
+            const rows = db.prepare(`SELECT workflow,revision,updated_at,payload FROM workflow_checkpoints
+              WHERE project=? AND payload IS NOT NULL ORDER BY updated_at DESC,workflow ASC LIMIT ?`)
+              .all(project.key,listLimit+1)
+            const checkpoints = rows.slice(0,listLimit).map(row => {
+              const detail = checkpointDetail(row)
+              return { workflow:detail.workflow, revision:detail.revision, updatedAt:detail.updatedAt,
+                counts:Object.fromEntries(fields.map(field=>[field,detail[field].length])), revalidate:true }
+            })
+            return send(200, { ...scope, checkpoints, truncated:rows.length > listLimit })
+          } finally { db?.close() }
+        } catch { return send(500) }
+      },
+    })
+    if (typeof sub.effect === 'function') sub.effect(register,'memory: checkpoint status')
+    else register()
+  })
 }

@@ -1,0 +1,24 @@
+import z from '@deepseek-ai/schemastery'
+import { registerResourceTools } from './tools.js'
+import { registerDirectTools } from './direct-tools.js'
+
+export const name = 'model-provider'
+export const inject = []
+export const Config = z.object({
+  tools: z.boolean().default(true),
+  modelsCap: z.number().step(1).min(1).max(500).default(100),
+  deepseek: z.boolean().default(true),
+  kimiAdmin: z.boolean().default(true),
+})
+
+export function apply(ctx, rawConfig) {
+  const input = rawConfig && typeof rawConfig === 'object' ? rawConfig : {}
+  if (input.tools === false) return
+  const modelsCap = Number.isInteger(input.modelsCap) && input.modelsCap >= 1 && input.modelsCap <= 500
+    ? input.modelsCap : 100
+  const config = { modelsCap, deepseek:input.deepseek !== false, kimiAdmin:input.kimiAdmin !== false }
+  ctx.inject(['tools'], scope => {
+    registerResourceTools(scope,config)
+    registerDirectTools(scope,config)
+  })
+}

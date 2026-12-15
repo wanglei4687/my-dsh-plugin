@@ -114,7 +114,7 @@ function uiCard(children, opts) {
 }
 function uiSectionTitle(label, right) {
   return h('div', {
-    style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', overflowWrap: 'anywhere', gap: 8 },
   },
     h('span', { style: { fontSize: '14px', fontWeight: 600 } }, label),
     right ?? null)
@@ -215,7 +215,7 @@ function uiPageHeader({ title, subtitle, actions, meta }) {
 function uiMetrics(items) {
   return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,180px),1fr))',
     gap: '12px', minWidth: 0 } },
-    (items ?? []).slice(0, 3).map((item, index) => h('div', {
+    (items ?? []).map((item, index) => h('div', {
       key: item.key ?? index,
       title: item.title,
       style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
@@ -281,16 +281,16 @@ function uiListRow({ title, meta, status, leading, trailing, onOpen, selected, a
     h('button', {
       type: 'button', onClick: onOpen, 'aria-label': ariaLabel, 'aria-haspopup': 'dialog',
       'aria-expanded': !!selected,
-      style: { width: '100%', minHeight: '56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center',
+      style: { width: '100%', minHeight: '56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center', flexWrap: 'wrap',
         gap: '12px', padding: '12px 14px', textAlign: 'left', font: 'inherit', color: UI.text,
         border: '1px solid ' + (selected ? UI.accent : UI.border), borderRadius: '10px',
         background: selected ? UI.accentSoft : 'transparent', cursor: 'pointer' },
     },
       leading ?? null,
-      h('span', { style: { display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 auto', minWidth: 0 } },
+      h('span', { style: { display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 180px', minWidth: 0 } },
         h('span', { style: { fontSize: '14px', fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' } }, title),
         meta ? h('span', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.45, overflowWrap: 'anywhere' } }, meta) : null),
-      status ? h('span', { style: { flex: '0 1 auto', fontSize: '12px', minWidth: 0 } }, status) : null,
+      status ? h('span', { style: { flex: '0 1 auto', fontSize: '12px', minWidth: 0, overflowWrap: 'anywhere' } }, status) : null,
       trailing ?? null))
 }
 
@@ -2303,6 +2303,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       // selection change) so drawer close returns focus here instead of racing
       // the selection-clear cleanup against a now-removed opener row.
       const listRef = useRef(null)
+      const hostRef = useRef(null)
       // U2: filter identity (status/window/scope/session) is separate from the
       // refresh generation (revision/localRevision). The filter identity alone
       // decides whether an error may keep stale rows; only revision changes retry
@@ -2452,7 +2453,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle')}),
         uiErrorBox(t('obs_owner_required')),
         uiBtn(t('obs_retry'),() => { denied.current = false; setOwner(false) }))
-      return h('div',{style:{display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}},
+      return h('div',{ref:hostRef,style:{display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}},
         h(TraceStyles),
         uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle'),
           actions:uiBtn(t('refresh'),() => { setLocalRevision(v => v+1); setCostRevision(n => n+1) },{title:t('refresh')})}),
@@ -2500,7 +2501,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
               loadedMoreRef.current && uiLoading(t('auto_refresh_paused')))
           : uiLoading(t('loading')),
         selected ? h(uiDetailDrawer,{open:true,onClose:closeDrawer,title:t('trace_run_title'),
-            closeLabel:t('trace_drawer_close'),width:1120,fallbackFocusRef:listRef},
+            closeLabel:t('trace_drawer_close'),width:1120,fallbackFocusRef:listRef,hostRef},
             h(TraceDetail,{key:selected,traceId:selected,t,revision,setLastLoadedAt,onFacts:mergeFacts,onDenied:denyView}))
           : null)
     }
