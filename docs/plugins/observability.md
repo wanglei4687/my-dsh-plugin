@@ -1,6 +1,6 @@
 # DSH Observability
 
-Related architecture guide · [Optional service contracts](architecture.md#optional-service-contracts) · [Desktop UI design](ui-design.md#observability)
+Related architecture guide · [Component boundaries](architecture.md#component-boundaries) · [Desktop UI design](ui-design.md#observability)
 
 Use **Overview** for totals, **Sessions** to investigate a conversation and **Traces** to follow a single root turn across plugins. A long conversation can contain many traces. Session and trace data have independent capture paths and retention limits.
 
@@ -85,7 +85,7 @@ With `execution.enabled` on, the lead can call `workflow_status` for aggregate a
 
 ## Proposed compression evidence
 
-The current [Context tab](context-ui.md) and Timeline expose estimates. For the [native engine](architecture.md#transaction-and-recovery), separate four observations.
+The current [Context tab](context-ui.md) and Timeline expose estimates. For the [native engine](architecture.md#native-compression-architecture), separate four observations.
 
 | Claim | Required evidence |
 | --- | --- |

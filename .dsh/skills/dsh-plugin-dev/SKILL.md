@@ -1,93 +1,52 @@
 ---
 name: dsh-plugin-dev
-description: Develop, review, debug and verify my-dsh-plugin changes across Context, Memory, Model Routing, Observability, Airtable and Model Provider. Use for roadmap iterations, native compression, shared Desktop UI, SDK compatibility, documentation and release checks.
+description: Plan, develop, review, debug, and verify my-dsh-plugin changes across Context, Memory, Model Routing, Observability, Airtable, and Model Provider. Use for project documentation, shared Desktop UI, and Harness compatibility.
 ---
 
 # DSH plugin development
 
-## Task intake and permissions
+## Classify and scope the task
 
-| Task | Permission |
+Use the owner's request to choose the task type. Record the objective, allowed files, prerequisites, exclusions, deliverable, and acceptance criteria in a short task contract.
+
+| Task | Authorized work |
 | --- | --- |
-| Review | Read-only findings with file and behavior evidence. |
-| Plan | Read-only scoped plan; do not implement it. |
-| Docs | Edit only the requested docs or project skill. |
-| Implementation | One bounded deliverable with a reproduction and regression. |
-| Native probe | Disposable fixtures only; keep stock and candidate evidence separate. |
+| Review | Inspect and report findings with evidence. |
+| Plan | Produce a bounded, executable plan. |
+| Documentation | Edit the requested instructions or documentation and check affected examples. |
+| Implementation | Deliver one bounded work package with a baseline or reproduction and a focused regression where needed. |
+| Debug | Reproduce and diagnose a concrete defect. Apply a repair when the request authorizes it. |
+| Verification | Run the relevant existing checks and record their scope and outcome. |
+| Research | Run explicitly authorized experiments with disposable fixtures and a concrete decision to make. |
 
-Before work, name the deliverable, allowed files, exclusions and exit criteria. Read [AGENTS.md](../../../AGENTS.md) and any narrower instructions, check `git status --short`, inspect relevant staged and unstaged diffs and read affected untracked files. Preserve unrelated work. Use the local Harness checkout as a reference only.
+Follow [AGENTS.md](../../../AGENTS.md) and narrower file-scoped instructions. Check status, relevant staged and unstaged changes, and affected untracked files. Start with manifests, public interfaces, registrations, and targeted source ranges. Read complete files when necessary to establish behavior.
 
-For “next round”, use the [roadmap](../../../docs/roadmap.md) to pick the first open deliverable whose dependencies are met; recheck the [evidence register](../../../docs/plugins/implementation.md), source and tests. Do not rerun closed phases or turn a plan reference into blanket implementation authority. For implementation, reproduce the defect where possible, keep a regression, make the smallest coherent change and verify the public path and failure cases. For documentation requests, synchronize the affected guides only. Use disposable fixtures. Leave live profiles, Desktop processes, remote providers and publishing untouched. Keep repository prose in English and owner updates in the user's language.
+For the next development round, use the [roadmap](../../../docs/roadmap.md) and its selection order. Check the [implementation register](../../../docs/plugins/implementation.md), current source/tests, dependencies, and supported host contracts before selecting an open item. A roadmap reference gives no additional implementation authority. Keep deferred work in the [future-capability register](../../../docs/plugins/future-capabilities.md) and revisit a blocker when relevant source, runtime, or evidence changes.
 
-## Decide what needs evidence
+## Load the references the task needs
 
-| Change | Start here | Check |
-| --- | --- | --- |
-| Context | dsh-context/index.js, planner.js, status.js and test/ | Route and scope invalidation, protected turns, exact recovery, denied reads and unchanged history |
-| Memory | dsh-memory/index.js and storage-sqlite.js | Offline duplicate reuse, project boundaries, archive/delete, cache invalidation, migration and tool outputs |
-| Routing | dsh-model-routing/index.js, intelligent-routing.js and routing-store.js | Explicit and inferred task, strict model, fallback, shadow versus active, owner verdict and actual child evidence |
-| Observability | dsh-observability/capture.js, capture-trace.js, database.js and execution.js | Late events, duplicate events, parent identity, unknown coverage, bounded queries and missing sibling services |
-| Airtable / Model Provider | Plugin index.js, index.test.js and Model Provider tools.js | Check namespace ownership, disabled instances, missing credentials and synthetic responses |
-| UI | Affected client.js and scripts/ui/shared-ui-kit.js | Verify visible state after 401/403 and stale requests, keyboard focus, translation keys and request volume |
-| Cross-plugin change | docs/trace-contract.md and docs/plugins/workflow-governance.md | Compare producer and consumer versions, test missing siblings and disabled or throwing services |
-
-For UI work keep the canonical kit and all four embedded copies synchronized. Context tab tests are in the shared suite. Exercise English and Chinese, narrow panels, stale replies, 401/403 clearing and focus restoration. Follow [Desktop acceptance](../../../docs/development.md#desktop-and-ui-acceptance).
-
-## Model delegation and explicit routing
-
-- Resolve the effective model-routing bundle and llm-pi-ai/profile config first and record the full provider/model ID for every assigned model. Never guess or switch a provider, and never edit production model config to make a task run.
-- Before every subagent, call `select_subagent_model` with the matching task (add `editScope` only for `edit`/`unknown`), summary, tokens, tools, images, `localOnly`, and a stable `workId`. For an explicit assignment pass `strictModel` as a canonical `{ provider, model }` object or a configured alias string. Keep `localOnly: false` only when the caller allows a remote model.
-- Use the returned `provider`, `model` and `descriptionPrefix` unchanged. A `null` route or a host rejection stops that dispatch; record the concrete blocker and never silently substitute another model. A routing recommendation is not proof of dispatch.
-- `strictModel` is exact-or-null in V1, v2-shadow and v2-active: no tier, Jev, score, pool or shadow comparison may fall back. Rejections surface `unknown-model`, `ambiguous-model-alias`, `no-eligible-route`, or the first eligibility reason. The selector stays advisory; the host performs the actual child binding.
-- Verify requested, selected and actual execution evidence through the routing store or Observability (read-only). Never treat a recommendation as execution, and mark live Desktop end-to-end dispatch as pending unless actually observed.
-- Keep independent review separate from implementation. Fix all P0/P1 findings and re-run the independent review before acceptance.
-
-## Native compression work
-
-Read the [native spec](../../../docs/plugins/native-compression-engine.md), its [work packages](../../../docs/plugins/native-compression-engine.md#work-packages-and-interfaces), [commit and restart rules](../../../docs/plugins/native-compression-engine.md#commit-cancellation-and-restart) and [acceptance matrix](../../../docs/plugins/native-compression-engine.md#acceptance-matrix) before selecting a package. Check actual preset ownership before exercising a candidate. Capture the ordered surface, protected sources, durable replay and next model input independently.
-
-- N0 uses a disposable stock negative control outside `release`; its reproduction exits with a defect report, never a permanent red test. Candidate-only commit boundaries remain blocked.
-- A candidate passes only with zero replacements for every pre-commit cancellation. Bind plans to `surface.contentGeneration`, `session.seq` and ordered visible references; do not rely on replacement generations alone.
-- Treat `Committed` and `Durable` separately. A closed append sequence is not durability: the automatic path needs an injected persistence owner, awaited flush or documented durability receipt, and flush must be verified on automatic and manual paths.
-- N3 requires a supported public transaction guard that runs inside the transaction immediately before the first irreversible compaction/summary or surface-replacement append, owner authorization on direct tool and service callers, and the disposable Desktop manual gate (E01, E03, E11, E16 and E18 with an owner action).
-- N5a is read-only reporting without action tools or mutation controls. N5b automatic execution requires all prior gates, E01–E18, paired benchmarks and the release matrix.
-- E07 covers full-log cursors, nested lineage, resource bounds and cancellation on seeded fixtures.
-
-Keep the observer read-only. No global interception, full-surface fallback or automatic promotion. When a guard is unavailable, record the blocker and continue independent in-scope work. The persistence probe covers pruned tools. It cannot certify summary restoration. Verify any proposed script exists before invoking it.
-
-## Run checks
-
-From the repository root use Node 26 and installed dependencies. Set the helper once and choose the smallest relevant scope. Run both sides for cross-plugin changes. Run the helper self-tests with `node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs`.
-
-```sh
-verify=.dsh/skills/dsh-plugin-dev/scripts/verify.mjs
-node "$verify" context
-node "$verify" ui
-```
-
-| Scope | Coverage |
+| Trigger | Read |
 | --- | --- |
-| `context`, `memory`, `routing`, `observability`, `airtable`, `model-provider` | One source suite. Add `ui` for client and shared behavior. |
-| `docs` | Local inline links, heading anchors, JSON examples, fences and whitespace. Review changed commands manually. |
-| `plan` | `docs` plus structured roadmap, work-package, acceptance and artifact consistency. |
-| `all` | Six source suites, shared UI and E1 when present. No Desktop required. |
-| `sdk` | Installed profile compatibility, schema and owner/guest checks, Context SDK and reopen, Memory approval and Observability smoke. |
-| `release` | `all`, `plan`, six isolated packages and `sdk`. Inspect each result and any repository-only cases. |
+| Ordinary plugin work | The affected guide in the [documentation index](../../../docs/README.md), entry point, and tests. |
+| Delegation, independent review, or large consolidation | [Discovery and budgets](../../../docs/development.md#progressive-discovery-and-budget), [delegation and review](../../../docs/development.md#delegate-and-review), and the relevant [Routing tool contract](../../../docs/plugins/model-routing.md#from-delegation-to-recommendation). |
+| Harness instructions, session lifecycle, or SDK feasibility | [Runtime and source baseline](../../../docs/development.md#establish-the-runtime-and-source-baseline), then the linked upstream sources for the specific question. |
+| Native compression or recovery | [Native design and work packages](../../../docs/plugins/native-compression-engine.md), [commit and restart rules](../../../docs/plugins/native-compression-engine.md#commit-cancellation-and-restart), [acceptance matrix](../../../docs/plugins/native-compression-engine.md#acceptance-matrix), and [characterization procedure](../../../docs/development.md#native-compression-characterization). Verify effective preset ownership before a candidate probe. |
+| Shared UI, cross-plugin work, or interrupted execution | [Integration checks](../../../docs/development.md#integration-checks), [Desktop acceptance](../../../docs/development.md#desktop-and-ui-acceptance), or [workflow governance](../../../docs/plugins/workflow-governance.md) as applicable. |
 
-Use `DSH_EXPECTED_VERSION=0.3.0-rc.2 node "$verify" release` for the RC2 baseline. Set `DSH_APP` only for an alternate application. Missing SDK is unverified. Set `DSH_VERIFY_TIMEOUT_MS` to change the subprocess timeout in milliseconds. Links into an absent optional Harness checkout are reported as unverified, not fully verified. The `plan` scope is structural: prose safety, commands and evidence still need manual review, and no separate skill is needed. Run portable checks independently. For retrieval changes add the [Memory evaluations](../../../docs/development.md#choose-the-checks) and identify simulated providers. For one package use `node scripts/release-matrix.mjs context` with the appropriate plugin ID.
+## Preserve safety and authority
 
-## Close the iteration
+Use synthetic fixtures and disposable sessions. Keep Context read-only by default and the Harness event log authoritative. Keep Memory automatic writes opt-in and preserve project scope, embedding identity, and migration rollback. Preserve Routing's host authorization, locality, disabled endpoints, and strict bindings. Keep Observability owner-scoped, metadata-only, and optional, with unknown costs and currencies preserved. Verify shared UI copies, English and Chinese, denial, stale replies, focus, and narrow layouts when relevant.
 
-Update the affected behavior guide. When the milestone changes, append a dated evidence entry and a new baseline to the register; preserve historical counts and keep the current baseline separate from earlier milestones. Revise the roadmap only when the next action changes. Two same-commit runs with different dirty trees need a time, diff identifier or explicit earlier/later relation. Report actual commands, passes, skips, exclusions, pre-existing failures, remaining host checks and the next dependency. Keep source, isolated-package, installed SDK and live Desktop evidence in separate fields. Avoid adding overlapping totals.
+Use supported public contracts. Keep live profiles, credentials, Desktop processes, production routing policy, private remote data, and publishing outside test side effects. Continue independent authorized work when an affected item is blocked. Stop that item on missing authorization or prerequisites, a failed safety gate, conflicting ownership, or repeated attempts that produce no new evidence.
 
-## Diagnose Desktop failures
+## Delegate only when useful and authorized
 
-For a visible tab returning HTTP 404, identify the exact request and verify its backend registration. Inspect the profile link and effective bundle, then check initialization errors before changing client paths. A missing session can still return a successful empty response. A 403 requires an authorization check.
+Resolve the effective Routing, llm-pi-ai and host allowlist before every child. Use the live selector to check the actual task, locality, tools, images, stable work ID, and estimated input plus reserved output. Use `strictModel` for assigned endpoints and `editScope` only for `edit` or `unknown`. Use the returned provider/model and exact `descriptionPrefix`. A missing selector, null or mismatched route, or host rejection blocks that dispatch. Keep requested, recommended, and actual execution evidence distinct.
 
-For Memory, tool registration runs before web route registration. Desktop rejects an output schema with both type and oneOf on one node. Put type on each union branch. Validate representative returned values too. Check both /memory-status/session and /memory-status/snapshot. If the isolated check passes, verify the running build and actual requests before claiming the UI has recovered.
+Use a small, self-contained handoff. Assign one owner per file. Require a separate, read-only DeepSeek V4 Pro review for complex or high-risk changes and when the work package requires it. Resolve P0/P1 findings and repeat focused review after material corrections. Keep acceptance pending when a required independent review cannot run.
 
-## Coordinate long work
+## Verify and close
 
-Keep the requested scope, a stable work ID and a short record of verified progress. Avoid retrying unchanged failures. Use direct lead delegation only when authorized and available. Assign disjoint file ownership and keep independent review separate from implementation. Follow the [model delegation](#model-delegation-and-explicit-routing) rules for every subagent: select first, honor strict requests, use the returned route unchanged, stop on null, and verify actual execution evidence. Check configured, requested and inherited locality before retrying. Local tests alone do not require local inference.
+Run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs <scope>` from the repository root. Use `docs` or `plan` for documentation, the affected suite first for implementation, both sides plus `all` for cross-plugin changes, `ui` for shared client work, and `sdk` for tool schema, registration, or endpoint changes. Use `release` for release acceptance. Check the [verification guide](../../../docs/development.md#choose-the-checks) for prerequisites and helper self-tests. Preserve validation and access controls when a check fails.
 
-Use workflow_status at phase boundaries if available. On warnings check repeats, budget and prior work before continuing. Respect autoSave and autoRecall when using workflow_checkpoint. Use a project ledger when tools or writes are unavailable. Record affected files, passed and failed checks, blockers and next action. On resume compare the ledger with the working tree and revalidate pending work. A completed turn does not prove acceptance.
+Report actual commands, passes, skips, baseline failures, and pending checks. Keep source, isolated package, installed SDK, live Desktop, and provider execution evidence distinct. Update the affected guide or evidence register when the deliverable changes its content. Change the roadmap only when the next action changes. For a handoff, keep a compact record of work ID, changed files, test results, blocker, and next action.

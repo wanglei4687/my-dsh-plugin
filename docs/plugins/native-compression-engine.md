@@ -1,8 +1,8 @@
 # Native Compression Engine for DSH
 
-**Implementation specification · 14 December 2026 · RC2 · Proposed**
+**Future capability and acceptance reference · consolidated 15 December 2026 · RC2**
 
-Build a first-party engine for long coding sessions. The [capability plan](context-capability-plan.md) describes the outcomes. This document owns the native implementation order and release criteria. No proxy, global request interception, external compression runtime or second transcript store. The reference product is an optional offline comparator. Keep the current bundle in observe mode. Existing prune configurations continue to mean read-only preview.
+This document defines the admission requirements and E01–E18 acceptance matrix for a possible first-party engine. It does not schedule implementation. The [roadmap](../roadmap.md) owns supported read-only work and the [future-capability register](future-capabilities.md) owns N3–N5b blockers. No proxy, global request interception, external compression runtime, second transcript store, mock writer, or preparatory transaction adapter is introduced. Keep the current bundle in observe mode; existing prune configurations continue to mean read-only preview.
 
 ## Decision and evidence
 
@@ -21,16 +21,16 @@ These were exploratory runs. The [15 December repository probes](implementation.
 
 ### Host integration choices
 
-1. **Prototype only.** Extend [BasicCompactionEngine](../../deepseek-harness/packages/compaction/compaction-basic/src/index.ts) with `auto:false` and a validating `summarize` hook. Use public `compactRegion` on disposable in-turn fixtures. Never invoke inherited pressure policy for selective work: that policy can call whole-surface pruning before choosing a range, and inherited `compactRegion` exposes no external pre-commit validation hook. Inherited `compactNow` selects its own range and uses a different path.
-2. **Production candidate.** Implement all three public methods on a dedicated engine. The minimum host extension is a public, built transaction entry equivalent to `compactSurfaceRegion(..., options, signal)` with `options.preCommitGuard?: () => void`. The transaction must invoke the guard after summary, stability and framed-shrink validation, synchronously before the first `compaction/summary` or surface-replacement append, contain synchronous listener re-entry and provide the same closing and flush semantics to every caller. A source-only wildcard export or a wrapper around the current `compactRegion` does not satisfy this requirement.
+1. **Historical probe, completed.** The disposable experiment extended [BasicCompactionEngine](../../deepseek-harness/packages/compaction/compaction-basic/src/index.ts) with `auto:false` and a validating `summarize` hook. It characterized public `compactRegion`; it did not admit a writer. Never invoke inherited pressure policy for selective work: that policy can call whole-surface pruning before choosing a range, and inherited `compactRegion` exposes no external pre-commit validation hook. Inherited `compactNow` selects its own range and uses a different path.
+2. **Future production admission, not active.** A dedicated engine requires all three public methods and a public, built transaction entry equivalent to `compactSurfaceRegion(..., options, signal)` with `options.preCommitGuard?: () => void`. The transaction must invoke the guard after summary, stability and framed-shrink validation, synchronously before the first `compaction/summary` or surface-replacement append, contain synchronous listener re-entry and provide the same closing and flush semantics to every caller. A source-only wildcard export or a wrapper around the current `compactRegion` does not satisfy this requirement.
 
    An alternative custom backend requires a host-documented, supported Session event and `surfaceOp` protocol with equivalent E03 cancellation and E10 fault/replay coverage. Do not infer that protocol from private implementation details or replace it with ad hoc `session.append` calls. The RC2 [regional helper](../../deepseek-harness/packages/compaction/compaction-basic/src/region.ts) is reference behavior only. No private imports or monkey patches. Until one of these two supported paths exists, N3 remains blocked even if the demo succeeds.
-3. **Preset scope.** The [standard preset](../../deepseek-harness/packages/bundle/sdk-preset/presets/standard.patch.yml) isolates compaction and toolResultPruner. Replace the engine inside one disposable preset. Verify resolution from the actual agent, command and hooks. Check for duplicate module instances and listeners, independent pruners, image offload and summary-error recovery. A top-level service or auto=false alone cannot prove exclusivity. Leave other presets untouched.
-4. **Activation failure.** Validate candidate composition before selecting the preset. If admission fails, retain the stock preset. If ownership is lost during execution, stop new actions, preserve readers and expose the reason. Never hot-swap writers or claim the stock overflow handler remains active after replacing it.
+3. **Future preset scope.** The [standard preset](../../deepseek-harness/packages/bundle/sdk-preset/presets/standard.patch.yml) isolates compaction and toolResultPruner. Any future candidate must replace the engine only inside one disposable preset and verify resolution from the actual agent, command and hooks. Check duplicate module instances and listeners, independent pruners, image offload and summary-error recovery. A top-level service or auto=false alone cannot prove exclusivity. Leave other presets untouched.
+4. **Future activation failure.** Validate candidate composition before selecting the preset. If admission fails, retain the stock preset. If ownership is lost during execution, stop new actions, preserve readers and expose the reason. Never hot-swap writers or claim the stock overflow handler remains active after replacing it.
 
 ## Work packages and interfaces
 
-Proposed files are relative to dsh-context. Keep the existing status and read contracts compatible.
+The table maps historical/read-only modules and future reference files; it is not a work queue. Only N0, N1, N2, and N5a have the source or characterization evidence recorded in the implementation register. N3, N4, and N5b remain non-executable under the future-capability register. Keep existing status and read contracts compatible.
 
 | Order | Deliverable | Interface and responsibility | Exit |
 | --- | --- | --- | --- |

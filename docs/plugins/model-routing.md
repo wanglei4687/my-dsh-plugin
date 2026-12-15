@@ -1,6 +1,6 @@
 # DSH model routing architecture and operations
 
-Related architecture guide · [Delegation and feedback](architecture.md#delegation-and-feedback) · [Desktop UI design](ui-design.md#model-routing)
+Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow) · [Desktop UI design](ui-design.md#model-routing)
 
 The lead agent calls `select_subagent_model` before creating a child. The selector returns a provider/model pair and a recommendation marker. DSH owns child creation. Ordinary conversation streams, auxiliary dispatch and delegation selection have separate controls. Memory and Observability are optional sibling plugins. Routing owns its SQLite database and its Desktop view.
 
@@ -104,9 +104,9 @@ The lead extracts routing intent only from the current owner's explicit delegati
 | "Use DeepSeek V4 Pro to independently review the changes." | `task: "review"`, `strictModel: "deepseek-pro"` | Stop without substitution |
 | "Use DeepSeek V4 Flash to implement tests and update documentation." | `task: "edit"` with `strictModel: "deepseek-flash"`, or separate child requests for tests and documentation bound to their own tasks | Stop the affected child without substitution |
 
-`deepseek-flash` and `deepseek-pro` are illustrative configured `modelAliases` entries targeting `deepseek-official/deepseek-flash` and `deepseek-official/deepseek-v4-pro`. The selector returns a recommended pair, a recommendation marker and `descriptionPrefix`; the host performs the actual child dispatch. The lead must use the returned provider and model unchanged and verify the child's configured and executed endpoint separately. Re-select for each child using the same work ID on related attempts. For a multi-model assignment bind each instruction to its own task; never inherit the writer's endpoint as a review requirement. On a host rejection, stop that dispatch.
+`deepseek-flash` and `deepseek-pro` are shipped aliases for `deepseek-official/deepseek-flash` and `deepseek-official/deepseek-v4-pro`. The selector returns a recommended pair, a recommendation marker and `descriptionPrefix`; the host performs the actual child dispatch. The lead must use the returned provider and model unchanged and verify the child's configured and executed endpoint separately. Re-select for each child using the same work ID on related attempts. For a multi-model assignment bind each instruction to its own task; never inherit the writer's endpoint as a review requirement. On a host rejection, stop that dispatch.
 
-Automatic selection (for example "Choose the best model") stays on the existing task policy and retains its no-route behavior. Requested task pins without `strictModel` persist `requestMode: "preferred"` and may use ordinary eligible fallback. An explicit `preferredModel` follows the soft-preference rules above. Optional cost and independent-review objectives remain future work tracked in the [routing workstream](../roadmap.md#explicit-model-selection).
+Automatic selection (for example "Choose the best model") stays on the existing task policy and retains its no-route behavior. Requested task pins without `strictModel` persist `requestMode: "preferred"` and may use ordinary eligible fallback. An explicit `preferredModel` follows the soft-preference rules above. ROUTE-STRICT-01 in the [roadmap](../roadmap.md#next-development-batch) addresses only discarded auxiliary selector calls; optional objectives and policy promotion require separate matched evidence.
 
 ## Child context budget
 
@@ -174,7 +174,7 @@ A `taskModel` entry (and a new-shape `editModels` entry) accepts either a legacy
 
 A legacy single pin behaves as a one-candidate `priority` with `eligible` fallback in V1, while V2 retains the existing pin exemption (tier/quality/rework) with strict/structured/budget/cooldown still enforced.
 
-Fallback is computed only after every candidate is exhausted. `none` returns null and never selects from outside the candidate keys. `eligible` runs the current engine over the remaining enabled pool **excluding the candidate keys**, so a rejected or disabled candidate cannot re-enter from the pool. `strictModel` filters both the candidates and the pool-out fallback in every engine and cannot be bypassed. A closed `fallback: none` strategy is never widened by an explicit strict target outside its candidate set: V1 and `v2-shadow` report `no-eligible-route`, and active V2 reports `v2-no-eligible-route`. Without any binding, the existing tier/Jev path is unchanged.
+Fallback is computed only after every candidate is exhausted. `none` ends automatic selection with a null route. `eligible` runs the current engine over the remaining enabled pool **excluding the candidate keys**, so a rejected or disabled candidate cannot re-enter from the pool. `strictModel` filters both the candidates and the pool-out fallback in every engine and cannot be bypassed. A closed `fallback: none` strategy is never widened by an explicit strict target outside its candidate set: V1 and `v2-shadow` report `no-eligible-route`, and active V2 reports `v2-no-eligible-route`. The V1 path evaluates an eligible `preferredModel` before task bindings, including closed ones. Host authorization and locality apply to every route. Without any binding, the existing tier/Jev path is unchanged.
 
 The persisted `selection.actualStrategy` records the method that was actually used to pick a candidate, not the configured fallback enum. In V1 both `priority` and `ranked` walk the candidate list in order, so the actual strategy is always `priority`; in V2 `priority` stays `priority`, `ranked` stays `ranked`, and a pool-out over the remaining enabled routes is `tier`. The `eligible`/`none` fallback setting is never reported as an actual strategy — when `fallback: none` exhausts its candidates, `actualStrategy` still records the strategy that was attempted (`priority` in V1, `priority` or `ranked` in V2) alongside `fallbackUsed: false` and a null route. `fallbackUsed` is `true` only when the candidates were exhausted and an eligible fallback (or a legacy pin pool-out) was attempted, even if that fallback then yields no route.
 
@@ -236,11 +236,30 @@ plugin decisions. Re-enabling it preserves historical records and replay. The
 host controls the main agent's model. The Routing UI exposes read-only policy
 details and records outcome feedback through its separate owner route.
 
-The shipped configuration includes priority candidates for `plan` and
-`design`, ranked candidates for `debug` and complex `edit`, and priority
-candidates for routine `edit`. `design` uses `fallback: none`. Under the
-shipped V2 shadow mode, V1 still selects in configured order. The V2 ranking
-is recorded separately for comparison.
+The shipped V2 shadow policy selects the first eligible endpoint in the
+configured order. `debug` and complex `edit` use ranked bindings for the
+shadow comparison. The table uses the aliases declared in the bundle.
+
+| Task | Candidate order in shadow mode | Fallback |
+| --- | --- | --- |
+| `plan`, `research` | `kimi-pro` → `gpt-sol` → `kimi-fast` | Eligible pool |
+| `design` | `claude-sonnet` → `gpt-sol` → `kimi-pro` | None |
+| Routine `edit` | `deepseek-flash` → `deepseek-pro` → `kimi-fast` | Eligible pool |
+| Complex `edit`, `debug`, `review` | `deepseek-pro` → `gpt-sol` → `claude-sonnet` | Eligible pool |
+| `verify` | `deepseek-flash` → `deepseek-pro` → `gpt-sol` | None |
+| `retrieval` | `deepseek-flash` → `kimi-fast` | None |
+| `format`, `chat` | `deepseek-flash` → `kimi-fast` | Eligible pool |
+| `summary` | `deepseek-flash` → `kimi-fast` → `kimi-pro` | Eligible pool |
+| `write` | `deepseek-flash` → `claude-sonnet` → `kimi-pro` | Eligible pool |
+| `analyze` | `kimi-pro` → `deepseek-pro` → `gpt-sol` | Eligible pool |
+| `vision` | `gpt-sol` → `claude-sonnet` → `kimi-pro` | Eligible pool |
+| `unknown` | `deepseek-pro` (legacy pin) | Eligible pool |
+
+For a high-risk review of DeepSeek Pro's work, use `task: "review"` and
+`strictModel: "gpt-sol"` when GPT Sol is authorized. For UI or long-form
+technical writing that needs Claude, use `task: "write"` and
+`strictModel: "claude-sonnet"`. Use `editScope: "complex"` explicitly for
+edits involving authorization, concurrency, transactions or storage.
 
 ## Compare endpoint health offline
 

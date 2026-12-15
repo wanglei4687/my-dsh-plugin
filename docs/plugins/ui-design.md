@@ -11,7 +11,7 @@ Use this guide to decide what belongs on each screen, what the owner can do ther
 | Why did the run stall? | [Observability](#observability) → Overview | Sessions for workload, Traces for one turn | Time range, filters, data coverage |
 | Why was this model selected? | Conversation → [Routing](#model-routing) | Decision detail, then Sessions for execution | Task, effective policy, decision time |
 
-Keep navigation usable with any one plugin installed. These paths describe manual navigation. Do not assume a shared database, automatic deep links or a fourth sidebar page. See [component ownership](architecture.md#ownership-and-storage).
+Keep navigation usable with any one plugin installed. These paths describe manual navigation. Do not assume a shared database, automatic deep links or a fourth sidebar page. See [component ownership](architecture.md#component-boundaries).
 
 **Example investigation.** An edit has a recommendation but no answer. Open the Routing decision and check whether the host requested a child. In Sessions, inspect that child's reported model and attempts if available. If the lead is under context pressure, inspect its own live estimate separately. Check Memory activity only for evidence of recall. Missing child telemetry leaves execution unconfirmed. A retrieved rule alone cannot explain a model choice.
 
@@ -59,7 +59,7 @@ Memory status, Routing decisions, Context and Observability Traces pass their ac
 
 **Acceptance.** Given a global `build.tool = npm` and a project override `build.tool = pnpm`, the two scopes do not create a conflict. For two active lineages sharing the key in one project, compare both without writing. Use [authorized tools](memory.md#review-expiry-and-conflicts) for changes and refresh afterward. A reused fact is insufficient evidence that a directive was pinned.
 
-**Continuity backend available.** The Memory frontend can list recent project checkpoints from the current lead session and fetch one workflow’s labels when a detail opens. Render counts, revision, update time and a revalidation notice. Keep empty, unavailable and denied states distinct, and clear old details on session or version changes. Project checkpoints can be shared across worktrees. Display them as historical progress until current source evidence is verified. The Continuity view remains a frontend deliverable. See the [HTTP contract](workflow-governance.md#read-project-continuity-in-desktop).
+**Continuity backend available.** The Memory frontend can list recent project checkpoints from the current lead session and fetch one workflow’s labels when a detail opens. Render counts, revision, update time and a revalidation notice. Keep empty, unavailable and denied states distinct, and clear old details on session or version changes. Project checkpoints can be shared across worktrees. Display them as historical progress until current source evidence is verified. No separate Continuity view is scheduled; MEM-DISCOVERY-01 adds agent-side discovery through the existing checkpoint tool. See the [HTTP contract](workflow-governance.md#read-project-continuity-in-desktop).
 
 ## Context
 

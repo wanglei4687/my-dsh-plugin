@@ -155,7 +155,7 @@ Refresh, retry, close and the remaining labels follow the same rule. Change both
 
 ## Future engine views
 
-The [native rollout](native-compression-engine.md#release-and-evidence) adds history and compression details in stages. Keep the current tab read-only. Future rows should show estimates, confirmed changes, durable recovery and verified delivery with distinct labels. An uncertain outcome disables repeat actions until reconciliation. A successful read increments paging counters only. Expansion requires a separate supported transaction. Future controls appear only after the manual Desktop gate and call the same host-authorized service path as direct tool requests; the UI itself cannot grant approval. No existing status response supplies that proof.
+N5a already supplies bounded read-only measurement history. Keep the tab read-only. Any future compression rows must distinguish estimates, confirmed changes, durable recovery and verified delivery; an uncertain outcome disables repeat actions until reconciliation. Expansion requires a separate supported transaction. Future controls remain conditional on the [future-capability register](future-capabilities.md) and the [native release evidence](native-compression-engine.md#release-and-evidence); the UI itself cannot grant approval. No existing status response supplies that proof.
 
 ## Acceptance plan
 

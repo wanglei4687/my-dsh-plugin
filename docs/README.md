@@ -1,57 +1,58 @@
 # DSH plugin handbook
 
-Use these guides for the local DSH plugins in this checkout. Start with the installed profile's effective settings. A bundle defines shipped defaults, and an already running Desktop process can still have an earlier build loaded.
+Use these guides for the six local DSH plugins in this checkout. Start with the installed profile's effective settings and the running DSH version. A bundle defines defaults, and an already running Desktop process can still have an earlier build loaded.
 
-## Design and progress
+## Authoritative documents
 
-Start with the [development roadmap](roadmap.md) for the next batch, dependencies and remaining Desktop checks.
+| Document | Owns | Use it for |
+| --- | --- | --- |
+| [Development roadmap](roadmap.md) | Sole executable backlog | Work IDs, dependencies, exclusive file ownership, model assignments, and acceptance criteria |
+| [Component architecture](plugins/architecture.md) | Current boundaries and capability evidence | Native Host reuse, plugin independence, duplication decisions, risks, and unsupported assumptions |
+| [Development and verification](development.md) | Contributor procedures | Task intake, source checks, SDK/package/Desktop evidence, delegation, release, and rollback |
+| [Implementation register](plugins/implementation.md) | Dated implementation and verification evidence | Current baseline plus immutable historical results; not a work queue |
+| [Future-capability register](plugins/future-capabilities.md) | Unavailable host contracts | N3–N5b custom write requirements and re-entry conditions; never an execution queue |
 
-Start with the [component architecture and collaboration guide](plugins/architecture.md) for ownership, service contracts and request flows. See the [RC2 progress and acceptance record](plugins/implementation.md). It tracks implementation, verification and open release decisions. Use the [four-plugin review and remediation plan](plugins/review-plan.md) for the seven fixes under verification, five implemented improvements and acceptance criteria. Each design below uses its own phase numbers.
-
-- [Desktop UI design](plugins/ui-design.md) maps the four plugins to screens, interaction states and acceptance scenarios.
-- [Tool call reliability](plugins/tool-call-reliability.md) covers the incident baseline, counting rules and prevention tests.
-- [Context conversation tab](plugins/context-ui.md) documents the read-only view of input budget, preview and recovery using the shared Desktop components.
-- [Native Compression Engine](plugins/native-compression-engine.md) defines RC2 transaction boundaries, failure cases and rollout gates.
-- [Long-session Context implementation plan](plugins/context-capability-plan.md) maps compression, search, recovery and cache accounting to rollout gates.
-- [Context redesign](plugins/context-redesign.md) covers recovery, selective replacement and evaluation criteria.
-- [Context read-only deliveries](plugins/context-read-only-deliveries.md) summarizes the N0 probes, N1 scoped planning and N2 search/recovery findings, verification and boundaries.
-
-For compression work, start with the [current and target architecture](plugins/architecture.md#native-compression-architecture). Use the [native work packages](plugins/native-compression-engine.md#work-packages-and-interfaces) for implementation, the [acceptance matrix](plugins/native-compression-engine.md#acceptance-matrix) for test oracles and the [progress register](plugins/implementation.md#native-engine-progress) for actual results. The shipped Context tab remains read-only.
-
-See the [reconciled work register](plugins/progress-alignment.md) for proposed-plan IDs, delivered overlap and remaining acceptance.
-
-## Status and evidence
-
-- **Current** or **Implemented** describes code in this checkout, not necessarily the bundle loaded by Desktop.
-- **Target**, **Proposed**, **Layout** and **Acceptance** describe a design or release gate. They do not describe shipped behavior or authorize executing every phase.
-- **Incident baseline**, **local run** and dated verification entries are historical observations, not current service-level objectives.
-- Keep source tests, isolated package checks, installed SDK probes and live Desktop observations separate. A green suite cannot establish which build a running profile loaded.
-
-The [RC2 register](plugins/implementation.md) owns integration-phase status and remaining gates. The [review plan](plugins/review-plan.md) preserves the original findings and a reverse-chronological run log. Operations guides own detailed behavior. When new evidence arrives, update the current summary and link the dated run instead of copying totals into several guides. Counts from overlapping scopes are not additive.
+Only the roadmap schedules work. Architecture records decisions, operations guides describe behavior, and the implementation register records what was observed. A design proposal or acceptance matrix does not establish that a capability exists.
 
 ## Current behavior
 
 | I want to… | Guide |
 | --- | --- |
-| Save a decision, pin a rule or search older evidence | [Memory](plugins/memory.md) |
-| Pick a child model or explain a blocked edit | [Model Routing](plugins/model-routing.md) |
-| Inspect latency, retries, costs and agent activity | [Observability](plugins/observability.md) |
-| Budget a long run or resume a checkpoint | [Workflow governance](plugins/workflow-governance.md) |
-| Check pressure, preview savings or recover an original | [Context operations](../dsh-context/README.md) |
-| Change events, correlation or trace readers | [Trace contract](trace-contract.md) |
-| Develop, test, diagnose a 404 or prepare a release | [Development and verification](development.md) |
+| Save a decision, pin a rule, search memory, or inspect checkpoints | [Memory](plugins/memory.md) |
+| Pick a child model or inspect selection versus execution | [Model Routing](plugins/model-routing.md) |
+| Inspect latency, retries, costs, and agent activity | [Observability](plugins/observability.md) |
+| Budget or resume a long development run | [Workflow governance](plugins/workflow-governance.md) |
+| Check Context pressure, preview savings, search, or recover an original | [Context operations](../dsh-context/README.md) and [read-only deliveries](plugins/context-read-only-deliveries.md) |
+| Understand trace identity, privacy, and pagination | [Trace contract](trace-contract.md) |
+| Review Desktop states and acceptance | [Desktop UI design](plugins/ui-design.md) and [Context conversation tab](plugins/context-ui.md) |
+| Use Airtable or provider account/catalog tools | [Airtable](../dsh-airtable/README.md) and [Model Provider](../dsh-model-provider/README.md) |
+| Develop, test, diagnose, or prepare a release | [Development and verification](development.md) |
+
+## Design and evidence references
+
+- [Native Compression Engine](plugins/native-compression-engine.md) owns the E01–E18 future acceptance matrix. It does not schedule a writer.
+- [Long-session Context design](plugins/context-capability-plan.md) and [Context redesign](plugins/context-redesign.md) record the current read-only design and its safety rationale.
+- [Four-plugin review](plugins/review-plan.md), [tool-call reliability](plugins/tool-call-reliability.md), and [RC1 pointer](plugins/rc1-implementation.md) preserve historical findings and verification logs.
+- [Progress reconciliation](plugins/progress-alignment.md) maps superseded proposal IDs to the canonical documents without creating another backlog.
+- The architecture consolidation, adaptive Memory, Observability improvement, unified UI, and native roadmap/delegation documents are retained as short historical records. Their accepted decisions have been merged into the authoritative documents above.
+
+## Evidence vocabulary
+
+- **Current** describes source behavior in this checkout, not necessarily the bundle loaded by Desktop.
+- **Source**, **isolated package**, **installed SDK**, and **live Desktop** are separate evidence layers.
+- **Historical** records a dated observation or superseded design; it is not a current target or remaining-work list.
+- **Future** names a missing host capability and its re-entry conditions. It is not permission to build mocks or adapters.
+- **Unknown** remains unknown when model identity, provider usage, price, delivery, persistence, or coverage is unavailable.
 
 ## First run
 
-1. Use the [repository setup guide](../README.md#plugin-management) to check the profile and plugin sources. Review each plugin's bundle before enabling it.
-2. In a disposable project, ask the agent to save a short project fact. Open **Memory** and look for the successful call. Start a fresh session in that repository and search for the fact.
-3. For delegated work, compare the recommendation in **Routing** with the child model reported in **Observability**. An empty route stops that dispatch.
-4. Open **Observability → Sessions** and select the lead. Review the retained workload and any missing coverage. Use **Traces** for individual runs when trace capture is enabled.
+1. Use the [repository setup guide](../README.md#plugin-management) to inspect plugin sources and bundle configuration before enabling anything.
+2. In a disposable project, save a short project fact and confirm it in a fresh session. Keep automatic writes off unless explicitly testing them.
+3. For delegated work, compare the Routing recommendation with the child endpoint reported in Observability. A null route stops dispatch.
+4. Inspect Context and Memory continuity through their existing read-only interfaces. Revalidate checkpoints against the current tree before resuming work.
 
 ## Data boundaries
 
-See [ownership and storage](plugins/architecture.md#ownership-and-storage) for the component diagram and [optional service contracts](plugins/architecture.md#optional-service-contracts) for data exchanged between plugins.
+Memory, Routing, and Observability each own their SQLite database. Context reads the Host session log and keeps only derived state; DSH remains the transcript authority. Do not join another plugin's tables or make telemetry a functional dependency.
 
-Memory, Routing and Observability each own their database. Context reads the host session log. Memory and Routing remain usable without Observability. Local storage does not prevent a remote model from receiving recalled text. Keep private material out of tool summaries, diagnostics and remote prompts.
-
-Other plugins have their own documentation in [Airtable](../dsh-airtable/README.md) and [Model Provider](../dsh-model-provider/README.md). See the [repository overview](../README.md) for the local Context package and other integrations.
+Native prompt sections, agent injection, tools, subagents, session persistence/query, and Desktop slots are Host extension points. They are not automatically available through the out-of-process SDK. Memory and embeddings do not become local-only merely because storage is local: recalled text, queries, and embeddings can still reach a remote endpoint. Keep private material out of tool summaries, diagnostics, and unauthorized prompts.

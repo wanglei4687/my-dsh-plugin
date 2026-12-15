@@ -1,6 +1,6 @@
 # DSH Memory architecture
 
-Related architecture guide · [Request assembly and recall](architecture.md#request-assembly-and-recall) · [Desktop UI design](ui-design.md#memory)
+Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow) · [Desktop UI design](ui-design.md#memory)
 
 Use Memory for stable preferences, decisions and diagnostic experience across sessions. Keep repository-wide procedures in AGENTS.md and the project skill. Use [workflow checkpoints](workflow-governance.md#resume-a-task) for task progress.
 

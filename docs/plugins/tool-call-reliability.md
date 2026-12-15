@@ -4,7 +4,7 @@
 
 See the [implementation record](implementation.md) for current results. Failure classification and the Reliability card are available. The [RC2 smoke check](../../dsh-observability/test/desktop-smoke.mjs) reconciles two synthetic results across Overview, Timeline and plugin Trace. A matched production comparison and the remaining prevention scenarios below are still open.
 
-Use the [progress table](implementation.md#progress-at-a-glance) to distinguish implemented diagnostics from the acceptance targets below. The next compression test needs the active tool owner. Keep automatic retries, profile changes and history mutation out of the first release. The observed failures justify better diagnostics. They do not establish that Context caused a failed call or that a different model would have prevented it.
+Use the [current baseline](implementation.md#current-baseline) to distinguish implemented diagnostics from the acceptance targets below. The next compression test needs the active tool owner. Keep automatic retries, profile changes and history mutation out of the first release. The observed failures justify better diagnostics. They do not establish that Context caused a failed call or that a different model would have prevented it.
 
 ## Evidence and counting rules
 

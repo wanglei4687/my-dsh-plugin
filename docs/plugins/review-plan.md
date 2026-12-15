@@ -1,6 +1,6 @@
 # Four-plugin review and remediation plan
 
-Related architecture guide · [Component boundaries and integration checks](architecture.md#planned-changes)
+Related architecture guide · [Duplication and implementation-gap decisions](architecture.md#duplication-and-implementation-gap-decisions)
 
 **14 December 2026 · DSH 0.3.0-rc.2 · 7 source fixes and 5 implemented follow-ups**
 
@@ -125,7 +125,7 @@ The review found that keyed facts had no dedicated read path and an invalid rule
 
 ## Verification and handoff
 
-The entries below form a reverse-chronological historical run log. Their scopes overlap and their checkout states differ; do not sum the counts or treat one repository total as complete six-package coverage. Preserve each dated observation, including suite counts that later increased, and update the [current RC2 summary](implementation.md#progress-at-a-glance) separately. New same-day entries on the same commit must distinguish dirty-tree states by time, diff identifier or an explicit earlier/later relationship.
+The entries below form a reverse-chronological historical run log. Their scopes overlap and their checkout states differ; do not sum the counts or treat one repository total as complete six-package coverage. Preserve each dated observation, including suite counts that later increased, and update the [current RC2 summary](implementation.md#current-baseline) separately. New same-day entries on the same commit must distinguish dirty-tree states by time, diff identifier or an explicit earlier/later relationship.
 
 **Expanded six-plugin baseline · later on 14 December 2026.** Dirty checkout c59befb, Node 26.15.0, Desktop 0.3.0-rc.2. This later run is the [current aggregate baseline](implementation.md#six-plugin-verification-baseline), recorded after the earlier [Context-tab milestone](implementation.md#context-conversation-tab). The expanded release command passed 518 source tests with no skips and 468 isolated tests across six packages. Isolation excluded the Context V2 envelope case and skipped the Observability lifecycle case; both passed in the repository. The profile check accepted all six bundles. Installed validators covered ten output schemas, thirteen routes and five owner/guest probes. Context SDK and reopen, Memory approval and Observability smoke passed with synthetic data. The native pruner negative control still changed protected results. This run supplied no N0 transaction results or live Desktop acceptance.
 

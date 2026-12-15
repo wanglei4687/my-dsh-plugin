@@ -1,202 +1,88 @@
 # Component architecture and collaboration
 
-**14 December 2026 · DSH 0.3.0-rc.2 checkout.** DSH owns session history, request assembly and child execution. Memory owns durable knowledge, Context estimates what fits in one request, Routing recommends an eligible endpoint, and Observability reports what happened. The lead agent decides whether to search, delegate, retry or checkpoint. Each plugin can run without the other three.
+**15 December 2026 · installed runtime and local reference: DSH 0.3.0-rc.2**
 
-The ownership and request diagrams describe the checkout. The [native engine section](#native-compression-architecture) describes the target. See [integration checks](#planned-changes) for existing safeguards. The [RC2 register](implementation.md) tracks host verification.
+DSH owns the durable session log, model requests, tools, child execution, stock compaction, and Desktop composition. The six local plugins remain independently usable. Memory owns durable knowledge and checkpoints; Context owns session estimates and scoped recovery; Routing owns recommendations and feedback; Observability owns metadata projections; Model Provider and Airtable own their connector registrations. No central runtime, shared database, mandatory sibling, or second transcript is introduced.
 
-## Ownership and storage
+The [roadmap](../roadmap.md) schedules only supported work. The [future-capability register](future-capabilities.md) records unavailable custom-write contracts. The [implementation register](implementation.md#current-baseline) separates source, package, installed SDK, and live Desktop evidence.
 
-Arrows show the host entry points and the state each component uses. Optional calls between plugins appear in the next section.
+## Capability evidence ledger
 
-```mermaid
-flowchart TD
-  H["DSH host and lead agent"] -->|"Prompt slots and tools"| M["Memory"]
-  H -->|"Pre-step and status tools"| C["Context"]
-  H -->|"Selection and stream hooks"| R["Model Routing"]
-  H -->|"Session and tool events"| O["Observability"]
-  M --> MS["Memory SQLite"]
-  C --> CS["Session snapshots and host log"]
-  R --> RS["Routing SQLite"]
-  O --> OS["Writer queue and Observability SQLite"]
-```
+Evidence came from targeted review of the installed RC2 Inspect contracts and matching local RC2 source. **Host** means a public in-process Cordis `ctx.*` extension point. It does not mean that the out-of-process SDK exposes the same operation. Source line ranges identify the reviewed contract or implementation; internal source is not promoted to a supported API merely because it exists.
 
-| Component | Internal path | Boundary |
-| --- | --- | --- |
-| [Memory](memory.md) | [Tools and prompt integration](../../dsh-memory/index.js) resolve project identity and policy. The [store](../../dsh-memory/storage-sqlite.js) maintains records, evidence, embeddings, full-text search and history. [Checkpoints](../../dsh-memory/checkpoints.js) use a separate table. | Global and project records have distinct visibility. A checkpoint is retrieved by project and workflow name, outside semantic search. |
-| [Context](context-redesign.md) | The [pre-step listener](../../dsh-context/index.js) measures the session and pending input with the host meter. The [planner](../../dsh-context/planner.js) examines visible evidence for a read-only preview. | Estimates live in session-scoped memory. DSH retains originals. Only an independent host operation can prune the surface. Context has no independent transcript database. |
-| [Model Routing](model-routing.md) | [Selection](../../dsh-model-routing/index.js) resolves eligible routes. [Policy](../../dsh-model-routing/policy.js) and [V2 scoring](../../dsh-model-routing/intelligent-routing.js) apply configuration. The [event store](../../dsh-model-routing/routing-store.js) supplies facts for [offline replay](../../dsh-model-routing/replay.js). | Recommendation, observed child execution, turn completion and owner verdict are distinct events. Only DSH can start the child. |
-| [Observability](observability.md) | [Session capture](../../dsh-observability/capture.js) and [trace capture](../../dsh-observability/capture-trace.js) feed a [writer](../../dsh-observability/writer.js) and [projections](../../dsh-observability/database.js). [Execution](../../dsh-observability/execution.js) produces workflow advice. | Timeline and Workflow Trace have separate coverage. Missing events, unknown prices and incomplete usage remain visible as uncertainty. Keep costs separate by currency. |
+| ID | Source path and symbol / range | Observed behavior | Public SDK availability | Plugin impact and recommended action | Confidence and unresolved questions |
+| --- | --- | --- | --- | --- | --- |
+| **HS-01** | `compaction/compaction-basic/src/region.ts`, `compactSurfaceRegion` 222–240; `commitCompactionBody` 476–528 | Summary validation is followed synchronously by summary and replacement appends. No public caller guard runs between them; `compaction/summary-error` handles summary failure instead. | Public Host `ctx.compaction`; no equivalent out-of-process SDK method and no public pre-commit guard. | Keep custom N3–N5b writers in [future capabilities](future-capabilities.md). Do not intercept `session.append` or build a mock writer. | High. A future host transaction API could invalidate this finding. |
+| **HS-02** | `compaction/compaction-basic/src/index.ts`, `compactRegion` 412–427 and `compactNow` 437–489; `region.ts` 254–260 | Manual compaction injects `ctx.sessions.flush`; regional/automatic compaction does not. Closed events alone are not a durability receipt. | Public Host flush and SessionData barriers; no equivalent SDK protocol method. | Reuse persistence/flush evidence where available. Require separate durable replay and next-input evidence for any future writer. | High. Flush-fault behavior remains unexercised without a supported fault seam. |
+| **HS-03** | `compaction/compaction-basic/src/region.ts`, cancellation checks 222–240 and 262 | The final signal checks are manual-only; the automatic region can commit after a late abort. | Internal behavior behind public Host `compactRegion`. | Stock behavior is documented, not wrapped as a safe custom writer. N3/N5b require cancellation-authoritative admission. | High, also reproduced by the disposable N0 probe. |
+| **HS-04** | `session-query/session-query/src/index.ts` 172–366; package README limitations 162–166 | Native exact reads, full-text search, surface reads, and replacement traces exist. Search requires the SQLite provider. The service has no caller authorization; exact reads can replay whole logs. | Public Host `ctx.sessionQuery`; not the SDK `session/query` conversation method. | CTX-QUERY-01 reuses native reads while retaining Context scope/owner checks and any missing nested-lineage behavior. | High. Equivalence must be proven per operation before deleting custom code. |
+| **HS-05** | `llm/token-meter/src/index.ts`, `measure` 150–195 and `contextPressure` 121–127 | Native deterministic request/surface measurement uses durable events and prior matching usage when available. | Public Host `ctx.tokenMeter`; no out-of-process equivalent. | Keep Context and Memory on the native meter. Report estimates separately from provider billing and CJK/JSON uncertainty. | High. Provider serialization and current-request usage can differ. |
+| **HS-07** | `core/session-data/src/data.ts` 524–594; `core/session-store/src/index.ts`, `flush` 757 | Native create/open/fork/read/replay/flush owns durable sessions; compaction shadows rather than deletes original events. | Public Host `ctx.sessionData` and `ctx.sessions`. | Do not add another transcript or persistence store. Context keeps only derived scoped metadata. | High. Actual next-request delivery remains a separate observation. |
+| **HE-01** | Installed Host Inspect `tools`; `tools/pre-execute`, `tools/execute`, `tools/post-execute`, `tools/result` | Native registration, restriction, guards, guarded execution, transformation, and final outcomes already exist. | Public Host `ctx.tools` and typed events. | Plugins register native tools and consume native outcomes; no custom tool registry or executor is needed. | High from installed runtime inspection. |
+| **HE-02** | Installed Host Inspect `subagents` and `subagentModelSelection` | Host starts children, authorizes allowed routes, binds selected models, and records child lifecycle/catalog evidence. | Public Host `ctx.subagents` and `ctx.subagentModelSelection`. | Routing remains an advisory policy layer. Recommendation, dispatch request, child configuration, assistant-message execution, and verdict stay distinct. | High. A selector recommendation never proves execution. |
+| **HE-03** | Installed `dsh-doc` `practices.md` 18–19, 29; Host `systemPrompt` | `systemPrompt.section/context` adds prompt content; `agent.inject()` logs per-agent input for a later admitted request and does not wake it. | Public Host prompt service and scoped Agent methods. | Memory uses these native paths. No bespoke prompt pipe or unlogged prompt mutation. | High. Actual use of recalled text still requires separate evidence. |
+| **HE-04** | Installed Host catalog; `dsh-doc` `practices.md` 7, 21, 26 | There is no native cross-conversation typed Memory service. Session projections derive per-session state; generic storage services do not supply scoped hybrid memory. | Public generic storage/projection services, but no native Memory API. | Keep Memory's existing SQLite/FTS5/sqlite-vec store and native prompt injection. Do not force a storage migration or use per-session projections as a cross-session knowledge store. | High. No measured need justifies replacing the current store. |
+| **HE-05** | Installed Host Inspect `session/event`, `agent/assistant-stream`, `tools/result`, `llm/stream`, `sessionTelemetry` | DSH already emits durable and live execution/usage events. The custom Observability database is a consumer, not a replacement event source. | Public Host events and telemetry services. | Continue bounded capture from native events. Do not re-instrument execution or launch a broad normalization rewrite without a reproduced mismatch. | High. Native coverage can still be delayed or incomplete. |
+| **HE-06** | Installed Host Inspect `llm` | Adapter registration, model metadata, prepared calls, and streaming already exist. | Public Host `ctx.llm`; provider adapters are configured by the profile. | Model Provider remains a read-only native-tool connector; Routing uses host model evidence rather than a custom call layer. | High. Provider catalog membership is not host authorization. |
+| **HE-07** | Installed Host Inspect `agents`; `agent/created`, `agent/disposed`, `agent/pre-step`, `agent/request-error`, and `agent/turn-stopping` | Native Agent creation, scoped registration, admission, failure, and disposal hooks define the live lifecycle around the durable Session log. | Public Host `ctx.agents` and scoped `agent.ctx` effects. | Register per-agent behavior through the documented effect/disposer pattern. No custom Agent lifecycle or parallel session registry is needed. | High. Live hook evidence and durable replay remain separate evidence layers. |
+| **HE-08** | Installed `dsh-doc` `practices.md` 34–38 and `ui-plugin.md` | Desktop extensions use React slot registrations, theme tokens, locale services, and selector-driven session data. | Public Client `ctx.slots`, theme, and locale contracts. | Keep shared UI behavior in the canonical kit and all four embedded copies synchronized. Do not add iframe/HTML dashboard infrastructure. | High. Source tests do not prove rendered Desktop behavior. |
+| **PX-01–04** | `dsh-model-provider/index.js` 14–23; `tools.js` 441–455; `dsh-airtable/index.js` 72–155 | Model Provider registers 12 read-only native tools; Airtable has one configured MCP owner and a narrow structured-result compatibility projection. | Public Host tools, credentials, MCP manager/account, and prompt services. | No connector feature work is justified. ACC-CONN-01 verifies configured ownership, credentials, anonymous catalog behavior, and redaction. | High from source and synthetic tests; live account/Desktop behavior remains open. |
 
-Each database has one owning plugin. Exchange bounded values through host services. Avoid cross-database joins, shared write transactions and direct access to another plugin's tables. Owner-only views can expose more detail than agent-facing summaries. Keep prompts, memory content, tool arguments, credentials and recovery text out of trace attributes. Local persistence alone cannot keep a model request or embedding request local.
+Paths in the first six rows are relative to `deepseek-harness/packages/`. Installed runtime and checkout both report RC2; no version divergence was detected. Runtime Inspect evidence establishes mounted public contracts, while source evidence establishes behavior and limitations.
 
-## Optional service contracts
+## Component boundaries
 
-The first column names the caller. The provider owns the returned data. See the [Observability registrations](../../dsh-observability/index.js) and [trace contract](../trace-contract.md) for validation, identity and retention.
+| Component | Owns | Must not own | Collaboration and fallback |
+| --- | --- | --- | --- |
+| **DSH Host** | Session events, visible model history, request assembly, persistence, stock compaction, tools, model adapters, child execution, and Client composition | Plugin-specific memory policy, recommendation scores, or connector business rules | Native services are the first choice. Internal helpers are not public contracts. |
+| **Memory** | Scoped durable records, FTS5/vector retrieval, embedding identity, pins, approvals, and workflow checkpoints | Session transcripts, Host prompt assembly, or another plugin's tables | Uses native prompt sections/injection and optional Context budgets. Automatic writes remain opt-in; missing Context preserves ordinary bounded recall. |
+| **Context** | Session estimates, one read-only preview planner, scoped search/read/recovery, and derived measurement history | A second transcript, independent model calls, or unguarded writes | Uses native tokenMeter and sessionQuery. Stock compaction remains Host-owned. Memory pin counts and telemetry are optional. |
+| **Model Routing** | Eligibility policy, strict/preferred recommendations, replay, execution/verdict evidence, and its SQLite store | Child creation, actual model binding, or provider retries | Uses native allowed routes and child evidence. A null route stops dispatch; missing telemetry never authorizes a fallback. |
+| **Observability** | Redacted metadata capture, independent SQLite projections, bounded queries, and advisory workflow signals | Authoritative execution state, raw prompts/arguments, or automatic control | Consumes native events and optional Context/Routing/Memory metadata. Unknown usage, prices, currencies, and coverage stay explicit. |
+| **Model Provider** | Read-only OpenRouter, DeepSeek, and Kimi native tools and credential selection | An OpenRouter MCP namespace, OAuth account, or model-call adapter | Uses native tools and credentials. Public catalog calls are anonymous; synthetic authenticated evidence is separate from live access. |
+| **Airtable** | One configured Airtable MCP registration, optional account guidance, and structured-result compatibility | A second owner for a host-configured namespace | Uses native MCP manager/account services and preserves downstream tool decisions. |
 
-| Caller | Provider and operation | Use and fallback |
-| --- | --- | --- |
-| Context | Memory `memoryPinStats.inspect(session)` | Display included and omitted counts from the last rendered block. A missing or mismatched session yields no counts. No rule text crosses this interface. |
-| Memory | Context `context.inspect(session)`, `context.recallWindow(session)` | With adaptive recall enabled, use the pressure band and a one-use claim. Older providers may expose `recallBudget(session)`. Missing estimates retain the ordinary result cap. A valid zero allowance suppresses automatic results. |
-| Routing | Context `context.inspect(session)` | High pressure adds a concise-handoff hint. Missing pressure leaves the child budget unchanged. |
-| Observability | Context `context.inspect(session, {accounting:true})` | An unfiltered live session view may show validated counts, mode, action, preview totals and optional aggregate recovery estimates. Missing or stale data leaves historical telemetry usable. Candidate IDs stay out of the summary. |
-| Routing | Observability `observabilityHealth.snapshot({provider, model, windowMinutes: 60})` | Only the explicit `v2-shadow` engine consults this service. Skip pools over 12 candidates. Allow 40 ms for the batch. Accept complete samples of 10–1,000 with valid failure counts. Replace local reliability for comparison only, retaining local counts for replay. |
-| Routing | Observability `workflowExecution.inspect(sid)` | Attach aggregate usage advice after selection. On error or a 150 ms timeout, omit the advice. Advice cannot authorize an endpoint. |
-| Memory, Routing, Context | Observability `workflowTrace.ingest(event)` | Optional one-way metadata. Memory and Routing publish V1 events. Context publishes V2 `context.selected` with `verified: false`. With tracing disabled the service is absent. Core operations continue. |
+Each plugin owns its schema and migration lifecycle. Exchange bounded values through public services; do not share write transactions or query another plugin's private tables. Owner-only views may expose more detail than agent-facing summaries. Optional service failures degrade to the local behavior and cannot widen scope.
 
-Every new or changed service contract must specify its schema version, session/project identity, input and output bounds, synchronous or asynchronous deadline, cancellation and stale-response rules, fallback and payload allowlist. An optional integration cannot grant owner authorization, widen project scope or turn a recommendation into an execution. Review producer and consumer together with missing, disabled, slow and throwing siblings, late responses and privacy canaries. A reader accepting a version does not prove that every producer emits it.
+## Request and continuity flow
 
-The apparent two-way dependencies do not require recursive calls. Context reads cached pin counts when reporting status. Memory consumes a previously measured snapshot. Routing reads earlier observations and emits a decision independently. No producer waits for its own event to become queryable.
+1. DSH assembles the request from durable session events and registered prompt/tool providers. Memory contributes bounded pins through native prompt contracts; other memories require a search.
+2. Context measures the current session through tokenMeter and retains only derived snapshots. Automatic Memory search can consume a previously measured allowance; it cannot retroactively budget text already assembled.
+3. Routing resolves an eligible recommendation against host authorization, locality, capabilities, and budget. DSH alone starts and configures the child. The assistant-message source supplies execution evidence; owner verdict is separate.
+4. Observability consumes native durable/live events and optional metadata. Missing or delayed telemetry leaves Memory, Context, Routing, and the connectors usable.
+5. A workflow checkpoint stores compact project progress in Memory. A fresh session discovers it through MEM-DISCOVERY-01, reads the current revision, and revalidates source/tests before continuing. A checkpoint is not proof of task completion.
 
-## Request assembly and recall
-
-```mermaid
-sequenceDiagram
-  participant H as DSH
-  participant M as Memory
-  participant C as Context
-  participant O as Observability
-  H->>M: Render requested pin slot for this project
-  M-->>H: Return bounded directives and cache counts
-  H->>C: Admit step with route and pending input
-  C->>C: Measure input and reserve output
-  opt Trace enabled
-    C-->>O: Publish unverified input estimate
-  end
-  opt Automatic search with adaptive recall
-    H->>M: Search within visible scope
-    M->>C: Read pressure and request allowance
-    alt Critical pressure or zero allowance
-      M-->>H: Return truncated empty result
-    else Positive metered allowance
-      M->>M: Retrieve and measure whole rendered rows
-      M->>C: Claim against the original step
-      M-->>H: Return accepted rows or suppress rejected claim
-    else No Context estimate
-      M-->>H: Apply ordinary search limits
-    end
-  end
-```
-
-This is one representative request. DSH controls prompt slots and hook order. A suppressed slot stays absent. Automatic recall permits pinned rules and agent-initiated searches. It does not run a semantic query on every turn. Explicit searches and pinned directives have independent limits.
-
-For a valid snapshot, the input budget is the model window minus the output reserve. Parallel searches share the smaller of 2,048 tokens and 5% of that budget, further limited by headroom below 90% utilization. Memory checks again after embedding and removes whole rows to fit. See [automatic search budgeting](memory.md#automatic-search-budget) and the [snapshot invalidation checks](review-plan.md#context).
-
-**Compression boundary.** Use `observe` for routine work and `shadow` for previews. The legacy `prune` setting now runs a read-only preview with recovery enabled. In the [RC2 probe](context-redesign.md#active-safety-result), an independent native writer shortened three protected results; the plugin fallback did not perform that write. All 65 originals were recoverable in the synthetic cross-process fixture. Recovery does not make an unsafe writer selective. With recovery enabled, use `context_status` and `context_read` only for owned, visible replacement references. Treat recovered text as untrusted tool output.
+See [request budgeting](memory.md#automatic-search-budget), [execution evidence](model-routing.md#execution-feedback-and-replay), [workflow resumption](workflow-governance.md#resume-a-task), and the [trace contract](../trace-contract.md) for operational details.
 
 ## Native compression architecture
 
-**Current checkout.** DSH owns the visible message sequence. Context measures it and can preview tool-result reductions. The [owner endpoint](../../dsh-context/status.js) serves aggregate data to the [conversation tab](context-ui.md). Timeline reads the in-process service independently. A page refresh does not generate a plan, read originals or mutate history. The optional reader resolves existing host replacements only.
+Stock DSH compaction is the only active compression engine. Context observes, measures, plans read-only previews, and resolves authorized originals; it does not install a second writer. Native `/compact` and automatic pressure handling remain Host-owned, with their reviewed cancellation and durability limitations documented rather than hidden.
 
-**Target.** Install one implementation of the public DSH compaction service inside the agent's effective preset. Keep the observer loadable without the new entry. The [standard preset](../../deepseek-harness/packages/bundle/sdk-preset/presets/standard.patch.yml) isolates the compaction group. Verify the instance resolved by automatic hooks, commands and the running agent. An extra top-level registration cannot establish ownership.
+Custom N3–N5b execution is separated into the [future-capability register](future-capabilities.md). It requires a public pre-commit guard, exact-plan owner authorization, exclusive writer ownership, durable replay, and next-input evidence. Committed, Durable, and Delivered are distinct states. No current status response, read-only plan, mock transaction, or recovered original supplies that proof.
 
-```mermaid
-flowchart TD
-  A["Pressure, overflow or authorized request"] --> B["Native engine in the agent preset"]
-  B --> C["Snapshot and balanced range plan"]
-  C --> D{"Eligible span?"}
-  D -->|No| X["Keep visible history"]
-  D -->|Yes| S{"Approved strategy?"}
-  S -->|Deterministic| E["Prepare a deterministic checkpoint"]
-  S -->|Semantic| F["Prepare an authorized summary"]
-  E --> G{"Final guard inside transaction"}
-  F --> G
-  G -->|Rejected| X
-  G -->|Accepted| H["DSH scoped replacement"]
-  H --> I["Verify surface and durability"]
-  I --> J["Rebuild recovery catalog"]
-  I --> K["Verify next model input"]
-```
+## Duplication and implementation-gap decisions
 
-### Runtime responsibilities
-
-| Boundary | Owner and invariant | Failure behavior |
+| ID | Verified finding | Decision and work item |
 | --- | --- | --- |
-| Admission | The effective preset selects one engine. The ordinary observer never installs a writer. | Reject ambiguous composition before activation. Loss of ownership stops new writes. Never switch engines mid-session. |
-| Planning | Context binds the plan to the session lineage, workspace, route, limits, policy, principal, approval, `contentGeneration`, `session.seq` and ordered visible nodes. A tool may propose work at the next safe boundary. | Reject stale or unauthorized claims through both tool and service paths. Preserve all protected groups and queued user input. |
-| Preparation | The first candidate uses local deterministic extraction. Semantic mode requires a separately authorized route. | A missing route cannot trigger a fallback model. A preview never calls a summarizer. |
-| Commit | A supported public host transaction validates cancellation, owner authority, unchanged sources, pairing and framed gain synchronously before the irreversible write. | Pre-commit rejection keeps originals visible. An uncertain result blocks further actions until reconciled. No ad hoc log append substitutes for the missing transaction capability. |
-| Recovery | DSH retains authoritative events. Context rebuilds a scoped reference catalog. Memory owns separate project checkpoints. | Missing, redacted or foreign evidence stays unavailable. A page read cannot prove expansion into the next request. |
-| Evidence | Context verifies actual scope and gain. A closed append sequence is only `Committed`; a store flush or durable replay is required for `Durable`. Observability receives bounded metadata. The UI distinguishes estimates, commits, persistence and delivery. | Missing telemetry leaves work usable. No inference of success from silence or from an automatic `compactRegion` return without durability evidence. |
+| **PC-01** | `dsh-context/index.js:1–5,240–245` imports the legacy planner, while `engine/plan.js:179` supplies a separate library-only policy. | Keep exactly one runtime planner through **CTX-PLAN-01**. Do not add a third plan tool or a native-write adapter. |
+| **PC-02** | `engine/search.js:236–456` and `engine/catalog.js` reimplement reads/search/lineage already partly covered by native sessionQuery. | Migrate covered operations through **CTX-QUERY-01**; retain only proven Context-specific authorization and lineage gaps. |
+| **PR-03** | `dsh-model-routing/index.js:525–556` can run Jev/semantic work before strict enforcement discards its influence. | Remove discarded model calls through **ROUTE-STRICT-01**, preserving deterministic comparisons and replay evidence. |
+| **PM-04** | `dsh-memory/checkpoints.js:22–81` requires a known slug and has no list action; the owner HTTP list already exists. | Add bounded agent-side discovery through **MEM-DISCOVERY-01** rather than automatic bootstrap injection. |
+| **PM-03** | `dsh-memory/index.js:425–446,1556–1591,2236–2243` can omit global pins without cwd and hide scope fallback. | Correct and test continuity through **MEM-SCOPE-01** without changing the existing Git-common-directory identity rule. |
+| **PO-02** | `dsh-observability/execution.js:31–46,123–127` omits `decisionCost` from workflow budget totals while other views aggregate it. | Resolve possible model-span overlap and close accounting through **OBS-COST-01**; preserve unknown and non-USD values. |
+| **PR-01/02** | `routing-store.js:413–427` bounds prior-work lookup to 64 recommendations and does not check terminal child state. | Record as a reliability risk, not a new subsystem. Reproduce user impact before changing the advisory path; native child catalogs are available. |
+| **PO-01** | Session and Trace capture use different projections and status vocabularies over native events. | Keep their contracts independent unless matched evidence proves a defect. Do not schedule a wholesale shared-state-machine rewrite. |
+| **PR-05** | Routing and Observability each contain a small `readTitleSnapshots` adapter. | Retain independent small adapters; a new shared package would cost more than the duplication. |
+| **PM-05/06** | Memory results omit some provenance, and configured remote embeddings can receive content/query text. | Keep these limitations visible. Address provenance only with a concrete follow-up workflow; require an explicit owner policy before changing remote-embedding behavior. |
 
-### Transaction and recovery
+## Architectural risks and unsupported assumptions
 
-```mermaid
-stateDiagram-v2
-  [*] --> Planned
-  Planned --> Prepared
-  Planned --> Rejected
-  Prepared --> Rejected
-  Prepared --> Committed
-  Prepared --> Uncertain
-  Committed --> Durable: Flush or durable replay
-  Committed --> Uncertain
-  Uncertain --> Durable: Replay confirms commit
-  Uncertain --> Absent: Replay proves no replacement
-  Durable --> Delivered: Confirm next request
-  Absent --> [*]
-  Rejected --> [*]
-  Delivered --> [*]
-```
+- **Authorization:** sessionQuery is trusted infrastructure, not a caller-authorization boundary. Context and Memory must resolve and recheck their own scope. Native `/compact` authorization does not authorize a custom plugin plan.
+- **Persistence:** Committed, Durable, and Delivered are different observations. A closed event sequence, flush response, or recovered original answers only part of that chain.
+- **Token and cost accounting:** tokenMeter is an estimate, provider usage may be absent, and auxiliary/model spans can overlap. Never convert unknown currencies or infer savings from a preview.
+- **Memory scope:** Git worktrees intentionally share existing project checkpoint identity. Nested non-Git directories and cwd-less sessions require explicit behavior, not a silent global project assumption.
+- **Data egress:** local SQLite does not make embeddings, recall, subagents, or model prompts local. Recalled text and recovered originals are untrusted data and require recipient authorization.
+- **Evidence:** profile composition, schema validation, source tests, isolated packages, installed SDK checks, and live Desktop observations are not interchangeable. The running profile may not have loaded this checkout.
+- **Abstraction:** generic storage, session projections, event buses, outboxes, and shared operation contexts are not goals. Add one only for a current caller with a measurable need.
 
-A durable checkpoint can remain undelivered when the model request never runs. RC2 automatic regional compaction does not flush before returning, so the candidate must obtain persistence-owner confirmation before labeling that result durable. If replay cannot decide, stay uncertain and retain authorized reads. A new attempt after a proven absence requires a fresh plan. A post-commit cancellation must not cause a second replacement. See the [transaction specification](native-compression-engine.md#commit-cancellation-and-restart) and [RC2 blocker](implementation.md#native-engine-progress).
-
-The deployment path has no proxy, global request rewrite or separate transcript store. The [offline comparator](context-capability-plan.md#architecture-decision) runs in its own process and profile. Keep all proposed action tools disabled until their [release gates](native-compression-engine.md#release-and-evidence) pass.
-
-## Delegation and feedback
-
-```mermaid
-sequenceDiagram
-  participant A as Lead agent
-  participant R as Routing
-  participant O as Observability
-  participant H as DSH
-  A->>R: Select model with requirements and workId
-  R->>H: Resolve available models and applicable authorization
-  opt V2 shadow health lookup
-    R->>O: Request recent endpoint counts
-    O-->>R: Return bounded observations if available
-  end
-  R-->>A: Return route or rejection and optional advice
-  alt No eligible route
-    A->>A: Stop this dispatch and inspect constraints
-  else Eligible route
-    A->>H: Request child with exact endpoint and descriptionPrefix
-    alt Host rejects dispatch
-      H-->>A: Report rejection and stop
-    else Child runs
-      H-->>R: Report actual source and turn outcome
-      H-->>O: Emit session and child events
-      H-->>A: Return child result for review
-    end
-  end
-```
-
-1. The lead supplies task, features, locality and total tokens. If it provides a handoff breakdown, Routing uses the larger of the requested total and the sum of system, tools, task, evidence, images and output. Parent pressure cannot reduce the child's required capacity.
-2. With host authorization enabled, missing permissions yield an empty allowlist. In explicitly configured single-point mode, configured routes supply that list. Disabled endpoints, locality, strict bindings and eligibility still apply. A host rejection ends the dispatch.
-3. In `v2-shadow`, the lead receives the V1 recommendation. The V2 comparison stays local. Forward the exact provider, model and description prefix. A stable `workId` groups related work, while a `recommendationId` identifies one recommendation. Neither proves execution.
-4. The owner records a verdict in Routing. Attribution requires unambiguous observed execution and a matching completed child turn before the verdict. Keep missing or conflicting evidence unjudged. Review [feedback quality](model-routing.md#evaluate-feedback-quality) before changing policy. A completed child alone cannot establish acceptance.
-
-## Failure handling and resumption
-
-For a long edit, the lead can use the same workflow name across sessions and a stable work ID across related dispatches. These identifiers serve different stores. There is no automatic join between a checkpoint and a routing decision.
-
-| Event | Component response | Lead action |
-| --- | --- | --- |
-| Two ordered failures match in one turn | Observability raises a [workflow warning](workflow-governance.md#repeated-failure-warnings). A later matching success is evidence of a non-error result. | Inspect the cause and prior work before retrying. Verify the task outcome separately. |
-| The workflow approaches a limit | `workflow_status` may recommend pausing delegation or saving progress. | Check coverage and decide whether to pause. No automatic cancellation or Memory write follows. |
-| Progress must survive a restart | Memory offers [workflow_checkpoint](workflow-governance.md#resume-a-task) in the lead project. | Read the revision, save authorized progress and reconcile conflicts. If writes are disabled, use the project ledger. |
-| A new session resumes | Memory reads the project checkpoint. Context measures the new session. Routing evaluates current eligibility. | Check files and tests again. Reuse the work ID where appropriate and obtain a fresh recommendation before delegation. |
-| Telemetry is delayed or absent | Optional advice can be missing and coverage can be partial. | Continue permitted work. Record missing evidence and avoid inferring success, zero cost or a healthy endpoint. |
-
-## Planned changes
-
-The [review plan](review-plan.md) owns priorities, estimates and detailed acceptance criteria. The following safeguards are implemented. Verify them in a disposable Desktop profile.
-
-| Boundary | Source change | Integration check |
-| --- | --- | --- |
-| Memory writes → future prompts | M1–M3 protect inherited pins, typed reuse and valid time intervals. | Try an unauthorized replacement from another session. Reopen and compare active rules, pin output and historical reads. |
-| Context → host and Memory | C1 blocks mutation until a scoped writer is available; C2 invalidates obsolete budgets. | Without a scoped writer, verify preview-only behavior. Change output limits during embedding and reject the old claim. |
-| Capture → workflow advice | O1 retires warnings when the failure cause changes. | Replay two failure groups and one success. Preserve both groups, count one matched success and clear live warnings. |
-| Routing feedback → next decision | R1 isolates rework exclusions by executed revision. | Compare revisions A and B under the same authorization, budget and locality constraints. |
-
-For [P2 evaluation](review-plan.md#p2-proposals), separate retrieval from confirmed use, predicted savings from measured changes, and observed verdicts from hypothetical rankings. Any new telemetry fields need an allowlist and privacy tests in the trace contract before publication. Follow the [development guide](../development.md) for isolated packages, installed SDK probes and live Desktop acceptance.
+The [future-capability register](future-capabilities.md) owns the precise N3–N5b blockers and re-entry criteria. No mock, private import, global interception, or raw session append can substitute for those contracts.

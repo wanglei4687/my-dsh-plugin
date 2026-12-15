@@ -1,6 +1,6 @@
 # Workflow Trace contract
 
-Related architecture guide · [Optional service contracts](plugins/architecture.md#optional-service-contracts)
+Related architecture guide · [Component boundaries](plugins/architecture.md#component-boundaries)
 
 This contract describes the objects admitted by [capture-trace.js](../dsh-observability/capture-trace.js), projected by [database.js](../dsh-observability/database.js) and served by [index.js](../dsh-observability/index.js). The session timeline is a separate projection with different identifiers and counters.
 

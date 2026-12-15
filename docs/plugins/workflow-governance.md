@@ -1,6 +1,6 @@
 # Workflow governance
 
-Related architecture guide · [Failure handling and resumption](architecture.md#failure-handling-and-resumption)
+Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow)
 
 ## Inspect a run
 

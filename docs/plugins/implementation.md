@@ -1,18 +1,30 @@
 # DeepSeek Harness 0.3.0-rc.2 implementation and acceptance
 
-Related architecture guide · [Component architecture and collaboration](architecture.md#ownership-and-storage)
+Related architecture guide · [Component architecture and collaboration](architecture.md#component-boundaries)
 
-**14 December 2026 · DSH 0.3.0-rc.2.** The installed Desktop runtime and the local [Harness reference](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.3.0-rc.2) match the RC2 tag at `3c8592f541`. The original RC1 review used `bb6cdc3826`. Historical results below retain their original versions.
+**Current baseline: 15 December 2026 · DSH 0.3.0-rc.2.** Runtime Inspect and the installed CLI manifest report RC2; the local `deepseek-harness/` reference also identifies RC2. The original RC1 review used `bb6cdc3826`. Historical results below retain their original versions and are not a current work queue.
 
 The six manifests keep `^0.2.3-alpha.2 || ^0.3.0-rc.1` for backward compatibility. The [compatibility test](../../scripts/desktop-compatibility.test.mjs) evaluates each manifest against the two older versions, RC2 and the installed runtime. Only the installed runtime composes profiles. Set `DSH_EXPECTED_VERSION` to require an exact runtime for acceptance.
 
 The RC2 agent loop ignores the deprecated startup setting `agent-loop.agents`. The six local bundles do not depend on it. Context still lacks a verified selective writer. Keep active pruning disabled.
 
-## Progress at a glance
+## Current baseline
 
-The [development roadmap](../roadmap.md) orders the remaining work. This register records what has been verified.
+The [roadmap](../roadmap.md) is the only work queue. This register records evidence, not new tasks. The [architecture ledger](architecture.md#capability-evidence-ledger) records the 15 December native/source review and the [future-capability register](future-capabilities.md) holds custom N3–N5b writes outside the active backlog.
 
-As of 14 December 2026, **all six integration phases have some working code or automated evidence, but none has cleared every remaining gate below.** Context P3–P4 has exploratory evidence only. Count integration phases in the [phase register](#phase-register). The design documents combine and split deliverables differently, so their rows are not additional completion counts. Evidence in one row does not establish that the row's entire target is implemented.
+| Area | Latest established evidence before this consolidation | Remaining supported acceptance or implementation |
+| --- | --- | --- |
+| Context | N0 stock characterization; N1/N2 source tests; N5a read-only reporting. The latest N5a entry reports Context 64 and UI 119 passing. N1 is library-only, not a registered tool. | ACC-CORE-01 Desktop acceptance, CTX-QUERY-01 native read migration, and CTX-PLAN-01 planner consolidation. No custom writer is active. |
+| Memory | Pins, hybrid retrieval, approvals, checkpoints, and the owner checkpoint read contract. The continuity entry reports Memory 79, integrated 561, isolated 79, and installed SDK success. | ACC-CORE-01, MEM-DISCOVERY-01, and MEM-SCOPE-01. Automatic writes remain opt-in. |
+| Model Routing | Strict/alias/preferred selection and execution evidence. The preference entry reports Routing 228 and UI 120 passing, with one recorded actual Flash execution. | ROUTE-STRICT-01 removes discarded selector calls. Representative live policy quality remains unmeasured; do not change weights. |
+| Observability | Native-event capture, reliability, traces, and workflow advice have source and installed SDK evidence in dated entries. | OBS-COST-01 and matched-window/Desktop acceptance. The historical three-versus-eleven discrepancy is unresolved, not proof of dropped events. |
+| Airtable | Fresh 15 December synthetic suite: 35/35 passing during the architecture review. | ACC-CONN-01 configured namespace/removal and live compatibility acceptance. No feature work. |
+| Model Provider | Fresh 15 December synthetic suite: 19/19 passing during the architecture review. | ACC-CONN-01 credential, anonymous-catalog, redaction, and synthetic authenticated acceptance. No feature work. |
+| Shared UI | Supported metric, drawer, Routing filter, and mismatch behavior has source evidence; the dated UI entry reports integrated 560 passing. | Real Desktop keyboard, IME, zoom, locale, width, denial, and request-volume acceptance remains separate. |
+
+## Historical integration-phase mapping
+
+The following 14 December tables preserve the earlier integration view. They are historical mappings, not the current backlog. The design documents combine and split deliverables differently, so their rows are not additional completion counts. Evidence in one row does not establish that the row's entire target is implemented.
 
 | Design | Evidence in this checkout | Remaining work |
 | --- | --- | --- |
@@ -25,7 +37,7 @@ As of 14 December 2026, **all six integration phases have some working code or a
 | Context P3–P4 execution and summaries | An [exploratory RC2 probe](#native-engine-progress) demonstrated one scoped replacement and reproduced a cancellation race. No production writer is present. | Require an exclusive preset owner and a safe commit boundary before enabling writes. |
 | Context P5 rollout | Partial coverage through registration, trace and UI tests. | Complete Desktop and route-level comparisons before promotion. |
 
-## Phase register
+## Historical phase register
 
 | Phase | Delivered in the checkout | Remaining gate |
 | --- | --- | --- |
@@ -35,6 +47,10 @@ As of 14 December 2026, **all six integration phases have some working code or a
 | 3. Routing | [Routing](model-routing.md) consults recent endpoint health in V2 shadow comparisons and stores local counts for paired offline replay. Optional [child budgets](model-routing.md#child-context-budget) set a minimum required window in all three engines. | Evaluate the counterfactual rankings against owner feedback before changing live weights. |
 | 4. Memory | [Memory](memory.md) supports optional owner approval, first-step project pins and [metered automatic searches](memory.md#automatic-search-budget). | Check human approval separately from the [local recall baseline](memory.md#local-recall-baseline). Check [expiry and conflict handling](memory.md#review-expiry-and-conflicts) in the live owner panel. |
 | 5. Presentation and connectors | Overview shows reliability. Timeline shows the [live Context estimate](observability.md#read-the-live-context-estimate). Airtable recognizes its configured MCP namespace. Model Provider (`model-provider`) registers native read-only OpenRouter, DeepSeek and Kimi tools only; it owns no `mcp__openrouter__*` MCP namespace and no OAuth account. | Test native credential selection, anonymous public catalog behavior, response redaction and synthetic authenticated reads. Test any separately configured OpenRouter MCP server's namespace and OAuth independently. Keep existing trace pages until equivalent host navigation is verified. Remote catalog polling is not enabled. |
+
+## Historical verification register
+
+All sections below are dated historical evidence. Preserve their original counts and limitations; do not add overlapping totals or treat them as the current baseline.
 
 ## Six-plugin verification baseline
 
@@ -330,7 +346,7 @@ The existing checkpoint identity groups Git worktrees by common Git directory. T
 
 ## Context input composition
 
-**15 December 2026 · after the Memory Continuity backend delivery · base `1f753ed` plus current local changes · Node v26.15.0.** The Context owner status route optionally returns reconciled whole-message categories from the host measurement already used for pressure. Pending messages and unattributed pressure are separate. The projection classifies up to 256 ordered surface nodes and reports earlier prices as unscanned. Incompatible measurements retain the headline estimate. The Budget drawer renders the aggregates and their coverage in English and Chinese with no extra request. See the [response contract](context-ui.md#input-composition) and [UI backlog](../roadmap.md#ui-and-backend-delivery-order).
+**15 December 2026 · after the Memory Continuity backend delivery · base `1f753ed` plus current local changes · Node v26.15.0.** The Context owner status route optionally returns reconciled whole-message categories from the host measurement already used for pressure. Pending messages and unattributed pressure are separate. The projection classifies up to 256 ordered surface nodes and reports earlier prices as unscanned. Incompatible measurements retain the headline estimate. The Budget drawer renders the aggregates and their coverage in English and Chinese with no extra request. See the [response contract](context-ui.md#input-composition) and [current roadmap](../roadmap.md#next-development-batch).
 
 | Verification layer | Observed result |
 | --- | --- |
@@ -397,3 +413,45 @@ Lead independent review reran the affected tests and structural checks. `node --
 Model execution evidence: work ID `n5a-readonly-reporting` (recommendation `cd267469-470c-4e2a-99e3-192ee9df6df4`) was requested with `strictModel` `{provider: deepseek-official, model: deepseek-flash}`; a read-only Routing-store query confirmed the selector returned the same pair, `delegation-executed` source was `deepseek-official/deepseek-flash` and the final `delegation-turn` was `completed`.
 
 Lead independent review reran the checks: `node --test dsh-context/test/context.test.js` passed 34/34; `scripts/ui/shared-ui-kit.test.js` passed 25/25; `verify context` passed 64/64; `verify ui` passed 119/119. No full release, isolated package matrix, installed SDK scope, live Desktop acceptance or provider call was run. N3 remains blocked and no candidate writer or action tool is authorized.
+
+## Architecture and development-plan consolidation
+
+**15 December 2026 · base `267fbe8` with documentation-only consolidation and unrelated concurrent Routing changes · shell Node v26.5.0 · installed DSH 0.3.0-rc.2.** The architecture, executable roadmap, development procedure, documentation index, historical proposals, and future-capability register were consolidated from targeted native and plugin evidence. The two previously untracked native-compression planning documents were preserved as short historical records.
+
+### Decisions and evidence scope
+
+- The six plugins remain independent. Native Host services own sessions, compaction, token measurement, tools, subagents, prompt injection, model adapters, and Client composition. No central runtime, second transcript, shared database, or forced Memory storage migration is proposed.
+- The active roadmap contains eight supported work items with unique IDs, dependencies, exclusive file ownership, canonical model assignments, and measurable exits. N3–N5b custom writes moved to the non-executable future register because no public pre-commit guard or exact-plan authorization exists. Native query does not satisfy N4 inverse expansion.
+- Mock transaction cores, adapter-only backends, simulated automatic policies, hierarchical restore prototypes, broad adaptive Memory, unified capture rewrites, online learning, and additional HTML/dashboard proposals were withdrawn rather than scheduled.
+- The review used installed Runtime Inspect plus targeted RC2 source ranges. Host services were not inferred to be out-of-process SDK methods. No live profile, Desktop process, provider credential, plugin source, or production model configuration was changed by this consolidation.
+
+### Source and documentation verification
+
+| Check | Actual result |
+| --- | --- |
+| `node --test dsh-airtable/index.test.js` | 35 passed, 0 failed. Synthetic credentials and mocked hosts/fetch; no live Airtable call. |
+| `node --test dsh-model-provider/index.test.js` | 19 passed, 0 failed. Synthetic credentials and mocked hosts/fetch; no live provider call. |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs plan` | Passed: 31 documents, 482 links, 178 anchors, 16 JSON examples, 20 command references, four native work packages, and 18 acceptance IDs. No unverified references. |
+| `node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs` | 16 passed, 0 failed, 0 skipped. |
+| `git diff --check -- docs` | Passed with no whitespace errors. |
+| Independent Pro acceptance review | ACCEPT with no P0/P1 findings. Two P2 findings corrected: native source prefixes in the capability ledger and dated provenance for the connector counts in this entry. |
+
+No full source suite, release scope, isolated-package matrix, installed SDK scope, live Desktop acceptance, actual provider benchmark, or native candidate E01–E18 run was performed for this documentation-only iteration. Those layers are not claimed. CTX-QUERY-01 must still prove SQLite-backed sessionQuery equivalence per operation, and ACC-CORE-01/ACC-CONN-01 remain the live acceptance items.
+
+### Delegation and budget evidence
+
+Requested, selected, and actual endpoints matched for every row. Actual identity comes from `delegation-executed` assistant-message sources and terminal state from `delegation-turn`, read through a read-only Routing-store query.
+
+| Work ID | Endpoint | Recommendation | Terminal outcome |
+| --- | --- | --- | --- |
+| `consolidation-host-session` | `deepseek-official/deepseek-v4-pro` | `60600edb-0b39-48d4-b9a6-0549038b99c4` | Completed |
+| `consolidation-host-extensions` | `deepseek-official/deepseek-v4-pro` | `77a6b1e4-1594-4842-ad00-220f861e4ce3` | Completed |
+| `consolidation-plugin-context` | `deepseek-official/deepseek-flash` | `c8835b5e-566d-4281-8e69-a787b31085bb` | Completed |
+| `consolidation-plugin-memory` | `deepseek-official/deepseek-flash` | `993d0149-c8e3-4c45-8500-66ce77760909` | Completed |
+| `consolidation-routing-observability` | `deepseek-official/deepseek-flash` | `c4191017-c72a-4cc1-8e2c-cb1c639e59c5` | Completed |
+| `consolidation-connectors` | `deepseek-official/deepseek-flash` | `f59a8789-4d7c-4a11-a56c-c88c004a827f` | Completed |
+| `consolidation-independent-review` | `deepseek-official/deepseek-v4-pro` | `46d43b5c-efbe-4918-891e-b14e028dba0f` | Completed |
+
+The six Phase A delegations had a combined **58,000-token estimate** and the independent review had a **12,000-token estimate**. Phase B used no child delegation. Routing `total_tokens` had zero covered assistant messages for all seven work items, so provider-reported token usage is unknown; these budgets are not actual-usage claims. Discovery stopped when the architectural decisions had sufficient evidence, and no lower-priority review tasks were added.
+
+Unrelated concurrent changes in `dsh-model-routing/cordis.patch.yml`, `dsh-model-routing/test/shipped-config.test.js`, and the Routing default-table section of `docs/plugins/model-routing.md` were preserved. They were not produced or verified by this consolidation.

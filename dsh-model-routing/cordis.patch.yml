@@ -21,6 +21,13 @@
         shadow: true
         localOnly: false
         jev: false
+        modelAliases:
+          deepseek-pro: deepseek-official/deepseek-v4-pro
+          deepseek-flash: deepseek-official/deepseek-flash
+          kimi-pro: moonshotai/kimi-k3.1-pro
+          kimi-fast: moonshotai/kimi-k3.1-pro-highspeed
+          gpt-sol: openrouter/openai/gpt-6.2-sol
+          claude-sonnet: openrouter-anthropic/anthropic/claude-sonnet-5.5
         # Task bindings. A legacy pin is 'provider/model' or { provider, model }; a
         # multi-candidate binding is { candidates, strategy: priority|ranked, fallback:
         # eligible|none }. priority picks the first candidate that satisfies the hard
@@ -30,8 +37,8 @@
           plan:
             candidates:
               - moonshotai/kimi-k3.1-pro
-              - moonshotai/kimi-k3.1-pro-highspeed
               - openrouter/openai/gpt-6.2-sol
+              - moonshotai/kimi-k3.1-pro-highspeed
             strategy: priority
             fallback: eligible
           design:
@@ -43,24 +50,85 @@
             fallback: none
           debug:
             candidates:
-              - openrouter/openai/gpt-6.2-sol
               - deepseek-official/deepseek-v4-pro
+              - openrouter/openai/gpt-6.2-sol
               - openrouter-anthropic/anthropic/claude-sonnet-5.5
             strategy: ranked
             fallback: eligible
-          review: deepseek-official/deepseek-v4-pro
-          vision: openrouter/openai/gpt-6.2-sol
-          summary: moonshotai/kimi-k3.1-pro-highspeed
-          research: moonshotai/kimi-k3.1-pro
-          write: openrouter-anthropic/anthropic/claude-sonnet-5.5
-          retrieval: deepseek-official/deepseek-flash
-          format: deepseek-official/deepseek-flash
+          review:
+            candidates:
+              - deepseek-official/deepseek-v4-pro
+              - openrouter/openai/gpt-6.2-sol
+              - openrouter-anthropic/anthropic/claude-sonnet-5.5
+            strategy: priority
+            fallback: eligible
+          verify:
+            candidates:
+              - deepseek-official/deepseek-flash
+              - deepseek-official/deepseek-v4-pro
+              - openrouter/openai/gpt-6.2-sol
+            strategy: priority
+            fallback: none
+          vision:
+            candidates:
+              - openrouter/openai/gpt-6.2-sol
+              - openrouter-anthropic/anthropic/claude-sonnet-5.5
+              - moonshotai/kimi-k3.1-pro
+            strategy: priority
+            fallback: eligible
+          summary:
+            candidates:
+              - deepseek-official/deepseek-flash
+              - moonshotai/kimi-k3.1-pro-highspeed
+              - moonshotai/kimi-k3.1-pro
+            strategy: priority
+            fallback: eligible
+          research:
+            candidates:
+              - moonshotai/kimi-k3.1-pro
+              - openrouter/openai/gpt-6.2-sol
+              - moonshotai/kimi-k3.1-pro-highspeed
+            strategy: priority
+            fallback: eligible
+          write:
+            candidates:
+              - deepseek-official/deepseek-flash
+              - openrouter-anthropic/anthropic/claude-sonnet-5.5
+              - moonshotai/kimi-k3.1-pro
+            strategy: priority
+            fallback: eligible
+          retrieval:
+            candidates:
+              - deepseek-official/deepseek-flash
+              - moonshotai/kimi-k3.1-pro-highspeed
+            strategy: priority
+            fallback: none
+          analyze:
+            candidates:
+              - moonshotai/kimi-k3.1-pro
+              - deepseek-official/deepseek-v4-pro
+              - openrouter/openai/gpt-6.2-sol
+            strategy: priority
+            fallback: eligible
+          format:
+            candidates:
+              - deepseek-official/deepseek-flash
+              - moonshotai/kimi-k3.1-pro-highspeed
+            strategy: priority
+            fallback: eligible
+          chat:
+            candidates:
+              - deepseek-official/deepseek-flash
+              - moonshotai/kimi-k3.1-pro-highspeed
+            strategy: priority
+            fallback: eligible
           unknown: deepseek-official/deepseek-v4-pro
         # A fixed taskModel.edit takes precedence over these two preferences.
         editModels:
           routine:
             candidates:
               - deepseek-official/deepseek-flash
+              - deepseek-official/deepseek-v4-pro
               - moonshotai/kimi-k3.1-pro-highspeed
             strategy: priority
             fallback: eligible

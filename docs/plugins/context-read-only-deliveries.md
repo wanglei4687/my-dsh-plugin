@@ -57,4 +57,4 @@ Findings and boundaries:
 
 ## Next
 
-N5a read-only reporting (bounded sanitized measurement history and visible-only refresh) is now delivered in source. The next implementation step, N3 manual deterministic replacement, remains blocked on the public in-transaction guard and owner authorization; see [roadmap](../roadmap.md).
+N5a read-only reporting is delivered in source. CTX-QUERY-01 and CTX-PLAN-01 in the [roadmap](../roadmap.md) simplify the existing read-only implementation, and ACC-CORE-01 owns disposable Desktop acceptance. N3–N5b custom writes are non-executable under the [future-capability register](future-capabilities.md); they are not the next implementation step.

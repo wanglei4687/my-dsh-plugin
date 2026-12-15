@@ -15,16 +15,19 @@ const yamlPath = join(here, '..', 'cordis.patch.yml')
 // 'provider/model' pin or a multi-candidate object
 //   { candidates: [...], strategy: priority|ranked, fallback: eligible|none }
 // and each route is a `- provider:` block with model/tier/tools/images/contextWindow
-// plus an optional `enabled` flag. No YAML dependency; a shape change is allowed to
+// plus an optional `enabled` flag. Aliases are scalar endpoint IDs.
+// No YAML dependency; a shape change is allowed to
 // fail loudly here.
 function extractConfig(text) {
   const taskModel = {}
   const editModels = {}
+  const modelAliases = {}
   const weights = {}
   let engineVersion
   let respectHostAuthorization
   const routes = []
-  let section = null       // 'taskModel' | 'editModels' | null
+  const sections = { modelAliases, taskModel, editModels }
+  let section = null
   let strategyKey = null   // key of the strategy object currently being built
   let current = null       // route block currently being built
   for (const line of text.split('\n')) {
@@ -38,9 +41,12 @@ function extractConfig(text) {
       return [key, Number(value)]
     }))
 
-    if (line.trim() === 'taskModel:') { section = 'taskModel'; strategyKey = null; continue }
-    if (line.trim() === 'editModels:') { section = 'editModels'; strategyKey = null; continue }
-    if (line.trim() === 'routes:') { section = null; strategyKey = null; continue }
+    const configGroup = /^        (\w+):$/.exec(line)
+    if (configGroup) {
+      section = sections[configGroup[1]] ?? null
+      strategyKey = null
+      continue
+    }
 
     const route = /^\s*-\s+provider:\s*(\S+)/.exec(line)
     if (route) { if (current) routes.push(current); current = { provider: route[1] }; continue }
@@ -68,23 +74,22 @@ function extractConfig(text) {
     }
 
     if (!section) continue
-    const map = section === 'taskModel' ? taskModel : editModels
     // Strategy header: `key:` with no scalar value opens a multi-candidate object.
     const open = /^          (\w+):\s*$/.exec(line)
-    if (open) { strategyKey = open[1]; map[strategyKey] = { candidates: [] }; continue }
+    if (open) { strategyKey = open[1]; section[strategyKey] = { candidates: [] }; continue }
     // Scalar pin: `key: provider/model`.
-    const scalar = /^          (\w+): (\S+)$/.exec(line)
-    if (scalar) { strategyKey = null; map[scalar[1]] = scalar[2]; continue }
+    const scalar = /^          ([\w-]+): (\S+)$/.exec(line)
+    if (scalar) { strategyKey = null; section[scalar[1]] = scalar[2]; continue }
     if (!strategyKey) continue
     const candidate = /^              -\s*(\S+)\s*$/.exec(line)
-    if (candidate) { map[strategyKey].candidates.push(candidate[1]); continue }
+    if (candidate) { section[strategyKey].candidates.push(candidate[1]); continue }
     const strategy = /^            strategy:\s*(\S+)\s*$/.exec(line)
-    if (strategy) { map[strategyKey].strategy = strategy[1]; continue }
+    if (strategy) { section[strategyKey].strategy = strategy[1]; continue }
     const fallback = /^            fallback:\s*(\S+)\s*$/.exec(line)
-    if (fallback) { map[strategyKey].fallback = fallback[1]; continue }
+    if (fallback) { section[strategyKey].fallback = fallback[1]; continue }
   }
   if (current) routes.push(current)
-  return { taskModel, editModels, routes, engineVersion, respectHostAuthorization, v2: { weights } }
+  return { taskModel, editModels, modelAliases, routes, engineVersion, respectHostAuthorization, v2: { weights } }
 }
 
 async function shippedConfig() {
@@ -94,7 +99,8 @@ async function shippedConfig() {
 test('shipped cordis.patch.yml passes validation and pins all match routes', async () => {
   const config = await shippedConfig()
   validateConfig(config)
-  assert.deepEqual(Object.keys(config.taskModel).sort(), ['debug', 'design', 'format', 'plan', 'research', 'retrieval', 'review', 'summary', 'unknown', 'vision', 'write'])
+  assert.deepEqual(Object.keys(config.taskModel).sort(), ['analyze', 'chat', 'debug', 'design', 'format', 'plan', 'research', 'retrieval', 'review', 'summary', 'unknown', 'verify', 'vision', 'write'])
+  assert.deepEqual(Object.keys(config.modelAliases).sort(), ['claude-sonnet', 'deepseek-flash', 'deepseek-pro', 'gpt-sol', 'kimi-fast', 'kimi-pro'])
   assert.equal(config.routes.length, 6)
   assert.ok(config.routes.every(r => r.enabled === true), 'all six shipped routes are explicitly enabled')
   assert.equal(config.engineVersion, 'v2-shadow')
@@ -107,6 +113,34 @@ test('shipped cordis.patch.yml passes validation and pins all match routes', asy
       assert.ok(keys.includes(provider + '/' + model), provider + '/' + model + ' for ' + task)
     }
   }
+})
+
+test('shipped shadow policy uses the intended defaults and falls through authorized candidates', async t => {
+  const config = await shippedConfig()
+  const f = await fixture(t, config)
+  const flash = parseTaskTarget(config.modelAliases['deepseek-flash'])
+  const pro = parseTaskTarget(config.modelAliases['deepseek-pro'])
+  const gpt = parseTaskTarget(config.modelAliases['gpt-sol'])
+  const claude = parseTaskTarget(config.modelAliases['claude-sonnet'])
+  const kimiFast = parseTaskTarget(config.modelAliases['kimi-fast'])
+  for (const task of ['chat', 'format', 'retrieval', 'summary', 'verify', 'write']) {
+    assert.deepEqual((await f.execute({ task })).route, flash, task)
+  }
+  assert.deepEqual((await f.execute({ task: 'debug' })).route, pro)
+  f.setAllowed([gpt, claude, kimiFast, pro])
+  assert.deepEqual((await f.execute({ task: 'edit', editScope: 'routine' })).route, pro)
+  assert.deepEqual((await f.execute({ task: 'plan' })).route, gpt)
+  assert.deepEqual((await f.execute({ task: 'write' })).route, claude)
+  assert.deepEqual((await f.execute({ task: 'summary' })).route, kimiFast)
+  assert.deepEqual((await f.execute({ task: 'retrieval' })).route, kimiFast)
+  assert.deepEqual((await f.execute({ task: 'verify', strictModel: 'gpt-sol' })).route, gpt)
+  assert.deepEqual((await f.execute({ task: 'review', strictModel: 'gpt-sol' })).route, gpt)
+  assert.equal((await f.execute({ task: 'review', strictModel: 'gpt-sol', localOnly: true })).route, null)
+  assert.equal((await f.execute({ task: 'write', strictModel: 'deepseek-flash' })).route, null)
+  assert.equal((await f.execute({ task: 'retrieval', strictModel: 'gpt-sol' })).route, null)
+  f.setAllowed([claude])
+  assert.equal((await f.execute({ task: 'retrieval' })).route, null)
+  assert.equal((await f.execute({ task: 'verify' })).route, null)
 })
 
 test('shipped vision routes respect host model IDs and context limits', async t => {
