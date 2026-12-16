@@ -6,7 +6,7 @@ This contract describes the objects admitted by [capture-trace.js](../dsh-observ
 
 ## Native compression boundary
 
-**No wire change.** V2 `context.selected` is an estimate. Do not reuse it or `delivery.verified` to encode an engine plan, transaction, flush or expansion. The [proposed evidence model](plugins/observability.md#proposed-compression-evidence) requires a separately versioned extension before publication.
+**No wire change.** V2 `context.selected` is an estimate. Do not reuse it or `delivery.verified` to encode an engine plan, transaction, flush or expansion. The [proposed evidence model](plugins/operations.md#proposed-compression-evidence) requires a separately versioned extension before publication.
 
 Require a producer and reader compatibility test, strict field allowlists, duplicate and late event handling, owner checks, retention and privacy canaries. Keep session references, source digests, plan handles, text and excerpts out of new attributes. Use the existing envelope for session identity. Reconstruct transaction state from the host log even if tracing is disabled.
 
@@ -114,4 +114,4 @@ Both routes require authenticated owner access and GET. Results use no-store cac
 
 Both support `limit` from 1 to 100, default 50. Treat cursors as opaque. List cursors track update time and trace ID. Detail cursors page **events only**. The detail result includes at most 500 spans. `moreSpans` signals truncation without a span cursor. Reset pagination on filter changes.
 
-A non-owner receives 403, an unsupported method 405, invalid query fields 400 and a missing trace 404. Writer unavailability can return 503. See [Observability](plugins/observability.md) for diagnostics and [development checks](development.md) for integration testing.
+A non-owner receives 403, an unsupported method 405, invalid query fields 400 and a missing trace 404. Writer unavailability can return 503. See [Observability](plugins/operations.md#observability) for diagnostics and [development checks](development.md) for integration testing.

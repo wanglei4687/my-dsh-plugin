@@ -794,6 +794,94 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       return { rows:results, more, versions, children, unlinked }
     }
     const coverage = db.prepare('SELECT min(first_ms) AS since,max(last_ms) AS through FROM sessions WHERE profile=?')
+    // Read-only, profile-scoped aggregate counts. Only scalar counts and the
+    // enumerated classification values below may leave this function; never
+    // session/trace/event IDs, model names, prompts, memory text, paths or raw
+    // span/envelope data.
+    function usageSummary(options) {
+      const { from, to } = options
+      const where = `profile=? AND occurred_ms>=? AND occurred_ms<? AND schema_version IN (1,2)`
+      const all = sql => db.prepare(sql).all(profile, from, to)
+      const window = db.prepare(
+        `SELECT count(*) AS events,
+                count(DISTINCT json_extract(payload_json,'$.sessionId')) AS sessions,
+                count(DISTINCT trace_id) AS traces,
+                min(occurred_ms) AS first_ms,
+                max(occurred_ms) AS last_ms
+         FROM trace_events WHERE ${where}`).get(profile, from, to)
+      const memory = all(
+        `SELECT json_extract(payload_json,'$.attributes.operation') AS operation,
+                json_extract(payload_json,'$.attributes.outcome') AS outcome,
+                json_extract(payload_json,'$.attributes.mode') AS mode,
+                json_extract(payload_json,'$.attributes.scope') AS scope,
+                json_extract(payload_json,'$.attributes.fallback') AS fallback,
+                count(*) AS n
+         FROM trace_events WHERE ${where} AND kind='memory.completed'
+         GROUP BY 1,2,3,4,5 ORDER BY n DESC`).map(r => ({
+          ...r, operation: r.operation ?? 'unknown', outcome: r.outcome ?? 'unknown',
+        }))
+      // The routing classification may depend on whether a recommendation exists,
+      // but the recommended/requested model values themselves are never emitted.
+      const routing = all(
+        `SELECT CASE
+                  WHEN json_extract(payload_json,'$.attributes.reasonCode')='no-eligible-route' THEN 'no-eligible-route'
+                  WHEN length(coalesce(json_extract(payload_json,'$.attributes.recommendedModel'),''))>0 THEN 'recommended'
+                  ELSE 'unknown'
+                END AS signal,
+                json_extract(payload_json,'$.attributes.mode') AS mode,
+                json_extract(payload_json,'$.attributes.reasonCode') AS reasonCode,
+                count(*) AS n
+         FROM trace_events WHERE ${where} AND kind='routing.decided'
+         GROUP BY 1,2,3 ORDER BY n DESC`)
+      const context = db.prepare(
+        `SELECT count(*) AS selections,
+                avg(CASE WHEN json_type(payload_json,'$.attributes.tokenCount')='integer'
+                         THEN json_extract(payload_json,'$.attributes.tokenCount') END) AS meanTokens,
+                count(CASE WHEN json_type(payload_json,'$.attributes.tokenCount')='integer' THEN 1 END) AS measured
+         FROM trace_events WHERE ${where} AND kind='context.selected'`).get(profile, from, to)
+      const model = all(
+        `SELECT json_extract(payload_json,'$.attributes.outcome') AS outcome,
+                json_extract(payload_json,'$.attributes.failureCode') AS failureCode,
+                count(*) AS n
+         FROM trace_events WHERE ${where} AND kind='model.completed'
+         GROUP BY 1,2 ORDER BY n DESC`)
+      const traceCoverage = all(
+        `SELECT json_extract(payload_json,'$.attributes.state') AS state,
+                json_extract(payload_json,'$.attributes.reasonCode') AS reasonCode,
+                count(*) AS n
+         FROM trace_events WHERE ${where} AND kind='trace.coverage'
+         GROUP BY 1,2 ORDER BY n DESC`)
+      // Token usage and cost come from the session-capture model spans, not
+      // from trace events. Only scalar sums cross this boundary; model names,
+      // session IDs and raw span data stay local.
+      const usage = {
+        tokens: { input: 0, output: 0, total: 0, cacheRead: 0, cacheWrite: 0 },
+        usageKnown: 0, inputKnown: 0, outputKnown: 0, totalKnown: 0, cacheReadKnown: 0, cacheWriteKnown: 0,
+        costKnown: 0,
+        costs: {},
+      }
+      const spans = db.prepare(`SELECT s.data FROM spans s WHERE s.kind='model'
+        AND s.profile=? AND s.last_ms>=? AND s.last_ms<? AND ${canonical}`)
+      for (const r of spans.iterate(profile, from, to)) {
+        const d = JSON.parse(r.data)
+        if (d.usage) {
+          usage.usageKnown++
+          for (const [field, name] of [['inputTokens', 'input'], ['outputTokens', 'output'],
+            ['totalTokens', 'total'], ['cacheReadTokens', 'cacheRead'], ['cacheWriteTokens', 'cacheWrite']]) {
+            if (Number.isFinite(d.usage[field])) {
+              usage.tokens[name] += d.usage[field]
+              usage[name + 'Known']++
+            }
+          }
+        }
+        if (d.cost) {
+          usage.costKnown++
+          const key = d.cost.currency + ' ' + d.cost.source
+          usage.costs[key] = (usage.costs[key] ?? 0) + d.cost.amount
+        }
+      }
+      return { from, to, coverage: window, memory, routing, context, model, traceCoverage, usage }
+    }
     function query(options) {
       if (options.view === 'health') {
         const {provider,model,from,to} = options
@@ -811,6 +899,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
           successRate:sample.length ? 1-failed/sample.length : null,
           latencySamples:times.length, p95LatencyMs:times[Math.ceil(times.length*.95)-1] ?? null }
       }
+      if (options.view === 'usage') return usageSummary(options)
       if (options.view === 'traces') return traces(options)
       if (options.view === 'trace') return traceDetail(options)
       db.exec('BEGIN')

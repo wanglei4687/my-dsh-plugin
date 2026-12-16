@@ -10,7 +10,10 @@ const DEFAULT_FILES = {
   'README.md': '# Readme\n',
   'AGENTS.md': '# Agents\n',
   'dsh-context/README.md': '# Context\n',
+  'dsh-model-routing/README.md': '# Model routing\n',
+  'dsh-observability/README.md': '# Observability\n',
   '.dsh/skills/dsh-plugin-dev/SKILL.md': '# Skill\n',
+  '.dsh/skills/dsh-usage-advisor/SKILL.md': '# Usage advisor\n',
 }
 
 function createDocsFixture(overrides = {}) {
@@ -32,7 +35,7 @@ test('valid minimal documentation fixture passes', t => {
   const report = checkDocs({ root: fixture.root })
   assert.equal(report.ok, true, report.failures.join('\n'))
   assert.equal(report.status, 'passed')
-  assert.equal(report.counts.documents, 5)
+  assert.equal(report.counts.documents, 8)
   assert.equal(report.counts.links, 1)
   assert.equal(report.counts.unverifiedReferences, 0)
   assert.match(describeDocsReport(report), /^Passed:/)

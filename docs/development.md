@@ -51,7 +51,7 @@ Estimate child input and reserved output separately before selection. These are 
 
 For an ordinary development batch, use a soft budget of 80,000 cumulative tokens and reassess at 120,000. For large consolidation, use a soft budget of 200,000 cumulative tokens and reassess at 300,000 unless the owner specifies different limits. At reassessment, review coverage and prune duplicate reads and requests. Never weaken mandatory verification to meet a budget.
 
-Track actual cumulative provider usage across lead and child calls, including retries, where available. Report provider input, output, cache, and reasoning where available, with gaps identified. Keep estimates separate from actual usage. The selector's context estimate checks route fit and cannot enforce cumulative spend. See the [child budget contract](plugins/model-routing.md#child-context-budget).
+Track actual cumulative provider usage across lead and child calls, including retries, where available. Report provider input, output, cache, and reasoning where available, with gaps identified. Keep estimates separate from actual usage. The selector's context estimate checks route fit and cannot enforce cumulative spend. See the [child budget contract](plugins/operations.md#child-context-budget).
 
 ## Delegate and review
 
@@ -77,7 +77,7 @@ Use focused diff review and existing checks for routine work. Require a fresh, i
 
 Use project-scoped Memory recall for verified decisions and constraints when authorized. Respect autoRecall and autoSave. Keep temporary analysis, unverified conclusions, and duplicate documents out of durable Memory. Use Context for pressure estimates and authorized history reads when available. Custom write compression follows its own admission gates. Use Model Provider account and usage metadata only when relevant and authorized.
 
-Consult Observability workflow signals at phase boundaries when available. Inspect repeated failures and prior work before retrying. Use checkpoints only within the existing authorization and settings. Otherwise, keep a short handoff with work ID, completed steps, changed files, checks, blockers, and next action. On resume compare it with the current tree and revalidate pending work. See [workflow governance](plugins/workflow-governance.md). Optional services can be absent during ordinary development.
+Consult Observability workflow signals at phase boundaries when available. Inspect repeated failures and prior work before retrying. Use checkpoints only within the existing authorization and settings. Otherwise, keep a short handoff with work ID, completed steps, changed files, checks, blockers, and next action. On resume compare it with the current tree and revalidate pending work. See [workflow governance](plugins/operations.md#workflow-governance). Optional services can be absent during ordinary development.
 
 ## Choose the checks
 
@@ -136,6 +136,8 @@ The example prints JSON to stdout. The profiler overwrites the destination suppl
 For the [Memory scale probe](../scripts/compute-memory-scale.mjs), run `node scripts/compute-memory-scale.mjs` first (100 rows). The separate `--100k` option runs only the approved 100,000-row, 1,024-dimensional synthetic fixture. Reserve 2 GiB of free temporary space and eight minutes per invocation. The process checks file sizes periodically and elapsed time between synchronous operations. These are cooperative budgets. Each mode uses five warmups and 100 measured calls in the large run. Capture stdout to a fresh file. The output includes one untimed diagnostic search per mode with branch timings and static SQLite cosine function locations. These locations cannot count runtime invocations. Run `node --test scripts/compute-memory-scale.test.mjs scripts/compute-profile.test.mjs` to check the small paths.
 
 The baseline is a moderate source-measurement workload, not a proposal-scale capacity test. Keep the seed and reported dataset shapes fixed for comparisons. Use `--workloads context,memory,observability,routing` to select a subset and `--iterations` or `--warmup` only to change sampling, not dataset scale. Setup is separate from operation loops. Wall time and throughput exclude timer yields; process CPU and filesystem counters cover the whole measurement interval, including yields. `fsRead` and `fsWrite` are operation counters, not bytes. Node 26 reports raw maximum RSS in KiB as a whole-process high-water mark. These operations are synchronous, so event-loop delay tracks their blocking wall time and is not a background-work SLO measurement. The baseline Routing pool replicates one capability profile rather than exercising diverse capability-resolution branches. Do not compare latencies across unlike workloads or infer Rust benefit from these measurements alone.
+
+Worker and recall probes stay development-only until admitted. `scripts/compute-async-eval.mjs` and `scripts/compute-async-worker.mjs` evaluate bounded asynchronous offload; `scripts/compute-normalized-eval.mjs` compares the rejected pre-normalized dot-product storage; `scripts/compute-recall-eval.mjs` and `scripts/compute-quantize-eval.mjs` run the int8 recall-quality protocol. Each has a focused `.test.mjs`. They run on disposable fixtures and change no production search path or default.
 
 ## Native compression characterization
 

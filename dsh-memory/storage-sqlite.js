@@ -26,6 +26,92 @@ function truncateContent(s, max = 80) {
   return chars.length <= max ? chars.join('') : chars.slice(0, max).join('') + '…'
 }
 
+const visible = '(project_key IS NULL OR project_key=?)'
+
+// Reusable search engine: the main write connection and a worker's read-only
+// connection both call this factory, so both run the exact same SQL, ordering
+// and hybrid merge. `now` is captured fresh for every search() call.
+export function createSearch(db) {
+  return function search({ query, scope, key, mode, limit, minScore, strictHybrid = false, vector, archived, asOf = null, kind = null, entity = null }) {
+    const scopeSql = scope === 'global' ? 'project_key IS NULL' : scope === 'project' ? 'project_key=?' : visible
+    const now = new Date().toISOString()
+    const args = []
+    if (scope !== 'global') args.push(key)
+    let visSql
+    if (asOf) {
+      // Historical: ignore the archive flag (superseded/manually-archived rows
+      // still answer) but NEVER resurrect data expired at the actual instant,
+      // and require an effective interval covering asOf. Undated rows are not
+      // historical.
+      visSql = '(expires_at IS NULL OR expires_at > ?) AND EXISTS (SELECT 1 FROM dsh_memory_intervals i WHERE i.memory_id=m.id AND i.from_ts<=? AND (i.to_ts IS NULL OR i.to_ts>?))'
+      args.push(now, asOf, asOf)
+    } else if (archived) {
+      visSql = 'NOT (' + active + ')'
+      args.push(now)
+    } else {
+      visSql = '(' + active + ')'
+      args.push(now)
+    }
+    // Probe the composite index with a bare sibling lineage. A NULL-lineage
+    // sibling can only match by its own ID, so check that root separately.
+    const excludeConflict = (archived || asOf) ? '' : ` AND NOT EXISTS (
+      SELECT 1 FROM dsh_memories x
+      WHERE x.project_key IS m.project_key AND x.lineage_id=coalesce(m.lineage_id, m.id)
+        AND x.id!=m.id AND x.archived_at IS NULL AND (x.expires_at IS NULL OR x.expires_at>?)
+      UNION ALL
+      SELECT 1 FROM dsh_memories root
+      WHERE m.lineage_id!=m.id AND root.id=m.lineage_id AND root.lineage_id IS NULL
+        AND root.project_key IS m.project_key AND root.archived_at IS NULL
+        AND (root.expires_at IS NULL OR root.expires_at>?))`
+    if (!archived && !asOf) args.push(now, now)
+    const kindSql = kind ? ' AND kind=?' : ''
+    if (kind) args.push(kind)
+    const entitySql = entity ? ' AND EXISTS (SELECT 1 FROM dsh_memory_entities e WHERE e.memory_id=m.id AND e.entity_key=?)' : ''
+    if (entity) args.push(entity)
+    const where = scopeSql + ' AND ' + visSql + excludeConflict + kindSql + entitySql
+    const n = mode === 'hybrid' ? Math.max(30, limit * 3) : limit
+    const lists = []
+    if (mode !== 'keyword') {
+      // Materialize only (id, score) before BOTH the threshold predicate and
+      // the ORDER BY/LIMIT, then join the winning rows back for their fields.
+      // SQLite otherwise substitutes the result alias and re-runs
+      // vec_distance_cosine on every surviving row (N + survivors calls
+      // instead of N). Joining after the materialization keeps the temporary
+      // table narrow while preserving the original numeric m.id tie-break.
+      const rows = db.prepare(`WITH scored AS MATERIALIZED (SELECT m.id AS memory_id, 1-vec_distance_cosine(embedding,?) AS score FROM dsh_memories m WHERE ${where})
+SELECT ${fields}, scored.score AS score FROM scored JOIN dsh_memories m ON m.id=scored.memory_id WHERE scored.score>=? ORDER BY scored.score DESC, scope DESC, m.id LIMIT ?`).all(vector,...args,minScore,n)
+      lists.push(['vector', rows])
+    }
+    if (mode !== 'semantic') {
+      const terms = [...new Set(tokens(query))].map(word => '"' + word.replaceAll('"','""') + '"').join(' OR ')
+      const scoreSql = vector ? '1-vec_distance_cosine(embedding,?)' : 'NULL'
+      const rows = terms ? db.prepare(`SELECT ${fields}, ${scoreSql} AS score FROM memory_fts JOIN dsh_memories m ON m.id=memory_fts.rowid
+        WHERE memory_fts MATCH ? AND ${where}${strictHybrid ? ' AND score>=?' : ''} ORDER BY bm25(memory_fts,1,2), scope DESC, m.id LIMIT ?`)
+        .all(...(vector ? [vector] : []),terms,...args,...(strictHybrid ? [minScore] : []),n) : []
+      lists.push(['keyword', rows])
+    }
+    const results = new Map()
+    for (const [channel, rows] of lists) {
+      rows.forEach((row, i) => {
+        const item = results.get(row.id) ?? { ...row, tags: JSON.parse(row.tags), pinned: row.pinned === 1, matchedBy: [] }
+        item.matchedBy.push(channel)
+        if (mode === 'hybrid') item.rrfScore = (item.rrfScore ?? 0) + 1 / (61 + i)
+        results.set(row.id, item)
+      })
+    }
+    const items = [...results.values()]
+    if (mode === 'hybrid') {
+      // Anchor both tiers to the best vector. A pairwise tolerance would
+      // make the comparator non-transitive for chains of similar scores.
+      const cutoff = strictHybrid && items.length ? Math.max(...items.map(item=>item.score)) - 0.03 : -Infinity
+      items.sort((a,b) => Number(b.score >= cutoff)-Number(a.score >= cutoff) ||
+        b.rrfScore-a.rrfScore || b.scope.localeCompare(a.scope) ||
+        a.id.length-b.id.length || a.id.localeCompare(b.id))
+    }
+    return items.slice(0,limit)
+  }
+}
+
 // Assign lineage_id to every row by union-finding same-scope connected
 // components over supersedes_id edges. Records that point at the same missing
 // predecessor (same scope) land in one group; isolated records stay alone.
@@ -152,7 +238,6 @@ export function openStore(path) {
     db.close()
     throw error
   }
-  const visible = '(project_key IS NULL OR project_key=?)'
   // Match the predicates of the existing partial unique indexes. A nullable
   // "project_key IS ?" only narrows the lookup to all rows in the scope.
   function findExactContent(content, key) {
@@ -473,84 +558,7 @@ export function openStore(path) {
         return { id, restored: true, rolledBack: true, superseded }
       })
     },
-    search({ query, scope, key, mode, limit, minScore, strictHybrid = false, vector, archived, asOf = null, kind = null, entity = null }) {
-      const scopeSql = scope === 'global' ? 'project_key IS NULL' : scope === 'project' ? 'project_key=?' : visible
-      const now = new Date().toISOString()
-      const args = []
-      if (scope !== 'global') args.push(key)
-      let visSql
-      if (asOf) {
-        // Historical: ignore the archive flag (superseded/manually-archived rows
-        // still answer) but NEVER resurrect data expired at the actual instant,
-        // and require an effective interval covering asOf. Undated rows are not
-        // historical.
-        visSql = '(expires_at IS NULL OR expires_at > ?) AND EXISTS (SELECT 1 FROM dsh_memory_intervals i WHERE i.memory_id=m.id AND i.from_ts<=? AND (i.to_ts IS NULL OR i.to_ts>?))'
-        args.push(now, asOf, asOf)
-      } else if (archived) {
-        visSql = 'NOT (' + active + ')'
-        args.push(now)
-      } else {
-        visSql = '(' + active + ')'
-        args.push(now)
-      }
-      // Probe the composite index with a bare sibling lineage. A NULL-lineage
-      // sibling can only match by its own ID, so check that root separately.
-      const excludeConflict = (archived || asOf) ? '' : ` AND NOT EXISTS (
-        SELECT 1 FROM dsh_memories x
-        WHERE x.project_key IS m.project_key AND x.lineage_id=coalesce(m.lineage_id, m.id)
-          AND x.id!=m.id AND x.archived_at IS NULL AND (x.expires_at IS NULL OR x.expires_at>?)
-        UNION ALL
-        SELECT 1 FROM dsh_memories root
-        WHERE m.lineage_id!=m.id AND root.id=m.lineage_id AND root.lineage_id IS NULL
-          AND root.project_key IS m.project_key AND root.archived_at IS NULL
-          AND (root.expires_at IS NULL OR root.expires_at>?))`
-      if (!archived && !asOf) args.push(now, now)
-      const kindSql = kind ? ' AND kind=?' : ''
-      if (kind) args.push(kind)
-      const entitySql = entity ? ' AND EXISTS (SELECT 1 FROM dsh_memory_entities e WHERE e.memory_id=m.id AND e.entity_key=?)' : ''
-      if (entity) args.push(entity)
-      const where = scopeSql + ' AND ' + visSql + excludeConflict + kindSql + entitySql
-      const n = mode === 'hybrid' ? Math.max(30, limit * 3) : limit
-      const lists = []
-      if (mode !== 'keyword') {
-        // Materialize only (id, score) before BOTH the threshold predicate and
-        // the ORDER BY/LIMIT, then join the winning rows back for their fields.
-        // SQLite otherwise substitutes the result alias and re-runs
-        // vec_distance_cosine on every surviving row (N + survivors calls
-        // instead of N). Joining after the materialization keeps the temporary
-        // table narrow while preserving the original numeric m.id tie-break.
-        const rows = db.prepare(`WITH scored AS MATERIALIZED (SELECT m.id AS memory_id, 1-vec_distance_cosine(embedding,?) AS score FROM dsh_memories m WHERE ${where})
-SELECT ${fields}, scored.score AS score FROM scored JOIN dsh_memories m ON m.id=scored.memory_id WHERE scored.score>=? ORDER BY scored.score DESC, scope DESC, m.id LIMIT ?`).all(vector,...args,minScore,n)
-        lists.push(['vector', rows])
-      }
-      if (mode !== 'semantic') {
-        const terms = [...new Set(tokens(query))].map(word => '"' + word.replaceAll('"','""') + '"').join(' OR ')
-        const scoreSql = vector ? '1-vec_distance_cosine(embedding,?)' : 'NULL'
-        const rows = terms ? db.prepare(`SELECT ${fields}, ${scoreSql} AS score FROM memory_fts JOIN dsh_memories m ON m.id=memory_fts.rowid
-          WHERE memory_fts MATCH ? AND ${where}${strictHybrid ? ' AND score>=?' : ''} ORDER BY bm25(memory_fts,1,2), scope DESC, m.id LIMIT ?`)
-          .all(...(vector ? [vector] : []),terms,...args,...(strictHybrid ? [minScore] : []),n) : []
-        lists.push(['keyword', rows])
-      }
-      const results = new Map()
-      for (const [channel, rows] of lists) {
-        rows.forEach((row, i) => {
-          const item = results.get(row.id) ?? { ...row, tags: JSON.parse(row.tags), pinned: row.pinned === 1, matchedBy: [] }
-          item.matchedBy.push(channel)
-          if (mode === 'hybrid') item.rrfScore = (item.rrfScore ?? 0) + 1 / (61 + i)
-          results.set(row.id, item)
-        })
-      }
-      const items = [...results.values()]
-      if (mode === 'hybrid') {
-        // Anchor both tiers to the best vector. A pairwise tolerance would
-        // make the comparator non-transitive for chains of similar scores.
-        const cutoff = strictHybrid && items.length ? Math.max(...items.map(item=>item.score)) - 0.03 : -Infinity
-        items.sort((a,b) => Number(b.score >= cutoff)-Number(a.score >= cutoff) ||
-          b.rrfScore-a.rrfScore || b.scope.localeCompare(a.scope) ||
-          a.id.length-b.id.length || a.id.localeCompare(b.id))
-      }
-      return items.slice(0,limit)
-    },
+    search: createSearch(db),
     // v4 pin/unpin for a directive. Pin state is metadata, not a new row, so no
     // embedding or content rewrite is involved; only directives are pinnable.
     updatePin(id, key, pinned) {

@@ -2,7 +2,7 @@
 
 A collection of local plugins for DeepSeek Harness (DSH), providing extended functionality and tool integrations.
 
-See [Workflow governance](docs/plugins/workflow-governance.md) for execution budgets, session usage, checkpoint recovery and routing advice.
+See [Workflow governance](docs/plugins/operations.md#workflow-governance) for execution budgets, session usage, checkpoint recovery and routing advice.
 
 [Context](dsh-context/README.md) measures input pressure, previews savings and supports authorized reads of retained tool results. The [native engine](docs/plugins/native-compression-engine.md) is a proposed extension.
 
@@ -57,23 +57,23 @@ The bundle provides native OpenRouter account, key and model reads, DeepSeek mod
 
 ### 3. @local/dsh-plugin-memory
 
-Save project decisions and preferences, pin durable rules and inspect recalled evidence. The [Memory guide](docs/plugins/memory.md) covers visibility, storage, manual and automatic actions, history and troubleshooting.
+Save project decisions and preferences, pin durable rules and inspect recalled evidence. The [Memory guide](docs/plugins/operations.md#memory) covers visibility, storage, manual and automatic actions, history and troubleshooting.
 
 ### 4. @local/dsh-context
 
 [Context](dsh-context/README.md) estimates session pressure using the native token meter. The default `observe` mode leaves history unchanged. Use `context_status` for the current budget and `shadow` to preview potential savings. The legacy `prune` setting falls back to read-only preview and enables `context_read` for owned original results. For [read-only recovery](dsh-context/README.md#read-only-recovery), use `observe` with `allowRecovery: true`.
 
-Open **Conversation → Context** for the [read-only view](docs/plugins/context-ui.md). The [target architecture](docs/plugins/architecture.md#native-compression-architecture) uses one native engine per effective preset. The external reference is only an optional offline comparison.
+Open **Conversation → Context** for the [read-only view](docs/plugins/ui-design.md#context-conversation-tab). The [target architecture](docs/plugins/architecture.md#native-compression-architecture) uses one native engine per effective preset. The external reference is only an optional offline comparison.
 
 ---
 
 ### 5. @local/dsh-model-routing
 
-Call `select_subagent_model` before dispatch. The bundled shadow configuration returns a V1 recommendation and records a V2 comparison. See [Model Routing](docs/plugins/model-routing.md) for task bindings, locality checks, feedback and replay.
+Call `select_subagent_model` before dispatch. The bundled shadow configuration returns a V1 recommendation and records a V2 comparison. See [Model Routing](docs/plugins/operations.md#model-routing) for task bindings, locality checks, feedback and replay.
 
 ### 6. @local/dsh-observability
 
-Inspect session usage, costs, retries and child activity in Desktop. See [Observability](docs/plugins/observability.md) for capture settings and [Workflow governance](docs/plugins/workflow-governance.md) for budgets and recovery.
+Inspect session usage, costs, retries and child activity in Desktop. See [Observability](docs/plugins/operations.md#observability) for capture settings and [Workflow governance](docs/plugins/operations.md#workflow-governance) for budgets and recovery.
 
 ## Official Experimental Plugins
 
@@ -137,6 +137,6 @@ Start with the [handbook](docs/README.md) and [development and verification guid
 
 - [Airtable Plugin Details](./dsh-airtable/README.md)
 - [Model Provider Plugin Details](./dsh-model-provider/README.md)
-- [Memory Plugin Architecture](docs/plugins/memory.md)
-- [Model Routing](./dsh-model-routing/README.md) · [Implementation guide](docs/plugins/model-routing.md)
-- [Observability](./dsh-observability/README.md) · [Implementation guide](docs/plugins/observability.md)
+- [Memory Plugin Architecture](docs/plugins/operations.md#memory)
+- [Model Routing](./dsh-model-routing/README.md) · [Implementation guide](docs/plugins/operations.md#model-routing)
+- [Observability](./dsh-observability/README.md) · [Implementation guide](docs/plugins/operations.md#observability)

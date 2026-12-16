@@ -18,13 +18,13 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 
 | I want to… | Guide |
 | --- | --- |
-| Save a decision, pin a rule, search memory, or inspect checkpoints | [Memory](plugins/memory.md) |
-| Pick a child model or inspect selection versus execution | [Model Routing](plugins/model-routing.md) |
-| Inspect latency, retries, costs, and agent activity | [Observability](plugins/observability.md) |
-| Budget or resume a long development run | [Workflow governance](plugins/workflow-governance.md) |
-| Check Context pressure, preview savings, search, or recover an original | [Context operations](../dsh-context/README.md) and [read-only deliveries](plugins/context-read-only-deliveries.md) |
+| Save a decision, pin a rule, search memory, or inspect checkpoints | [Memory](plugins/operations.md#memory) |
+| Pick a child model or inspect selection versus execution | [Model Routing](plugins/operations.md#model-routing) |
+| Inspect latency, retries, costs, and agent activity | [Observability](plugins/operations.md#observability) |
+| Budget or resume a long development run | [Workflow governance](plugins/operations.md#workflow-governance) |
+| Check Context pressure, preview savings, search, or recover an original | [Context operations](../dsh-context/README.md) and [read-only deliveries](plugins/native-compression-engine.md#read-only-deliveries) |
 | Understand trace identity, privacy, and pagination | [Trace contract](trace-contract.md) |
-| Review Desktop states and acceptance | [Desktop UI design](plugins/ui-design.md) and [Context conversation tab](plugins/context-ui.md) |
+| Review Desktop states and acceptance | [Desktop UI design](plugins/ui-design.md) and [Context conversation tab](plugins/ui-design.md#context-conversation-tab) |
 | Use Airtable or provider account/catalog tools | [Airtable](../dsh-airtable/README.md) and [Model Provider](../dsh-model-provider/README.md) |
 | Develop, test, diagnose, or prepare a release | [Development and verification](development.md) |
 
@@ -32,19 +32,17 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 
 | Topic | Start here |
 | --- | --- |
-| Context measurement, preview, and recovery | [Context redesign](plugins/context-redesign.md) for runtime behavior and safety, [long-session Context design](plugins/context-capability-plan.md) for the agent contract and benchmark criteria |
-| Native compression | [Read-only deliveries](plugins/context-read-only-deliveries.md) for stock characterization, [native acceptance matrix](plugins/native-compression-engine.md#acceptance-matrix) for E01–E18, and [future capabilities](plugins/future-capabilities.md#blocked-custom-write-capabilities) for writer prerequisites |
+| Context measurement, preview, and recovery | [Context redesign](plugins/native-compression-engine.md#context-redesign) for runtime behavior and safety, [long-session Context design](plugins/native-compression-engine.md#long-session-context-design) for the agent contract and benchmark criteria |
+| Native compression | [Read-only deliveries](plugins/native-compression-engine.md#read-only-deliveries) for stock characterization, [native acceptance matrix](plugins/native-compression-engine.md#acceptance-matrix) for E01–E18, and [future capabilities](plugins/future-capabilities.md#blocked-custom-write-capabilities) for writer prerequisites |
 | Compute profiling and optional Rust | [Compute architecture and limits](plugins/compute-engine-proposal.md) for domain boundaries and admission gates; the [roadmap](roadmap.md#compute-engine-delivery-order) for executable packages |
-| Tool and model failures | [Weekly reliability follow-up](plugins/tool-call-reliability.md#weekly-follow-up) for the 8–15 December sample and design constraints, and the [roadmap](roadmap.md#next-development-batch) for its work packages |
+| Memory vector retrieval and quantization | [Recall-quality protocol](plugins/compute-engine-proposal.md#recall-quality-protocol-for-int8-quantization) for int8 admission thresholds and the [implementation register](plugins/implementation.md#memory-int8-quantization-recall-evaluation) for measured recall/latency/storage |
+| Usage advice | [DSH usage advisor](../.dsh/skills/dsh-usage-advisor/SKILL.md) reviews scoped Memory, Routing, Context and Observability evidence. Run `/dsh-usage-advisor` for the last seven days. |
+| Tool and model failures | [Weekly reliability follow-up](plugins/operations.md#weekly-follow-up) for the 8–15 December sample and design constraints, and the [roadmap](roadmap.md#next-development-batch) for its work packages |
 | Desktop checks | [Desktop and UI acceptance procedure](development.md#desktop-and-ui-acceptance) and [implementation baseline](plugins/implementation.md#current-baseline) |
 
 ## Historical references
 
-- [Progress reconciliation](plugins/progress-alignment.md) maps superseded proposal IDs to source deliveries or current work.
-- [Four-plugin review](plugins/review-plan.md), [13 December incident sample](plugins/tool-call-reliability.md#evidence-and-counting-rules), and [RC1 pointer](plugins/rc1-implementation.md) retain earlier findings and verification logs.
-- Design records preserve the earlier [architecture proposals](plugins/architecture-consolidation-review-and-improvement-plan.md), [adaptive Memory proposal](plugins/project-aware-adaptive-memory-design.md), and [Observability proposal](plugins/dsh-observability-improvement-plan.md).
-- Native compression planning history remains in the [roadmap revision](plugins/native-compression-roadmap-update.md) and [delegation appendix](plugins/native-compression-model-delegation-plan.md).
-- The [unified UI proposal](plugins/dsh-core-plugins-ui-design.md), [core UI prototype](plugins/dsh-core-plugins-ui-prototype.html), and [Observability prototype](plugins/dsh-observability-ui-prototype.html) preserve earlier design explorations.
+Dated observations, superseded work IDs and verification logs remain in the [implementation register](plugins/implementation.md), including the [13 December incident sample](plugins/operations.md#evidence-and-counting-rules). Current behavior belongs to [operations](plugins/operations.md); design decisions and acceptance references belong to [component architecture](plugins/architecture.md), the [native compression engine](plugins/native-compression-engine.md), [Desktop UI design](plugins/ui-design.md), and the [compute engine proposal](plugins/compute-engine-proposal.md). Earlier standalone proposals, prototypes and review logs were removed in the documentation consolidation; their retained evidence is recorded in these surviving documents.
 
 ## Evidence vocabulary
 

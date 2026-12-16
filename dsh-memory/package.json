@@ -19,6 +19,7 @@
   "files": [
     "index.js",
     "storage-sqlite.js",
+    "async-search.js",
     "checkpoints.js",
     "client.js",
     "cordis.patch.yml",

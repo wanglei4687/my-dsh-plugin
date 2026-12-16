@@ -38,7 +38,7 @@ per million tokens, effective `2026-12-06`:
 |---|---|---|---|---|
 | `deepseek-official` | `deepseek-v4-pro` | 1.32 | 0.044 | 3.96 |
 
-See the [Observability guide](../docs/plugins/observability.md) for pricing coverage, estimates, workflow diagnostics and owner routes. The configured values are local estimates and can differ from billed charges.
+See the [Observability guide](../docs/plugins/operations.md#observability) for pricing coverage, estimates, workflow diagnostics and owner routes. The configured values are local estimates and can differ from billed charges.
 
 ## Workflow Trace (Traces tab)
 
@@ -66,7 +66,7 @@ code default is `false`; when the switch is off, capture, the
 
 Workflow Trace stores metadata only. Older configurations may still contain
 `workflowTrace.capture` placeholders or `workflowTrace.exportEnabled: false`.
-See the [implementation guide](../docs/plugins/observability.md) for capture,
+See the [implementation guide](../docs/plugins/operations.md#observability) for capture,
 storage and UI details.
 
 The trace views are read over two owner-only `GET` routes:

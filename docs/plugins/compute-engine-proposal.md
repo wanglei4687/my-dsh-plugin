@@ -57,6 +57,8 @@ The [bounded async worker evaluation](implementation.md#memory-bounded-async-wor
 
 The [pre-normalized dot-product probe](implementation.md#memory-pre-normalized-dot-product-evaluation) measured a ~34% wall-time reduction (cosine P95 228.7 ms to normalized-L2 150.5 ms) with a maximum score error of 6.97e-7, but that offset is not a uniform shift and can reorder near-ties or change nonzero-threshold membership, violating the zero ordering/threshold change gate. The migration is therefore **not admitted**; exact retrieval stays on cosine single-evaluation with async offload. A safe reduction below 200 ms with headroom now requires ANN or quantization, which are approximate and remain gated on an authorized recall-quality protocol.
 
+Production async search is delivered shadow-first: `searchAsync` is off by default, the synchronous result is authoritative, and a bounded single-worker read-only comparison quantifies parity without substitution. The [int8 recall evaluation](implementation.md#memory-int8-quantization-recall-evaluation) delivered a reproducible [protocol](#recall-quality-protocol-for-int8-quantization) measuring ~25–35% latency and 4× storage wins at recall ~0.96, but it is not admitted at large scale under the draft `maxRankDrift <= 5` bound. Relaxing that bound or adopting recall-only thresholds is an owner decision; binary quantization and any ANN index remain gated. CMP-01/CMP-02/CMP-03 stay gated.
+
 ## Capacity and performance targets
 
 Reference benchmark environment: 8 CPU cores, 32 GB RAM, NVMe SSD; record actual hardware, runtime and dataset distributions. Targets are not claims of current support.
@@ -75,7 +77,7 @@ Provisional SLOs: tokenize 100K tokens in P95 200 ms and 1M in P95 2 s; incremen
 ## Domain boundaries
 
 - Context: reuse native sessionQuery for equivalent reads; finish CTX-QUERY-01 and CTX-PLAN-01 before integrating a single read-only planner. Cache token counts by content hash, tokenizer identity/version and relevant framing; invalidate on changes. Distinguish estimates from exact model counts. Stream snapshots, analyze incrementally, reject stale results. No custom writer, active pruning, second raw transcript or model calls introduced by computation.
-- Memory: retain SQLite/FTS5/sqlite-vec, scope filtering and approval rules. Profile existing native search before moving ranking, deduplication or diversity scoring to Rust. Reuse the [local recall baseline](memory.md#local-recall-baseline): local embedding calls dominate its small-search latency (semantic/hybrid p95 2,453/2,540 ms versus 16 ms keyword), and Rust would not address embedding latency. Preserve pins and checkpoint semantics; resolve MEM-SCOPE-01. At 1024 FP32 dimensions, 1M raw vectors require 4.096 GB before metadata/indexes; avoid full scans on interactive paths. ANN and quantization require measured need and recall-quality gates.
+- Memory: retain SQLite/FTS5/sqlite-vec, scope filtering and approval rules. Profile existing native search before moving ranking, deduplication or diversity scoring to Rust. Reuse the [local recall baseline](operations.md#local-recall-baseline): local embedding calls dominate its small-search latency (semantic/hybrid p95 2,453/2,540 ms versus 16 ms keyword), and Rust would not address embedding latency. Preserve pins and checkpoint semantics; resolve MEM-SCOPE-01. At 1024 FP32 dimensions, 1M raw vectors require 4.096 GB before metadata/indexes; avoid full scans on interactive paths. ANN and quantization require measured need and recall-quality gates.
 - Observability: resolve OBS-TOOL-01, OBS-MODEL-01 and applicable cost correctness before accelerating affected aggregates. Preserve unknown outcomes, attempt counts, retry semantics, redaction and host-owned retries. Incremental aggregation and bounded trace reconstruction first. Optional archive partitions/Parquet only after measured need and authorized retention policy. At 2 KB/event, 100M events require 200 GB before indexes.
 - Routing: retain the existing JavaScript online policy, strict/preferred model semantics, eligibility and current weights. Rust may replay immutable policy snapshots offline. Do not infer counterfactual model success from historical decisions. No automatic policy activation.
 - Provider/Airtable: retain existing read-only contracts and credential restrictions; no Rust rewrite or background polling. Existing acceptance remains prioritized.
@@ -123,8 +125,8 @@ If isolation becomes necessary, evaluate an on-demand executable only after a se
 |---|---|---|
 | CMP-00 | Profile existing JS/SQLite paths | **Delivered 16 December 2026.** Moderate warm baseline and independent review recorded in implementation.md; no proposal-scale or Rust-benefit claim |
 | CMP-00A | Memory attribution | [Controlled comparison](#controlled-comparison) and [decision rule](#decision-rule) with a named residual hotspot or a stop decision |
-| CMP-01 | Desktop compatibility POC | CMP-00A native admission and disposable profile; actual installed signed-Desktop native loading and lifecycle evidence, or documented blocker and sidecar decision; required before CMP-02 |
-| CMP-02 | Minimal Rust core/contracts | 01 compatibility/lifecycle pass plus a named residual operation from 00A, schema, cancellation, limits and deterministic fixtures |
+| CMP-01 | Desktop compatibility POC | A named, justified native candidate from any admitted domain profiling plus disposable profile; actual installed signed-Desktop native loading and lifecycle evidence, or documented blocker and sidecar decision; required before CMP-02 |
+| CMP-02 | Minimal Rust core/contracts | 01 compatibility/lifecycle pass plus the named, justified operation, schema, cancellation, limits and deterministic fixtures |
 | CMP-03 | TS adapter and fallback | 02; capability negotiation, denial preservation, stale-result rejection and bounded shadow tests |
 | CMP-04 | Tokenizer/cache | 03 and measured benefit; exact/estimated semantics, invalidation, parity and benchmark |
 | CMP-05/06 | Context analysis/planner | 04 and CTX-QUERY-01/CTX-PLAN-01; one planner, zero writes, native read parity |
@@ -136,7 +138,7 @@ If isolation becomes necessary, evaluate an on-demand executable only after a se
 | CMP-13 | Sidecar | Conditional: native restriction or demonstrated isolation need |
 | CMP-14 | Go service plane | Deferred: demonstrated sustained background orchestration need |
 
-The existing docs/roadmap.md remains the sole executable queue. After CMP-00A SQL remediation, the [100K probe](implementation.md#memory-scale-at-100k-vectors) identified residual vector query cost. CMP-01 through CMP-03 remain closed until that cost is isolated and native benefit is plausible. CMP-04 and later rows remain proposals. Do not reschedule delivered N0/N1/N2/N5a or strict/preferred selection. Preserve ACC-CORE-01, ACC-CONN-01, OBS-TOOL-01, OBS-MODEL-01, OBS-COST-01, MEM-SCOPE-01, CTX-QUERY-01, CTX-PLAN-01 and all native write gates. Admit only evidence-backed, explicitly authorized work packages with exclusive file ownership, dependencies and exit decisions. Record dated results in implementation.md; keep unavailable capabilities in future-capabilities.md. This proposal does not change current defaults (Context observe, Memory automatic writes off, Routing v2-shadow) and authorizes no context writes/pruning, Go service plane, daemon, ANN, Parquet, new database, production default or official-app change.
+The existing docs/roadmap.md remains the sole executable queue. After CMP-00A SQL remediation, the [100K probe](implementation.md#memory-scale-at-100k-vectors) isolated the residual vector query cost as a sqlite-vec C/SIMD brute-force scan; exact brute-force retrieval does not justify native admission. CMP-01 through CMP-03 remain closed pending a named, justified native candidate from any admitted domain profiling work. CMP-04 and later rows remain proposals. Do not reschedule delivered N0/N1/N2/N5a or strict/preferred selection. Preserve ACC-CORE-01, ACC-CONN-01, OBS-TOOL-01, OBS-MODEL-01, OBS-COST-01, MEM-SCOPE-01, CTX-QUERY-01, CTX-PLAN-01 and all native write gates. Admit only evidence-backed, explicitly authorized work packages with exclusive file ownership, dependencies and exit decisions. Record dated results in implementation.md; keep unavailable capabilities in future-capabilities.md. This proposal does not change current defaults (Context observe, Memory automatic writes off, Routing v2-shadow) and authorizes no context writes/pruning, Go service plane, daemon, ANN, Parquet, new database, production default or official-app change.
 
 ## Benchmark and verification
 
@@ -145,3 +147,200 @@ Use seeded synthetic fixtures and authorized sanitized workloads. Context 10K/10
 ## Development controls
 
 Use the [development guide](../development.md#progressive-discovery-and-budget) for budgets, [delegation procedure](../development.md#delegate-and-review) for authorized model selection and independent review, and [verification matrix](../development.md#choose-the-checks) for integration boundaries. Preserve the [CMP-00 evidence](implementation.md#cmp-00-current-javascript-and-sqlite-profiling) and record each later decision with its workload, artifact identity, checks, skips and unresolved gates.
+
+## Recall-quality protocol for int8 quantization
+
+**Status:** draft, evaluation only. This protocol does not change any production
+store, schema, write path, or retrieval default. Its only measured candidate is
+`sqlite-vec` int8 quantization (`vec_quantize_int8`); binary quantization is out
+of scope for this round.
+
+### Decision
+
+Can int8-quantized retrieval be admitted as a safe, measurable substitute for
+full-precision cosine search? Admission requires reproducible evidence on a
+disposable, seed-fixed corpus that all default gates below pass. A failing gate
+means **not admitted**; the measured numbers are still reported.
+
+### Executable check
+
+Run from the repository root:
+
+```sh
+# Mechanics only (fast; never eligible for admission)
+node scripts/compute-recall-eval.mjs --scale smoke
+
+# Proposed default gate and evidence command (two same-seed runs)
+node scripts/compute-recall-eval.mjs --scale large --seed 42 --enforce
+
+# Quick signal at the moderate preset
+node scripts/compute-recall-eval.mjs --scale moderate --seed 42
+
+# Raw single-run measurement
+node scripts/compute-quantize-eval.mjs --scale moderate
+
+# Tests
+node --test scripts/compute-quantize-eval.test.mjs scripts/compute-recall-eval.test.mjs
+```
+
+The protocol CLI prints a JSON report. Without `--enforce` it exits 0 when the
+evaluation completes (even if `admitted` is false); with `--enforce` it exits 1
+when rejected. Invalid arguments print usage and exit 1. `--scale` defaults to
+`moderate`, `--seed` to 42. The script always runs twice with the same seed and
+requires identical determinism digests.
+
+### Fixture and ground truth
+
+- **Disposable database:** a fresh `mkdtemp` directory with a SQLite database
+  opened through `node:sqlite` and the extension loaded from
+  `dsh-memory/node_modules/sqlite-vec/index.mjs`. The directory is removed in a
+  `finally` block on success, budget failure, or error.
+- **Deterministic corpus:** seed-fixed `mulberry32` streams: corpus vectors from
+  `mulberry32(seed)`, query vectors from `mulberry32((seed + 0x9e3779b9) >>> 0)`.
+  Each vector uses Box–Muller standard-normal samples, is L2-normalized, then
+  max-abs scaled into `[-1, 1]`. Max-abs scaling preserves cosine and lets the
+  fixed `'unit'` int8 scale use the available range at high dimensions. Queries
+  are generated and quantized before any timed search.
+- **Presets:**
+
+  | Scale | Vectors × dimensions | Queries | Warmup | Timed iterations | Timed calls per system |
+  | --- | --- | --- | --- | --- | --- |
+  | `smoke` | 200 × 64 | 8 | 1 | 2 | 16 |
+  | `moderate` | 2,000 × 256 | 40 | 2 | 5 | 200 |
+  | `large` | 10,000 × 1024 | 50 | 2 | 5 | 250 |
+
+- **Tables:** `full_vectors(id, embedding)` stores the FP32 blob
+  (`dimension × 4` bytes); `int8_vectors(id, embedding)` stores
+  `vec_quantize_int8(embedding, 'unit')` (`dimension` bytes).
+- **Ground truth:** exact full scan, no ANN index:
+
+  ```sql
+  SELECT id FROM full_vectors
+  ORDER BY vec_distance_cosine(embedding, ?) ASC, id ASC LIMIT 20
+  ```
+
+  Ground-truth top-10/top-20 are slices of this full-precision top-20. The
+  query, `id` tie-break, and limit are fixed before comparison.
+- **Int8 retrieval:** exact scan over the stored int8 blobs. Precomputed int8
+  query blobs are bound through `vec_int8(?)`, and stored blobs through
+  `vec_int8(embedding)`, because `node:sqlite` loses sqlite-vec's int8 subtype
+  for stored/bound blobs:
+
+  ```sql
+  SELECT id FROM int8_vectors
+  ORDER BY vec_distance_cosine(vec_int8(embedding), vec_int8(?)) ASC, id ASC LIMIT 20
+  ```
+
+### Metrics (as computed by the scripts)
+
+- `recallAt10`, `recallAt20`: mean over queries of
+  `|int8 top-k ∩ full top-k| / k`.
+- `hitAt1`: fraction of queries whose int8 top-1 equals the full-precision
+  top-1. `gtTop1RetainedAt10` is also reported but is not a gate.
+- `meanRankDrift` / `maxRankDrift`: drift is `|full rank − int8 rank|` (0-based,
+  within top-20) for ids present in both top-20 rankings. Mean is pooled over all
+  such ids across queries; max is the maximum. No comparable ids yields `null`,
+  which fails a numeric gate.
+- `orderingFlipCount` / `orderingFlipPairs`: among candidate top-10 ids that
+  also occur in the full top-20, count unordered pairs whose relative order in
+  int8 differs from full precision, summed over queries and divided by comparable
+  pairs for `orderingFlipRateAt10`. `orderingFlipMaxPerQuery` is reported too.
+- `falseInclusionAt10` / `falseInclusionAt20`: fraction of returned int8 top-k
+  ids that are outside full top-k, i.e. `1 − recallAtk`. Both are explicit gates
+  for readability even though they are equivalent to the recall gates.
+- **Wall latency:** nanosecond clock around `stmt.all(...)` (statement execution
+  plus row materialization) on a prepared statement. Samples cover
+  queries × iterations after the result pass and warmup. p50/p95/p99 are over
+  those per-call samples. Query generation, quantization, the result pass,
+  warmup, and the event-loop yield are excluded from call timing.
+- **Event-loop latency:** `monitorEventLoopDelay({resolution: 1})` is enabled
+  around each timed phase, with a yield between calls so it can sample; p50,
+  p95, p99, and max ms and sample count are reported per system. The two systems
+  are timed in separate phases.
+- **Quantization cost (separate):** wall time to quantize the stored corpus and
+  to quantize all query vectors. It is not included in search latency.
+- `int8P50LatencyRatio = int8 p50 / full-precision p50`.
+- **Storage:** SQLite blob payload bytes measured with
+  `SUM(length(embedding))` in each table. `int8StorageRatio` is int8 payload /
+  FP32 payload (theoretical 0.25). Combined SQLite artifact file sizes are
+  reported separately and are not the ratio's denominator.
+- **Determinism:** SHA-256 over a canonical object containing scale, seed,
+  dimensions, quantized storage ratio, metrics, and top-20 rankings; timings and
+  environment are excluded. Two same-seed runs must have equal digests.
+
+### Proposed DEFAULT admission thresholds
+
+These are proposed defaults, not established production policy. They are frozen
+in `DEFAULT_THRESHOLDS` in `scripts/compute-recall-eval.mjs`; the protocol doc
+and tests must change together with the code.
+
+| Check | Rule |
+| --- | --- |
+| `recallAt10` | `>= 0.95` |
+| `recallAt20` | `>= 0.95` |
+| `hitAt1` | `>= 0.85` |
+| `meanRankDrift` | `<= 1.0` |
+| `maxRankDrift` | `<= 5` |
+| `falseInclusionAt10` | `<= 0.05` |
+| `falseInclusionAt20` | `<= 0.05` |
+| `orderingFlipRateAt10` | `<= 0.10` |
+| `int8P50LatencyRatio` | `<= 1.0` |
+| `int8StorageRatio` | `<= 0.30` |
+| `scaleEligible` | scale is `moderate` or `large` |
+| `reproducible` | `true`: both same-seed digests are identical |
+
+**Budgets (hard run gates):** `diskBytes = 2 GiB` and `timeMs = 480000` (8 min)
+per measurement run. Disk usage is sampled during inserts, quantization, and
+search; elapsed time is checked throughout. Exceeding either budget aborts the
+run and cleans up; the protocol then fails. `smoke` exists only for mechanics
+and cleanup checks and is never admission evidence. Admission requires every
+check above to pass at an eligible scale; any failure means not admitted. This
+draft gates one seed per run; multi-seed and real-embedding evidence remain to
+be added.
+
+### Measured snapshot (draft evidence, 2026-12-16)
+
+Environment: Node v26.5.0, macOS arm64 (Apple M4), 24 GiB RAM, SQLite 3.53.3,
+sqlite-vec v0.1.9, exact scan. Commands used `--seed 42`.
+
+| Metric | Moderate (2,000 × 256, 40 queries) | Large (10,000 × 1024, 50 queries) |
+| --- | --- | --- |
+| Admission under draft defaults | **admitted** | **not admitted** (`maxRankDrift` 6 > 5) |
+| `recallAt10` / `recallAt20` | 0.9775 / 0.97625 | 0.962 / 0.971 |
+| `hitAt1` | 0.95 | 0.96 |
+| `meanRankDrift` / `maxRankDrift` | 0.420 / 5 | 0.589 / 6 |
+| `falseInclusionAt10` / `falseInclusionAt20` | 0.0225 / 0.02375 | 0.038 / 0.029 |
+| `orderingFlipRateAt10` (count/pairs) | 0.0272 (49/1800) | 0.0418 (94/2250) |
+| Full p50 / int8 p50 (ratio) | 1.359 ms / 1.026 ms (0.755) | 14.270 ms / 9.276 ms (0.650) |
+| Full ELD p95 / int8 ELD p95 | 2.959 ms / 2.476 ms | 16.302 ms / 11.263 ms |
+| Vector payload bytes full → int8 | 2,048,000 → 512,000 (0.25) | 40,960,000 → 10,240,000 (0.25) |
+| Combined SQLite file bytes | 3,301,376 | 59,793,408 |
+| Run elapsed (two runs) | 1.136 s / 1.136 s | 10.425 s / 10.395 s |
+| Corpus / query quantization wall | 1.60 ms / 0.11 ms | 29.58 ms / 0.17 ms |
+| Reproducibility digest equal | yes | yes |
+
+The measured snapshot is a single-seed synthetic result; latency is
+machine- and load-dependent. At the proposed defaults the large preset fails
+only the tail-drift bound, so int8 retrieval is **not** admitted as a production
+substitute by this draft. If the bound is intentionally relaxed, that is a
+threshold decision to record here; improvements such as rescaling or multi-seed
+evaluation would need new measurements.
+
+### Measured vs proposed
+
+- **Measured:** recall, hit@1, rank drift, ordering flips, false inclusion,
+  wall/event-loop latency, quantization time, payload/file bytes, determinism
+  digest equality, budget samples, and temp-directory cleanup from the scripts
+  above.
+- **Proposed:** only the DEFAULT thresholds, scale presets, budgets, and the
+  admission rule. None has been validated on production embeddings or multiple
+  seeds.
+
+### Out of scope and next steps
+
+- Binary quantization (`vec_quantize_binary`) is deliberately **out of scope**
+  this round and is a future evaluation after the int8 protocol is settled.
+- No ANN index, production store/schema/write/default, live profile, route, or
+  provider change is made.
+- Future work: multiple seeds and larger presets, real embedding corpora,
+  alternative quantization conventions, and a decision on the tail-drift bound.

@@ -37,11 +37,11 @@ For example, delegate “refactor the SQLite migration across three modules and 
 
 V2 semantic classification is optional for ambiguous active requests. It requires an OpenRouter credential. Local-only requests and local shadow scoring use the built-in rules. The V1 `jev` flag selects a model within one tier. Set `v2.semantic` to classify tasks for the V2 scorer.
 
-For all controls, scoring weights, execution evidence, adaptive feedback and replay, see the [architecture and operations guide](../docs/plugins/model-routing.md).
+For all controls, scoring weights, execution evidence, adaptive feedback and replay, see the [architecture and operations guide](../docs/plugins/operations.md#model-routing).
 
 ## Install and configure
 
-Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundle runs V2 in shadow mode. V1 selects in configured order. See the [routing guide](../docs/plugins/model-routing.md) for the effective bindings and fallback policy.
+Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundle runs V2 in shadow mode. V1 selects in configured order. See the [routing guide](../docs/plugins/operations.md#model-routing) for the effective bindings and fallback policy.
 
 The bundled assignments use the following initial policy.
 

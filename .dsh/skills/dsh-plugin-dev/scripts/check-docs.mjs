@@ -56,7 +56,15 @@ function collectDocuments(root, failures) {
       .sort()
     documents.push(...entries)
   }
-  documents.push('README.md', 'AGENTS.md', 'dsh-context/README.md', '.dsh/skills/dsh-plugin-dev/SKILL.md')
+  documents.push(
+    'README.md',
+    'AGENTS.md',
+    'dsh-context/README.md',
+    'dsh-model-routing/README.md',
+    'dsh-observability/README.md',
+    '.dsh/skills/dsh-plugin-dev/SKILL.md',
+    '.dsh/skills/dsh-usage-advisor/SKILL.md',
+  )
   return documents
 }
 

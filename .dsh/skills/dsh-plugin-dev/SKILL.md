@@ -28,10 +28,10 @@ For the next development round, use the [roadmap](../../../docs/roadmap.md) and 
 | Trigger | Read |
 | --- | --- |
 | Ordinary plugin work | The affected guide in the [documentation index](../../../docs/README.md), entry point, and tests. |
-| Delegation, independent review, or large consolidation | [Discovery and budgets](../../../docs/development.md#progressive-discovery-and-budget), [delegation and review](../../../docs/development.md#delegate-and-review), and, for routed children, the [Routing tool contract](../../../docs/plugins/model-routing.md#from-delegation-to-recommendation). |
+| Delegation, independent review, or large consolidation | [Discovery and budgets](../../../docs/development.md#progressive-discovery-and-budget), [delegation and review](../../../docs/development.md#delegate-and-review), and, for routed children, the [Routing tool contract](../../../docs/plugins/operations.md#from-delegation-to-recommendation). |
 | Harness instructions, session lifecycle, or SDK feasibility | [Runtime and source baseline](../../../docs/development.md#establish-the-runtime-and-source-baseline), then the linked upstream sources for the specific question. |
 | Native compression or recovery | [Native design and work packages](../../../docs/plugins/native-compression-engine.md), [commit and restart rules](../../../docs/plugins/native-compression-engine.md#commit-cancellation-and-restart), [acceptance matrix](../../../docs/plugins/native-compression-engine.md#acceptance-matrix), and [characterization procedure](../../../docs/development.md#native-compression-characterization). Verify effective preset ownership before a candidate probe. |
-| Shared UI, cross-plugin work, or interrupted execution | [Integration checks](../../../docs/development.md#integration-checks), [Desktop acceptance](../../../docs/development.md#desktop-and-ui-acceptance), or [workflow governance](../../../docs/plugins/workflow-governance.md) as applicable. |
+| Shared UI, cross-plugin work, or interrupted execution | [Integration checks](../../../docs/development.md#integration-checks), [Desktop acceptance](../../../docs/development.md#desktop-and-ui-acceptance), or [workflow governance](../../../docs/plugins/operations.md#workflow-governance) as applicable. |
 
 ## Preserve safety and authority
 

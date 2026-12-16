@@ -50,9 +50,9 @@ Each plugin owns its schema and migration lifecycle. Exchange bounded values thr
 2. Context measures the current session through tokenMeter and retains only derived snapshots. Automatic Memory search can consume a previously measured allowance; it cannot retroactively budget text already assembled.
 3. Routing resolves an eligible recommendation against host authorization, locality, capabilities, and budget. DSH alone starts and configures the child. The assistant-message source supplies execution evidence; owner verdict is separate.
 4. Observability consumes native durable/live events and optional metadata. Missing or delayed telemetry leaves Memory, Context, Routing, and the connectors usable.
-5. A workflow checkpoint stores compact project progress in Memory. A fresh lead session uses [`workflow_checkpoint` with `action: "list"`](workflow-governance.md#resume-a-task) to discover current-project workflows, reads the current revision, and revalidates source and tests before continuing.
+5. A workflow checkpoint stores compact project progress in Memory. A fresh lead session uses [`workflow_checkpoint` with `action: "list"`](operations.md#resume-a-task) to discover current-project workflows, reads the current revision, and revalidates source and tests before continuing.
 
-See [request budgeting](memory.md#automatic-search-budget), [execution evidence](model-routing.md#execution-feedback-and-replay), [workflow resumption](workflow-governance.md#resume-a-task), and the [trace contract](../trace-contract.md) for operational details.
+See [request budgeting](operations.md#automatic-search-budget), [execution evidence](operations.md#execution-feedback-and-replay), [workflow resumption](operations.md#resume-a-task), and the [trace contract](../trace-contract.md) for operational details.
 
 ## Native compression architecture
 

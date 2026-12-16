@@ -177,6 +177,27 @@ export function apply(ctx, raw = {}) {
       catch { return null }
     }
   }), 'observability: recent provider health')
+  // Aggregate usage advice reads only persisted workflow-trace events. It is
+  // independent of execution monitoring and trace capture switches, and emits
+  // counts only (no identifiers, model names, prompts, memory text or paths).
+  ctx.inject(['tools'], sub => {
+    if (!sub.tools?.register) return
+    sub.effect(() => sub.tools.register({
+      name:'usage_summary',
+      description:'Read-only aggregate counts of Memory, Routing, Context and Model usage for a trailing window. Advisory only.',
+      parameters:{type:'object',properties:{days:{type:'integer',minimum:1,maximum:3650,
+        description:'Trailing window in days, default 30.'}},additionalProperties:false},
+      output:{schema:{type:'object'},render:(_,value)=>[{type:'text',text:JSON.stringify(value)}]},
+      isConcurrencySafe:()=>true,
+      async execute(input) {
+        const days = input?.days ?? 30
+        if (!Number.isSafeInteger(days) || days < 1 || days > 3650) return { available:false, reason:'unavailable' }
+        const to = Date.now(), from = to - days * day
+        try { return { available:true, ...await writer.query({ view:'usage', from, to }) } }
+        catch { return { available:false, reason:'unavailable' } }
+      },
+    }), 'observability: usage summary')
+  })
   if (execution.enabled) {
     async function inspect(sid) {
       if (!identifier(sid)) return null

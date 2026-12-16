@@ -48,3 +48,5 @@ yarn-error.log*
 
 .dsh-tmp
 deepseek-harness/
+docs-review/
+ui-review/

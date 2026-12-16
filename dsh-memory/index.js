@@ -1,5 +1,6 @@
 import { checkpointTool, registerCheckpointStatus } from './checkpoints.js'
 import { openStore } from './storage-sqlite.js'
+import { createAsyncSearch } from './async-search.js'
 import chineseLocale from './locale/zh.json' with { type: 'json' }
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -7,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { load as loadVec } from 'sqlite-vec'
 import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { promisify, isDeepStrictEqual } from 'node:util'
 import { realpathSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 
@@ -80,7 +81,22 @@ function validateConfig(raw) {
     controls[name] = value
   }
   if (controls.suggestSave && controls.autoSave) throw Error("memory: suggestSave and autoSave are mutually exclusive")
-  return { ...controls, databasePath, embedding: { provider, baseUrl, model, dimensions, apiKey, revision } }
+  // Opt-in async shadow search. Default off: the sync path is always the
+  // returned result and the only path unless explicitly enabled.
+  const asyncRaw = raw.searchAsync
+  let searchAsync = { enabled: false }
+  if (asyncRaw !== undefined) {
+    if (typeof asyncRaw === 'boolean') {
+      searchAsync = { enabled: asyncRaw }
+    } else if (asyncRaw && typeof asyncRaw === 'object' && !Array.isArray(asyncRaw)) {
+      if (asyncRaw.enabled !== undefined && typeof asyncRaw.enabled !== 'boolean')
+        throw new Error('memory: searchAsync.enabled must be boolean')
+      searchAsync = { enabled: asyncRaw.enabled === true }
+    } else {
+      throw new Error('memory: searchAsync must be an object or boolean')
+    }
+  }
+  return { ...controls, databasePath, embedding: { provider, baseUrl, model, dimensions, apiKey, revision }, searchAsync }
 }
 
 // ---------- small helpers ----------
@@ -1010,6 +1026,104 @@ export function apply(ctx, rawConfig) {
     return store
   }
 
+  // ---- opt-in async shadow search (sync result is always returned) ----
+  const searchAsyncStats = {
+    enabled: cfg.searchAsync.enabled,
+    searches: 0,
+    sampled: 0,
+    compared: 0,
+    mismatches: 0,
+    errors: 0,
+    skippedBusy: 0,
+    skippedUnavailable: 0,
+    lastDurationMs: null,
+    totalDurationMs: 0,
+    maxDurationMs: 0,
+    lastSampledAt: null,
+    lastMismatchAt: null,
+    lastErrorCode: null,
+  }
+  let searchAsyncWorker = null
+  let searchAsyncWorkerUnavailable = false
+  let searchShadowInFlight = false
+
+  function searchAsyncDiagnostics() {
+    return {
+      ...searchAsyncStats,
+      averageDurationMs: searchAsyncStats.compared > 0
+        ? Number((searchAsyncStats.totalDurationMs / searchAsyncStats.compared).toFixed(3)) : null,
+      maxDurationMs: Number(searchAsyncStats.maxDurationMs.toFixed(3)),
+      coverage: searchAsyncStats.searches > 0
+        ? Number((searchAsyncStats.sampled / searchAsyncStats.searches).toFixed(4)) : null,
+      worker: searchAsyncWorker ? searchAsyncWorker.stats : null,
+    }
+  }
+
+  function getSearchShadowWorker() {
+    if (!cfg.searchAsync.enabled || searchAsyncWorkerUnavailable) return null
+    if (searchAsyncWorker) return searchAsyncWorker
+    try {
+      searchAsyncWorker = createAsyncSearch({
+        dbPath: cfg.databasePath,
+        maxQueue: 0,
+        queryTimeoutMs: 30_000,
+        terminateTimeoutMs: 2_000,
+        disposeDeadlineMs: 2_000,
+      })
+      return searchAsyncWorker
+    } catch (error) {
+      searchAsyncWorkerUnavailable = true
+      searchAsyncStats.errors++
+      searchAsyncStats.lastErrorCode = 'MEMORY_ASYNC_INIT_FAILED'
+      ctx.logger?.warn?.(`memory: async shadow search unavailable: ${error?.message ?? error}`)
+      return null
+    }
+  }
+
+  // Fire-and-forget parity sample, bounded to one outstanding shadow query.
+  // The returned sync rows are never replaced or awaited by this path.
+  function queueSearchShadow(options, syncRows) {
+    if (!cfg.searchAsync.enabled) return
+    searchAsyncStats.searches++
+    if (searchAsyncWorkerUnavailable) { searchAsyncStats.skippedUnavailable++; return }
+    if (searchShadowInFlight) { searchAsyncStats.skippedBusy++; return }
+    const worker = getSearchShadowWorker()
+    if (!worker) { searchAsyncStats.skippedUnavailable++; return }
+    searchShadowInFlight = true
+    searchAsyncStats.sampled++
+    searchAsyncStats.lastSampledAt = new Date().toISOString()
+    const started = performance.now()
+    Promise.resolve().then(() => worker.search(options)).then(asyncRows => {
+      const durationMs = performance.now() - started
+      searchAsyncStats.compared++
+      searchAsyncStats.lastDurationMs = Number(durationMs.toFixed(3))
+      searchAsyncStats.totalDurationMs += durationMs
+      if (durationMs > searchAsyncStats.maxDurationMs) searchAsyncStats.maxDurationMs = durationMs
+      if (!isDeepStrictEqual(asyncRows, syncRows)) {
+        searchAsyncStats.mismatches++
+        searchAsyncStats.lastMismatchAt = new Date().toISOString()
+        // Metadata only: never log memory content or the query text.
+        ctx.logger?.warn?.(`memory: async shadow search mismatch (sync ${syncRows.length}, async ${asyncRows.length} results)`)
+      }
+    }).catch(error => {
+      searchAsyncStats.errors++
+      const code = error?.code ?? 'MEMORY_ASYNC_ERROR'
+      searchAsyncStats.lastErrorCode = code
+      if (code === 'MEMORY_ASYNC_WORKER_FATAL') {
+        // Worker or sqlite-vec is unavailable: stop sampling, keep sync usable.
+        searchAsyncWorkerUnavailable = true
+        const broken = searchAsyncWorker
+        searchAsyncWorker = null
+        if (broken) {
+          try { void broken.dispose({ deadlineMs: 0 }).catch(() => {}) } catch { /* best effort */ }
+        }
+        ctx.logger?.warn?.(`memory: async shadow search disabled: ${error?.message ?? code}`)
+      }
+    }).finally(() => {
+      searchShadowInFlight = false
+    })
+  }
+
   async function embed(text) {
     const e = cfg.embedding
     let revision, values
@@ -1622,10 +1736,14 @@ export function apply(ctx, rawConfig) {
             Object.assign(limits, {tokens:fresh.tokens, estimate:fresh.estimate})
           }
         }
-        return { ...buildSearchResult(ensureReady().search({
+        const searchOptions = {
           query, scope, key: projectKey, mode, limit, minScore, strictHybrid:args.strictHybrid, vector, archived: args.archived ?? false,
           asOf, kind, entity,
-        }), limits, fallback), mode, fallback }
+        }
+        const syncRows = ensureReady().search(searchOptions)
+        // Shadow sample only: the sync rows above are always what is returned.
+        if (cfg.searchAsync.enabled) queueSearchShadow(searchOptions, syncRows)
+        return { ...buildSearchResult(syncRows, limits, fallback), mode, fallback }
       },
     },
     {
@@ -2216,6 +2334,11 @@ export function apply(ctx, rawConfig) {
     ensureReady()
     return () => {
       closed = true
+      const worker = searchAsyncWorker
+      searchAsyncWorker = null
+      if (worker) {
+        try { void worker.dispose({ deadlineMs: 1_000 }).catch(() => {}) } catch { /* best effort */ }
+      }
       store.db.close()
     }
   }, 'memory: open SQLite')
@@ -2303,7 +2426,7 @@ export function apply(ctx, rawConfig) {
           if (peer?.principal?.kind !== 'owner') return json(res, 403, { error: 'Owner access required' })
           try {
             const snap = await snapshotShared()
-            json(res, 200, { ...snap, webOrigin: getOrigin() })
+            json(res, 200, { ...snap, searchAsync: searchAsyncDiagnostics(), webOrigin: getOrigin() })
           } catch {
             json(res, 500, { error: 'Could not load memory status' })
           }
