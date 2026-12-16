@@ -42,6 +42,21 @@ Paths in the first six rows are relative to `deepseek-harness/packages/`. Instal
 | **Model Provider** | Read-only OpenRouter, DeepSeek, and Kimi native tools and credential selection | An OpenRouter MCP namespace, OAuth account, or model-call adapter | Uses native tools and credentials. Public catalog calls are anonymous; synthetic authenticated evidence is separate from live access. |
 | **Airtable** | One configured Airtable MCP registration, optional account guidance, and structured-result compatibility | A second owner for a host-configured namespace | Uses native MCP manager/account services and preserves downstream tool decisions. |
 
+### Proposed cost and Artifact boundaries
+
+The [cost governance plan](ai-cost-governance-development-plan.md) and [Artifact Reuse Engine design](artifact-reuse-engine.md) are proposed, default-off directions rather than current runtime components. They refine ownership without creating a shared database or mandatory sibling:
+
+| Proposed boundary | Owns | Collaboration and unresolved decision |
+| --- | --- | --- |
+| **Observability** | Persistent usage and cost facts, cost revisions, task/time aggregates, and sanitized reuse measurements | Consumes bounded Provider, Routing, Context, Memory, and Artifact metadata. It remains optional and non-blocking; it does not own Provider credentials, model selection, Artifact payloads, or raw content. |
+| **Model Provider** | Provider integration, official read-only billing/balance/pricing contracts, credential selection, and source-boundary normalization | Supplies exact source values and provider-specific semantics to Observability without becoming the persistent ledger. Unsupported capabilities and attribution remain unknown. |
+| **Model Routing** | Eligibility and selection policy, including strict/preferred bindings, locality, capability, quality, and existing shadow cost inputs | Publishes decision and execution evidence. Cost data cannot relax policy or silently activate a different route. |
+| **Artifact Reuse** | Its versioned registry, immutable payloads, provenance, dependency validation, and bounded hydration after separate admission | Does not own session transcripts, durable Memory, usage/cost facts, Provider integration, or Routing policy. **CG-00 + ART-00 must resolve the actual module host and storage owner before implementation.** No new deployed service is authorized. |
+
+Attempt, provider-request, source-event, retry, execution, task, and cost-revision identities remain distinct. Observability persists only attributable links supported by evidence and preserves unknown or conflicting attribution. Provider token fields retain their documented overlap semantics. Monetary values use an exact representation from the earliest reliable source boundary; Provider charges, local estimates, cash flow, balances, and different currencies never become one implicit total.
+
+Artifact authorization and dependency freshness are rechecked at lookup, publication, and hydration. Dirty worktrees, symlink escapes, directory membership and absence, concurrent source changes, permission revocation, and cross-workspace isolation are correctness requirements. Cost R3 (Artifact R1) includes publication concurrency, unique active publication, crash recovery, and GC/pin safety; advanced cross-process singleflight, leases, and fencing remain conditional on later semantic-concurrency requirements. Reuse admission requires measured positive net benefit after production, validation, hydration, expansion, invalidation, and fallback overhead. Actual usage and estimated savings stay separate.
+
 Each plugin owns its schema and migration lifecycle. Exchange bounded values through public services; do not share write transactions or query another plugin's private tables. Owner-only views may expose more detail than agent-facing summaries. Optional service failures degrade to the local behavior and cannot widen scope.
 
 ## Request and continuity flow
@@ -79,7 +94,7 @@ Custom N3–N5b execution is separated into the [future-capability register](fut
 
 - **Authorization:** sessionQuery is trusted infrastructure, not a caller-authorization boundary. Context and Memory must resolve and recheck their own scope. Native `/compact` authorization does not authorize a custom plugin plan.
 - **Persistence:** Committed, Durable, and Delivered are different observations. A closed event sequence, flush response, or recovered original answers only part of that chain.
-- **Token and cost accounting:** tokenMeter is an estimate, provider usage may be absent, and auxiliary/model spans can overlap. Never convert unknown currencies or infer savings from a preview.
+- **Token and cost accounting:** tokenMeter is an estimate, provider usage may be absent, and auxiliary/model spans can overlap. Never convert unknown currencies, persist billing amounts as binary floating point, or infer savings from a preview. Keep measured usage separate from estimated avoided work.
 - **Memory scope:** Git worktrees intentionally share existing project checkpoint identity. Nested non-Git directories and cwd-less sessions require explicit behavior, not a silent global project assumption.
 - **Data egress:** local SQLite does not make embeddings, recall, subagents, or model prompts local. Recalled text and recovered originals are untrusted data and require recipient authorization.
 - **Evidence:** profile composition, schema validation, source tests, isolated packages, installed SDK checks, and live Desktop observations are not interchangeable. The running profile may not have loaded this checkout.

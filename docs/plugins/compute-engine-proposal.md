@@ -82,6 +82,8 @@ Provisional SLOs: tokenize 100K tokens in P95 200 ms and 1M in P95 2 s; incremen
 - Routing: retain the existing JavaScript online policy, strict/preferred model semantics, eligibility and current weights. Rust may replay immutable policy snapshots offline. Do not infer counterfactual model success from historical decisions. No automatic policy activation.
 - Provider/Airtable: retain existing read-only contracts and credential restrictions; no Rust rewrite or background polling. Existing acceptance remains prioritized.
 
+The [cost governance plan](ai-cost-governance-development-plan.md) and [Artifact Reuse Engine design](artifact-reuse-engine.md) reuse this admission path rather than creating another compute program. CG-09 is only a mapping to the CMP gates above. Deterministic Artifact publication, uniqueness, crash recovery, and GC safety are MVP correctness requirements, not native-admission evidence. TypeScript/SQLite is the baseline candidate; CG-00 + ART-00 still owns the actual host/storage decision. Hashing, canonical manifests, aggregation, or indexing become candidates only after a safe JavaScript/SQLite baseline identifies a separable residual bottleneck. Artifact net-benefit measurements must include validation, hydration, expansion, invalidation, and fallback overhead. These references do not open CMP-01–CMP-03 or any later row, introduce Rust or a service, or change a production default.
+
 ## Compute contracts and resource management
 
 ### Request lifecycle
