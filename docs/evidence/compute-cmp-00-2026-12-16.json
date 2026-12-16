@@ -1,0 +1,1485 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "scripts/compute-profile.mjs",
+  "run": {
+    "id": "fe368922-d1ac-4b69-912a-8fe7341bc12f",
+    "startedAt": "2026-12-16T12:34:21.644Z",
+    "scale": "baseline",
+    "seed": 1,
+    "config": {
+      "warmup": 5,
+      "iterations": 150,
+      "workloads": [
+        "context",
+        "memory",
+        "observability",
+        "routing"
+      ],
+      "datasetShapes": {
+        "context": {
+          "cases": [
+            {
+              "name": "candidateBound",
+              "completedTurns": 32,
+              "resultsPerTurn": 64,
+              "openTurn": 1,
+              "contentChars": 15000,
+              "prunedChars": 3000
+            },
+            {
+              "name": "charBound",
+              "completedTurns": 4,
+              "resultsPerTurn": 4,
+              "openTurn": 1,
+              "contentChars": 100000,
+              "prunedChars": 3000
+            }
+          ]
+        },
+        "memory": {
+          "records": 2000,
+          "dimension": 64,
+          "query": "alpha",
+          "limit": 10,
+          "modes": [
+            "keyword",
+            "semantic",
+            "hybrid"
+          ]
+        },
+        "observability": {
+          "turns": 2000,
+          "modelCalls": 2,
+          "toolCalls": 1,
+          "windowMs": [
+            0,
+            22000
+          ]
+        },
+        "routing": {
+          "candidates": 128
+        }
+      }
+    }
+  },
+  "environment": {
+    "node": "v26.5.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": {
+      "model": "Apple M4",
+      "cores": 10
+    },
+    "memory": {
+      "totalBytes": 25769803776
+    },
+    "sourceRevision": "baaab90531a2edb8235b9ef56d31873bb8ae693f",
+    "sourceDirty": true
+  },
+  "workloads": {
+    "context": {
+      "implementation": "dsh-context/planner.js#plan",
+      "unit": "plan(session, pruner, meter, turn) invocation",
+      "warmup": 5,
+      "iterations": 150,
+      "totalUnits": 300,
+      "setupMs": 0.859167,
+      "groups": {
+        "candidateBound": {
+          "warmup": 5,
+          "iterations": 150,
+          "unitsPerIteration": 1,
+          "units": 150,
+          "wall": {
+            "samples": 150,
+            "minMs": 0.146625,
+            "maxMs": 0.510875,
+            "totalMs": 34.754416,
+            "meanMs": 0.23169610666666665,
+            "p50Ms": 0.217666,
+            "p95Ms": 0.341084,
+            "p99Ms": 0.482709,
+            "throughputPerSecond": 4315.998289253372
+          },
+          "cpu": {
+            "userMs": 44.497,
+            "systemMs": 3.794
+          },
+          "rss": {
+            "sampledBytes": 71237632,
+            "maxSampledBytes": 78987264
+          },
+          "maxRssRaw": 77136,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 149,
+            "p50": 1.389567,
+            "p95": 1.541119,
+            "p99": 1.715199,
+            "max": 1.742847
+          }
+        },
+        "charBound": {
+          "warmup": 5,
+          "iterations": 150,
+          "unitsPerIteration": 1,
+          "units": 150,
+          "wall": {
+            "samples": 150,
+            "minMs": 0.003667,
+            "maxMs": 1.99875,
+            "totalMs": 4.051494,
+            "meanMs": 0.02700996,
+            "p50Ms": 0.010167,
+            "p95Ms": 0.043791,
+            "p99Ms": 0.107375,
+            "throughputPerSecond": 37023.379523701624
+          },
+          "cpu": {
+            "userMs": 9.343,
+            "systemMs": 2.268
+          },
+          "rss": {
+            "sampledBytes": 79036416,
+            "maxSampledBytes": 79052800
+          },
+          "maxRssRaw": 77200,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 149,
+            "p50": 1.183743,
+            "p95": 1.362943,
+            "p99": 3.258367,
+            "max": 5.480447
+          }
+        }
+      },
+      "sqliteArtifactBytes": null,
+      "checked": {
+        "candidateBound": {
+          "candidates": 32,
+          "estimatedSavings": 384000,
+          "partial": true
+        },
+        "charBound": {
+          "candidates": 5,
+          "estimatedSavings": 485000,
+          "partial": true
+        }
+      },
+      "digest": {
+        "algorithm": "sha256",
+        "value": "2ba40d953fdb729d4fe28d91a526aa1a489acd810d64ebe5ed2bc221da14c2b8"
+      }
+    },
+    "memory": {
+      "implementation": "dsh-memory/storage-sqlite.js#openStore().search",
+      "unit": "search({query, scope, mode, limit, minScore, vector}) invocation",
+      "warmup": 5,
+      "iterations": 150,
+      "totalUnits": 450,
+      "setupMs": 343.464083,
+      "groups": {
+        "keyword": {
+          "warmup": 5,
+          "iterations": 150,
+          "unitsPerIteration": 1,
+          "units": 150,
+          "wall": {
+            "samples": 150,
+            "minMs": 33.573625,
+            "maxMs": 48.220583,
+            "totalMs": 5232.046634,
+            "meanMs": 34.88031089333334,
+            "p50Ms": 34.474416,
+            "p95Ms": 36.915667,
+            "p99Ms": 40.880458,
+            "throughputPerSecond": 28.669469233175032
+          },
+          "cpu": {
+            "userMs": 5152.939,
+            "systemMs": 56.836
+          },
+          "rss": {
+            "sampledBytes": 120815616,
+            "maxSampledBytes": 121405440
+          },
+          "maxRssRaw": 118560,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 149,
+            "p50": 35.749887,
+            "p95": 38.174719,
+            "p99": 42.106879,
+            "max": 49.446911
+          }
+        },
+        "semantic": {
+          "warmup": 5,
+          "iterations": 150,
+          "unitsPerIteration": 1,
+          "units": 150,
+          "wall": {
+            "samples": 150,
+            "minMs": 99.272709,
+            "maxMs": 161.232417,
+            "totalMs": 15472.955247,
+            "meanMs": 103.15303498,
+            "p50Ms": 102.142125,
+            "p95Ms": 108.70225,
+            "p99Ms": 125.448625,
+            "throughputPerSecond": 9.694334250018787
+          },
+          "cpu": {
+            "userMs": 15207.633,
+            "systemMs": 149.746
+          },
+          "rss": {
+            "sampledBytes": 121421824,
+            "maxSampledBytes": 121634816
+          },
+          "maxRssRaw": 118784,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 149,
+            "p50": 103.350271,
+            "p95": 109.969407,
+            "p99": 126.681087,
+            "max": 162.529279
+          }
+        },
+        "hybrid": {
+          "warmup": 5,
+          "iterations": 150,
+          "unitsPerIteration": 1,
+          "units": 150,
+          "wall": {
+            "samples": 150,
+            "minMs": 134.670083,
+            "maxMs": 201.885625,
+            "totalMs": 21176.021669,
+            "meanMs": 141.17347779333335,
+            "p50Ms": 138.410792,
+            "p95Ms": 159.87375,
+            "p99Ms": 181.272375,
+            "throughputPerSecond": 7.0834834958441695
+          },
+          "cpu": {
+            "userMs": 20771.135,
+            "systemMs": 198.936
+          },
+          "rss": {
+            "sampledBytes": 114638848,
+            "maxSampledBytes": 116015104
+          },
+          "maxRssRaw": 118784,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 149,
+            "p50": 139.722751,
+            "p95": 161.087487,
+            "p99": 182.583295,
+            "max": 203.292671
+          }
+        }
+      },
+      "sqliteArtifactBytes": {
+        "mem.db": 1171456,
+        "mem.db-wal": 4185952,
+        "mem.db-shm": 32768
+      },
+      "checked": {
+        "keyword": [
+          {
+            "id": "1",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "4",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "7",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "10",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "13",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "16",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "19",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "22",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "25",
+            "matchedBy": [
+              "keyword"
+            ]
+          },
+          {
+            "id": "28",
+            "matchedBy": [
+              "keyword"
+            ]
+          }
+        ],
+        "semantic": [
+          {
+            "id": "1",
+            "score": 1,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "1884",
+            "score": 0.8516693264245987,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "1423",
+            "score": 0.8468219488859177,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "1456",
+            "score": 0.8446173369884491,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "271",
+            "score": 0.8412431627511978,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "329",
+            "score": 0.8403723239898682,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "1737",
+            "score": 0.838003471493721,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "943",
+            "score": 0.8372325003147125,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "1533",
+            "score": 0.8337429761886597,
+            "matchedBy": [
+              "vector"
+            ]
+          },
+          {
+            "id": "1034",
+            "score": 0.8332973569631577,
+            "matchedBy": [
+              "vector"
+            ]
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "1",
+            "matchedBy": [
+              "vector",
+              "keyword"
+            ],
+            "rrfScore": 0.03278688524590164
+          },
+          {
+            "id": "55",
+            "matchedBy": [
+              "vector",
+              "keyword"
+            ],
+            "rrfScore": 0.025158227848101268
+          },
+          {
+            "id": "4",
+            "matchedBy": [
+              "keyword"
+            ],
+            "rrfScore": 0.016129032258064516
+          },
+          {
+            "id": "1884",
+            "matchedBy": [
+              "vector"
+            ],
+            "rrfScore": 0.016129032258064516
+          },
+          {
+            "id": "7",
+            "matchedBy": [
+              "keyword"
+            ],
+            "rrfScore": 0.015873015873015872
+          },
+          {
+            "id": "1423",
+            "matchedBy": [
+              "vector"
+            ],
+            "rrfScore": 0.015873015873015872
+          },
+          {
+            "id": "10",
+            "matchedBy": [
+              "keyword"
+            ],
+            "rrfScore": 0.015625
+          },
+          {
+            "id": "1456",
+            "matchedBy": [
+              "vector"
+            ],
+            "rrfScore": 0.015625
+          },
+          {
+            "id": "13",
+            "matchedBy": [
+              "keyword"
+            ],
+            "rrfScore": 0.015384615384615385
+          },
+          {
+            "id": "271",
+            "matchedBy": [
+              "vector"
+            ],
+            "rrfScore": 0.015384615384615385
+          }
+        ]
+      },
+      "digest": {
+        "algorithm": "sha256",
+        "value": "75a5572f831f3245fa77dca5d6a3aa95e8ff83a119903cc281d2eb05865c88c2"
+      }
+    },
+    "observability": {
+      "implementation": "dsh-observability/database.js#openDatabase().query",
+      "unit": "query({view:\"overview\"}) invocation",
+      "warmup": 5,
+      "iterations": 150,
+      "totalUnits": 150,
+      "setupMs": 87.807459,
+      "groups": {
+        "overview": {
+          "warmup": 5,
+          "iterations": 150,
+          "unitsPerIteration": 1,
+          "units": 150,
+          "wall": {
+            "samples": 150,
+            "minMs": 13.246792,
+            "maxMs": 22.00325,
+            "totalMs": 2111.385697,
+            "meanMs": 14.075904646666668,
+            "p50Ms": 13.821208,
+            "p95Ms": 15.248416,
+            "p99Ms": 20.127459,
+            "throughputPerSecond": 71.043391178187
+          },
+          "cpu": {
+            "userMs": 2132.225,
+            "systemMs": 47.665
+          },
+          "rss": {
+            "sampledBytes": 128696320,
+            "maxSampledBytes": 165068800
+          },
+          "maxRssRaw": 161200,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 149,
+            "p50": 15.081471,
+            "p95": 16.162815,
+            "p99": 20.316159,
+            "max": 23.330815
+          }
+        }
+      },
+      "sqliteArtifactBytes": {
+        "obs.db": 2945024,
+        "obs.db-wal": 4326032,
+        "obs.db-shm": 32768
+      },
+      "checked": {
+        "turns": {
+          "completed": 2000,
+          "error": 0,
+          "aborted": 0,
+          "incomplete": 0,
+          "other": 0
+        },
+        "attempts": 4000,
+        "tokens": {
+          "input": 2400000,
+          "output": 1200000,
+          "total": 3600000
+        },
+        "models": [
+          "model-a",
+          "model-b"
+        ],
+        "modelCalls": {
+          "samples": 4000,
+          "p50": 1,
+          "p95": 1
+        },
+        "turnP50": 5,
+        "decisionCostSamples": 2000,
+        "coverage": {
+          "since": 11,
+          "through": 20005
+        }
+      },
+      "digest": {
+        "algorithm": "sha256",
+        "value": "49b930220ba328c489f0b97717331257e037bec4b74a57dd3d58467161581d15"
+      }
+    },
+    "routing": {
+      "implementation": "dsh-model-routing/intelligent-routing.js#selectV2",
+      "unit": "selectV2(pool, req, profile, facts, opts, now) invocation",
+      "warmup": 5,
+      "iterations": 150,
+      "totalUnits": 150,
+      "setupMs": 0.469791,
+      "groups": {
+        "selectV2": {
+          "warmup": 5,
+          "iterations": 150,
+          "unitsPerIteration": 1,
+          "units": 150,
+          "wall": {
+            "samples": 150,
+            "minMs": 0.06775,
+            "maxMs": 0.164125,
+            "totalMs": 17.060417,
+            "meanMs": 0.11373611333333335,
+            "p50Ms": 0.11275,
+            "p95Ms": 0.145917,
+            "p99Ms": 0.158292,
+            "throughputPerSecond": 8792.282158167645
+          },
+          "cpu": {
+            "userMs": 29.452,
+            "systemMs": 2.347
+          },
+          "rss": {
+            "sampledBytes": 165281792,
+            "maxSampledBytes": 165330944
+          },
+          "maxRssRaw": 161456,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 149,
+            "p50": 1.270783,
+            "p95": 1.313791,
+            "p99": 1.418239,
+            "max": 1.501183
+          }
+        }
+      },
+      "sqliteArtifactBytes": null,
+      "checked": {
+        "route": {
+          "provider": "deepseek-official",
+          "model": "deepseek-v4-pro"
+        },
+        "selection": {
+          "source": "tier",
+          "candidates": null,
+          "configuredStrategy": null,
+          "configuredFallback": null,
+          "actualStrategy": "tier",
+          "fallbackUsed": false
+        },
+        "ranking": [
+          {
+            "id": "deepseek-official/deepseek-v4-pro",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-2/model-2",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-3/model-3",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-4/model-4",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-5/model-5",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-6/model-6",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-7/model-7",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-8/model-8",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-9/model-9",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-10/model-10",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-11/model-11",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-12/model-12",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-13/model-13",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-14/model-14",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-15/model-15",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-16/model-16",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-17/model-17",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-18/model-18",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-19/model-19",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-20/model-20",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-21/model-21",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-22/model-22",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-23/model-23",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-24/model-24",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-25/model-25",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-26/model-26",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-27/model-27",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-28/model-28",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-29/model-29",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-30/model-30",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-31/model-31",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-32/model-32",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-33/model-33",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-34/model-34",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-35/model-35",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-36/model-36",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-37/model-37",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-38/model-38",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-39/model-39",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-40/model-40",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-41/model-41",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-42/model-42",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-43/model-43",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-44/model-44",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-45/model-45",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-46/model-46",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-47/model-47",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-48/model-48",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-49/model-49",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-50/model-50",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-51/model-51",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-52/model-52",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-53/model-53",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-54/model-54",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-55/model-55",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-56/model-56",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-57/model-57",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-58/model-58",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-59/model-59",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-60/model-60",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-61/model-61",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-62/model-62",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-63/model-63",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-64/model-64",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-65/model-65",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-66/model-66",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-67/model-67",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-68/model-68",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-69/model-69",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-70/model-70",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-71/model-71",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-72/model-72",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-73/model-73",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-74/model-74",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-75/model-75",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-76/model-76",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-77/model-77",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-78/model-78",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-79/model-79",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-80/model-80",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-81/model-81",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-82/model-82",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-83/model-83",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-84/model-84",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-85/model-85",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-86/model-86",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-87/model-87",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-88/model-88",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-89/model-89",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-90/model-90",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-91/model-91",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-92/model-92",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-93/model-93",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-94/model-94",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-95/model-95",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-96/model-96",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-97/model-97",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-98/model-98",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-99/model-99",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-100/model-100",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-101/model-101",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-102/model-102",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-103/model-103",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-104/model-104",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-105/model-105",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-106/model-106",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-107/model-107",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-108/model-108",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-109/model-109",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-110/model-110",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-111/model-111",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-112/model-112",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-113/model-113",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-114/model-114",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-115/model-115",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-116/model-116",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-117/model-117",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-118/model-118",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-119/model-119",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-120/model-120",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-121/model-121",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-122/model-122",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-123/model-123",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-124/model-124",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-125/model-125",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-126/model-126",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "synth-127/model-127",
+            "score": 63.807500000000005,
+            "reasons": [],
+            "pinned": false
+          },
+          {
+            "id": "deepseek-official/deepseek-flash",
+            "score": 59.345,
+            "reasons": [
+              "tier"
+            ],
+            "pinned": false
+          }
+        ]
+      },
+      "digest": {
+        "algorithm": "sha256",
+        "value": "a7b10257dce810c25262d33f7d4f454afda950cd8f7686a1d19d2c2696d471f0"
+      }
+    }
+  },
+  "limits": {
+    "scales": {
+      "smoke": {
+        "warmup": 3,
+        "iterations": 50
+      },
+      "baseline": {
+        "warmup": 5,
+        "iterations": 150
+      }
+    },
+    "maxIterations": 100000,
+    "maxWarmup": 10000,
+    "maxSeed": 2147483647,
+    "workloads": [
+      "context",
+      "memory",
+      "observability",
+      "routing"
+    ],
+    "noNetwork": true
+  },
+  "exclusions": [
+    "embedding generation (memory uses fixed precomputed float32 vectors)",
+    "network / provider / Desktop / live-profile access",
+    "Rust or any native compression implementation",
+    "production registration or packaging",
+    "cross-workload latency comparison (fixtures, unit counts, and invocation shapes differ)",
+    "process.resourceUsage().fsRead/fsWrite are counters (operations), not bytes",
+    "process.resourceUsage().maxRSS is reported raw (unit is platform-defined)"
+  ],
+  "notes": [
+    "event-loop delay sampled with perf_hooks.monitorEventLoopDelay(resolution 1ms); reported in milliseconds",
+    "wall latencies measure a single operation invocation with process.hrtime.bigint()",
+    "each measured iteration yields to the event loop (setTimeout 0) so event-loop observations are meaningful",
+    "CPU and process counters (process.cpuUsage and process.resourceUsage deltas) include the per-iteration timer yields and any other process work during the measurement interval; wall time and throughputPerSecond exclude those yields",
+    "maxRssRaw is the whole-process resident set high-water mark from process.resourceUsage().maxRSS, not a per-loop delta",
+    "setup/seeding and one correctness check invocation are excluded from measured loops"
+  ]
+}

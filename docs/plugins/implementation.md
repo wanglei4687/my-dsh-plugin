@@ -2,7 +2,7 @@
 
 Related architecture guide · [Component architecture and collaboration](architecture.md#component-boundaries)
 
-**Current baseline: 15 December 2026 · DSH 0.3.0-rc.2.** Runtime Inspect and the installed CLI manifest report RC2; the local `deepseek-harness/` reference also identifies RC2. The original RC1 review used `bb6cdc3826`. Historical results below retain their original versions and are not a current work queue.
+**Current baseline: 16 December 2026 · DSH 0.3.0-rc.2.** Runtime Inspect and the installed CLI manifest report RC2; the local `deepseek-harness/` reference also identifies RC2. The original RC1 review used `bb6cdc3826`. Historical results below retain their original versions and are not a current work queue.
 
 The six manifests keep `^0.2.3-alpha.2 || ^0.3.0-rc.1` for backward compatibility. The [compatibility test](../../scripts/desktop-compatibility.test.mjs) evaluates each manifest against the two older versions, RC2 and the installed runtime. Only the installed runtime composes profiles. Set `DSH_EXPECTED_VERSION` to require an exact runtime for acceptance.
 
@@ -21,6 +21,7 @@ The [roadmap](../roadmap.md) is the only work queue. This register records evide
 | Airtable | Fresh 15 December synthetic suite: 35/35 passing during the architecture review. | ACC-CONN-01 configured namespace/removal and live compatibility acceptance. No feature work. |
 | Model Provider | Fresh 15 December synthetic suite: 19/19 passing during the architecture review. | ACC-CONN-01 credential, anonymous-catalog, redaction, and synthetic authenticated acceptance. No feature work. |
 | Shared UI | Supported metric, drawer, Routing filter, and mismatch behavior has source evidence; the dated UI entry reports integrated 560 passing. | Real Desktop keyboard, IME, zoom, locale, width, denial, and request-volume acceptance remains separate. |
+| Compute profiling | CMP-00 delivered a deterministic development-only profiler and moderate warm baseline over the four current computation paths. Independent Pro review accepted with no P0/P1 findings. | CMP-01 installed signed-Desktop native compatibility and lifecycle is next eligible but was not started in this batch. CMP-02 remains gated. No Rust, adapter or computation migration is active. |
 
 ## Historical integration-phase mapping
 
@@ -484,3 +485,53 @@ Delegation evidence: requested, selected, and executed endpoints matched for eve
 | `route-mem-review-01` (re-review, reused child) | `deepseek-official/deepseek-v4-pro` | `b86f1aa8-dad3-4d76-85ff-42f9280dc07a` | Completed via `df4fd4bb…` child |
 
 Combined selection estimate was 88,000 tokens (24,000 + 16,000 + 20,000 + 16,000 + 12,000). Provider-reported per-child `shadow` sums distinguish input, output, and cache-read tokens; reasoning is not reported separately. The re-review reused the existing review child, so its calls are recorded under the original `df4fd4bb…` recommendation and `b86f1aa8…` has no own call rows. No live Desktop acceptance, isolated-package matrix, or release scope was run. ACC-CORE-01 and ACC-CONN-01 remain the live acceptance items; the unresolved-strict Jev call remains an out-of-scope P2.
+
+## CMP-00 current JavaScript and SQLite profiling
+
+**16 December 2026 · base `baaab90531a2edb8235b9ef56d31873bb8ae693f` with the recorded dirty tree and this delivery · shell Node v26.5.0 · installed DSH 0.3.0-rc.2.** The [profiler](../../scripts/compute-profile.mjs), [focused tests](../../scripts/compute-profile.test.mjs) and [baseline report](../evidence/compute-cmp-00-2026-12-16.json) are development-only. They call the real Context `plan`, Memory `openStore().search`, Observability `openDatabase().query({view:"overview"})` and Routing `selectV2` implementations with synthetic temporary fixtures. No production plugin, registration, Host contract, live profile, provider configuration or default changed. No Rust, native addon, adapter, network call, embedding generation, context write or pruning was introduced.
+
+### Baseline and measured results
+
+The recorded run was `node scripts/compute-profile.mjs --scale baseline --output docs/evidence/compute-cmp-00-2026-12-16.json`, run ID `fe368922-d1ac-4b69-912a-8fe7341bc12f`, seed 1, five warmups and 150 measured iterations per group. Environment: Apple M4, 10 CPU cores, 24 GiB RAM, macOS arm64, Node v26.5.0. The report records `sourceDirty: true`; no clean-tree or committed-revision claim is made. Setup and correctness checks precede the measured loops.
+
+| Workload and fixture | Wall P50 ms | Wall P95 ms | Wall P99 ms | Event-loop delay P99 ms | Operations/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Context candidate bound: 32 completed turns × 64 results, 4,161 events, 2,048 nodes; 32-candidate exit | 0.218 | 0.341 | 0.483 | 1.715 | 4,316.0 |
+| Context character bound: six inspected candidates exceed 500,000 chars; five returned | 0.010 | 0.044 | 0.107 | 3.258 | 37,023.4 |
+| Memory keyword: 2,000 records | 34.474 | 36.916 | 40.880 | 42.107 | 28.7 |
+| Memory semantic: 2,000 records × 64 dimensions, fixed vector | 102.142 | 108.702 | 125.449 | 126.681 | 9.7 |
+| Memory hybrid: both channels | 138.411 | 159.874 | 181.272 | 182.583 | 7.1 |
+| Observability overview: 2,000 turns, 4,000 model calls and 2,000 tool calls | 13.821 | 15.248 | 20.127 | 20.316 | 71.0 |
+| Routing `selectV2`: 128 candidates | 0.113 | 0.146 | 0.158 | 1.418 | 8,792.3 |
+
+Values above are rounded from the JSON report. The report also contains per-group process user/system CPU, sampled and maximum RSS, filesystem counters, SQLite DB/WAL/SHM bytes, exact dataset shapes and correctness digests. Peak sampled RSS was 165,330,944 bytes; the corresponding final raw maximum RSS was 161,456 KiB. All measured `fsRead`/`fsWrite` deltas were zero in these warm runs, so no cold-cache or disk-throughput conclusion is available. Filesystem counters are operations, not bytes. CPU/process counters include timer yields and other process work; operation wall time and throughput exclude yields.
+
+The Memory semantic/hybrid paths are the largest observed synchronous hotspots in this fixture. The measurements do not isolate sqlite-vec distance computation, SQLite scope/conflict filtering, FTS or JavaScript ranking, and do not prove quadratic complexity or a Rust benefit. Investigate query plans and optimized TypeScript/SQLite before computation migration. Synchronous event-loop delay tracks blocking operation time and is not the proposal's background-work P99 SLO. The Routing pool deliberately replicates one capability profile, so it measures scoring throughput rather than diverse capability-resolution branches. None of the proposed capacity targets is validated.
+
+Correctness anchors include Context `{candidates:32, estimatedSavings:384000, partial:true}` and `{candidates:5, estimatedSavings:485000, partial:true}`, deterministic Memory channel winners, exact Observability turn/attempt/token totals, and a 128-row Routing ranking with the existing strict/eligibility behavior unchanged. A separate one-iteration, zero-warmup rerun reproduced every workload digest and correctness object and removed its temporary directory. Fixture databases and output reports contain no temporary absolute path or private payload.
+
+### Verification and review
+
+| Check | Actual result |
+| --- | --- |
+| `node --test scripts/compute-profile.test.mjs` | Lead: 12 passed, zero failed/skipped. Independent reviewer also ran 12/12 successfully. Covers argument/API bounds, statistics, digest determinism, all smoke workloads, scaled baseline shapes/caps and cleanup. |
+| Default baseline | Exited 0 and wrote the linked report; 150 iterations per group. |
+| Digest reproduction | All four workload digests and correctness objects matched; temporary directory removed. |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs plan` | Passed: 32 documents, 550 links, 220 anchors, 16 JSON examples, 22 command references, zero unverified references; plan and whitespace checks passed. |
+| Independent technical review | Fresh read-only DeepSeek V4 Pro returned **ACCEPT**, no P0/P1. Five P2 clarifications were resolved: this evidence entry, Node 26 RSS KiB units, a Context comment, replicated Routing-profile limits, and synchronous event-loop interpretation. |
+| Not run / not established | Full six-plugin suite, release/package matrix, installed SDK and live Desktop were not rerun because no production plugin changed. No cold cache, proposal-scale workload, native loading, Rust contract, adapter, provider embedding or migration benchmark was run. |
+
+The initial implementation incorrectly changed only iteration counts at baseline scale. Lead review rejected it; a correction materially scaled every dataset and split the incompatible Context cap cases before the recorded run. The final baseline remains dirty-tree evidence because automatic commits, snapshots, branches and stash-like cleanup were not authorized or performed.
+
+### Delegation and actual usage
+
+Requested, selected and assistant-message execution endpoints matched for every child. Terminal outcomes and actual identity were read through read-only Routing records. The reviewer was a fresh child isolated from both implementation children.
+
+| Work ID | Recommendation | Requested = selected = executed | Terminal |
+| --- | --- | --- | --- |
+| `cmp-00-profile` | `07a0f3af-d6e7-43d3-8944-18a7d8c9bfeb` | `deepseek-official/deepseek-v4-pro` | Completed |
+| `cmp-00-doc-reconcile` | `ba615f8d-5d6f-42b8-9f36-d97ae38607f4` | `deepseek-official/deepseek-flash` | Completed |
+| `cmp-00-profile-correction` | `7cead88e-7919-4bb4-b6d2-d23b11dea666` | `deepseek-official/deepseek-v4-pro` | Completed |
+| `cmp-00-independent-review` | `fe1161c2-9c62-40c6-be0f-9b653bab2b5a` | `deepseek-official/deepseek-v4-pro` | Completed |
+
+Combined selection estimates were **70,000 tokens**, not actual usage. Provider-reported child `shadow` rows total **5,881,842 tokens**: 240,811 input, 169,159 output, 5,471,872 cache-read and zero cache-write tokens. These totals include cached tokens and every child assistant message; reasoning is not separately reported. Lead token usage is unavailable and is not included. Actual fresh-input usage alone exceeded the 120,000-token reassessment point, so this batch stopped after mandatory CMP-00 verification rather than starting CMP-01. CMP-01 is the next eligible package; its signed-Desktop native loading and lifecycle gates remain open.

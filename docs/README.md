@@ -34,6 +34,7 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | --- | --- |
 | Context measurement, preview, and recovery | [Context redesign](plugins/context-redesign.md) for runtime behavior and safety, [long-session Context design](plugins/context-capability-plan.md) for the agent contract and benchmark criteria |
 | Native compression | [Read-only deliveries](plugins/context-read-only-deliveries.md) for stock characterization, [native acceptance matrix](plugins/native-compression-engine.md#acceptance-matrix) for E01–E18, and [future capabilities](plugins/future-capabilities.md#blocked-custom-write-capabilities) for writer prerequisites |
+| Compute profiling and optional Rust | [Compute architecture and limits](plugins/compute-engine-proposal.md) for domain boundaries and admission gates; the [roadmap](roadmap.md#compute-engine-delivery-order) for executable packages |
 | Tool and model failures | [Weekly reliability follow-up](plugins/tool-call-reliability.md#weekly-follow-up) for the 8–15 December sample and design constraints, and the [roadmap](roadmap.md#next-development-batch) for its work packages |
 | Desktop checks | [Desktop and UI acceptance procedure](development.md#desktop-and-ui-acceptance) and [implementation baseline](plugins/implementation.md#current-baseline) |
 

@@ -120,6 +120,17 @@ node --test experiments/e1/test/*.test.mjs
 
 The release matrix checks each copied plugin without siblings and validates pack metadata. The Context V2 sibling envelope case is excluded in isolation and the Observability lifecycle case skips there; both must pass in the repository. Memory evaluations use deterministic embeddings unless an explicit local Ollama run is requested. Label simulated and real provider evidence separately and do not infer live quality from them.
 
+## Compute profiling
+
+Use the CMP-00 profiler only with its bounded synthetic fixtures. It calls the current Context planner, Memory search, Observability overview and Routing scorer without provider, Desktop or live-profile access. Run a fast smoke check before recording a baseline; write each accepted baseline to a new dated evidence file rather than overwriting history.
+
+```sh
+node scripts/compute-profile.mjs --scale smoke
+node scripts/compute-profile.mjs --scale baseline --output docs/evidence/compute-cmp-00-2026-12-16.json
+```
+
+The baseline is a moderate source-measurement workload, not a proposal-scale capacity test. Keep the seed and reported dataset shapes fixed for comparisons. Use `--workloads context,memory,observability,routing` to select a subset and `--iterations` or `--warmup` only to change sampling, not dataset scale. Setup is separate from operation loops. Wall time and throughput exclude timer yields; process CPU and filesystem counters cover the whole measurement interval, including yields. `fsRead` and `fsWrite` are operation counters, not bytes. Node 26 reports raw maximum RSS in KiB as a whole-process high-water mark. These operations are synchronous, so event-loop delay tracks their blocking wall time and is not a background-work SLO measurement. The baseline Routing pool replicates one capability profile rather than exercising diverse capability-resolution branches. Do not compare latencies across unlike workloads or infer Rust benefit from these measurements alone.
+
 ## Native compression characterization
 
 Stock `/compact` and automatic Host compaction are native capabilities. Custom N3–N5b write execution is not active because the reviewed Host lacks the required public pre-commit and exact-plan authorization contracts. The [future-capability register](plugins/future-capabilities.md) owns re-entry conditions and the [native specification](plugins/native-compression-engine.md#acceptance-matrix) owns E01–E18.
