@@ -4,6 +4,12 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+const IMPLEMENTATION_REGISTER = 'docs/plugins/implementation.md'
+const REQUIRED_GUIDES = [
+  'docs/README.md', 'docs/development.md', 'docs/roadmap.md',
+  'docs/plugins/architecture.md', IMPLEMENTATION_REGISTER, 'docs/plugins/future-capabilities.md',
+]
+
 export function headingSlug(title) {
   return title.trim().toLowerCase()
     .replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-')
@@ -56,6 +62,9 @@ function collectDocuments(root, failures) {
       .sort()
     documents.push(...entries)
   }
+  for (const guide of REQUIRED_GUIDES) {
+    if (!documents.includes(guide)) failures.push('Missing documentation entry point: ' + guide)
+  }
   documents.push(
     'README.md',
     'AGENTS.md',
@@ -74,6 +83,7 @@ export function checkDocs({ root } = {}) {
   const failures = []
   const unverifiedReferences = []
   const headings = new Map()
+  const outgoingEvidence = new Map()
   let links = 0
   let anchors = 0
   let examples = 0
@@ -98,11 +108,17 @@ export function checkDocs({ root } = {}) {
       throw Error('missing target ' + url)
     }
     links++
-    if (!rawAnchor || !targetAbs.endsWith('.md')) return
-    if (!headings.has(targetAbs)) headings.set(targetAbs, headingAnchors(read(targetAbs)))
-    const anchor = decodeURIComponent(rawAnchor)
-    if (!headings.get(targetAbs).has(anchor)) throw Error('missing heading ' + url)
-    anchors++
+    if (rawAnchor && targetAbs.endsWith('.md')) {
+      if (!headings.has(targetAbs)) headings.set(targetAbs, headingAnchors(read(targetAbs)))
+      const anchor = decodeURIComponent(rawAnchor)
+      if (!headings.get(targetAbs).has(anchor)) throw Error('missing heading ' + url)
+      anchors++
+    }
+    if (targetRel.startsWith('docs/evidence/') && /\.(md|json)$/.test(targetRel) && isFile(targetAbs)) {
+      const source = relative(absRoot, file).split(sep).join('/')
+      if (!outgoingEvidence.has(source)) outgoingEvidence.set(source, new Set())
+      outgoingEvidence.get(source).add(targetRel)
+    }
   }
 
   for (const fileRel of documents) {
@@ -144,6 +160,20 @@ export function checkDocs({ root } = {}) {
       }
     }
     if (fence) failures.push(fileRel + ': unclosed code fence')
+  }
+
+  // Follow the register into evidence, not incidental links from proposals or history elsewhere.
+  const evidenceDir = join(absRoot, 'docs/evidence')
+  if (existsSync(evidenceDir)) {
+    const reachable = new Set([IMPLEMENTATION_REGISTER])
+    for (const file of reachable) {
+      for (const target of outgoingEvidence.get(file) ?? []) reachable.add(target)
+    }
+    for (const entry of readdirSync(evidenceDir, { recursive: true }).sort()) {
+      if (!/\.(md|json)$/.test(entry) || !isFile(join(evidenceDir, entry))) continue
+      const path = 'docs/evidence/' + entry.split(sep).join('/')
+      if (!reachable.has(path)) failures.push('Evidence is not reachable from the implementation register: ' + path)
+    }
   }
 
   const counts = {

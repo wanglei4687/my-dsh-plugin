@@ -8,11 +8,17 @@
 
 This plan reconciles the cross-conversation artifact proposal into a **default-off, explicit-tool, deterministic-first MVP**. It retains the useful typed-contract, provenance, source-validation, storage-safety, and verification ideas, but does not assume a shared service, automatic Context hook, cross-process computation lease, native engine, or new database. The Artifact host/module/storage owner remains unresolved until the shared CG-00/ART-00 reconciliation.
 
-The execution path is:
+Use the [shared roadmap direction](../roadmap.md#proposed-cost-governance-and-artifact-reuse-direction): Artifact R1 maps to Cost R3, after one [Cost R2 go/no-go decision](ai-cost-governance-development-plan.md#the-artifact-gono-go-decision) limited to the named deterministic scope. This design authorizes no implementation and claims no live Desktop/provider acceptance.
 
-> existing acceptance and accounting correctness → Cost Ledger → Duplicate Work Diagnosis → Deterministic Artifact Reuse → optional Semantic Reuse and Optimization.
+## Reading Guide
 
-The Cost R2 diagnosis must produce an explicit go/no-go decision before Artifact work begins. A go is limited to the named deterministic scope. This design does not authorize every package below, and it makes no live Desktop or provider acceptance claim.
+| Question | Read |
+| --- | --- |
+| Can ART-01 be admitted? | [Scope and decisions](#scope-and-design-decisions), [owner/status](#ownership-and-status), [R0 reconciliation](#shared-r0-reconciliation-checklist), [release and package rows](#work-packages-and-status), [unresolved decisions](#unresolved-host-and-storage-decisions) |
+| Specify an ART-01 producer | [Identity](#identities), [producer/provenance/coverage contract](#typed-provenance-and-coverage) and [dependency validation](#dependencies-and-source-validation) |
+| Review storage or lifecycle | [Registry and publication](#registry-cas-and-publication), [GC pins and crash recovery](#gc-pins-and-crash-recovery), [rollout and rollback](#rollout-and-rollback) |
+| Review authorization, isolation or fallback | [Scope rules](#scope-and-design-decisions), [validation](#dependencies-and-source-validation) and [hydration](#hydration-and-fallback) |
+| Assess a release | [Artifact releases](#artifact-releases), [security and verification matrix](#security-and-verification-matrix) (matching cases and cross-cutting gates), [net benefit](#net-reuse-benefit) |
 
 ## Scope and design decisions
 
@@ -31,7 +37,7 @@ The R1 invariants are:
 - **Explicit tool only.** The feature is off by default. A caller must explicitly request lookup, production, hydration, or evidence expansion through an admitted tool/action. The exact names and registration surface wait for R0 and ART-04. There is no mandatory interception of `read`, `grep`, search, grep/glob, compaction, or every file read. Automatic Context lookup is conditional ART-10, not R1.
 - **Deterministic-first.** R1 producers must be deterministic under their declared contract. A semantic producer, model call, background crawl, automatic precomputation, or paid generation is not part of R1. No final answer or previous review reasoning is cached.
 - **Default-off and opt-in.** R1 starts with synthetic fixtures and an explicitly approved workspace/producer. No production default changes. A user's explicit verbatim read, fresh request, refresh, or independent review remains authoritative.
-- **Run-time authority.** The Host/runtime, not model-authored tool arguments, supplies the principal, profile, workspace, session, conversation scope, tool permission, policy epoch, and review mode. Missing or ambiguous authority fails closed. The Host owns dispatch and authorization; an A copied handle is not a bearer capability.
+- **Run-time authority.** The Host/runtime, not model-authored tool arguments, supplies the principal, profile, workspace, session, conversation scope, tool permission, policy epoch, and review mode. Missing or ambiguous authority fails closed. The Host owns dispatch and authorization; a copied handle is not a bearer capability.
 - **One owner per store.** The future Artifact owner owns the registry and payloads; Observability owns persistent usage/cost facts; Model Provider owns provider integration; Routing owns selection policy; the Host owns session and execution truth. Plugins keep private database boundaries and use public contracts rather than reading or writing another plugin's tables.
 - **No new mandatory service.** No daemon, deployed service, database server, event bus, second transcript, or native runtime is introduced. R1 uses existing local runtime/storage capabilities through supported Host contracts; the actual storage engine, filesystem, and provider remain R0 decisions. JavaScript, SQLite, and a local CAS are baseline candidates, not choices made by this document.
 - **Safe fallback.** Disabled, missing, stale, denied, incompatible, corrupt, over-quota, or unavailable Artifact support leaves the authorized ordinary workflow usable. Authorization denial is not converted into a fallback that bypasses policy.
@@ -64,13 +70,7 @@ The **Artifact host/module/storage owner is unresolved**; the table describes bo
 
 ### Status vocabulary
 
-| Label | Current Artifact position |
-| --- | --- |
-| **Delivered** | None. No ART package or Artifact tool has been delivered. Existing Context, Memory, Routing, Observability, Compute profiling, and provider tools are not proof of an Artifact implementation. |
-| **Active** | No Artifact package is active. The active accounting/acceptance batch is the nine roadmap items described in the [cost plan](ai-cost-governance-development-plan.md#execution-order-and-hard-dependencies); it is preserved, not replaced. |
-| **Proposed** | ART-00 and the deterministic R1 packages ART-01 through ART-06 are proposed for consideration after the shared reconciliation and Cost R2 go decision. |
-| **Blocked** | R1 implementation is blocked on the R0 ownership/capability/baseline decision, a positive net-benefit go decision, named file ownership, and explicit authorization. ART-00 is blocked on lead scheduling and authorization to inspect evidence. |
-| **Conditional** | ART-07 through ART-13 and all semantic, automatic, management, FTS/vector, and acceleration work require later evidence and separate authorization. None is activated here. |
+Use the [roadmap vocabulary and status](../roadmap.md#proposed-cost-governance-and-artifact-reuse-direction). No ART package is active or delivered; existing plugin delivery is not Artifact evidence. ART-00 needs lead scheduling and authorization to inspect evidence. For each later package use its scope and gates below, not an inferred status from a release label.
 
 ## Artifact releases
 
@@ -248,7 +248,7 @@ Every typed outcome falls back safely:
 
 Artifact emits only bounded, metadata-only outcome evidence through the existing Observability event/trace contract where R0 confirms the extension: lookup, validation, hydration, evidence expansion, produce, publish, invalidate, GC, and fallback, with type/version, result/reason code, duration, size, and attributable token fields. Do not log action payloads, evidence text, prompts, paths, secrets, or request arguments by default. No new parallel event system or payload in telemetry. If the existing trace contract cannot carry a needed field safely, record the gap and keep the outcome local/unknown rather than inventing raw capture.
 
-Observability remains the single accounting owner for **actual provider usage and cost**, attempt/request/task identity, exact cost revisions, provider snapshots, and task/root totals. Artifact never keeps a competing cost ledger or writes another plugin's DB. Dedicated producer usage is attributed once where the ledger supports it; hydration/avoidance token estimates are not actual provider input and must not be added a second time. Provider cache reads/writes stay provider-native and separate. Measured usage, measured local work, counterfactual estimates, and confidence/coverage are reported separately, with negative and unknown values allowed.
+The [Cost Ledger contract](ai-cost-governance-development-plan.md#identities-and-accounting-semantics) governs attribution, actual provider usage and cost. Artifact never keeps a competing ledger or writes another plugin's DB. Dedicated producer usage is attributed once where supported; hydration/avoidance estimates are not additional provider input. Report measured usage, local work, counterfactual estimates and confidence/coverage separately, including negative and unknown values.
 
 The existing [Observability UI](operations.md#observability), `usage_summary`, and [dsh-usage-advisor](../../.dsh/skills/dsh-usage-advisor/SKILL.md) are the reporting surfaces to extend. R1 needs no dedicated Artifact dashboard. Later ART-11 extends the existing owner surface and confirmation/access rules; it must not create duplicate analytics. Owner diagnostics may expose schema version, coverage, validation/invalidation reasons, health/lag/drops, quota/WAL/GC state, and safe record inspection without private snippets.
 

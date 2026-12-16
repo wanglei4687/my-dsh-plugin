@@ -1,14 +1,16 @@
 # Operations
 
-Operational guidance for the DSH Memory, Model routing, Observability, Workflow governance and tool and model reliability plugins. The sections preserve each domain's contracts, tool lists, thresholds, evidence, acceptance criteria and verification guidance.
+The operational and tool behavior reference for Memory, Model Routing and Observability, including cross-plugin workflows. Use the [roadmap](../roadmap.md#next-development-batch) for implementation authority. Dated operational results are not current acceptance.
 
-**Contents**
+## Reading Guide
 
-- [Memory](#memory)
-- [Model routing](#model-routing)
-- [Observability](#observability)
-- [Workflow governance](#workflow-governance)
-- [Tool and model reliability](#tool-and-model-reliability)
+| Task | Read |
+| --- | --- |
+| Resolve Memory pins or scope | [Pin precedence](#record-types-and-precedence), [project visibility](#storage-and-visibility) and relevant [tool behavior](#tool-execution); for general usage start at [Memory](#memory) |
+| Select or audit a child | [Model Routing](#model-routing), [selector](#from-delegation-to-recommendation), [locality](#locality-authorization-and-endpoint-availability), [execution](#execution-feedback-and-replay) |
+| Read costs or diagnose an Observability run | [Observability](#observability), [cost interpretation](#interpret-costs), [capture](#capture-and-storage), [trace contract](../trace-contract.md); the [usage summary](#usage-summary-tool) is a separate read surface |
+| Resume a task or diagnose a repeated failure | [Workflow governance](#workflow-governance), [resume](#resume-a-task), [reliability design](#tool-and-model-reliability); read the [dated sample](#evidence-and-counting-rules) only for reproduction or reconciliation |
+| Investigate retrieval quality or endpoint comparisons | [Memory comparison](#compare-retrieval-channels) or [Routing replay](#compare-endpoint-health-offline); distinguish procedures from dated samples |
 
 ## Memory
 
@@ -57,7 +59,7 @@ At activation, `apply` validates configuration, opens the store, registers tools
 
 `trigger` is caller-supplied intent metadata, not independent proof of user approval. Current host-message provenance checks protect pin creation and mutations involving pinned directives; suggested saves require an owner answer. `autoSave` and `autoRecall` are agent-policy guardrails, not substitutes for host authorization. Keep the declared trigger, source message and actual owner approval distinct in audit evidence. If the threat model includes a misbehaving agent, a future hardening phase should require host-verified provenance or owner approval for other destructive writes rather than trusting the trigger string alone.
 
-`searchAsync` is experimental and shadow-only. When enabled, the synchronous result remains authoritative and the async comparison never substitutes it. One reused worker owns a read-only SQLite connection (concurrency 1) with a bounded queue; cancellation terminates the worker with a bounded wait and a later query lazily respawns it, and `dispose()` drains to a deadline. A saturated, failed, or disposed worker keeps synchronous search usable. See the [implementation entry](implementation.md#memory-production-async-search-shadow-first).
+`searchAsync` is experimental and shadow-only. When enabled, the synchronous result remains authoritative and the async comparison never substitutes it. One reused worker owns a read-only SQLite connection (concurrency 1) with a bounded queue; cancellation terminates the worker with a bounded wait and a later query lazily respawns it, and `dispose()` drains to a deadline. A saturated, failed, or disposed worker keeps synchronous search usable. See the [implementation entry](../evidence/compute-memory.md#memory-production-async-search-shadow-first).
 
 ### Automatic search budget
 

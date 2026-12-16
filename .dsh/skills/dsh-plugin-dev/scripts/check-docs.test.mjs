@@ -7,6 +7,12 @@ import { checkDocs, describeDocsReport } from './check-docs.mjs'
 
 const DEFAULT_FILES = {
   'docs/index.md': '# Index\n\nSee [root](../README.md).\n',
+  'docs/README.md': '# Handbook\n',
+  'docs/development.md': '# Development\n',
+  'docs/roadmap.md': '# Roadmap\n',
+  'docs/plugins/architecture.md': '# Architecture\n',
+  'docs/plugins/implementation.md': '# Implementation\n',
+  'docs/plugins/future-capabilities.md': '# Future capabilities\n',
   'README.md': '# Readme\n',
   'AGENTS.md': '# Agents\n',
   'dsh-context/README.md': '# Context\n',
@@ -35,7 +41,7 @@ test('valid minimal documentation fixture passes', t => {
   const report = checkDocs({ root: fixture.root })
   assert.equal(report.ok, true, report.failures.join('\n'))
   assert.equal(report.status, 'passed')
-  assert.equal(report.counts.documents, 8)
+  assert.equal(report.counts.documents, 14)
   assert.equal(report.counts.links, 1)
   assert.equal(report.counts.unverifiedReferences, 0)
   assert.match(describeDocsReport(report), /^Passed:/)
@@ -128,4 +134,25 @@ test('duplicate heading anchors receive unique suffixes', t => {
   const report = checkDocs({ root: fixture.root })
   assert.equal(report.ok, true, report.failures.join('\n'))
   assert.equal(report.counts.anchors, 2)
+})
+
+test('missing mandatory documentation entry point is rejected', t => {
+  const fixture = createDocsFixture()
+  t.after(fixture.cleanup)
+  rmSync(join(fixture.root, 'docs/development.md'))
+  assert.match(checkDocs({ root: fixture.root }).failures.join('\n'), /Missing documentation entry point: docs\/development\.md/)
+})
+
+test('evidence must be reachable from the implementation register', t => {
+  const fixture = createDocsFixture({
+    'docs/index.md': '# Index\n\n[Incidental link](evidence/orphan.md)\n',
+    'docs/plugins/implementation.md': '# Implementation\n\n[Dated results](../evidence/record.md#run)\n',
+    'docs/evidence/record.md': '# Record\n\n## Run\n\n[Data](fixtures/result.json)\n',
+    'docs/evidence/fixtures/result.json': '{}\n',
+    'docs/evidence/orphan.md': '# Orphan\n\n[Self](#orphan)\n',
+  })
+  t.after(fixture.cleanup)
+  assert.deepEqual(checkDocs({ root: fixture.root }).failures, [
+    'Evidence is not reachable from the implementation register: docs/evidence/orphan.md',
+  ])
 })

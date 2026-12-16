@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 
 const app = resolve(process.env.DSH_APP || '/Applications/DeepSeek Harness.app')
 const electron = join(app, 'Contents/MacOS/DeepSeek Harness')
-const baseline = '0.3.0-rc.2'
+const baseline = '0.3.0-rc.3'
 const plugins = ['airtable', 'context', 'memory', 'model-routing', 'observability', 'model-provider']
 
 if (!process.versions.electron) {
@@ -32,7 +32,7 @@ if (!process.versions.electron) {
   if (process.env.DSH_EXPECTED_VERSION) {
     assert.equal(installed, process.env.DSH_EXPECTED_VERSION, 'Unexpected Desktop runtime')
   }
-  const versions = new Set([baseline, '0.3.0-rc.1', '0.2.3-alpha.2', installed])
+  const versions = new Set([baseline, '0.3.0-rc.2', '0.3.0-rc.1', '0.2.3-alpha.2', installed])
   for (const plugin of plugins) {
     const file = new URL('../dsh-' + plugin + '/package.json', import.meta.url)
     const manifest = JSON.parse(readFileSync(file, 'utf8'))

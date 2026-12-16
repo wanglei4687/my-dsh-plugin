@@ -13,7 +13,13 @@ const DEFAULT_ROADMAP = `# Development roadmap
 | --- | --- | --- | --- |
 | 1 | N0 · Reproduce the host behavior | Add \`dsh-context/test/native-engine-sdk.mjs\` and disposable fixtures. | E01–E02 identify the owner. |
 | 2 | N0 · Establish the comparison workload | Add \`dsh-context/eval/long-session.mjs\` and a machine-readable report. | A run can reconstruct the decision. |
-| 3 | Handoff | Record results in the register. | Select the next items. |
+| 3 | **ACC-CORE-01** · Handoff | Record results in the register. | Select the next items. |
+
+## Compute engine delivery order
+
+| Order | Work | Deliverable | Exit decision |
+| --- | --- | --- | --- |
+| 1 | **CMP-00A** · Conditional | Compare within a disposable fixture. | Record the evidence or blocker. |
 
 ## Native engine delivery order
 
@@ -80,6 +86,7 @@ test('valid minimal plan fixture passes and keeps N5 slices distinct', t => {
   const result = checkPlan({ root: fixture.root })
   assert.equal(result.ok, true, result.failures.join('\n'))
   assert.equal(result.counts.workPackages, 3)
+  assert.equal(result.counts.scheduledPackages, 2)
   assert.equal(result.counts.acceptanceIds, 4)
   assert.equal(result.counts.artifactsCompared, 1)
   assert.equal(result.counts.commandsChecked, 2)
@@ -94,6 +101,25 @@ test('duplicate work-package IDs are rejected', t => {
   const result = checkPlan({ root: fixture.root })
   assert.equal(result.ok, false)
   assert.ok(result.failures.some(line => /Duplicate work-package ID.*N5a/.test(line)), result.failures.join('\n'))
+})
+
+test('project IDs have one primary schedule row across both queues', t => {
+  const roadmap = DEFAULT_ROADMAP.replace('**ACC-CORE-01**', '**CMP-00A**')
+  const fixture = createFixture({ roadmap })
+  t.after(fixture.cleanup)
+  assert.match(checkPlan({ root: fixture.root }).failures.join('\n'), /Duplicate scheduled work-package ID: CMP-00A/)
+})
+
+test('a malformed queue ID cannot bypass duplicate checking', t => {
+  const fixture = createFixture({ roadmap: DEFAULT_ROADMAP.replace('**CMP-00A**', 'CMP 00A') })
+  t.after(fixture.cleanup)
+  assert.match(checkPlan({ root: fixture.root }).failures.join('\n'), /Compute engine delivery order row has no project work-package ID/)
+})
+
+test('duplicate rows cannot silently share a native acceptance ID', t => {
+  const fixture = createFixture({ spec: DEFAULT_SPEC.replace('| E18 | Four | Pass |', '| E18 | Four | Pass |\n| E18 | Five | Pass |') })
+  t.after(fixture.cleanup)
+  assert.match(checkPlan({ root: fixture.root }).failures.join('\n'), /Duplicate native acceptance ID: E18/)
 })
 
 test('unknown acceptance IDs in roadmap gates are rejected', t => {

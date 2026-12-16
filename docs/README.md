@@ -1,6 +1,6 @@
 # DSH plugin handbook
 
-Use these guides for the six local DSH plugins in this checkout. Start with the installed profile's effective settings and the running DSH version. A bundle defines defaults, and an already running Desktop process can still have an earlier build loaded.
+Navigation for the six local plugins. Start with [repository instructions](../AGENTS.md) and the [development skill](../.dsh/skills/dsh-plugin-dev/SKILL.md). Follow only the links needed for the task, not every guide below.
 
 ## Authoritative documents
 
@@ -9,10 +9,27 @@ Use these guides for the six local DSH plugins in this checkout. Start with the 
 | [Development roadmap](roadmap.md) | Sole executable backlog | Work IDs, dependencies, exclusive file ownership, model assignments, and acceptance criteria |
 | [Component architecture](plugins/architecture.md) | Current boundaries and capability evidence | Native Host reuse, plugin independence, duplication decisions, risks, and unsupported assumptions |
 | [Development and verification](development.md) | Contributor procedures | Task intake, source checks, SDK/package/Desktop evidence, delegation, release, and rollback |
-| [Implementation register](plugins/implementation.md) | Dated implementation and verification evidence | Current baseline plus immutable historical results; not a work queue |
+| [Implementation register](plugins/implementation.md) | Current implementation and evidence entry point | Component baseline, verification gaps and links to dated evidence; not a work queue |
 | [Future-capability register](plugins/future-capabilities.md) | Unavailable host contracts | N3–N5b custom write requirements and re-entry conditions; never an execution queue |
+| [Operations](plugins/operations.md) and [UI design](plugins/ui-design.md) | Operational and interaction contracts respectively | Read the affected behavior/interaction and its test fixtures |
+| [Domain specifications](#design-and-acceptance-references) | Detailed technical contracts and domain acceptance | Apply relevant sections and their normative dependencies; proposals cannot schedule work |
+| [Evidence](plugins/implementation.md#detailed-evidence) | Reproducible, dated results | Retrieve a specific observation/report when needed; never use it to authorize work |
 
 Only the roadmap schedules work. Architecture records decisions, operations guides describe behavior, and the implementation register records what was observed. A design proposal or acceptance matrix does not establish that a capability exists.
+
+## Task reading paths
+
+**L0**: applicable instructions, skill and the matching row below. **L1**: exact work ID, relevant component row and blocker, when applicable. **L2**: named contract, source/tests and acceptance sections. **L3**: dated evidence only where needed to verify acceptance, explain a decision or reproduce a result. Search by work ID or heading; fetch sections/table rows, not whole linked files by default.
+
+| Task | Read after applicable instructions |
+| --- | --- |
+| Ordinary implementation | [Roadmap](roadmap.md#select-work) exact item and exit; [component baseline](plugins/implementation.md#current-baseline) row; linked contract, affected source/tests, [checks](development.md#choose-the-checks) and [independent review](development.md#delegate-and-review) when required. |
+| Bug investigation | Observed error, [affected operation](#current-behavior), source/reproduction and tests; [known gaps or specific evidence](plugins/implementation.md#current-baseline) only if relevant. No default roadmap read. |
+| UI development | [Shared layout](plugins/ui-design.md#shared-layout-and-interaction), affected component, its backend contract, [matching fixtures](plugins/ui-design.md#acceptance-record) and [Desktop checks](development.md#desktop-and-ui-acceptance). |
+| Architecture review | [Component boundaries](plugins/architecture.md#component-boundaries), current implementation row, relevant [blocker or capability](plugins/future-capabilities.md), domain contract, source and targeted evidence. |
+| Performance | Current [targets and admission](plugins/compute-engine-proposal.md#reading-guide), [profiling protocol](development.md#compute-profiling), latest relevant evidence and implementation. Repeat an experiment only for a changed baseline, invalid evidence or a concrete verification need. |
+| Storage, migration or security | Affected [ownership boundary](plugins/architecture.md#component-boundaries) and domain contract; schema/migrations, authority, failure/recovery and [rollback](development.md#release-and-rollback); [fresh independent review](development.md#delegate-and-review). |
+| Release verification | [Baseline](plugins/implementation.md#current-baseline), applicable roadmap/domain acceptance and [delivery evidence](plugins/implementation.md#detailed-evidence), then [runtime/SDK baseline](development.md#establish-the-runtime-and-source-baseline) and [release checks](development.md#release-and-rollback). |
 
 ## Current behavior
 
@@ -35,16 +52,16 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | Context measurement, preview, and recovery | [Context redesign](plugins/native-compression-engine.md#context-redesign) for runtime behavior and safety, [long-session Context design](plugins/native-compression-engine.md#long-session-context-design) for the agent contract and benchmark criteria |
 | Native compression | [Read-only deliveries](plugins/native-compression-engine.md#read-only-deliveries) for stock characterization, [native acceptance matrix](plugins/native-compression-engine.md#acceptance-matrix) for E01–E18, and [future capabilities](plugins/future-capabilities.md#blocked-custom-write-capabilities) for writer prerequisites |
 | Compute profiling and optional Rust | [Compute architecture and limits](plugins/compute-engine-proposal.md) for domain boundaries and admission gates; the [roadmap](roadmap.md#compute-engine-delivery-order) for executable packages |
-| AI cost governance | [Cost governance development plan](plugins/ai-cost-governance-development-plan.md) for proposed ledger, reconciliation, duplicate-work diagnosis, ownership, and cross-stage verification. Existing acceptance and OBS-COST-01 precede new packages in execution order; only stated technical dependencies are hard gates, and future packages require separate admission. |
-| Cross-conversation Artifact reuse | [Artifact Reuse Engine](plugins/artifact-reuse-engine.md) for the default-off deterministic design, registry/payload boundaries, strict validation, net-benefit gate, and conditional semantic releases. CG-00 + ART-00 must resolve its actual host and storage ownership before implementation. |
-| Memory vector retrieval and quantization | [Recall-quality protocol](plugins/compute-engine-proposal.md#recall-quality-protocol-for-int8-quantization) for int8 admission thresholds and the [implementation register](plugins/implementation.md#memory-int8-quantization-recall-evaluation) for measured recall/latency/storage |
+| AI cost governance | [Cost governance reading guide](plugins/ai-cost-governance-development-plan.md#reading-guide) for proposed ledger, reconciliation and diagnosis |
+| Cross-conversation Artifact reuse | [Artifact reading guide](plugins/artifact-reuse-engine.md#reading-guide) for proposed producers, validation, registry and acceptance |
+| Memory vector retrieval and quantization | [Recall-quality protocol](plugins/compute-engine-proposal.md#recall-quality-protocol-for-int8-quantization) and [dated quantization evidence](evidence/compute-memory.md#memory-int8-quantization-recall-evaluation) |
 | Usage advice | [DSH usage advisor](../.dsh/skills/dsh-usage-advisor/SKILL.md) reviews scoped Memory, Routing, Context and Observability evidence. Run `/dsh-usage-advisor` for the last seven days. |
 | Tool and model failures | [Weekly reliability follow-up](plugins/operations.md#weekly-follow-up) for the 8–15 December sample and design constraints, and the [roadmap](roadmap.md#next-development-batch) for its work packages |
 | Desktop checks | [Desktop and UI acceptance procedure](development.md#desktop-and-ui-acceptance) and [implementation baseline](plugins/implementation.md#current-baseline) |
 
 ## Historical references
 
-Dated observations, superseded work IDs and verification logs remain in the [implementation register](plugins/implementation.md), including the [13 December incident sample](plugins/operations.md#evidence-and-counting-rules). Current behavior belongs to [operations](plugins/operations.md); design decisions and acceptance references belong to [component architecture](plugins/architecture.md), the [native compression engine](plugins/native-compression-engine.md), [Desktop UI design](plugins/ui-design.md), and the [compute engine proposal](plugins/compute-engine-proposal.md). Earlier standalone proposals, prototypes and review logs were removed in the documentation consolidation; their retained evidence is recorded in these surviving documents.
+Dated observations, superseded IDs and verification logs are indexed in the [implementation register](plugins/implementation.md#detailed-evidence). The [incident sample](plugins/operations.md#evidence-and-counting-rules) and [UI milestone](plugins/ui-design.md#supported-ui-delivery--15-december-2026) retain their limitations beside the relevant contracts.
 
 ## Evidence vocabulary
 
@@ -63,6 +80,4 @@ Dated observations, superseded work IDs and verification logs remain in the [imp
 
 ## Data boundaries
 
-Memory, Routing, and Observability each own their SQLite database. Context reads the Host session log and keeps only derived state; DSH remains the transcript authority. Do not join another plugin's tables or make telemetry a functional dependency.
-
-Native prompt sections, agent injection, tools, subagents, session persistence/query, and Desktop slots are Host extension points. They are not automatically available through the out-of-process SDK. Memory and embeddings do not become local-only merely because storage is local: recalled text, queries, and embeddings can still reach a remote endpoint. Keep private material out of tool summaries, diagnostics, and unauthorized prompts.
+Read the [component boundary](plugins/architecture.md#component-boundaries) for storage and authorization and the [runtime procedure](development.md#establish-the-runtime-and-source-baseline) for Host versus SDK surfaces. Local storage alone does not make Memory or embeddings local-only: recalled text, queries and embeddings can reach remote endpoints. Keep private material out of tool summaries, diagnostics and unauthorized prompts.

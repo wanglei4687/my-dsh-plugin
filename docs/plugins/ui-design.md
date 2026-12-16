@@ -2,6 +2,14 @@
 
 Use this guide to decide what belongs on each screen, what the owner can do there and what to show when evidence is missing. **Current** describes the checkout. **Layout** and **Acceptance** specify the intended experience. Anything not marked **Current** is a design target. Verify it against the client before relying on it. The examples use fictional data. No live Desktop acceptance is implied. Unmerged proposals, such as the core plugins UI proposal and the Observability plan with their synthetic HTML prototypes, are non-authoritative. This guide takes precedence over them.
 
+## Reading Guide
+
+| Task | Read |
+| --- | --- |
+| Change one panel | [Shared layout](#shared-layout-and-interaction), then [Memory](#memory), [Context](#context-conversation-tab), [Observability](#observability) or [Routing](#model-routing). Follow that section's backend contract only. |
+| Change Context request or response handling | [Owner read contract](#owner-read-contract), [input composition](#input-composition) and [interaction acceptance](#acceptance-plan) |
+| Verify a UI change | Relevant [acceptance rows](#acceptance-record) and the [Desktop procedure](../development.md#desktop-and-ui-acceptance); the [15 December delivery](#supported-ui-delivery--15-december-2026) is historical, not a pass |
+
 ## Navigation and ownership
 
 | Owner question | Start here | Open next | Scope to keep visible |
@@ -249,7 +257,7 @@ N5a already supplies bounded read-only measurement history. Keep the tab read-on
 | Seed synthetic secrets in candidate IDs, tool text and pin content | Neither response, rendered tree nor accessible labels contain the canaries. No recovery read or write occurs. |
 | Test both locales, dark and light themes, keyboard, 360 px, 900 px and 200% zoom | All values, units, warnings and controls remain readable. Below 900 px the drawer traps Tab and Escape closes it. At 900 px or wider Escape stays with the host. Focus returns to the opener. |
 
-See the [implementation register](implementation.md#context-conversation-tab) for automated evidence. Live comparison with Timeline, narrow layout, zoom, focus, theme, IME and screen-reader checks remain open.
+See the [implementation register](../evidence/core-delivery.md#context-conversation-tab) for automated evidence. Live comparison with Timeline, narrow layout, zoom, focus, theme, IME and screen-reader checks remain open.
 
 ## Observability
 
@@ -319,4 +327,4 @@ The linked tests cover parts of these scenarios. Keyboard, real IME, screen read
 | Fourth Memory metric silently disappeared | Shared metrics preserve all supplied cards | Four-card regression; no fabricated counters |
 | Long evidence rows could squeeze labels | Wrapping rows and section headings across all four embedded kits | Canonical-copy parity and wrapping assertions; real zoom/IME/screen-reader checks remain pending |
 
-This delivery adopts supported portions of the proposal. Project Continuity, active Compression/Recovery actions, task-level Analytics and settings editors remain feature-gated backend work; the standalone prototypes are still synthetic references. No unsupported screen, configuration write or provider request is introduced. See the [dated evidence](implementation.md#supported-ui-review-and-delivery).
+This delivery adopts supported portions of the proposal. Project Continuity, active Compression/Recovery actions, task-level Analytics and settings editors remain feature-gated backend work; the standalone prototypes are still synthetic references. No unsupported screen, configuration write or provider request is introduced. See the [dated evidence](../evidence/core-delivery.md#supported-ui-review-and-delivery).

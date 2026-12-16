@@ -4,11 +4,17 @@ Start at the repository root with [AGENTS.md](../AGENTS.md) and the [project ski
 
 ## Documentation ownership
 
-The [roadmap](roadmap.md) owns active work, the [implementation register](plugins/implementation.md) owns delivery and verification evidence, and the [future-capability register](plugins/future-capabilities.md) owns deferred work and re-entry conditions. Plugin guides own architecture and public contracts. This guide owns operating and verification procedures. Keep execution rules in the skill and repository-wide requirements in AGENTS.md. When moving guidance, update references and preserve dated evidence.
+Use the [ownership map](README.md#authoritative-documents) to update the normative owner, not its consumers. This guide owns development procedures; the skill routes tasks. Keep work IDs and section URLs stable where practical; when moving evidence, keep the original headings, update inbound links, and register the new location without rewriting the observations.
+
+## Scope the task
+
+Record the objective, allowed files, prerequisites, exclusions, deliverable and acceptance. Planning, review, reporting and documentation do not authorize production changes. Implementation is one bounded package with a baseline or reproduction and focused regression where applicable. Debugging starts with the failure and scoped reproduction; repair only when authorized. Research requires an authorized disposable experiment with a decision to make. Use supported public contracts and the affected [architectural boundaries](plugins/architecture.md#component-boundaries); keep credentials, private remote data, live profiles/processes, publishing and production routing policy out of tests.
+
+Stop the affected item on missing authorization/prerequisites, a failed safety gate, conflicting ownership, or repeated attempts without new evidence. Continue independent authorized work. Do not weaken access controls or checks to pass verification.
 
 ## Establish the runtime and source baseline
 
-Use Node 26 with `node:sqlite`, npm, and pnpm. Check the installed Desktop runtime separately from the shell. The current supported baseline is DSH `0.3.0-rc.2`; use `DSH_EXPECTED_VERSION` when a release requires that exact version.
+Use Node 26 with `node:sqlite`, npm, and pnpm. Check the installed Desktop runtime separately from the shell and the [recorded release baseline](plugins/implementation.md#current-baseline). Use `DSH_EXPECTED_VERSION` when verification requires an exact runtime version.
 
 ```sh
 git status --short
@@ -26,7 +32,7 @@ Distinguish three extension surfaces:
 2. **Out-of-process SDK protocol methods**, which do not automatically expose those Host services. Verify the protocol instead of inferring parity from an exported Host class.
 3. **Internal implementation helpers**, which are read-only design evidence and not supported extension contracts.
 
-Runtime Inspect establishes mounted public contracts. Source establishes behavior and limitations. A matching RC2 checkout and installed version still do not prove that the running profile loaded this checkout.
+Runtime Inspect establishes mounted public contracts. Source establishes behavior and limitations. Even matching checkout and installed versions do not prove that the running profile loaded this checkout.
 
 ### Inspect Harness instructions and session behavior
 
@@ -38,7 +44,7 @@ Use the local Harness checkout for the specific integration question and record 
 
 ## Progressive discovery and budget
 
-Assign each source domain one primary owner. Reuse a compact evidence ledger with revision or dirty-tree identifier, path and symbol or line range, observation, verification status, and limitation. Use applicable instructions already loaded and valid evidence to avoid rereading instructions, documentation, and source. Revalidate entries affected by source, configuration, or runtime changes. Give reviewers the relevant evidence and changed ranges. Stop broad discovery once sufficient evidence supports the decision.
+Assign each source domain one primary owner. Use the [task paths](README.md#task-reading-paths) when the work item does not already link the relevant sections. Start at the public interface, manifest/registration and affected tests; locate headings, symbols or matching work IDs before reading exact ranges. Read whole files when needed to establish behavior. Stop broad discovery when the relevant contract, risks and verification are known. Keep release evidence, mandatory checks and unresolved gaps in scope even when discovery is narrow.
 
 Estimate child input and reserved output separately before selection. These are starting ranges for the combined child budget.
 
@@ -57,11 +63,11 @@ Track actual cumulative provider usage across lead and child calls, including re
 
 The lead owns architecture, integration, and acceptance and can implement and verify authorized work directly. Choose reviewers and implementers by task requirements and available capabilities. Honor explicit user assignments and host restrictions. Historical execution records do not assign future work.
 
-Delegate only when authorized and useful. On hosts without a required routing service, use the host's native delegation controls and enforce applicable authorization, locality, tool, and model restrictions. If a required constraint cannot be enforced, stop that dispatch. An unavailable required selector never permits switching to an unrouted child.
+Delegate only when authorized and useful. On hosts without a required routing service (for example, a Codex or other compatible host), use the host's native delegation controls and enforce applicable authorization, locality, tool, and model restrictions. If a required constraint cannot be enforced, stop that dispatch. An unavailable required selector never permits switching to an unrouted child. Direct work needs no specific selector or model.
 
 Give the child a self-contained objective, allowed files, constraints, verified references, and acceptance criteria. Request a compact report with a task-specific format and length target within the reserved output. Ask for changed files and check outcomes for implementation, evidence and conclusions for investigation, or findings for review. Include blockers and unresolved checks when applicable. Keep the complete parent conversation, private payloads, and recovery IDs out of the handoff. Assign disjoint file scopes for parallel edits.
 
-For every DSH child or other dispatch governed by project routing, apply these additional checks.
+For every DSH child or other dispatch governed by project routing, use the [selector contract](plugins/operations.md#from-delegation-to-recommendation) and apply these additional checks.
 
 1. Resolve effective Model Routing, `llm-pi-ai`, and host `allowedModels` configuration to canonical provider/model IDs without editing production configuration.
 2. Set the combined input/output budget and, when known, the `handoff` breakdown for system, tools, task, evidence, images, and reserved output.
@@ -108,7 +114,9 @@ node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs
 | `sdk` | Installed validators, checkout modules, synthetic services | Run after tool schema, registration, or endpoint changes; live activation remains separate |
 | `release` | `all`, `plan`, six isolated packages, and `sdk` | Record every skip, exclusion, and remaining live check |
 
-Run `DSH_EXPECTED_VERSION=0.3.0-rc.2 node "$verify" release` for the RC2 release baseline. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
+Run the applicable source suite first for each implementation package. At cross-plugin integration run both affected suites and `all`; use `ui` for shared client work and `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
+
+Run `DSH_EXPECTED_VERSION=0.3.0-rc.3 node "$verify" release` for the current release target. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
 
 ```sh
 node scripts/release-matrix.mjs
@@ -161,6 +169,10 @@ ELECTRON_RUN_AS_NODE=1 '/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSe
 When a future public capability arrives, re-inspect the installed contract, invalidate the old finding, and create a fresh roadmap item with the full candidate acceptance matrix. Never weaken a gate to make a fixture pass.
 
 ## Record verification evidence
+
+Keep a temporary, task-scoped evidence ledger, not a second database. Each material row should name **revision or relevant dirty-tree identity · path and symbol/heading/range · observed fact · method and outcome · applicable scope (including runtime/SDK/config) · limitation · invalidation condition**. Link reproducible commands and existing evidence rather than pasting large payloads. A prior agent conclusion without material evidence is a lead, not a verified fact.
+
+Reuse loaded instructions and observations only while source, runtime/SDK, configuration, authorization assumptions and acceptance criteria remain applicable. Invalidate affected rows on any change to those inputs or on contradictory evidence; refresh only the impacted observations. Give reviewers the changed ranges and evidence references so they can inspect current material independently; never reuse an implementation verdict as an independent review.
 
 For each run record date, commit and dirty-tree identifier, exact command and scope, Node and DSH/SDK versions, fixture/model identity, pass/fail/skip counts, exclusions, and remaining host checks. Keep source, isolated package, installed SDK, live Desktop, and actual provider evidence in separate fields. Do not add counts from overlapping scopes.
 

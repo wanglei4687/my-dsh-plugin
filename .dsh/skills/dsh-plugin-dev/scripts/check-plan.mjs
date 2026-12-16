@@ -2,6 +2,7 @@
 //
 // This is deliberately a small Markdown table parser, not a general Markdown framework.
 // It checks only stable structured invariants:
+// - one primary schedule row per structured project ID across the core and compute queues
 // - unique work-package IDs in the roadmap "Native engine delivery order" table; slice
 //   suffixes such as N5a and N5b stay distinct IDs and are never folded into N5
 // - E01-E18 references in the roadmap resolve to IDs declared in the native acceptance matrix
@@ -21,6 +22,7 @@ const ROADMAP = 'docs/roadmap.md'
 const NATIVE_SPEC = 'docs/plugins/native-compression-engine.md'
 const COMMAND_GUIDES = ['docs/development.md', NATIVE_SPEC]
 const SHELL_LANGUAGES = new Set(['sh', 'bash', 'shell', 'zsh'])
+const QUEUE_HEADERS = ['Order', 'Work', 'Deliverable', 'Exit decision']
 
 function normalize(text) {
   return text.trim().toLowerCase()
@@ -84,6 +86,34 @@ function cell(table, row, header) {
 function workPackageId(text) {
   const token = text.trim().split(/\s+/)[0].replace(/^[`*_]+|[`*_]+$/g, '')
   return /^N\d+[a-z]?$/i.test(token) ? token : null
+}
+
+function checkSchedule(tables, failures) {
+  const seen = new Map()
+  for (const section of ['Next development batch', 'Compute engine delivery order']) {
+    const table = findTable(tables, section, QUEUE_HEADERS)
+    if (!table) {
+      failures.push('Missing roadmap table: ' + section)
+      continue
+    }
+    for (const row of table.rows) {
+      const title = cell(table, row, 'Work')
+      // Legacy N rows in the batch may list separate artifact slices; native IDs
+      // get their single status in the Native engine delivery order table.
+      if (section === 'Next development batch' && workPackageId(title)) continue
+      const id = title.trim().split(/\s+/)[0].replace(/^[`*_]+|[`*_]+$/g, '')
+      if (!/^[A-Z]+(?:-[A-Z]+)*-\d{2}[A-Z]?$/.test(id)) {
+        failures.push('Roadmap ' + section + ' row has no project work-package ID: ' + title)
+        continue
+      }
+      if (seen.has(id)) {
+        failures.push('Duplicate scheduled work-package ID: ' + id + ' (' + seen.get(id) + ' and ' + section + ')')
+      } else {
+        seen.set(id, section)
+      }
+    }
+  }
+  return seen.size
 }
 
 function looksLikeFileArtifact(token) {
@@ -216,6 +246,7 @@ export function checkPlan({ root } = {}) {
   const failures = []
   const counts = {
     workPackages: 0,
+    scheduledPackages: 0,
     acceptanceIds: 0,
     artifactsCompared: 0,
     commandsChecked: 0,
@@ -233,6 +264,7 @@ export function checkPlan({ root } = {}) {
   const spec = read(NATIVE_SPEC)
   const roadmapTables = roadmap === null ? [] : parseTables(roadmap)
   const specTables = spec === null ? [] : parseTables(spec)
+  if (roadmap !== null) counts.scheduledPackages = checkSchedule(roadmapTables, failures)
 
   // Unique work-package IDs in the roadmap delivery order. Slice suffixes are IDs.
   const deliveryTable = findTable(roadmapTables, 'Native engine delivery order',
@@ -267,7 +299,9 @@ export function checkPlan({ root } = {}) {
     } else {
       for (const row of acceptanceTable.rows) {
         const id = cell(acceptanceTable, row, 'ID').trim().replace(/^[`*_]+|[`*_]+$/g, '')
-        if (/^E\d{2}$/.test(id)) declaredIds.add(id)
+        if (!/^E\d{2}$/.test(id)) continue
+        if (declaredIds.has(id)) failures.push('Duplicate native acceptance ID: ' + id)
+        declaredIds.add(id)
       }
       if (!declaredIds.size) failures.push('Native acceptance matrix declares no E01-E18 IDs')
       counts.acceptanceIds = declaredIds.size
@@ -284,21 +318,16 @@ export function checkPlan({ root } = {}) {
 
   // Roadmap deliverable cells with explicit file artifacts must match the spec for that package.
   const roadmapArtifacts = new Map()
-  const batchTable = findTable(roadmapTables, 'Next development batch',
-    ['Order', 'Work', 'Deliverable', 'Exit decision'])
-  if (roadmap !== null) {
-    if (!batchTable) {
-      failures.push('Missing roadmap table: Next development batch')
-    } else {
-      for (const row of batchTable.rows) {
-        const id = workPackageId(cell(batchTable, row, 'Work'))
-        if (!id) continue
-        const artifacts = roadmapArtifacts.get(id) ?? new Set()
-        for (const [, token] of cell(batchTable, row, 'Deliverable').matchAll(/`([^`]+)`/g)) {
-          if (looksLikeFileArtifact(token)) artifacts.add(normalizeArtifactPath(token))
-        }
-        roadmapArtifacts.set(id, artifacts)
+  const batchTable = findTable(roadmapTables, 'Next development batch', QUEUE_HEADERS)
+  if (batchTable) {
+    for (const row of batchTable.rows) {
+      const id = workPackageId(cell(batchTable, row, 'Work'))
+      if (!id) continue
+      const artifacts = roadmapArtifacts.get(id) ?? new Set()
+      for (const [, token] of cell(batchTable, row, 'Deliverable').matchAll(/`([^`]+)`/g)) {
+        if (looksLikeFileArtifact(token)) artifacts.add(normalizeArtifactPath(token))
       }
+      roadmapArtifacts.set(id, artifacts)
     }
   }
   const specArtifacts = new Map()

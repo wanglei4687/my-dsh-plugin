@@ -6,33 +6,27 @@
 
 **Scope:** my-dsh-plugin and the supported DSH Host contracts
 
-This plan reconciles cost governance with the [development roadmap](../roadmap.md), [component architecture](architecture.md), [Compute Engine proposal](compute-engine-proposal.md), [operations guide](operations.md), and [development and verification guide](../development.md). The roadmap owns active work and the [implementation register](implementation.md) owns delivery evidence. Nothing below changes those documents, production defaults, configuration, schemas, or plugin ownership by itself.
+This plan owns the proposed accounting and diagnosis contracts, not scheduling. The [roadmap](../roadmap.md#proposed-cost-governance-and-artifact-reuse-direction) owns stage and package status; the [implementation register](implementation.md#current-baseline) owns delivery evidence.
 
 The execution direction is:
 
 > existing acceptance and accounting correctness → Cost Ledger → Duplicate Work Diagnosis → Deterministic Artifact Reuse → optional Semantic Reuse and Optimization.
 
-The first three stages improve what is recorded and understood. They do not authorize a new model, a router, a background job, or an automatic intervention. The deterministic reuse stage is a separate decision that depends on a measured duplicate-work finding and the [Artifact Reuse Engine plan](artifact-reuse-engine.md#artifact-releases). Semantic reuse, cost-aware routing, management UI, and acceleration remain conditional.
+The first three stages improve what is recorded and understood. They authorize no new model, router, background job or automatic intervention. [Artifact release boundaries](artifact-reuse-engine.md#artifact-releases) govern reuse; optional optimization is separately gated.
+
+## Reading Guide
+
+| Question | Read |
+| --- | --- |
+| Can a package start or exit? | [Status and authority](#status-and-authority), matching [work-package row](#work-packages), [hard dependencies](#hard-dependencies-are-narrower-than-order), [acceptance rows](#acceptance-and-evaluation) and [unresolved gates](#unresolved-gates) |
+| Define CG-01 attempt, request and usage facts | [Ownership and invariants](#ownership-and-invariants), [identities](#identities-and-accounting-semantics), [token semantics](#provider-specific-token-semantics), [ledger and logical records](#minimal-cost-r1-ledger-extension); for the cost subject boundary, [cost kinds and revisions](#cost-kinds-precedence-and-revisions) |
+| Reconcile money or attribute tasks (CG-02/CG-03) | [Exact source boundary and revisions](#exact-money-provider-snapshots-and-revisions), [task aggregates](#task-and-root-aggregation), [rollback](#rollback) |
+| Decide whether to proceed to Artifact (CG-04/CG-05) | [Diagnosis and go/no-go](#cost-r2-duplicate-diagnosis-and-artifact-decision), [release mapping](#cost-r3-deterministic-reuse-mapping) and [Artifact net benefit](artifact-reuse-engine.md#net-reuse-benefit) |
+| Validate existing behavior, not the proposal | [Current coverage](#current-coverage-and-gaps) relevant rows and [implementation evidence](implementation.md#current-baseline) |
 
 ## Status and authority
 
-The nine items in the current [next development batch](../roadmap.md#next-development-batch) remain the only active development batch. This plan preserves all nine, and the roadmap places **OBS-COST-01 immediately after OBS-MODEL-01** in the execution order described below. That placement is sequencing, not a technical dependency. The new work is proposed only; it becomes executable when the lead reconciles it into the roadmap with named owners, files, dependencies, and evidence gates.
-
-| Label used here | Meaning |
-| --- | --- |
-| **Active** | In the current roadmap batch. These items are not reclassified by this document. |
-| **Proposed** | Designed here and awaiting the shared reconciliation gate, roadmap scheduling, and explicit authorization. |
-| **Conditional** | May be considered only after the named evidence, release gate, and separate authorization. It is not scheduled by this design. |
-| **Blocked** | Cannot start until a named capability, decision, baseline, owner, or authorization is available. |
-| **Delivered** | Recorded as delivered in the roadmap or implementation register. It is evidence to reuse, not a new task. |
-
-**Delivered/current evidence acknowledged:** the existing session and trace projections, the delivered `usage_summary` work (OBS-USAGE-01), the current Routing `v2-shadow` behavior, read-only provider tools, and the CMP-00/CMP-00A profiling and remediation evidence. Live Desktop and provider acceptance remains tracked by the existing ACC items and is not claimed here.
-
-**Active work preserved:** ACC-CORE-01, OBS-TOOL-01, OBS-MODEL-01, OBS-PREVENT-01, ACC-CONN-01, MEM-SCOPE-01, CTX-QUERY-01, CTX-PLAN-01, and OBS-COST-01. This plan does not mark any of them delivered or obsolete.
-
-**Proposed/blocked work:** CG-01, CG-02, CG-03, and CG-04 are proposed but blocked on the shared CG-00/ART-00 reconciliation gate and an accepted accounting baseline. Any Artifact implementation is further blocked on the Cost R2 go/no-go decision and the [Artifact R0 gate](artifact-reuse-engine.md#shared-r0-reconciliation-checklist).
-
-**Conditional work:** CG-06 through CG-10, semantic producers, automatic lookup, and all arithmetic or policy optimization remain conditional on measured benefit and explicit authorization.
+Deferred scope and status use the [roadmap vocabulary](../roadmap.md#select-work), including the separate compute queue. No CG implementation is active. The shared [CG-00/ART-00 reconciliation](artifact-reuse-engine.md#shared-r0-reconciliation-checklist) and accepted accounting baseline, including [OBS-COST-01](../roadmap.md#next-development-batch), gate Ledger work; a [Cost R2 go decision](#the-artifact-gono-go-decision) gates reuse. Admission requires named owners/files, evidence gates and explicit authorization. No additional live Desktop or provider acceptance is claimed here.
 
 ## Current coverage and gaps
 
@@ -202,9 +196,7 @@ Otherwise record **no-go** or **re-scope** and leave the Artifact work blocked. 
 
 ## Cost R3 deterministic reuse mapping
 
-CG-05 is only the release mapping for [ART-01 through ART-06](artifact-reuse-engine.md#work-packages-and-status) in the Artifact R1 deterministic MVP. It is not another work package, registry, or implementation of its own. After a go decision, Artifact R1 provides explicit-tool, deterministic, default-off reuse with strict authorization and source validation, publication concurrency and unique active mapping, crash recovery, GC/pin safety, bounded hydration, and safe fallback. Advanced cross-process singleflight, leases, and fencing are not R1 requirements and remain conditional on a later R4 requirement.
-
-Observability remains the accounting owner: Artifact emits bounded, metadata-only outcome facts if authorized and does not write the ledger or sum its own savings. Actual provider usage and estimated hydration/avoidance are different values. No automatic Context lookup, Memory promotion, semantic producer, or provider call is authorized by this stage.
+CG-05 maps release acceptance to [Artifact R1 and ART-01–ART-06](artifact-reuse-engine.md#artifact-releases). It introduces no parallel package or registry. The Artifact specification owns reuse, storage and fallback contracts; its [accounting interface](artifact-reuse-engine.md#observability-and-accounting) consumes this plan's ledger semantics and does not own a second ledger.
 
 ## Conditional optimization
 
@@ -235,37 +227,12 @@ The CG IDs are design labels to reconcile, not already scheduled work. The share
 
 ## Execution order and hard dependencies
 
-This is the reconciled order for the nine active items and the proposed order for later packages. It does not make a proposed package active.
-
-1. **ACC-CORE-01** — core read-only acceptance.
-2. **OBS-TOOL-01** — preserve tool failure reasons.
-3. **OBS-MODEL-01** — correlate synchronized model failures.
-4. **OBS-COST-01** — close workflow decision-cost coverage, immediately after OBS-MODEL-01 by execution order rather than technical dependency.
-5. **OBS-PREVENT-01** — validate caller recovery guidance.
-6. **ACC-CONN-01** — connector acceptance.
-7. **MEM-SCOPE-01** — preserve pin and scope continuity.
-8. **CTX-QUERY-01** — reuse native session query.
-9. **CTX-PLAN-01** — keep one read-only planner.
-10. **CG-00 + ART-00** — the single shared reconciliation.
-11. **CG-01** — minimal R1 ledger extension.
-12. **CG-02 and CG-03** — provider/exact-money/cost revisions and task/root aggregation; both follow CG-01 and may run in parallel only with disjoint ownership.
-13. **CG-04** — duplicate-work diagnosis and the Artifact go/no-go decision.
-14. **CG-05 → ART-01 through ART-06** — only after a go decision; CG-05 is the release mapping, while the Artifact plan owns the work.
-15. **Conditional tail** — CG-06 through CG-10, Artifact R2–R4, and Airtable import only when their named gates and authorization are satisfied.
+Read the [current queue](../roadmap.md#next-development-batch) for existing items, including OBS-COST-01 sequencing, and the [proposed stage mapping](../roadmap.md#proposed-cost-governance-and-artifact-reuse-direction) for later work. Neither proposed order nor a technical dependency authorizes a package.
 
 ### Hard dependencies are narrower than order
 
 | Work | Hard technical dependencies | Order distinction |
 | --- | --- | --- |
-| ACC-CORE-01 | none | Order is a selection choice. |
-| OBS-TOOL-01 | none | Order is a selection choice. |
-| OBS-MODEL-01 | OBS-TOOL-01 because both touch capture and aggregation. | Same as the roadmap. |
-| OBS-COST-01 | none | Placed directly after OBS-MODEL-01 by this plan; it is not technically dependent on it. |
-| OBS-PREVENT-01 | OBS-TOOL-01. | Placed after OBS-COST-01 only by this sequence. |
-| ACC-CONN-01 | none | Independent acceptance work. |
-| MEM-SCOPE-01 | MEM-DISCOVERY-01, delivered. | Does not depend on the intervening items. |
-| CTX-QUERY-01 | none. | Independent read-path migration. |
-| CTX-PLAN-01 | CTX-QUERY-01 because both touch the Context entry point. | Same as the roadmap. |
 | CG-00 + ART-00 | none technically. | Entry gate after the current accounting/correctness work; explicit lead scheduling still required. |
 | CG-01 | CG-00 + ART-00. | Current accounting batch accepted is an entry gate, not a new technical dependency of the ledger code. |
 | CG-02 | CG-01. | Can follow the subject contract while CG-03 runs separately. |
@@ -280,7 +247,7 @@ All numeric thresholds below are proposed starting points to calibrate during th
 
 | Area | Proposed acceptance evidence |
 | --- | --- |
-| Existing accounting correctness | OBS-COST-01 fixtures prove routing `decisionCost` is counted exactly once in workflow/agent totals unless already represented by a model span, no double count, known-USD signals correct, excluded duplicates explicit, and unknown/non-USD values remain unknown/unconverted. Existing tests and ACC items remain in force. |
+| Existing accounting correctness | Retain the [OBS-COST-01 exit criteria and ACC checks](../roadmap.md#next-development-batch); this proposal does not redefine them. |
 | Ledger ingestion | Deterministic stream, retry, failure, cancellation, duplicate/out-of-order delivery, restart, missing usage, and late update fixtures. Replays and final streaming usage create no duplicate charge. Controlled-attempt coverage is reported against a denominator and the shared-gate baseline; an initial near-complete target is proposed only for discussion. |
 | Billing correctness | 100% exact expected values in deterministic decimal fixtures; round-trip decimal strings/scaled integers without binary-float conversion; amount/scale/currency preserved; no confirmed charge plus estimate for the same component; legacy numeric values are not promoted to exact. |
 | Token semantics | Provider-specific fixtures cover inclusive/exclusive cached read/write and reasoning, totals, conflicts, partial coverage, and multi-currency pricing. No unsupported subtraction/addition, zero-fill, or currency sum. |

@@ -8,7 +8,7 @@ See [Workflow governance](docs/plugins/operations.md#workflow-governance) for ex
 
 See the [development roadmap](docs/roadmap.md) for priorities and release gates.
 
-Current Desktop baseline: **DSH 0.3.0-rc.2**. See [compatibility and acceptance](docs/plugins/implementation.md) for the tested versions and remaining host checks.
+See the [current Desktop baseline and compatibility evidence](docs/plugins/implementation.md#current-baseline) for the verification target, tested versions, and remaining host checks.
 
 ## Local Plugins
 

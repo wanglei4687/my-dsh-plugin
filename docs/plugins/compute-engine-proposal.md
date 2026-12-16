@@ -2,7 +2,16 @@
 
 **Design review · 16 December 2026 · DSH 0.3.0-rc.2**
 
-CMP-00 established a moderate warm baseline. The [search follow-up](implementation.md#memory-search-with-existing-indexes) resolved the measured conflict lookup hotspot using existing SQLite indexes. The [compute roadmap](../roadmap.md#compute-engine-delivery-order) keeps native integration conditional on a demonstrated residual CPU cost. Capacity targets and native compatibility remain unverified.
+CMP-00 established a moderate warm baseline. The [compute roadmap](../roadmap.md#compute-engine-delivery-order) owns admission and status; capacity targets and native compatibility remain unverified.
+
+## Reading Guide
+
+| Task | Read |
+| --- | --- |
+| Decide CMP-01 readiness | [Exact roadmap row](../roadmap.md#compute-engine-delivery-order), [decision rule](#decision-rule), [dated admission decision](#measured-decision-16-december), [gated-package row](#gated-work-packages) and [signed Host probe matrix](#build-installation-and-lifecycle) |
+| Review domain and adapter boundaries | [Architecture decision](#architecture-decision), [domain boundaries](#domain-boundaries), [contracts and failure policy](#compute-contracts-and-resource-management) |
+| Run a performance comparison | [Targets](#capacity-and-performance-targets), [controlled comparison](#controlled-comparison), [benchmark and parity](#benchmark-and-verification) and [latest scoped measurements](../evidence/compute-memory.md) |
+| Evaluate approximate retrieval | [Recall protocol](#recall-quality-protocol-for-int8-quantization) and [dated results](../evidence/compute-memory.md#memory-int8-quantization-recall-evaluation); neither changes production defaults |
 
 ## Architecture decision
 
@@ -12,7 +21,7 @@ Retain the six existing JavaScript ESM plugins and DSH native execution ownershi
 
 Current implementation is JavaScript ESM orchestration around Host/native contracts. There is no root `package.json`, `packages/compute-sdk`, Cargo workspace or pnpm workspace; future paths in this proposal are gated proposals, not existing architecture. CMP-00 delivered the [profiler](../../scripts/compute-profile.mjs), [focused tests](../../scripts/compute-profile.test.mjs) and a [moderate baseline](../evidence/compute-cmp-00-2026-12-16.json) over the real Context planner, Memory search, Observability overview and Routing scorer. Setup is separate from operation measurements; Node `fsRead`/`fsWrite` are operation counters, not byte counts.
 
-The 150-iteration warm baseline used 2,000 Memory records with 64 dimensions, 2,000 Observability turns, 128 Routing candidates and bounded Context cases. Memory keyword/semantic/hybrid P95 was 36.9/108.7/159.9 ms, with synchronous event-loop delay P99 of 42.1/126.7/182.6 ms. Observability overview P95 was 15.2 ms; the Context and Routing operation P95 values were below 0.35 ms. These are source measurements on one Apple M4, not cross-workload rankings, cold-cache results, background-work SLO observations or proposal-scale validation. The Memory result identifies a synchronous search-path hotspot to investigate with SQL query plans and optimized JavaScript/SQLite before assigning work to Rust. It does not isolate vector distance, filtering and JavaScript costs or establish a Rust benefit. See the [delivery evidence](implementation.md#cmp-00-current-javascript-and-sqlite-profiling).
+The 150-iteration warm baseline used 2,000 Memory records with 64 dimensions, 2,000 Observability turns, 128 Routing candidates and bounded Context cases. Memory keyword/semantic/hybrid P95 was 36.9/108.7/159.9 ms, with synchronous event-loop delay P99 of 42.1/126.7/182.6 ms. Observability overview P95 was 15.2 ms; the Context and Routing operation P95 values were below 0.35 ms. These are source measurements on one Apple M4, not cross-workload rankings, cold-cache results, background-work SLO observations or proposal-scale validation. The Memory result identifies a synchronous search-path hotspot to investigate with SQL query plans and optimized JavaScript/SQLite before assigning work to Rust. It does not isolate vector distance, filtering and JavaScript costs or establish a Rust benefit. See the [delivery evidence](../evidence/compute-memory.md#cmp-00-current-javascript-and-sqlite-profiling).
 
 ## Memory attribution and decision
 
@@ -51,13 +60,13 @@ For this review, propose a minimum 20% **and** 10 ms median paired P95 reduction
 
 ### Measured decision (16 December)
 
-Single-evaluation removed SQLite's duplicate cosine evaluation: the [same-version paired run](implementation.md#memory-single-evaluation-vector-retrieval) reduced semantic P95 from 271.4 to 196.06 ms (−27.7%) and hybrid from 326.7 to 253.56 ms (−22.4%) with exact parity and no write or index change. The lead's recorded run measured semantic P95 202.95 ms and hybrid 256.6 ms, so the 200 ms target is borderline, not cleanly met. The remaining time is the brute-force 100,000 × 1,024 cosine scan (memory-bandwidth and CPU bound) already computed by sqlite-vec in C with SIMD; JavaScript residual is under 0.25 ms. A Rust reimplementation over the same full scan would add extraction, copy and serialization and cannot satisfy the 20%-and-10 ms paired gate, so exact brute-force retrieval does not justify native admission.
+Single-evaluation removed SQLite's duplicate cosine evaluation: the [same-version paired run](../evidence/compute-memory.md#memory-single-evaluation-vector-retrieval) reduced semantic P95 from 271.4 to 196.06 ms (−27.7%) and hybrid from 326.7 to 253.56 ms (−22.4%) with exact parity and no write or index change. The lead's recorded run measured semantic P95 202.95 ms and hybrid 256.6 ms, so the 200 ms target is borderline, not cleanly met. The remaining time is the brute-force 100,000 × 1,024 cosine scan (memory-bandwidth and CPU bound) already computed by sqlite-vec in C with SIMD; JavaScript residual is under 0.25 ms. A Rust reimplementation over the same full scan would add extraction, copy and serialization and cannot satisfy the 20%-and-10 ms paired gate, so exact brute-force retrieval does not justify native admission.
 
-The [bounded async worker evaluation](implementation.md#memory-bounded-async-worker-evaluation) then offloaded that synchronous block to one reused `worker_thread` with its own read-only connection: main-loop event-loop P99 fell from 215.9 ms to 1.17 ms at ~198 ms end-to-end with exact parity, verified cancellation integrity and no writes. This is the correct mechanism for interactive Desktop responsiveness; the compute path itself stays sqlite-vec. Production async search wiring is a separate authorized scope.
+The [bounded async worker evaluation](../evidence/compute-memory.md#memory-bounded-async-worker-evaluation) then offloaded that synchronous block to one reused `worker_thread` with its own read-only connection: main-loop event-loop P99 fell from 215.9 ms to 1.17 ms at ~198 ms end-to-end with exact parity, verified cancellation integrity and no writes. This is the correct mechanism for interactive Desktop responsiveness; the compute path itself stays sqlite-vec. Production async search wiring is a separate authorized scope.
 
-The [pre-normalized dot-product probe](implementation.md#memory-pre-normalized-dot-product-evaluation) measured a ~34% wall-time reduction (cosine P95 228.7 ms to normalized-L2 150.5 ms) with a maximum score error of 6.97e-7, but that offset is not a uniform shift and can reorder near-ties or change nonzero-threshold membership, violating the zero ordering/threshold change gate. The migration is therefore **not admitted**; exact retrieval stays on cosine single-evaluation with async offload. A safe reduction below 200 ms with headroom now requires ANN or quantization, which are approximate and remain gated on an authorized recall-quality protocol.
+The [pre-normalized dot-product probe](../evidence/compute-memory.md#memory-pre-normalized-dot-product-evaluation) measured a ~34% wall-time reduction (cosine P95 228.7 ms to normalized-L2 150.5 ms) with a maximum score error of 6.97e-7, but that offset is not a uniform shift and can reorder near-ties or change nonzero-threshold membership, violating the zero ordering/threshold change gate. The migration is therefore **not admitted**; exact retrieval stays on cosine single-evaluation with async offload. A safe reduction below 200 ms with headroom now requires ANN or quantization, which are approximate and remain gated on an authorized recall-quality protocol.
 
-Production async search is delivered shadow-first: `searchAsync` is off by default, the synchronous result is authoritative, and a bounded single-worker read-only comparison quantifies parity without substitution. The [int8 recall evaluation](implementation.md#memory-int8-quantization-recall-evaluation) delivered a reproducible [protocol](#recall-quality-protocol-for-int8-quantization) measuring ~25–35% latency and 4× storage wins at recall ~0.96, but it is not admitted at large scale under the draft `maxRankDrift <= 5` bound. Relaxing that bound or adopting recall-only thresholds is an owner decision; binary quantization and any ANN index remain gated. CMP-01/CMP-02/CMP-03 stay gated.
+Production async search is delivered shadow-first: `searchAsync` is off by default, the synchronous result is authoritative, and a bounded single-worker read-only comparison quantifies parity without substitution. The [int8 recall evaluation](../evidence/compute-memory.md#memory-int8-quantization-recall-evaluation) delivered a reproducible [protocol](#recall-quality-protocol-for-int8-quantization) measuring ~25–35% latency and 4× storage wins at recall ~0.96, but it is not admitted at large scale under the draft `maxRankDrift <= 5` bound. Relaxing that bound or adopting recall-only thresholds is an owner decision; binary quantization and any ANN index remain gated. CMP-01/CMP-02/CMP-03 stay gated.
 
 ## Capacity and performance targets
 
@@ -125,7 +134,7 @@ If isolation becomes necessary, evaluate an on-demand executable only after a se
 
 | ID | Scope | Admission / exit gate |
 |---|---|---|
-| CMP-00 | Profile existing JS/SQLite paths | **Delivered 16 December 2026.** Moderate warm baseline and independent review recorded in implementation.md; no proposal-scale or Rust-benefit claim |
+| CMP-00 | Profile existing JS/SQLite paths | [Moderate warm baseline and independent review](../evidence/compute-memory.md#cmp-00-current-javascript-and-sqlite-profiling); no proposal-scale or Rust-benefit claim |
 | CMP-00A | Memory attribution | [Controlled comparison](#controlled-comparison) and [decision rule](#decision-rule) with a named residual hotspot or a stop decision |
 | CMP-01 | Desktop compatibility POC | A named, justified native candidate from any admitted domain profiling plus disposable profile; actual installed signed-Desktop native loading and lifecycle evidence, or documented blocker and sidecar decision; required before CMP-02 |
 | CMP-02 | Minimal Rust core/contracts | 01 compatibility/lifecycle pass plus the named, justified operation, schema, cancellation, limits and deterministic fixtures |
@@ -140,7 +149,7 @@ If isolation becomes necessary, evaluate an on-demand executable only after a se
 | CMP-13 | Sidecar | Conditional: native restriction or demonstrated isolation need |
 | CMP-14 | Go service plane | Deferred: demonstrated sustained background orchestration need |
 
-The existing docs/roadmap.md remains the sole executable queue. After CMP-00A SQL remediation, the [100K probe](implementation.md#memory-scale-at-100k-vectors) isolated the residual vector query cost as a sqlite-vec C/SIMD brute-force scan; exact brute-force retrieval does not justify native admission. CMP-01 through CMP-03 remain closed pending a named, justified native candidate from any admitted domain profiling work. CMP-04 and later rows remain proposals. Do not reschedule delivered N0/N1/N2/N5a or strict/preferred selection. Preserve ACC-CORE-01, ACC-CONN-01, OBS-TOOL-01, OBS-MODEL-01, OBS-COST-01, MEM-SCOPE-01, CTX-QUERY-01, CTX-PLAN-01 and all native write gates. Admit only evidence-backed, explicitly authorized work packages with exclusive file ownership, dependencies and exit decisions. Record dated results in implementation.md; keep unavailable capabilities in future-capabilities.md. This proposal does not change current defaults (Context observe, Memory automatic writes off, Routing v2-shadow) and authorizes no context writes/pruning, Go service plane, daemon, ANN, Parquet, new database, production default or official-app change.
+The [roadmap](../roadmap.md#compute-engine-delivery-order) alone schedules work. The [measured decision](#measured-decision-16-december) explains why exact brute-force retrieval supplies no CMP-01 candidate. Downstream gates do not override the existing acceptance/correctness queue or the [native write blockers](future-capabilities.md#blocked-custom-write-capabilities). This proposal authorizes no context writes/pruning, Go service plane, daemon, ANN, Parquet, new database, production default or official-app change.
 
 ## Benchmark and verification
 
@@ -148,7 +157,7 @@ Use seeded synthetic fixtures and authorized sanitized workloads. Context 10K/10
 
 ## Development controls
 
-Use the [development guide](../development.md#progressive-discovery-and-budget) for budgets, [delegation procedure](../development.md#delegate-and-review) for authorized model selection and independent review, and [verification matrix](../development.md#choose-the-checks) for integration boundaries. Preserve the [CMP-00 evidence](implementation.md#cmp-00-current-javascript-and-sqlite-profiling) and record each later decision with its workload, artifact identity, checks, skips and unresolved gates.
+Use the [development guide](../development.md#progressive-discovery-and-budget) for budgets, [delegation procedure](../development.md#delegate-and-review) for authorized model selection and independent review, and [verification matrix](../development.md#choose-the-checks) for integration boundaries. Preserve the [CMP-00 evidence](../evidence/compute-memory.md#cmp-00-current-javascript-and-sqlite-profiling) and record each later decision with its workload, artifact identity, checks, skips and unresolved gates.
 
 ## Recall-quality protocol for int8 quantization
 
@@ -302,41 +311,7 @@ be added.
 
 ### Measured snapshot (draft evidence, 2026-12-16)
 
-Environment: Node v26.5.0, macOS arm64 (Apple M4), 24 GiB RAM, SQLite 3.53.3,
-sqlite-vec v0.1.9, exact scan. Commands used `--seed 42`.
-
-| Metric | Moderate (2,000 × 256, 40 queries) | Large (10,000 × 1024, 50 queries) |
-| --- | --- | --- |
-| Admission under draft defaults | **admitted** | **not admitted** (`maxRankDrift` 6 > 5) |
-| `recallAt10` / `recallAt20` | 0.9775 / 0.97625 | 0.962 / 0.971 |
-| `hitAt1` | 0.95 | 0.96 |
-| `meanRankDrift` / `maxRankDrift` | 0.420 / 5 | 0.589 / 6 |
-| `falseInclusionAt10` / `falseInclusionAt20` | 0.0225 / 0.02375 | 0.038 / 0.029 |
-| `orderingFlipRateAt10` (count/pairs) | 0.0272 (49/1800) | 0.0418 (94/2250) |
-| Full p50 / int8 p50 (ratio) | 1.359 ms / 1.026 ms (0.755) | 14.270 ms / 9.276 ms (0.650) |
-| Full ELD p95 / int8 ELD p95 | 2.959 ms / 2.476 ms | 16.302 ms / 11.263 ms |
-| Vector payload bytes full → int8 | 2,048,000 → 512,000 (0.25) | 40,960,000 → 10,240,000 (0.25) |
-| Combined SQLite file bytes | 3,301,376 | 59,793,408 |
-| Run elapsed (two runs) | 1.136 s / 1.136 s | 10.425 s / 10.395 s |
-| Corpus / query quantization wall | 1.60 ms / 0.11 ms | 29.58 ms / 0.17 ms |
-| Reproducibility digest equal | yes | yes |
-
-The measured snapshot is a single-seed synthetic result; latency is
-machine- and load-dependent. At the proposed defaults the large preset fails
-only the tail-drift bound, so int8 retrieval is **not** admitted as a production
-substitute by this draft. If the bound is intentionally relaxed, that is a
-threshold decision to record here; improvements such as rescaling or multi-seed
-evaluation would need new measurements.
-
-### Measured vs proposed
-
-- **Measured:** recall, hit@1, rank drift, ordering flips, false inclusion,
-  wall/event-loop latency, quantization time, payload/file bytes, determinism
-  digest equality, budget samples, and temp-directory cleanup from the scripts
-  above.
-- **Proposed:** only the DEFAULT thresholds, scale presets, budgets, and the
-  admission rule. None has been validated on production embeddings or multiple
-  seeds.
+The [detailed synthetic measurements and limitations](../evidence/compute-memory.md#measured-snapshot-draft-evidence-2026-12-16) are historical evidence, not the protocol or release admission.
 
 ### Out of scope and next steps
 

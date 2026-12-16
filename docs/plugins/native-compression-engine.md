@@ -4,6 +4,15 @@
 
 This document defines the admission requirements and E01–E18 acceptance matrix for a possible first-party engine. It does not schedule implementation. The [roadmap](../roadmap.md) owns supported read-only work and the [future-capability register](future-capabilities.md) owns N3–N5b blockers. No proxy, global request interception, external compression runtime, second transcript store, mock writer, or preparatory transaction adapter is introduced. Keep the current bundle in observe mode; existing prune configurations continue to mean read-only preview.
 
+## Reading Guide
+
+| Task | Read |
+| --- | --- |
+| Change a scoped read (CTX-QUERY-01) | [N2 boundary](#n2--search-and-recovery), [E07–E08 rows](#acceptance-matrix), and [Host query evidence HS-04](architecture.md#capability-evidence-ledger); keep the public [Context read surface](../../dsh-context/README.md#native-engine-status) |
+| Change read-only planning or UI | [Work packages](#work-packages-and-interfaces), [shadow behavior](#implemented-shadow-preflight) and the applicable [acceptance rows](#acceptance-matrix) |
+| Assess a future writer | [Re-entry blockers](future-capabilities.md#blocked-custom-write-capabilities), [integration choices](#host-integration-choices), [commit/cancellation/restart](#commit-cancellation-and-restart), [acceptance](#acceptance-matrix) and [characterization procedure](../development.md#native-compression-characterization) before probing an effective preset owner |
+| Reproduce stock results | [RC2 observations](#decision-and-evidence) and the [dated repository probes](../evidence/core-delivery.md#progress-alignment-and-n0-repository-probes); these do not establish candidate acceptance |
+
 ## Decision and evidence
 
 Use the public [CompactionEngine contract](../../deepseek-harness/packages/compaction/compaction/src/index.ts). Implement policy, planning, validation, recovery and accounting in dsh-context. Keep the DSH session log authoritative. Isolate the host-dependent implementation in a separate, optional package entry. The default plugin must load without these extra SDK dependencies.
@@ -17,7 +26,7 @@ Use the public [CompactionEngine contract](../../deepseek-harness/packages/compa
 | Queue cancellation in a microtask just before the hook returns | At abort the surface was [2, 7, 12]. A replacement still persisted as [22, 7, 12]. | **Release blocker.** An in-turn caller cannot rely on an early signal check or a post-call check. |
 | Flush the data handle directly while the store owns the session | The initial harness hit a duplicate append sequence on close. Using the live session store flush succeeded and reopen matched. | Test through the active persistence owner. A true flush response only confirms listeners ran successfully. Verify the reopened log. |
 
-These were exploratory runs. The [15 December repository probes](implementation.md#progress-alignment-and-n0-repository-probes) now reproduce the stock transaction observations and cross-process reopen; the [reduced-preset ownership probe](implementation.md#reduced-preset-ownership-probe) separately characterizes Agent, command and pressure-hook resolution. The [cross-realm follow-up](implementation.md#cross-realm-ownership-follow-up) demonstrates that a single resolved service does not prove exclusivity: two active isolated owners may compose successfully. The [independent engine-module follow-up](implementation.md#independent-engine-module-copy-follow-up) additionally tests byte-identical module copies with shared host peers, and the [full-standard ownership probe](implementation.md#full-standard-preset-ownership) characterizes the shipped standard preset. The [active-store persistence probe](implementation.md#active-store-persistence-and-replay) classifies reopened replay as Durable or Absent across manual, automatic and interrupted paths. Optional image-offload and summary-error recovery ownership, plus a public flush-fault seam, remain not-exercised until RC2 exposes them. Existing 65-result tests exercise tool pruning and cannot certify nested summary lineage.
+These were exploratory runs. The [15 December repository probes](../evidence/core-delivery.md#progress-alignment-and-n0-repository-probes) now reproduce the stock transaction observations and cross-process reopen; the [reduced-preset ownership probe](../evidence/core-delivery.md#reduced-preset-ownership-probe) separately characterizes Agent, command and pressure-hook resolution. The [cross-realm follow-up](../evidence/core-delivery.md#cross-realm-ownership-follow-up) demonstrates that a single resolved service does not prove exclusivity: two active isolated owners may compose successfully. The [independent engine-module follow-up](../evidence/core-delivery.md#independent-engine-module-copy-follow-up) additionally tests byte-identical module copies with shared host peers, and the [full-standard ownership probe](../evidence/core-delivery.md#full-standard-preset-ownership) characterizes the shipped standard preset. The [active-store persistence probe](../evidence/core-delivery.md#active-store-persistence-and-replay) classifies reopened replay as Durable or Absent across manual, automatic and interrupted paths. Optional image-offload and summary-error recovery ownership, plus a public flush-fault seam, remain not-exercised until RC2 exposes them. Existing 65-result tests exercise tool pruning and cannot certify nested summary lineage.
 
 ### Host integration choices
 
@@ -117,7 +126,7 @@ For each route use at least 30 paired tasks and a separate ten-cycle soak. Inclu
 | Semantic | Manual gate plus E13 and E15 | Opt-in local summaries only |
 | Full native parity | N5b: E01–E18, including actual expansion, provider comparison and live Desktop checks | Per-route opt-in automation with a kill switch |
 
-Run the existing [Context checks](../../dsh-context/README.md#verification-from-the-repository-root) and [release matrix](implementation.md#verification-and-rollback) for regressions. Add new engine probes explicitly to the verification guide when implemented. Publish source tests, installed SDK probes, cross-process recovery, actual provider evidence and live Desktop results separately. No current suite grants automatic execution.
+Run the existing [Context checks](../../dsh-context/README.md#verification-from-the-repository-root) and [release checks](../development.md#choose-the-checks) for regressions. Add new engine probes explicitly to the verification guide when implemented. Publish source tests, installed SDK probes, cross-process recovery, actual provider evidence and live Desktop results separately. No current suite grants automatic execution.
 
 ## Context redesign
 
