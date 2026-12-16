@@ -1,0 +1,545 @@
+{
+  "date": "2026-12-16",
+  "command": "node scripts/compute-memory-scale.mjs --100k",
+  "scope": "Two separate warm synthetic source runs. Same seed and fixed query. Diagnostics collected outside timed samples. Run 2 adds static cosine opcode addresses, monitor cleanup and verification of the storage hash at both ends.",
+  "runs": [
+    {
+      "scale": "100k",
+      "records": 100000,
+      "dimension": 1024,
+      "seed": 1,
+      "query": "alpha",
+      "limit": 10,
+      "config": {
+        "warmup": 5,
+        "iterations": 100
+      },
+      "budget": {
+        "diskBytes": 2147483648,
+        "timeMs": 480000
+      },
+      "fileBytes": {
+        "fixture.db": 473456640,
+        "fixture.db-wal": 0,
+        "fixture.db-shm": 32768
+      },
+      "peakSampledBytes": 478438472,
+      "setupMs": 14254.82025,
+      "elapsedMs": 85947.892708,
+      "environment": {
+        "node": "v26.15.0",
+        "platform": "darwin",
+        "arch": "arm64",
+        "cpu": "Apple M4",
+        "totalMemoryBytes": 25769803776,
+        "sqlite": "3.55.0",
+        "vec": "v0.1.9"
+      },
+      "storageSha256": "8c0ec6706ed7095603b2b4b354ff4cf0d33b0a71dd07232e625ecb5acb4ccdce",
+      "groups": {
+        "keyword": {
+          "warmup": 5,
+          "iterations": 100,
+          "unitsPerIteration": 1,
+          "units": 100,
+          "wall": {
+            "samples": 100,
+            "minMs": 53.575959,
+            "maxMs": 59.729541,
+            "totalMs": 5741.248295,
+            "meanMs": 57.412482950000005,
+            "p50Ms": 57.313583,
+            "p95Ms": 59.052583,
+            "p99Ms": 59.550459,
+            "throughputPerSecond": 17.41781488306107
+          },
+          "cpu": {
+            "userMs": 3043.306,
+            "systemMs": 2702.946
+          },
+          "rss": {
+            "sampledBytes": 56627832,
+            "maxSampledBytes": 57135736
+          },
+          "maxRssRaw": 126352,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 99,
+            "p50": 58.523647,
+            "p95": 60.260351,
+            "p99": 60.784639,
+            "max": 60.981247
+          },
+          "ids": [
+            "1",
+            "4",
+            "7",
+            "10",
+            "13",
+            "16",
+            "19",
+            "22",
+            "25",
+            "28"
+          ],
+          "diagnostics": {
+            "returned": 10,
+            "residualMs": 0.14433400000000063,
+            "branches": [
+              {
+                "channel": "fts",
+                "ms": 57.777708,
+                "rows": 10,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 2",
+                  "COMPOUND QUERY",
+                  "LEFT-MOST SUBQUERY",
+                  "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                  "UNION ALL",
+                  "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        },
+        "semantic": {
+          "warmup": 5,
+          "iterations": 100,
+          "unitsPerIteration": 1,
+          "units": 100,
+          "wall": {
+            "samples": 100,
+            "minMs": 257.634875,
+            "maxMs": 342.014625,
+            "totalMs": 27195.244963,
+            "meanMs": 271.95244963,
+            "p50Ms": 268.942708,
+            "p95Ms": 294.519625,
+            "p99Ms": 327.814459,
+            "throughputPerSecond": 3.6771134121444096
+          },
+          "cpu": {
+            "userMs": 21408.986,
+            "systemMs": 5584.259
+          },
+          "rss": {
+            "sampledBytes": 57184888,
+            "maxSampledBytes": 57447032
+          },
+          "maxRssRaw": 126352,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 99,
+            "p50": 270.532607,
+            "p95": 295.960575,
+            "p99": 329.252863,
+            "max": 343.408639
+          },
+          "ids": [
+            "1",
+            "76734",
+            "69543",
+            "49725",
+            "9549",
+            "60299",
+            "25867",
+            "28990",
+            "74980",
+            "18043"
+          ],
+          "diagnostics": {
+            "returned": 10,
+            "residualMs": 0.1323330000000169,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 263.624417,
+                "rows": 10,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 2",
+                  "COMPOUND QUERY",
+                  "LEFT-MOST SUBQUERY",
+                  "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                  "UNION ALL",
+                  "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        },
+        "hybrid": {
+          "warmup": 5,
+          "iterations": 100,
+          "unitsPerIteration": 1,
+          "units": 100,
+          "wall": {
+            "samples": 100,
+            "minMs": 321.238417,
+            "maxMs": 361.931708,
+            "totalMs": 32980.781875,
+            "meanMs": 329.80781875,
+            "p50Ms": 329.031875,
+            "p95Ms": 338.230833,
+            "p99Ms": 355.085,
+            "throughputPerSecond": 3.032068808405107
+          },
+          "cpu": {
+            "userMs": 24587.525,
+            "systemMs": 8340.387
+          },
+          "rss": {
+            "sampledBytes": 40030000,
+            "maxSampledBytes": 41095152
+          },
+          "maxRssRaw": 126352,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 99,
+            "p50": 330.301439,
+            "p95": 339.476479,
+            "p99": 356.515839,
+            "max": 363.331583
+          },
+          "ids": [
+            "1",
+            "4",
+            "76734",
+            "7",
+            "69543",
+            "10",
+            "49725",
+            "13",
+            "9549",
+            "16"
+          ],
+          "diagnostics": {
+            "returned": 10,
+            "residualMs": 0.2272490000000289,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 271.183625,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 2",
+                  "COMPOUND QUERY",
+                  "LEFT-MOST SUBQUERY",
+                  "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                  "UNION ALL",
+                  "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 56.738167,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 2",
+                  "COMPOUND QUERY",
+                  "LEFT-MOST SUBQUERY",
+                  "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                  "UNION ALL",
+                  "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scale": "100k",
+      "records": 100000,
+      "dimension": 1024,
+      "seed": 1,
+      "query": "alpha",
+      "limit": 10,
+      "config": {
+        "warmup": 5,
+        "iterations": 100
+      },
+      "budget": {
+        "diskBytes": 2147483648,
+        "timeMs": 480000
+      },
+      "fileBytes": {
+        "fixture.db": 473456640,
+        "fixture.db-wal": 0,
+        "fixture.db-shm": 32768
+      },
+      "peakSampledBytes": 478438472,
+      "setupMs": 15463.827166,
+      "elapsedMs": 87350.54525,
+      "environment": {
+        "node": "v26.15.0",
+        "platform": "darwin",
+        "arch": "arm64",
+        "cpu": "Apple M4",
+        "totalMemoryBytes": 25769803776,
+        "sqlite": "3.55.0",
+        "vec": "v0.1.9"
+      },
+      "storageSha256": "8c0ec6706ed7095603b2b4b354ff4cf0d33b0a71dd07232e625ecb5acb4ccdce",
+      "groups": {
+        "keyword": {
+          "warmup": 5,
+          "iterations": 100,
+          "unitsPerIteration": 1,
+          "units": 100,
+          "wall": {
+            "samples": 100,
+            "minMs": 58.918792,
+            "maxMs": 62.930708,
+            "totalMs": 6058.564907,
+            "meanMs": 60.58564907,
+            "p50Ms": 60.456875,
+            "p95Ms": 62.191459,
+            "p99Ms": 62.774541,
+            "throughputPerSecond": 16.505558912880687
+          },
+          "cpu": {
+            "userMs": 3255.732,
+            "systemMs": 2806.999
+          },
+          "rss": {
+            "sampledBytes": 56562200,
+            "maxSampledBytes": 57053720
+          },
+          "maxRssRaw": 126768,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 99,
+            "p50": 61.669375,
+            "p95": 63.307775,
+            "p99": 64.028671,
+            "max": 64.192511
+          },
+          "ids": [
+            "1",
+            "4",
+            "7",
+            "10",
+            "13",
+            "16",
+            "19",
+            "22",
+            "25",
+            "28"
+          ],
+          "diagnostics": {
+            "returned": 10,
+            "residualMs": 0.1362489999999994,
+            "branches": [
+              {
+                "channel": "fts",
+                "ms": 61.009167,
+                "rows": 10,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 2",
+                  "COMPOUND QUERY",
+                  "LEFT-MOST SUBQUERY",
+                  "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                  "UNION ALL",
+                  "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ],
+                "cosineOpcodeAddresses": []
+              }
+            ]
+          }
+        },
+        "semantic": {
+          "warmup": 5,
+          "iterations": 100,
+          "unitsPerIteration": 1,
+          "units": 100,
+          "wall": {
+            "samples": 100,
+            "minMs": 262.778875,
+            "maxMs": 300.7875,
+            "totalMs": 27047.289626,
+            "meanMs": 270.47289626,
+            "p50Ms": 269.397166,
+            "p95Ms": 279.690291,
+            "p99Ms": 298.152666,
+            "throughputPerSecond": 3.697228128317599
+          },
+          "cpu": {
+            "userMs": 21468.37,
+            "systemMs": 5518.372
+          },
+          "rss": {
+            "sampledBytes": 57102872,
+            "maxSampledBytes": 57217560
+          },
+          "maxRssRaw": 126768,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 99,
+            "p50": 270.794751,
+            "p95": 281.018367,
+            "p99": 299.630591,
+            "max": 302.252031
+          },
+          "ids": [
+            "1",
+            "76734",
+            "69543",
+            "49725",
+            "9549",
+            "60299",
+            "25867",
+            "28990",
+            "74980",
+            "18043"
+          ],
+          "diagnostics": {
+            "returned": 10,
+            "residualMs": 0.15391599999998107,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 270.987125,
+                "rows": 10,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 2",
+                  "COMPOUND QUERY",
+                  "LEFT-MOST SUBQUERY",
+                  "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                  "UNION ALL",
+                  "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ],
+                "cosineOpcodeAddresses": [
+                  19,
+                  71
+                ]
+              }
+            ]
+          }
+        },
+        "hybrid": {
+          "warmup": 5,
+          "iterations": 100,
+          "unitsPerIteration": 1,
+          "units": 100,
+          "wall": {
+            "samples": 100,
+            "minMs": 323.8035,
+            "maxMs": 362.569333,
+            "totalMs": 32830.321958,
+            "meanMs": 328.30321958,
+            "p50Ms": 327.577083,
+            "p95Ms": 332.547292,
+            "p99Ms": 347.894958,
+            "throughputPerSecond": 3.0459646459736374
+          },
+          "cpu": {
+            "userMs": 24523.483,
+            "systemMs": 8281.871
+          },
+          "rss": {
+            "sampledBytes": 36851480,
+            "maxSampledBytes": 37179208
+          },
+          "maxRssRaw": 126768,
+          "resourceCounters": {
+            "fsRead": 0,
+            "fsWrite": 0
+          },
+          "eventLoopDelayMs": {
+            "samples": 99,
+            "p50": 328.728575,
+            "p95": 333.971455,
+            "p99": 349.175807,
+            "max": 363.855871
+          },
+          "ids": [
+            "1",
+            "4",
+            "76734",
+            "7",
+            "69543",
+            "10",
+            "49725",
+            "13",
+            "9549",
+            "16"
+          ],
+          "diagnostics": {
+            "returned": 10,
+            "residualMs": 0.23312500000002956,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 271.175708,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 2",
+                  "COMPOUND QUERY",
+                  "LEFT-MOST SUBQUERY",
+                  "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                  "UNION ALL",
+                  "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ],
+                "cosineOpcodeAddresses": [
+                  19,
+                  71
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 56.7935,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 2",
+                  "COMPOUND QUERY",
+                  "LEFT-MOST SUBQUERY",
+                  "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                  "UNION ALL",
+                  "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ],
+                "cosineOpcodeAddresses": [
+                  97
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

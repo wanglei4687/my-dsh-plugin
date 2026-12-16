@@ -1,0 +1,1713 @@
+{
+  "scale": "baseline",
+  "config": {
+    "warmup": 5,
+    "iterations": 150
+  },
+  "shape": {
+    "records": 2000,
+    "dimension": 64,
+    "query": "alpha",
+    "limit": 10,
+    "modes": [
+      "keyword",
+      "semantic",
+      "hybrid"
+    ]
+  },
+  "seed": 1,
+  "digest": "75a5572f831f3245fa77dca5d6a3aa95e8ff83a119903cc281d2eb05865c88c2",
+  "candidateDDL": "CREATE INDEX cmp_active_lineage ON dsh_memories(project_key, coalesce(lineage_id, id)) WHERE archived_at IS NULL",
+  "git": {
+    "rev": "e951bf2b95462debf1c671427205f1e83f78a699",
+    "dirty": true
+  },
+  "node": "v26.15.0",
+  "cpu": "Apple M4",
+  "platform": "darwin",
+  "arch": "arm64",
+  "pairs": [
+    {
+      "original": {
+        "environment": {
+          "sqlite": "3.55.0",
+          "vec": "v0.1.9",
+          "stats": 0,
+          "journal": "wal"
+        },
+        "disk": {
+          "baseBytes": 1196032,
+          "growthBytes": 0,
+          "buildWalBytes": 0,
+          "buildMs": 0,
+          "saveWalBytes": 4169472,
+          "updateWalBytes": 4124152
+        },
+        "reopenHybridMs": 144.048209,
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 35.415166,
+              "maxMs": 40.531958,
+              "totalMs": 5442.277424,
+              "meanMs": 36.28184949333333,
+              "p50Ms": 36.046,
+              "p95Ms": 38.38475,
+              "p99Ms": 39.7805,
+              "throughputPerSecond": 27.56199074646805
+            },
+            "loopP99Ms": 40.992767
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 105.221875,
+              "maxMs": 203.21875,
+              "totalMs": 16583.588667,
+              "meanMs": 110.55725778,
+              "p50Ms": 107.464209,
+              "p95Ms": 128.669625,
+              "p99Ms": 152.525209,
+              "throughputPerSecond": 9.045086863405377
+            },
+            "loopP99Ms": 149.291007
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 141.425042,
+              "maxMs": 196.24925,
+              "totalMs": 22095.429951,
+              "meanMs": 147.30286633999998,
+              "p50Ms": 144.822125,
+              "p95Ms": 166.629958,
+              "p99Ms": 186.421083,
+              "throughputPerSecond": 6.7887341560063765
+            },
+            "loopP99Ms": 187.695103
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 142.21425,
+              "maxMs": 181.926,
+              "totalMs": 21980.130412,
+              "meanMs": 146.53420274666667,
+              "p50Ms": 145.506458,
+              "p95Ms": 153.304833,
+              "p99Ms": 157.777542,
+              "throughputPerSecond": 6.8243453149899365
+            },
+            "loopP99Ms": 158.990335
+          },
+          "save": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.228208,
+              "maxMs": 0.755708,
+              "totalMs": 50.239091,
+              "meanMs": 0.33492727333333333,
+              "p50Ms": 0.308541,
+              "p95Ms": 0.585708,
+              "p99Ms": 0.716958,
+              "throughputPerSecond": 2985.722810948152
+            },
+            "loopP99Ms": 1.882111
+          },
+          "update": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.11775,
+              "maxMs": 0.567875,
+              "totalMs": 31.753625,
+              "meanMs": 0.21169083333333333,
+              "p50Ms": 0.192709,
+              "p95Ms": 0.408,
+              "p99Ms": 0.544917,
+              "throughputPerSecond": 4723.870109318227
+            },
+            "loopP99Ms": 1.726463
+          }
+        },
+        "digests": {
+          "keyword": "f8c999d74b29d83f4241e5260b37230c907b11f64f8acf139c590989e0dddd48",
+          "semantic": "419fff1125f795812bc4c898f808aafb43f733ff763869a5cdb2387982e64ead",
+          "hybrid": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c",
+          "strict": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c"
+        },
+        "diagnostics": {
+          "keyword": {
+            "returned": 10,
+            "residualMs": 0.17145800000000122,
+            "branches": [
+              {
+                "channel": "fts",
+                "ms": 38.058917,
+                "rows": 10,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "semantic": {
+            "returned": 10,
+            "residualMs": 0.06900000000000261,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 110.486,
+                "rows": 10,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "hybrid": {
+            "returned": 10,
+            "residualMs": 0.198332999999991,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 111.391959,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 37.69875,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "strict": {
+            "returned": 10,
+            "residualMs": 0.2505419999999958,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 111.616708,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 37.958959,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "candidate": {
+        "environment": {
+          "sqlite": "3.55.0",
+          "vec": "v0.1.9",
+          "stats": 0,
+          "journal": "wal"
+        },
+        "disk": {
+          "baseBytes": 1196032,
+          "growthBytes": 28672,
+          "buildWalBytes": 37112,
+          "buildMs": 0.771584,
+          "saveWalBytes": 4152992,
+          "updateWalBytes": 4124152
+        },
+        "reopenHybridMs": 2.549208,
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.590625,
+              "maxMs": 1.293458,
+              "totalMs": 129.070578,
+              "meanMs": 0.8604705200000001,
+              "p50Ms": 0.850042,
+              "p95Ms": 1.129666,
+              "p99Ms": 1.216584,
+              "throughputPerSecond": 1162.1548638296172
+            },
+            "loopP99Ms": 2.500607
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.124375,
+              "maxMs": 2.309625,
+              "totalMs": 240.760828,
+              "meanMs": 1.6050721866666666,
+              "p50Ms": 1.611375,
+              "p95Ms": 1.973083,
+              "p99Ms": 2.079125,
+              "throughputPerSecond": 623.0249382594747
+            },
+            "loopP99Ms": 3.246079
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.62025,
+              "maxMs": 2.29575,
+              "totalMs": 270.137584,
+              "meanMs": 1.8009172266666666,
+              "p50Ms": 1.792917,
+              "p95Ms": 1.966083,
+              "p99Ms": 2.144458,
+              "throughputPerSecond": 555.2726050885241
+            },
+            "loopP99Ms": 3.276799
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.694,
+              "maxMs": 2.193,
+              "totalMs": 288.324119,
+              "meanMs": 1.9221607933333333,
+              "p50Ms": 1.904125,
+              "p95Ms": 2.087458,
+              "p99Ms": 2.168,
+              "throughputPerSecond": 520.2478395503222
+            },
+            "loopP99Ms": 3.368959
+          },
+          "save": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.239208,
+              "maxMs": 0.771208,
+              "totalMs": 50.197593,
+              "meanMs": 0.33465062,
+              "p50Ms": 0.325417,
+              "p95Ms": 0.411,
+              "p99Ms": 0.66825,
+              "throughputPerSecond": 2988.1910871702553
+            },
+            "loopP99Ms": 1.813503
+          },
+          "update": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.104667,
+              "maxMs": 0.55225,
+              "totalMs": 24.331381,
+              "meanMs": 0.16220920666666666,
+              "p50Ms": 0.154958,
+              "p95Ms": 0.221042,
+              "p99Ms": 0.397959,
+              "throughputPerSecond": 6164.878187555404
+            },
+            "loopP99Ms": 1.565695
+          }
+        },
+        "digests": {
+          "keyword": "f8c999d74b29d83f4241e5260b37230c907b11f64f8acf139c590989e0dddd48",
+          "semantic": "419fff1125f795812bc4c898f808aafb43f733ff763869a5cdb2387982e64ead",
+          "hybrid": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c",
+          "strict": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c"
+        },
+        "diagnostics": {
+          "keyword": {
+            "returned": 10,
+            "residualMs": 0.040667000000000064,
+            "branches": [
+              {
+                "channel": "fts",
+                "ms": 0.489708,
+                "rows": 10,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "semantic": {
+            "returned": 10,
+            "residualMs": 0.028665999999999858,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.106459,
+                "rows": 10,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "hybrid": {
+            "returned": 10,
+            "residualMs": 0.074959,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.131541,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 0.508375,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "strict": {
+            "returned": 10,
+            "residualMs": 0.07770799999999989,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.138417,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 0.622875,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "candidate": {
+        "environment": {
+          "sqlite": "3.55.0",
+          "vec": "v0.1.9",
+          "stats": 0,
+          "journal": "wal"
+        },
+        "disk": {
+          "baseBytes": 1196032,
+          "growthBytes": 28672,
+          "buildWalBytes": 37112,
+          "buildMs": 0.758708,
+          "saveWalBytes": 4152992,
+          "updateWalBytes": 4124152
+        },
+        "reopenHybridMs": 2.736833,
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.571083,
+              "maxMs": 0.848333,
+              "totalMs": 102.742621,
+              "meanMs": 0.6849508066666666,
+              "p50Ms": 0.683917,
+              "p95Ms": 0.786917,
+              "p99Ms": 0.842459,
+              "throughputPerSecond": 1459.9588616685182
+            },
+            "loopP99Ms": 2.107391
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.138208,
+              "maxMs": 4.862042,
+              "totalMs": 277.176946,
+              "meanMs": 1.8478463066666666,
+              "p50Ms": 1.758208,
+              "p95Ms": 3.297916,
+              "p99Ms": 4.353541,
+              "throughputPerSecond": 541.1705488666436
+            },
+            "loopP99Ms": 4.993023
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.591417,
+              "maxMs": 2.137,
+              "totalMs": 261.705128,
+              "meanMs": 1.7447008533333332,
+              "p50Ms": 1.724209,
+              "p95Ms": 1.9315,
+              "p99Ms": 2.119708,
+              "throughputPerSecond": 573.1641605433119
+            },
+            "loopP99Ms": 3.305471
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.685458,
+              "maxMs": 2.064417,
+              "totalMs": 273.512131,
+              "meanMs": 1.8234142066666668,
+              "p50Ms": 1.811583,
+              "p95Ms": 1.954875,
+              "p99Ms": 2.026125,
+              "throughputPerSecond": 548.4217444088431
+            },
+            "loopP99Ms": 3.225599
+          },
+          "save": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.23725,
+              "maxMs": 0.938208,
+              "totalMs": 56.771712,
+              "meanMs": 0.37847808,
+              "p50Ms": 0.355042,
+              "p95Ms": 0.524292,
+              "p99Ms": 0.731666,
+              "throughputPerSecond": 2642.160940998221
+            },
+            "loopP99Ms": 1.890303
+          },
+          "update": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.10425,
+              "maxMs": 0.641875,
+              "totalMs": 25.937873,
+              "meanMs": 0.17291915333333333,
+              "p50Ms": 0.162583,
+              "p95Ms": 0.254167,
+              "p99Ms": 0.513209,
+              "throughputPerSecond": 5783.049365690085
+            },
+            "loopP99Ms": 1.659903
+          }
+        },
+        "digests": {
+          "keyword": "f8c999d74b29d83f4241e5260b37230c907b11f64f8acf139c590989e0dddd48",
+          "semantic": "419fff1125f795812bc4c898f808aafb43f733ff763869a5cdb2387982e64ead",
+          "hybrid": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c",
+          "strict": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c"
+        },
+        "diagnostics": {
+          "keyword": {
+            "returned": 10,
+            "residualMs": 0.03820800000000002,
+            "branches": [
+              {
+                "channel": "fts",
+                "ms": 0.489834,
+                "rows": 10,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "semantic": {
+            "returned": 10,
+            "residualMs": 0.029124999999999845,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.113042,
+                "rows": 10,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "hybrid": {
+            "returned": 10,
+            "residualMs": 0.07416699999999987,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.192625,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 0.518416,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "strict": {
+            "returned": 10,
+            "residualMs": 0.07400099999999998,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.1565,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 0.630958,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "original": {
+        "environment": {
+          "sqlite": "3.55.0",
+          "vec": "v0.1.9",
+          "stats": 0,
+          "journal": "wal"
+        },
+        "disk": {
+          "baseBytes": 1196032,
+          "growthBytes": 0,
+          "buildWalBytes": 0,
+          "buildMs": 0,
+          "saveWalBytes": 4169472,
+          "updateWalBytes": 4124152
+        },
+        "reopenHybridMs": 148.69275,
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 35.661083,
+              "maxMs": 37.744916,
+              "totalMs": 5463.203329,
+              "meanMs": 36.421355526666666,
+              "p50Ms": 36.348375,
+              "p95Ms": 37.127458,
+              "p99Ms": 37.5575,
+              "throughputPerSecond": 27.456419057984508
+            },
+            "loopP99Ms": 38.764543
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 105.249334,
+              "maxMs": 115.3695,
+              "totalMs": 16050.43704,
+              "meanMs": 107.0029136,
+              "p50Ms": 106.794583,
+              "p95Ms": 108.530292,
+              "p99Ms": 114.018625,
+              "throughputPerSecond": 9.345539914344911
+            },
+            "loopP99Ms": 115.212287
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 141.949083,
+              "maxMs": 168.532208,
+              "totalMs": 21802.567005,
+              "meanMs": 145.3504467,
+              "p50Ms": 144.126834,
+              "p95Ms": 151.666709,
+              "p99Ms": 160.730791,
+              "throughputPerSecond": 6.879923816567121
+            },
+            "loopP99Ms": 162.004991
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 141.638125,
+              "maxMs": 227.665375,
+              "totalMs": 21788.907455,
+              "meanMs": 145.25938303333334,
+              "p50Ms": 144.026,
+              "p95Ms": 150.177875,
+              "p99Ms": 178.4715,
+              "throughputPerSecond": 6.884236867304644
+            },
+            "loopP99Ms": 179.699711
+          },
+          "save": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.217334,
+              "maxMs": 0.656334,
+              "totalMs": 41.583255,
+              "meanMs": 0.2772217,
+              "p50Ms": 0.266625,
+              "p95Ms": 0.3265,
+              "p99Ms": 0.568584,
+              "throughputPerSecond": 3607.221224023949
+            },
+            "loopP99Ms": 1.757183
+          },
+          "update": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.098709,
+              "maxMs": 0.470917,
+              "totalMs": 22.544331,
+              "meanMs": 0.15029554,
+              "p50Ms": 0.15325,
+              "p95Ms": 0.207041,
+              "p99Ms": 0.263791,
+              "throughputPerSecond": 6653.557384337552
+            },
+            "loopP99Ms": 1.423359
+          }
+        },
+        "digests": {
+          "keyword": "f8c999d74b29d83f4241e5260b37230c907b11f64f8acf139c590989e0dddd48",
+          "semantic": "419fff1125f795812bc4c898f808aafb43f733ff763869a5cdb2387982e64ead",
+          "hybrid": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c",
+          "strict": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c"
+        },
+        "diagnostics": {
+          "keyword": {
+            "returned": 10,
+            "residualMs": 0.0780420000000035,
+            "branches": [
+              {
+                "channel": "fts",
+                "ms": 36.624333,
+                "rows": 10,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "semantic": {
+            "returned": 10,
+            "residualMs": 0.056249999999991473,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 112.844458,
+                "rows": 10,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "hybrid": {
+            "returned": 10,
+            "residualMs": 0.2006669999999815,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 113.530375,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 38.016833,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "strict": {
+            "returned": 10,
+            "residualMs": 0.19900099999998133,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 112.646125,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 38.874541,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "original": {
+        "environment": {
+          "sqlite": "3.55.0",
+          "vec": "v0.1.9",
+          "stats": 0,
+          "journal": "wal"
+        },
+        "disk": {
+          "baseBytes": 1196032,
+          "growthBytes": 0,
+          "buildWalBytes": 0,
+          "buildMs": 0,
+          "saveWalBytes": 4169472,
+          "updateWalBytes": 4124152
+        },
+        "reopenHybridMs": 151.108708,
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 35.722459,
+              "maxMs": 68.064166,
+              "totalMs": 5564.296906,
+              "meanMs": 37.09531270666666,
+              "p50Ms": 36.501708,
+              "p95Ms": 38.85975,
+              "p99Ms": 46.1125,
+              "throughputPerSecond": 26.95758377635358
+            },
+            "loopP99Ms": 47.349759
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 105.485708,
+              "maxMs": 119.456125,
+              "totalMs": 16264.014456,
+              "meanMs": 108.42676304000001,
+              "p50Ms": 107.450125,
+              "p95Ms": 113.623125,
+              "p99Ms": 114.829875,
+              "throughputPerSecond": 9.222815216120464
+            },
+            "loopP99Ms": 116.064255
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 141.431833,
+              "maxMs": 182.408625,
+              "totalMs": 21688.047997,
+              "meanMs": 144.58698664666667,
+              "p50Ms": 143.753375,
+              "p95Ms": 150.21925,
+              "p99Ms": 153.967917,
+              "throughputPerSecond": 6.916251753995968
+            },
+            "loopP99Ms": 155.189247
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 141.881208,
+              "maxMs": 164.05875,
+              "totalMs": 21665.535997,
+              "meanMs": 144.43690664666667,
+              "p50Ms": 143.562,
+              "p95Ms": 151.161875,
+              "p99Ms": 160.423333,
+              "throughputPerSecond": 6.923438220996255
+            },
+            "loopP99Ms": 161.742847
+          },
+          "save": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.205875,
+              "maxMs": 0.593792,
+              "totalMs": 41.278204,
+              "meanMs": 0.2751880266666667,
+              "p50Ms": 0.272791,
+              "p95Ms": 0.326542,
+              "p99Ms": 0.586875,
+              "throughputPerSecond": 3633.879032140061
+            },
+            "loopP99Ms": 1.735679
+          },
+          "update": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.132042,
+              "maxMs": 0.741792,
+              "totalMs": 35.664961,
+              "meanMs": 0.23776640666666665,
+              "p50Ms": 0.206667,
+              "p95Ms": 0.410417,
+              "p99Ms": 0.740125,
+              "throughputPerSecond": 4205.8086086229005
+            },
+            "loopP99Ms": 1.891327
+          }
+        },
+        "digests": {
+          "keyword": "f8c999d74b29d83f4241e5260b37230c907b11f64f8acf139c590989e0dddd48",
+          "semantic": "419fff1125f795812bc4c898f808aafb43f733ff763869a5cdb2387982e64ead",
+          "hybrid": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c",
+          "strict": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c"
+        },
+        "diagnostics": {
+          "keyword": {
+            "returned": 10,
+            "residualMs": 0.11824999999999619,
+            "branches": [
+              {
+                "channel": "fts",
+                "ms": 38.532417,
+                "rows": 10,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "semantic": {
+            "returned": 10,
+            "residualMs": 0.05533299999999031,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 110.701625,
+                "rows": 10,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "hybrid": {
+            "returned": 10,
+            "residualMs": 0.19895899999997368,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 111.983416,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 38.363334,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "strict": {
+            "returned": 10,
+            "residualMs": 0.1904169999999965,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 112.664333,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 36.808375,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "candidate": {
+        "environment": {
+          "sqlite": "3.55.0",
+          "vec": "v0.1.9",
+          "stats": 0,
+          "journal": "wal"
+        },
+        "disk": {
+          "baseBytes": 1196032,
+          "growthBytes": 28672,
+          "buildWalBytes": 37112,
+          "buildMs": 1.238209,
+          "saveWalBytes": 4152992,
+          "updateWalBytes": 4124152
+        },
+        "reopenHybridMs": 3.725875,
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.541708,
+              "maxMs": 1.945084,
+              "totalMs": 162.344331,
+              "meanMs": 1.08229554,
+              "p50Ms": 1.0745,
+              "p95Ms": 1.60025,
+              "p99Ms": 1.912708,
+              "throughputPerSecond": 923.9620446001283
+            },
+            "loopP99Ms": 3.155967
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.32925,
+              "maxMs": 3.274167,
+              "totalMs": 246.276046,
+              "meanMs": 1.6418403066666667,
+              "p50Ms": 1.604834,
+              "p95Ms": 1.794041,
+              "p99Ms": 1.950125,
+              "throughputPerSecond": 609.0726338849861
+            },
+            "loopP99Ms": 3.115007
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.737916,
+              "maxMs": 2.672542,
+              "totalMs": 303.948,
+              "meanMs": 2.0263199999999997,
+              "p50Ms": 1.999834,
+              "p95Ms": 2.337125,
+              "p99Ms": 2.546666,
+              "throughputPerSecond": 493.5054680405859
+            },
+            "loopP99Ms": 3.710975
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.978042,
+              "maxMs": 2.280417,
+              "totalMs": 323.647756,
+              "meanMs": 2.157651706666667,
+              "p50Ms": 2.15125,
+              "p95Ms": 2.244334,
+              "p99Ms": 2.271833,
+              "throughputPerSecond": 463.46683151419717
+            },
+            "loopP99Ms": 3.493887
+          },
+          "save": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.304458,
+              "maxMs": 2.032834,
+              "totalMs": 79.91084,
+              "meanMs": 0.5327389333333333,
+              "p50Ms": 0.466542,
+              "p95Ms": 0.955541,
+              "p99Ms": 1.477541,
+              "throughputPerSecond": 1877.0920190552372
+            },
+            "loopP99Ms": 2.738175
+          },
+          "update": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.215792,
+              "maxMs": 1.720875,
+              "totalMs": 68.726334,
+              "meanMs": 0.45817556,
+              "p50Ms": 0.440834,
+              "p95Ms": 0.7345,
+              "p99Ms": 0.887625,
+              "throughputPerSecond": 2182.569493667449
+            },
+            "loopP99Ms": 2.134015
+          }
+        },
+        "digests": {
+          "keyword": "f8c999d74b29d83f4241e5260b37230c907b11f64f8acf139c590989e0dddd48",
+          "semantic": "419fff1125f795812bc4c898f808aafb43f733ff763869a5cdb2387982e64ead",
+          "hybrid": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c",
+          "strict": "b7ddee537f725b6729786b7c8d2c79be551e2c9c7ca24feee10af6767610a93c"
+        },
+        "diagnostics": {
+          "keyword": {
+            "returned": 10,
+            "residualMs": 0.045041999999999915,
+            "branches": [
+              {
+                "channel": "fts",
+                "ms": 0.57025,
+                "rows": 10,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "semantic": {
+            "returned": 10,
+            "residualMs": 0.03137500000000015,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.316833,
+                "rows": 10,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "hybrid": {
+            "returned": 10,
+            "residualMs": 0.08075100000000024,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.376833,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 0.58175,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          },
+          "strict": {
+            "returned": 10,
+            "residualMs": 0.08150000000000013,
+            "branches": [
+              {
+                "channel": "vector",
+                "ms": 1.375708,
+                "rows": 30,
+                "plan": [
+                  "SEARCH m USING INDEX cmp_active_lineage (project_key=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              },
+              {
+                "channel": "fts",
+                "ms": 0.713292,
+                "rows": 30,
+                "plan": [
+                  "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                  "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                  "CORRELATED SCALAR SUBQUERY 1",
+                  "SEARCH x USING INDEX cmp_active_lineage (project_key=? AND <expr>=?)",
+                  "USE TEMP B-TREE FOR ORDER BY"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "changes": {
+    "keyword": {
+      "reductionMs": 37.255084,
+      "reductionPercent": 97.0569926858974,
+      "consistentDirection": true
+    },
+    "semantic": {
+      "reductionMs": 111.829084,
+      "reductionPercent": 98.4210599734869,
+      "consistentDirection": true
+    },
+    "hybrid": {
+      "reductionMs": 149.735209,
+      "reductionPercent": 98.72648387194846,
+      "consistentDirection": true
+    },
+    "strict": {
+      "reductionMs": 148.917541,
+      "reductionPercent": 98.63836125766498,
+      "consistentDirection": true
+    },
+    "save": {
+      "reductionMs": -0.19779199999999997,
+      "reductionPercent": -60.579479326186814,
+      "consistentDirection": false
+    },
+    "update": {
+      "reductionMs": -0.04712599999999997,
+      "reductionPercent": -22.76167522374794,
+      "consistentDirection": false
+    }
+  },
+  "hybridJsReplay": {
+    "original": {
+      "samples": 30,
+      "minMs": 0.020583,
+      "maxMs": 0.617583,
+      "totalMs": 1.438419,
+      "meanMs": 0.0479473,
+      "p50Ms": 0.023625,
+      "p95Ms": 0.050042,
+      "p99Ms": 0.617583,
+      "throughputPerSecond": 20856.231737762086
+    },
+    "candidate": {
+      "samples": 30,
+      "minMs": 0.022875,
+      "maxMs": 0.130666,
+      "totalMs": 0.910038,
+      "meanMs": 0.0303346,
+      "p50Ms": 0.02375,
+      "p95Ms": 0.096875,
+      "p99Ms": 0.130666,
+      "throughputPerSecond": 32965.65637918416
+    }
+  },
+  "parity": [
+    {
+      "records": 2000,
+      "dimension": 64,
+      "digest": "bdeab880088901830a0f8428ea1fed7288122b0d077b0e195c5aade4a15f9fd7",
+      "comparisons": 44,
+      "ordinaryIds": [
+        "2",
+        "4",
+        "1",
+        "3",
+        "5",
+        "7",
+        "6"
+      ],
+      "thresholdIds": [
+        "2",
+        "1",
+        "3",
+        "4",
+        "5",
+        "7"
+      ],
+      "historicalIds": [
+        "27"
+      ]
+    },
+    {
+      "records": 2000,
+      "dimension": 1024,
+      "digest": "26794148039fedc88a4795dd784d9cfe204f0494edb286b85992688aeed690f1",
+      "comparisons": 44,
+      "ordinaryIds": [
+        "2",
+        "4",
+        "1",
+        "3",
+        "5",
+        "7",
+        "6"
+      ],
+      "thresholdIds": [
+        "2",
+        "1",
+        "3",
+        "4",
+        "5",
+        "7"
+      ],
+      "historicalIds": [
+        "27"
+      ]
+    },
+    {
+      "records": 10000,
+      "dimension": 64,
+      "digest": "c18e71b31071632c415c5e1775f7e02e0ef05bb9d0ac6c6619857f0b468be534",
+      "comparisons": 44,
+      "ordinaryIds": [
+        "2",
+        "4",
+        "1",
+        "3",
+        "5",
+        "7",
+        "6"
+      ],
+      "thresholdIds": [
+        "2",
+        "1",
+        "3",
+        "4",
+        "5",
+        "7"
+      ],
+      "historicalIds": [
+        "27"
+      ]
+    }
+  ],
+  "writeRecheck": {
+    "pairs": [
+      {
+        "original": {
+          "environment": {
+            "sqlite": "3.55.0",
+            "vec": "v0.1.9",
+            "stats": 0,
+            "journal": "wal"
+          },
+          "disk": {
+            "baseBytes": 1196032,
+            "growthBytes": 0,
+            "buildWalBytes": 0,
+            "buildMs": 0,
+            "saveWalBytes": 4169472,
+            "updateWalBytes": 4124152
+          },
+          "reopenHybridMs": null,
+          "groups": {
+            "save": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.246875,
+                "maxMs": 1.084667,
+                "totalMs": 53.067825,
+                "meanMs": 0.3537855,
+                "p50Ms": 0.32625,
+                "p95Ms": 0.489208,
+                "p99Ms": 0.739459,
+                "throughputPerSecond": 2826.571467739633
+              },
+              "loopP99Ms": 1.893375
+            },
+            "update": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.239958,
+                "maxMs": 1.186,
+                "totalMs": 73.4202,
+                "meanMs": 0.48946799999999996,
+                "p50Ms": 0.450375,
+                "p95Ms": 0.834333,
+                "p99Ms": 1.095542,
+                "throughputPerSecond": 2043.0344782498553
+              },
+              "loopP99Ms": 2.392063
+            }
+          },
+          "digests": {},
+          "diagnostics": {}
+        },
+        "candidate": {
+          "environment": {
+            "sqlite": "3.55.0",
+            "vec": "v0.1.9",
+            "stats": 0,
+            "journal": "wal"
+          },
+          "disk": {
+            "baseBytes": 1196032,
+            "growthBytes": 28672,
+            "buildWalBytes": 37112,
+            "buildMs": 1.291792,
+            "saveWalBytes": 4152992,
+            "updateWalBytes": 4124152
+          },
+          "reopenHybridMs": null,
+          "groups": {
+            "save": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.48775,
+                "maxMs": 2.241875,
+                "totalMs": 114.50457,
+                "meanMs": 0.7633638,
+                "p50Ms": 0.641166,
+                "p95Ms": 1.6055,
+                "p99Ms": 2.224167,
+                "throughputPerSecond": 1309.9913828766835
+              },
+              "loopP99Ms": 3.532799
+            },
+            "update": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.15325,
+                "maxMs": 1.359667,
+                "totalMs": 47.471622,
+                "meanMs": 0.31647748000000003,
+                "p50Ms": 0.249166,
+                "p95Ms": 0.729375,
+                "p99Ms": 1.106375,
+                "throughputPerSecond": 3159.782490684645
+              },
+              "loopP99Ms": 2.799615
+            }
+          },
+          "digests": {},
+          "diagnostics": {}
+        }
+      },
+      {
+        "candidate": {
+          "environment": {
+            "sqlite": "3.55.0",
+            "vec": "v0.1.9",
+            "stats": 0,
+            "journal": "wal"
+          },
+          "disk": {
+            "baseBytes": 1196032,
+            "growthBytes": 28672,
+            "buildWalBytes": 37112,
+            "buildMs": 1.159709,
+            "saveWalBytes": 4152992,
+            "updateWalBytes": 4124152
+          },
+          "reopenHybridMs": null,
+          "groups": {
+            "save": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.486041,
+                "maxMs": 2.421125,
+                "totalMs": 146.486248,
+                "meanMs": 0.9765749866666666,
+                "p50Ms": 0.886959,
+                "p95Ms": 2.070125,
+                "p99Ms": 2.311833,
+                "throughputPerSecond": 1023.9869069484257
+              },
+              "loopP99Ms": 3.575807
+            },
+            "update": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.221583,
+                "maxMs": 1.338667,
+                "totalMs": 84.173382,
+                "meanMs": 0.56115588,
+                "p50Ms": 0.505709,
+                "p95Ms": 1.050875,
+                "p99Ms": 1.28625,
+                "throughputPerSecond": 1782.0360360475952
+              },
+              "loopP99Ms": 2.510847
+            }
+          },
+          "digests": {},
+          "diagnostics": {}
+        },
+        "original": {
+          "environment": {
+            "sqlite": "3.55.0",
+            "vec": "v0.1.9",
+            "stats": 0,
+            "journal": "wal"
+          },
+          "disk": {
+            "baseBytes": 1196032,
+            "growthBytes": 0,
+            "buildWalBytes": 0,
+            "buildMs": 0,
+            "saveWalBytes": 4169472,
+            "updateWalBytes": 4124152
+          },
+          "reopenHybridMs": null,
+          "groups": {
+            "save": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.461583,
+                "maxMs": 2.099459,
+                "totalMs": 126.041583,
+                "meanMs": 0.84027722,
+                "p50Ms": 0.761459,
+                "p95Ms": 1.395083,
+                "p99Ms": 1.879916,
+                "throughputPerSecond": 1190.08343460745
+              },
+              "loopP99Ms": 3.182591
+            },
+            "update": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.214542,
+                "maxMs": 1.000875,
+                "totalMs": 52.977501,
+                "meanMs": 0.35318333999999996,
+                "p50Ms": 0.296959,
+                "p95Ms": 0.732791,
+                "p99Ms": 0.917541,
+                "throughputPerSecond": 2831.390631279494
+              },
+              "loopP99Ms": 2.164735
+            }
+          },
+          "digests": {},
+          "diagnostics": {}
+        }
+      },
+      {
+        "original": {
+          "environment": {
+            "sqlite": "3.55.0",
+            "vec": "v0.1.9",
+            "stats": 0,
+            "journal": "wal"
+          },
+          "disk": {
+            "baseBytes": 1196032,
+            "growthBytes": 0,
+            "buildWalBytes": 0,
+            "buildMs": 0,
+            "saveWalBytes": 4169472,
+            "updateWalBytes": 4124152
+          },
+          "reopenHybridMs": null,
+          "groups": {
+            "save": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.412625,
+                "maxMs": 1.700667,
+                "totalMs": 92.893543,
+                "meanMs": 0.6192902866666666,
+                "p50Ms": 0.528166,
+                "p95Ms": 1.140458,
+                "p99Ms": 1.672583,
+                "throughputPerSecond": 1614.7516302613199
+              },
+              "loopP99Ms": 2.895871
+            },
+            "update": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.192792,
+                "maxMs": 1.068083,
+                "totalMs": 68.591217,
+                "meanMs": 0.45727478,
+                "p50Ms": 0.421417,
+                "p95Ms": 0.808042,
+                "p99Ms": 1.00425,
+                "throughputPerSecond": 2186.8689106361826
+              },
+              "loopP99Ms": 2.193407
+            }
+          },
+          "digests": {},
+          "diagnostics": {}
+        },
+        "candidate": {
+          "environment": {
+            "sqlite": "3.55.0",
+            "vec": "v0.1.9",
+            "stats": 0,
+            "journal": "wal"
+          },
+          "disk": {
+            "baseBytes": 1196032,
+            "growthBytes": 28672,
+            "buildWalBytes": 37112,
+            "buildMs": 1.340291,
+            "saveWalBytes": 4152992,
+            "updateWalBytes": 4124152
+          },
+          "reopenHybridMs": null,
+          "groups": {
+            "save": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.413125,
+                "maxMs": 2.051,
+                "totalMs": 96.10804,
+                "meanMs": 0.6407202666666667,
+                "p50Ms": 0.573708,
+                "p95Ms": 1.2975,
+                "p99Ms": 1.878416,
+                "throughputPerSecond": 1560.7435132378102
+              },
+              "loopP99Ms": 3.178495
+            },
+            "update": {
+              "wall": {
+                "samples": 150,
+                "minMs": 0.24275,
+                "maxMs": 1.156875,
+                "totalMs": 63.989961,
+                "meanMs": 0.42659974,
+                "p50Ms": 0.388,
+                "p95Ms": 0.731625,
+                "p99Ms": 0.850333,
+                "throughputPerSecond": 2344.1176968368522
+              },
+              "loopP99Ms": 2.059263
+            }
+          },
+          "digests": {},
+          "diagnostics": {}
+        }
+      }
+    ],
+    "changes": {
+      "save": {
+        "reductionMs": -0.6750419999999999,
+        "reductionPercent": -48.387228573497055,
+        "consistentDirection": true
+      },
+      "update": {
+        "reductionMs": 0.07641700000000007,
+        "reductionPercent": 9.457057925206866,
+        "consistentDirection": false
+      }
+    }
+  }
+}

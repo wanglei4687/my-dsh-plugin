@@ -16,7 +16,7 @@
 // report never contains private content or absolute temporary paths.
 
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir, cpus, totalmem, platform, arch } from 'node:os'
 import { basename, join, resolve, dirname } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
@@ -165,6 +165,7 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--help' || a === '-h') { opts.help = true; continue }
+    if (a === '--compare-memory') { opts.compareMemory = true; continue }
     if (!a.startsWith('--')) return { error: 'Unknown argument: ' + a }
     const val = argv[++i]
     if (val === undefined) return { error: 'Missing value for ' + a }
@@ -187,6 +188,9 @@ export function parseArgs(argv) {
       case '--seed': err = parseBoundInt(val, '--seed', 0, MAX_SEED); if (typeof err === 'string') return { error: err }; opts.seed = err; break
       default: return { error: 'Unknown argument: ' + a }
     }
+  }
+  if (opts.compareMemory && (opts.iterations !== null || opts.warmup !== null || argv.some(a => ['--seed', '--workloads'].includes(a)))) {
+    return { error: 'Memory comparison uses fixed presets. Only --scale and --output are supported.' }
   }
   return { opts }
 }
@@ -220,29 +224,32 @@ function gitInfo() {
 // Measurement loop
 // ---------------------------------------------------------------------------
 
-async function measureGroup(op, { warmup, iterations }) {
+export async function measureGroup(op, { warmup, iterations }) {
   const yieldOnce = () => new Promise(r => setTimeout(r, 0))
   for (let i = 0; i < warmup; i++) {
     await op()
     await yieldOnce()
   }
   const eld = monitorEventLoopDelay({ resolution: 1 })
-  eld.enable()
   const cpuStart = process.cpuUsage()
   const ruStart = process.resourceUsage()
   const rssSamples = [process.memoryUsage().rss]
   const wallNs = []
-  for (let i = 0; i < iterations; i++) {
-    const t0 = process.hrtime.bigint()
-    await op()
-    const t1 = process.hrtime.bigint()
-    wallNs.push(Number(t1 - t0))
-    rssSamples.push(process.memoryUsage().rss)
-    await yieldOnce()
+  eld.enable()
+  try {
+    for (let i = 0; i < iterations; i++) {
+      const t0 = process.hrtime.bigint()
+      await op()
+      const t1 = process.hrtime.bigint()
+      wallNs.push(Number(t1 - t0))
+      rssSamples.push(process.memoryUsage().rss)
+      await yieldOnce()
+    }
+  } finally {
+    eld.disable()
   }
   const cpuEnd = process.cpuUsage()
   const ruEnd = process.resourceUsage()
-  eld.disable()
   return {
     warmup,
     iterations,
@@ -432,7 +439,7 @@ const BUILDERS = { context: buildContextFixture, memory: buildMemoryFixture, obs
 // SQLite artifact bytes
 // ---------------------------------------------------------------------------
 
-function sqliteArtifacts(paths) {
+export function sqliteArtifacts(paths) {
   const out = {}
   for (const p of paths) {
     for (const suffix of ['', '-wal', '-shm']) {
@@ -555,12 +562,268 @@ export async function runProfile(options) {
 // CLI
 // ---------------------------------------------------------------------------
 
+// CMP-00A is deliberately separate from the historical profile presets.
+const candidateDDL = 'CREATE INDEX cmp_active_lineage ON dsh_memories(project_key, coalesce(lineage_id, id)) WHERE archived_at IS NULL'
+const baselineDigest = '75a5572f831f3245fa77dca5d6a3aa95e8ff83a119903cc281d2eb05865c88c2'
+const searchModes = ['keyword', 'semantic', 'hybrid', 'strict']
+
+export function searchOptions(vector, mode, options = {}) {
+  return { query: 'alpha', scope: 'global', key: null, limit: 10, minScore: 0,
+    mode: mode === 'strict' ? 'hybrid' : mode, strictHybrid: mode === 'strict',
+    vector: mode === 'keyword' ? undefined : vector, ...options }
+}
+
+function elapsed(op) {
+  const start = process.hrtime.bigint()
+  const result = op()
+  return { result, ms: Number(process.hrtime.bigint() - start) / 1e6 }
+}
+
+// Instrument only this disposable connection, outside the primary timing loop.
+// The residual includes SQL construction, preparation, JS merge and instrumentation.
+export function diagnose(store, options) {
+  const db = store.db
+  const prepare = db.prepare.bind(db)
+  const calls = []
+  try {
+    db.prepare = sql => {
+      const stmt = prepare(sql)
+      return { all(...args) {
+        const { result, ms } = elapsed(() => stmt.all(...args))
+        calls.push({ sql, args, ms, rows: result.length })
+        return result
+      } }
+    }
+    const { result, ms } = elapsed(() => store.search(options))
+    return { returned: result.length, residualMs: ms - calls.reduce((sum, c) => sum + c.ms, 0),
+      branches: calls.map(({ sql, args, ms, rows }) => ({
+        channel: sql.includes('memory_fts') ? 'fts' : 'vector', ms, rows,
+        plan: prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(row => row.detail),
+        // Static call sites, not a count of runtime invocations.
+        cosineOpcodeAddresses: prepare('EXPLAIN ' + sql).all(...args)
+          .filter(row => row.opcode === 'Function' && row.p4?.startsWith('vec_distance_cosine('))
+          .map(row => row.addr),
+      })) }
+  } finally { delete db.prepare }
+}
+
+async function measureVariant(path, candidate, config, writesOnly) {
+  let store = openStore(path)
+  try {
+    const db = store.db
+    const scalar = sql => Object.values(db.prepare(sql).get())[0]
+    const bytes = () => scalar('PRAGMA page_count') * scalar('PRAGMA page_size')
+    const wal = () => statSync(path + '-wal').size
+    const environment = db.prepare('SELECT sqlite_version() AS sqlite, vec_version() AS vec').get()
+    environment.stats = scalar("SELECT count(*) FROM sqlite_schema WHERE name='sqlite_stat1'")
+    environment.journal = scalar('PRAGMA journal_mode')
+    if (environment.journal !== 'wal') throw Error('WAL required')
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    const baseBytes = bytes()
+    const buildMs = candidate ? elapsed(() => db.exec(candidateDDL)).ms : 0
+    const disk = { baseBytes, growthBytes: bytes() - baseBytes, buildWalBytes: wal(), buildMs }
+    const vector = scalar('SELECT embedding FROM dsh_memories WHERE id=1')
+    db.close()
+    store = openStore(path)
+    const reopenHybridMs = writesOnly ? null : elapsed(() => store.search(searchOptions(vector, 'hybrid'))).ms
+    const groups = {}, digests = {}, diagnostics = {}
+    async function record(name, op) {
+      const { wall, eventLoopDelayMs } = await measureGroup(op, config)
+      groups[name] = { wall, loopP99Ms: eventLoopDelayMs.p99 }
+    }
+    if (!writesOnly) {
+      for (const mode of searchModes) {
+        const options = searchOptions(vector, mode)
+        const search = () => store.search(options)
+        digests[mode] = digestValue(search())
+        await record(mode, search)
+      }
+      for (const mode of searchModes) diagnostics[mode] = diagnose(store, searchOptions(vector, mode))
+    }
+    let counter = 0
+    store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    await record('save', () => store.save('insert ' + counter++, [], vector, null, null, null, {}))
+    disk.saveWalBytes = wal()
+    store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    await record('update', () => store.update('1', null, 'changed ' + counter++, vector))
+    disk.updateWalBytes = wal()
+    if (store.db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw Error('Integrity failure')
+    return { environment, disk, reopenHybridMs, groups, digests, diagnostics }
+  } finally { store.db.close() }
+}
+
+// Exercise cases absent from the uniform CMP-00 seed. Each comparison uses
+// the same rows before and after DDL, including timestamps and vector bytes.
+function edgeParity(dir, records, dimension) {
+  const store = openStore(join(dir, 'edge-' + dimension + '-' + records + '.db'))
+  const { db } = store
+  function vector(cosine) {
+    const v = new Float32Array(dimension)
+    v[0] = cosine
+    v[1] = Math.sqrt(1 - cosine * cosine)
+    return Buffer.from(v.buffer)
+  }
+  try {
+    const queryVector = vector(1)
+    const scores = [1, 1, 0.97001, 0.96999, 0.8, 0.79999, 0.80001]
+    db.exec('BEGIN')
+    const insert = db.prepare(`INSERT INTO dsh_memories
+      (content,words,tag_words,tags,embedding,project_key,lineage_id)
+      VALUES(?,?,'fixture','["fixture"]',?,?,?)`)
+    const filler = vector(0.4)
+    for (let id = 1; id <= records; id++) {
+      const term = id === 1 ? 'rare' : id === 8 ? 'foreign' : 'common'
+      const words = id === 4 ? 'common boundary boundary boundary' : id <= 7 ? term + ' boundary' : id >= 9 && id <= 26 ? term + ' lineage' : term
+      const key = id === 8 ? 'other' : id === 2 || (id > 32 && id % 2) ? 'local' : null
+      insert.run(words + ' ' + id, words, id <= 7 ? vector(scores[id - 1]) : filler, key, id)
+    }
+    db.exec(`
+      UPDATE dsh_memories SET lineage_id=NULL, kind='directive', pinned=1 WHERE id=1;
+      UPDATE dsh_memories SET lineage_id=9 WHERE id BETWEEN 10 AND 24;
+      UPDATE dsh_memories SET lineage_id=25, expires_at='2000-01-01' WHERE id=26;
+      UPDATE dsh_memories SET archived_at='2020-01-01' WHERE id=27;
+      INSERT INTO dsh_memory_entities VALUES(1,'test');
+      INSERT INTO dsh_memory_intervals(memory_id,from_ts) VALUES(27,'2010-01-01');
+      COMMIT`)
+    const cases = {
+      common: {}, rare: { query: 'rare' }, missing: { query: 'none' },
+      lineage: { query: 'lineage' }, project: { scope: 'project' }, foreign: { query: 'foreign' },
+      pinned: { query: 'rare', kind: 'directive' }, entity: { query: 'rare', entity: 'test' },
+      archived: { archived: true }, historical: { asOf: '2015-01-01' },
+      threshold: { query: 'boundary', minScore: 0.8 },
+    }
+    function run() {
+      const results = {}
+      for (const [name, options] of Object.entries(cases)) {
+        for (const mode of searchModes) {
+          const rows = store.search(searchOptions(queryVector, mode, {
+            scope: 'all', key: 'local', query: 'common', limit: 32, ...options,
+          }))
+          if (rows.some(row => row.id === '8')) throw Error('Foreign row visible')
+          results[name + '-' + mode] = rows
+        }
+      }
+      return results
+    }
+    const original = run()
+    db.exec(candidateDDL)
+    const candidate = run()
+    const digest = digestValue(original)
+    if (digest !== digestValue(candidate)) throw Error('Edge parity failure')
+    const ids = name => original[name].map(row => row.id)
+    const common = ids('common-keyword')
+    if (ids('lineage-keyword').join() !== '25' || common.some(id => +id >= 9 && +id <= 24) || ids('missing-keyword').length ||
+        ids('foreign-keyword').length || !original['pinned-keyword'][0]?.pinned ||
+        ids('entity-keyword').join() !== '1' || ids('historical-keyword').join() !== '27' ||
+        !ids('archived-keyword').includes('27') || ids('threshold-strict').includes('6') ||
+        !ids('threshold-strict').includes('7')) throw Error('Visibility or scoring invariant failed')
+    return { records, dimension, digest, comparisons: Object.keys(original).length,
+      ordinaryIds: ids('threshold-hybrid'), thresholdIds: ids('threshold-strict'), historicalIds: ids('historical-keyword') }
+  } finally { db.close() }
+}
+
+export function pairedChanges(pairs) {
+  const median = values => percentile([...values].sort((a, b) => a - b), 0.5)
+  return Object.fromEntries(Object.keys(pairs[0].original.groups).map(name => {
+    const delta = pairs.map(pair => {
+      const before = pair.original.groups[name].wall.p95Ms
+      const after = pair.candidate.groups[name].wall.p95Ms
+      return { ms: before - after, percent: 100 * (before - after) / before }
+    })
+    return [name, { reductionMs: median(delta.map(d => d.ms)), reductionPercent: median(delta.map(d => d.percent)),
+      consistentDirection: delta.every(d => Math.sign(d.ms) === Math.sign(delta[0].ms)) }]
+  }))
+}
+
+// Replay the real merge with the already materialized bound SQL results.
+// This also includes JS tokenization, query construction and stub dispatch.
+function replaySearch(dir, candidate) {
+  const path = join(dir, 'mem.db')
+  const store = openStore(path)
+  const { db } = store
+  try {
+    if (candidate) db.exec(candidateDDL)
+    const vector = db.prepare('SELECT embedding FROM dsh_memories WHERE id=1').get().embedding
+    const options = searchOptions(vector, 'hybrid')
+    const prepare = db.prepare.bind(db)
+    const cached = new Map()
+    db.prepare = sql => ({ all(...args) {
+      if (!cached.has(sql)) cached.set(sql, prepare(sql).all(...args))
+      return cached.get(sql)
+    } })
+    const expected = digestValue(store.search(options))
+    const samples = []
+    for (let i = 0; i < 30; i++) {
+      const { result, ms } = elapsed(() => store.search(options))
+      if (digestValue(result) !== expected) throw Error('Unstable JS replay')
+      samples.push(ms * 1e6)
+    }
+    delete db.prepare
+    if (digestValue(store.search(options)) !== expected) throw Error('JS replay mismatch')
+    return wallStats(samples)
+  } finally { db.close() }
+}
+
+function comparisonEvidence(primary) {
+  const dir = mkdtempSync(join(tmpdir(), 'cmp-parity-'))
+  try {
+    const sizes = primary.scale === 'baseline' ? [[2000, 64], [2000, 1024], [10000, 64]] : [[40, 8]]
+    const fixture = buildMemoryFixture(DATASET_SHAPES[primary.scale].memory, 1, dir)
+    fixture.teardown()
+    const hybridJsReplay = { original: replaySearch(dir, false), candidate: replaySearch(dir, true) }
+    return { ...primary, changes: pairedChanges(primary.pairs), hybridJsReplay,
+      parity: sizes.map(([rows, dims]) => edgeParity(dir, rows, dims)) }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+async function measurePairs(scale, writesOnly) {
+  if (!['smoke', 'baseline'].includes(scale)) throw Error('Invalid comparison scale')
+  const full = scale === 'baseline'
+  const config = full ? { warmup: 5, iterations: 150 } : { warmup: 1, iterations: 2 }
+  const dir = mkdtempSync(join(tmpdir(), 'cmp-00a-'))
+  try {
+    const shape = DATASET_SHAPES[scale].memory
+    const fixture = buildMemoryFixture(shape, 1, dir)
+    let digest
+    try { digest = digestValue({ implementation: IMPLEMENTATIONS.memory, checks: fixture.check() }) }
+    finally { fixture.teardown() }
+    if (full && digest !== baselineDigest) throw Error('CMP-00 digest changed')
+    const pairs = []
+    for (let i = 0; i < (full ? 3 : 1); i++) {
+      const pair = {}
+      for (const name of i % 2 ? ['candidate', 'original'] : ['original', 'candidate']) {
+        const path = join(dir, name + i + '.db')
+        copyFileSync(fixture.sqlitePaths[0], path)
+        pair[name] = await measureVariant(path, name === 'candidate', config, writesOnly)
+      }
+      if (!writesOnly && digestValue(pair.original.digests) !== digestValue(pair.candidate.digests)) throw Error('Search parity failure')
+      pairs.push(pair)
+    }
+    return { scale, config, shape, seed: 1, digest, candidateDDL, git: gitInfo(), node: process.version,
+      cpu: cpus()[0].model, platform: platform(), arch: arch(), pairs }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+export async function repeatWrites(scale) {
+  const { pairs } = await measurePairs(scale, true)
+  return { pairs, changes: pairedChanges(pairs) }
+}
+
+export async function compareMemory(scale) {
+  const report = comparisonEvidence(await measurePairs(scale, false))
+  if (['save', 'update'].some(key => !report.changes[key].consistentDirection)) {
+    report.writeRecheck = await repeatWrites(scale)
+  }
+  return report
+}
+
 const USAGE = `Usage: node scripts/compute-profile.mjs [options]
 
 Development-only compute-engine profiler (CMP-00). Exercises real current
 implementations with deterministic synthetic fixtures. No network or live data.
 
 Options:
+  --compare-memory           CMP-00A paired comparison (fixed seed, counts and modes)
   --scale <smoke|baseline>   Bounded scale preset (default: smoke)
   --workloads <a,b,c,d>      Comma-separated subset of:
                              context,memory,observability,routing (default: all)
@@ -575,10 +838,10 @@ export async function main(argv = process.argv.slice(2)) {
   const { opts, error } = parseArgs(argv)
   if (error) { process.stderr.write('error: ' + error + '\n'); return 2 }
   if (opts.help) { process.stdout.write(USAGE); return 0 }
-  const { report } = await runProfile(opts)
+  const report = opts.compareMemory ? await compareMemory(opts.scale) : (await runProfile(opts)).report
   const json = JSON.stringify(report, null, 2) + '\n'
   if (opts.output) {
-    writeFileSync(resolve(opts.output), json)
+    writeFileSync(resolve(opts.output), json, { flag: opts.compareMemory ? 'wx' : 'w' })
     process.stderr.write('wrote ' + opts.output + '\n')
   } else {
     process.stdout.write(json)

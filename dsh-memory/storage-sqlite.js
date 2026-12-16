@@ -153,13 +153,22 @@ export function openStore(path) {
     throw error
   }
   const visible = '(project_key IS NULL OR project_key=?)'
+  // Match the predicates of the existing partial unique indexes. A nullable
+  // "project_key IS ?" only narrows the lookup to all rows in the scope.
+  function findExactContent(content, key) {
+    const select = `SELECT CAST(id AS TEXT) AS id, archived_at, expires_at,
+      CAST(supersedes_id AS TEXT) AS supersedesId, kind, record_key, record_value, pinned
+      FROM dsh_memories WHERE `
+    return key === null
+      ? db.prepare(select + 'project_key IS NULL AND content=?').get(content)
+      : db.prepare(select + 'project_key=? AND content=?').get(key, content)
+  }
   // Synchronous write decision: inspect exact content and predecessor
   // eligibility without writing or needing an embedding. The handler runs this
   // before any provider call, and save() re-runs it under BEGIN IMMEDIATE so
   // the final answer is decided against the committed state.
   function decideSave(content, key, supersedesId, now) {
-    const existing = db.prepare(`SELECT CAST(id AS TEXT) AS id, archived_at, expires_at, CAST(supersedes_id AS TEXT) AS supersedesId FROM dsh_memories
-      WHERE project_key IS ? AND content=?`).get(key, content)
+    const existing = findExactContent(content, key)
     if (existing) {
       if (existing.archived_at || (existing.expires_at && existing.expires_at <= now))
         return { decision: 'restore_required', id: existing.id }
@@ -186,8 +195,7 @@ export function openStore(path) {
   // under the same key is a conflict, and an archived/expired same key+value row
   // requires an explicit restore.
   function decideTypedSave(content, key, record, supersedesId, now) {
-    const sameContent = db.prepare(`SELECT CAST(id AS TEXT) AS id, archived_at, expires_at, kind, record_key, record_value, pinned FROM dsh_memories
-      WHERE project_key IS ? AND content=?`).get(key, content)
+    const sameContent = findExactContent(content, key)
     if (sameContent) {
       if (sameContent.archived_at || (sameContent.expires_at && sameContent.expires_at <= now))
         return { decision: 'restore_required', id: sameContent.id }
@@ -485,10 +493,18 @@ export function openStore(path) {
         visSql = '(' + active + ')'
         args.push(now)
       }
-      const excludeConflict = (archived || asOf) ? '' : ` AND NOT EXISTS (SELECT 1 FROM dsh_memories x
-        WHERE x.project_key IS m.project_key AND coalesce(x.lineage_id, x.id)=coalesce(m.lineage_id, m.id)
-          AND x.id!=m.id AND x.archived_at IS NULL AND (x.expires_at IS NULL OR x.expires_at>?))`
-      if (!archived && !asOf) args.push(now)
+      // Probe the composite index with a bare sibling lineage. A NULL-lineage
+      // sibling can only match by its own ID, so check that root separately.
+      const excludeConflict = (archived || asOf) ? '' : ` AND NOT EXISTS (
+        SELECT 1 FROM dsh_memories x
+        WHERE x.project_key IS m.project_key AND x.lineage_id=coalesce(m.lineage_id, m.id)
+          AND x.id!=m.id AND x.archived_at IS NULL AND (x.expires_at IS NULL OR x.expires_at>?)
+        UNION ALL
+        SELECT 1 FROM dsh_memories root
+        WHERE m.lineage_id!=m.id AND root.id=m.lineage_id AND root.lineage_id IS NULL
+          AND root.project_key IS m.project_key AND root.archived_at IS NULL
+          AND (root.expires_at IS NULL OR root.expires_at>?))`
+      if (!archived && !asOf) args.push(now, now)
       const kindSql = kind ? ' AND kind=?' : ''
       if (kind) args.push(kind)
       const entitySql = entity ? ' AND EXISTS (SELECT 1 FROM dsh_memory_entities e WHERE e.memory_id=m.id AND e.entity_key=?)' : ''
@@ -497,8 +513,14 @@ export function openStore(path) {
       const n = mode === 'hybrid' ? Math.max(30, limit * 3) : limit
       const lists = []
       if (mode !== 'keyword') {
-        const rows = db.prepare(`SELECT ${fields}, 1-vec_distance_cosine(embedding,?) AS score FROM dsh_memories m
-          WHERE ${where} AND score>=? ORDER BY score DESC, scope DESC, m.id LIMIT ?`).all(vector,...args,minScore,n)
+        // Materialize only (id, score) before BOTH the threshold predicate and
+        // the ORDER BY/LIMIT, then join the winning rows back for their fields.
+        // SQLite otherwise substitutes the result alias and re-runs
+        // vec_distance_cosine on every surviving row (N + survivors calls
+        // instead of N). Joining after the materialization keeps the temporary
+        // table narrow while preserving the original numeric m.id tie-break.
+        const rows = db.prepare(`WITH scored AS MATERIALIZED (SELECT m.id AS memory_id, 1-vec_distance_cosine(embedding,?) AS score FROM dsh_memories m WHERE ${where})
+SELECT ${fields}, scored.score AS score FROM scored JOIN dsh_memories m ON m.id=scored.memory_id WHERE scored.score>=? ORDER BY scored.score DESC, scope DESC, m.id LIMIT ?`).all(vector,...args,minScore,n)
         lists.push(['vector', rows])
       }
       if (mode !== 'semantic') {

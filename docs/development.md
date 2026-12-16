@@ -55,11 +55,13 @@ Track actual cumulative provider usage across lead and child calls, including re
 
 ## Delegate and review
 
-Use delegation when authorized and worthwhile. The lead owns architecture, integration, and acceptance. Prefer `deepseek-official/deepseek-flash` for bounded documentation, inventories, fixtures, and routine edits or checks. Prefer `deepseek-official/deepseek-v4-pro` for complex changes, SDK feasibility, concurrency, persistence, difficult diagnosis, and independent review. Explicit owner and work-package assignments govern selection. These role defaults explain how to choose an assignment without changing production routing.
+The lead owns architecture, integration, and acceptance and can implement and verify authorized work directly. Choose reviewers and implementers by task requirements and available capabilities. Honor explicit user assignments and host restrictions. Historical execution records do not assign future work.
+
+Delegate only when authorized and useful. On hosts without a required routing service, use the host's native delegation controls and enforce applicable authorization, locality, tool, and model restrictions. If a required constraint cannot be enforced, stop that dispatch. An unavailable required selector never permits switching to an unrouted child.
 
 Give the child a self-contained objective, allowed files, constraints, verified references, and acceptance criteria. Request a compact report with a task-specific format and length target within the reserved output. Ask for changed files and check outcomes for implementation, evidence and conclusions for investigation, or findings for review. Include blockers and unresolved checks when applicable. Keep the complete parent conversation, private payloads, and recovery IDs out of the handoff. Assign disjoint file scopes for parallel edits.
 
-Before every child:
+For every DSH child or other dispatch governed by project routing, apply these additional checks.
 
 1. Resolve effective Model Routing, `llm-pi-ai`, and host `allowedModels` configuration to canonical provider/model IDs without editing production configuration.
 2. Set the combined input/output budget and, when known, the `handoff` breakdown for system, tools, task, evidence, images, and reserved output.
@@ -69,7 +71,7 @@ Before every child:
 
 Reuse child context for related follow-up work only when the host supports it, the reuse is authorized, and the context remains relevant. Apply the same routing checks on reuse and keep independent reviews isolated from implementation child context.
 
-Use focused diff review and existing checks for routine work. Require a fresh read-only DeepSeek V4 Pro reviewer for complex implementation, security or authorization, storage or migration, concurrency, native SDK integration, cross-plugin contracts, significant architecture changes, or an explicit work-package requirement. Use `task: review` with the exact endpoint. The reviewer checks changed files, high-risk source ranges, acceptance criteria, and actual test evidence. Each finding gives severity, path and symbol or line range, evidence, impact, and required correction. Resolve P0/P1 findings and repeat focused review after material corrections.
+Use focused diff review and existing checks for routine work. Require a fresh, independent, read-only reviewer for complex implementation, security or authorization, storage or migration, concurrency, native SDK integration, cross-plugin contracts, significant architecture changes, or an explicit work-package requirement. Use a separate reviewer with fresh context, even when the same model is used. For routed reviews use `task: review` and enforce any explicit endpoint assignment. If no independent reviewer is available, record the outstanding review and keep acceptance pending. The reviewer checks changed files, high-risk source ranges, acceptance criteria, and actual test evidence. Each finding gives severity, path and symbol or line range, evidence, impact, and required correction. Resolve P0/P1 findings and repeat focused review after material corrections.
 
 ### Use available workflow tools
 
@@ -100,7 +102,7 @@ node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs
 | --- | --- | --- |
 | Single plugin | Its source tests, including relevant clients | Reproduce the old failure where practical and test the public tool or handler |
 | `docs` | Local links, anchors, JSON examples, fences, and whitespace | Review commands, external references, and diagrams manually |
-| `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, models, and evidence manually |
+| `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, review requirements, and evidence manually |
 | `ui` | Shared kit and client behavior | Exercise the actual Desktop panel when UI behavior changes |
 | `all` | Six source suites, shared UI, and E1 when present | Inspect skips and untracked dependencies |
 | `sdk` | Installed validators, checkout modules, synthetic services | Run after tool schema, registration, or endpoint changes; live activation remains separate |
@@ -126,8 +128,12 @@ Use the CMP-00 profiler only with its bounded synthetic fixtures. It calls the c
 
 ```sh
 node scripts/compute-profile.mjs --scale smoke
-node scripts/compute-profile.mjs --scale baseline --output docs/evidence/compute-cmp-00-2026-12-16.json
+node scripts/compute-profile.mjs --scale baseline
 ```
+
+The example prints JSON to stdout. The profiler overwrites the destination supplied to `--output`. Choose an unused path before recording a run. Use `node scripts/compute-profile.mjs --compare-memory --scale smoke` for the [CMP-00A comparison](plugins/compute-engine-proposal.md#controlled-comparison). This mode refuses an existing output file. It measures current SQL on two fixture schemas. To measure current search without the experimental index, run `node scripts/compute-profile.mjs --workloads memory --scale baseline`.
+
+For the [Memory scale probe](../scripts/compute-memory-scale.mjs), run `node scripts/compute-memory-scale.mjs` first (100 rows). The separate `--100k` option runs only the approved 100,000-row, 1,024-dimensional synthetic fixture. Reserve 2 GiB of free temporary space and eight minutes per invocation. The process checks file sizes periodically and elapsed time between synchronous operations. These are cooperative budgets. Each mode uses five warmups and 100 measured calls in the large run. Capture stdout to a fresh file. The output includes one untimed diagnostic search per mode with branch timings and static SQLite cosine function locations. These locations cannot count runtime invocations. Run `node --test scripts/compute-memory-scale.test.mjs scripts/compute-profile.test.mjs` to check the small paths.
 
 The baseline is a moderate source-measurement workload, not a proposal-scale capacity test. Keep the seed and reported dataset shapes fixed for comparisons. Use `--workloads context,memory,observability,routing` to select a subset and `--iterations` or `--warmup` only to change sampling, not dataset scale. Setup is separate from operation loops. Wall time and throughput exclude timer yields; process CPU and filesystem counters cover the whole measurement interval, including yields. `fsRead` and `fsWrite` are operation counters, not bytes. Node 26 reports raw maximum RSS in KiB as a whole-process high-water mark. These operations are synchronous, so event-loop delay tracks their blocking wall time and is not a background-work SLO measurement. The baseline Routing pool replicates one capability profile rather than exercising diverse capability-resolution branches. Do not compare latencies across unlike workloads or infer Rust benefit from these measurements alone.
 
@@ -158,7 +164,7 @@ For each run record date, commit and dirty-tree identifier, exact command and sc
 
 Treat dated entries as immutable history. Append a new entry and current baseline for a rerun instead of rewriting old counts. For documentation-only changes run `docs` or `plan`, inspect changed commands/examples, and run `git diff --check -- docs`. A valid link does not prove the referenced command or behavior.
 
-For delegated work also record work ID, requested/selected/actual endpoint, recommendation ID, terminal outcome, and evidence source. Include the [budget estimates and usage records](#progressive-discovery-and-budget).
+For delegated work record work ID, terminal outcome and evidence source. Include requested, selected and actual endpoints and recommendation ID for routed work. Mark unavailable host evidence explicitly. Include the [budget estimates and usage records](#progressive-discovery-and-budget).
 
 ## Integration checks
 

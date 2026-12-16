@@ -28,7 +28,7 @@ For the next development round, use the [roadmap](../../../docs/roadmap.md) and 
 | Trigger | Read |
 | --- | --- |
 | Ordinary plugin work | The affected guide in the [documentation index](../../../docs/README.md), entry point, and tests. |
-| Delegation, independent review, or large consolidation | [Discovery and budgets](../../../docs/development.md#progressive-discovery-and-budget), [delegation and review](../../../docs/development.md#delegate-and-review), and the relevant [Routing tool contract](../../../docs/plugins/model-routing.md#from-delegation-to-recommendation). |
+| Delegation, independent review, or large consolidation | [Discovery and budgets](../../../docs/development.md#progressive-discovery-and-budget), [delegation and review](../../../docs/development.md#delegate-and-review), and, for routed children, the [Routing tool contract](../../../docs/plugins/model-routing.md#from-delegation-to-recommendation). |
 | Harness instructions, session lifecycle, or SDK feasibility | [Runtime and source baseline](../../../docs/development.md#establish-the-runtime-and-source-baseline), then the linked upstream sources for the specific question. |
 | Native compression or recovery | [Native design and work packages](../../../docs/plugins/native-compression-engine.md), [commit and restart rules](../../../docs/plugins/native-compression-engine.md#commit-cancellation-and-restart), [acceptance matrix](../../../docs/plugins/native-compression-engine.md#acceptance-matrix), and [characterization procedure](../../../docs/development.md#native-compression-characterization). Verify effective preset ownership before a candidate probe. |
 | Shared UI, cross-plugin work, or interrupted execution | [Integration checks](../../../docs/development.md#integration-checks), [Desktop acceptance](../../../docs/development.md#desktop-and-ui-acceptance), or [workflow governance](../../../docs/plugins/workflow-governance.md) as applicable. |
@@ -41,9 +41,9 @@ Use supported public contracts. Keep live profiles, credentials, Desktop process
 
 ## Delegate only when useful and authorized
 
-Resolve the effective Routing, llm-pi-ai and host allowlist before every child. Use the live selector to check the actual task, locality, tools, images, stable work ID, and estimated input plus reserved output. Use `strictModel` for assigned endpoints and `editScope` only for `edit` or `unknown`. Use the returned provider/model and exact `descriptionPrefix`. A missing selector, null or mismatched route, or host rejection blocks that dispatch. Keep requested, recommended, and actual execution evidence distinct.
+Use the current session for authorized implementation and checks. No specific model or selector is required for direct work. For authorized delegation, follow the [host-specific procedure](../../../docs/development.md#delegate-and-review). Respect explicit assignments and required routing. If delegation is unavailable, continue work within the lead's authority.
 
-Use a small, self-contained handoff. Assign one owner per file. Require a separate, read-only DeepSeek V4 Pro review for complex or high-risk changes and when the work package requires it. Resolve P0/P1 findings and repeat focused review after material corrections. Keep acceptance pending when a required independent review cannot run.
+Use a small, self-contained handoff. Assign one owner per file. Require a fresh, independent, read-only review for complex or high-risk changes and when the work package requires it. A separate authorized reviewer may use the same model as the author. Self-review cannot satisfy this requirement. Resolve P0/P1 findings and repeat focused review after material corrections. Keep acceptance pending when required review cannot run.
 
 ## Verify and close
 

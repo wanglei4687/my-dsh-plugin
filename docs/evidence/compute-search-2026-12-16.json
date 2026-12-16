@@ -1,0 +1,1723 @@
+{
+  "node": "v26.15.0",
+  "shape": {
+    "records": 2000,
+    "dimension": 64,
+    "query": "alpha",
+    "limit": 10,
+    "modes": [
+      "keyword",
+      "semantic",
+      "hybrid"
+    ]
+  },
+  "config": {
+    "iterations": 150,
+    "warmup": 5
+  },
+  "digest": "75a5572f831f3245fa77dca5d6a3aa95e8ff83a119903cc281d2eb05865c88c2",
+  "seed": 1,
+  "sourceHashes": [
+    "f42eca1ff37c6ed19c6b524b05c447dda853382ce9cf152ea57eb23438d8449f",
+    "8c0ec6706ed7095603b2b4b354ff4cf0d33b0a71dd07232e625ecb5acb4ccdce"
+  ],
+  "pairs": [
+    {
+      "original": {
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 34.225084,
+              "maxMs": 51.453625,
+              "totalMs": 5370.681332,
+              "meanMs": 35.804542213333335,
+              "p50Ms": 35.627667,
+              "p95Ms": 36.880208,
+              "p99Ms": 38.685166,
+              "throughputPerSecond": 27.929417280123964
+            },
+            "loopP99Ms": 39.911423
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 104.245625,
+              "maxMs": 136.525542,
+              "totalMs": 16204.585792,
+              "meanMs": 108.03057194666667,
+              "p50Ms": 107.171333,
+              "p95Ms": 112.093875,
+              "p99Ms": 116.417541,
+              "throughputPerSecond": 9.256638949330819
+            },
+            "loopP99Ms": 117.702655
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 143.660417,
+              "maxMs": 170.639542,
+              "totalMs": 22262.247835,
+              "meanMs": 148.41498556666664,
+              "p50Ms": 148.083458,
+              "p95Ms": 151.716208,
+              "p99Ms": 163.417208,
+              "throughputPerSecond": 6.7378640787645345
+            },
+            "loopP99Ms": 164.626431
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 142.13225,
+              "maxMs": 179.113625,
+              "totalMs": 21936.383416,
+              "meanMs": 146.24255610666668,
+              "p50Ms": 145.618167,
+              "p95Ms": 150.155375,
+              "p99Ms": 160.456791,
+              "throughputPerSecond": 6.83795487867853
+            },
+            "loopP99Ms": 161.873919
+          }
+        },
+        "digests": {
+          "keyword": "9fd9e6eeb3952fdad7bcfd066d1deb3d441ecbc7c410fd72a6dde4e3a5fffc24",
+          "semantic": "e10e583308beefff2a1ee47f98b6e403dec8e99882ed396936bae1ba7eeef69a",
+          "hybrid": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312",
+          "strict": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312"
+        },
+        "hybrid": {
+          "returned": 10,
+          "residualMs": 0.17799999999999727,
+          "branches": [
+            {
+              "channel": "vector",
+              "ms": 106.48475,
+              "rows": 30,
+              "plan": [
+                "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                "CORRELATED SCALAR SUBQUERY 1",
+                "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            },
+            {
+              "channel": "fts",
+              "ms": 36.390875,
+              "rows": 30,
+              "plan": [
+                "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                "CORRELATED SCALAR SUBQUERY 1",
+                "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            }
+          ]
+        }
+      },
+      "candidate": {
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.497708,
+              "maxMs": 1.125542,
+              "totalMs": 119.632668,
+              "meanMs": 0.79755112,
+              "p50Ms": 0.782833,
+              "p95Ms": 1.030167,
+              "p99Ms": 1.09375,
+              "throughputPerSecond": 1253.8381238810123
+            },
+            "loopP99Ms": 2.295807
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.620583,
+              "maxMs": 2.277416,
+              "totalMs": 264.265877,
+              "meanMs": 1.7617725133333333,
+              "p50Ms": 1.732166,
+              "p95Ms": 1.922042,
+              "p99Ms": 2.226833,
+              "throughputPerSecond": 567.610172387107
+            },
+            "loopP99Ms": 3.387391
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.893,
+              "maxMs": 2.612916,
+              "totalMs": 319.577789,
+              "meanMs": 2.1305185933333335,
+              "p50Ms": 2.070083,
+              "p95Ms": 2.510375,
+              "p99Ms": 2.602208,
+              "throughputPerSecond": 469.36929024188225
+            },
+            "loopP99Ms": 3.784703
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.873167,
+              "maxMs": 2.320333,
+              "totalMs": 308.914789,
+              "meanMs": 2.0594319266666665,
+              "p50Ms": 2.031166,
+              "p95Ms": 2.279833,
+              "p99Ms": 2.297083,
+              "throughputPerSecond": 485.5707960294514
+            },
+            "loopP99Ms": 3.467263
+          }
+        },
+        "digests": {
+          "keyword": "9fd9e6eeb3952fdad7bcfd066d1deb3d441ecbc7c410fd72a6dde4e3a5fffc24",
+          "semantic": "e10e583308beefff2a1ee47f98b6e403dec8e99882ed396936bae1ba7eeef69a",
+          "hybrid": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312",
+          "strict": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312"
+        },
+        "hybrid": {
+          "returned": 10,
+          "residualMs": 0.10150000000000015,
+          "branches": [
+            {
+              "channel": "vector",
+              "ms": 1.24975,
+              "rows": 30,
+              "plan": [
+                "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "COMPOUND QUERY",
+                "LEFT-MOST SUBQUERY",
+                "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                "UNION ALL",
+                "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            },
+            {
+              "channel": "fts",
+              "ms": 0.590125,
+              "rows": 30,
+              "plan": [
+                "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "COMPOUND QUERY",
+                "LEFT-MOST SUBQUERY",
+                "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                "UNION ALL",
+                "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "candidate": {
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.505375,
+              "maxMs": 0.719167,
+              "totalMs": 91.082877,
+              "meanMs": 0.60721918,
+              "p50Ms": 0.610375,
+              "p95Ms": 0.659125,
+              "p99Ms": 0.693958,
+              "throughputPerSecond": 1646.8518006957554
+            },
+            "loopP99Ms": 1.874943
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.144208,
+              "maxMs": 1.338959,
+              "totalMs": 178.932709,
+              "meanMs": 1.1928847266666667,
+              "p50Ms": 1.184416,
+              "p95Ms": 1.255708,
+              "p99Ms": 1.2955,
+              "throughputPerSecond": 838.303968225284
+            },
+            "loopP99Ms": 2.494463
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.704542,
+              "maxMs": 2.2315,
+              "totalMs": 283.61396,
+              "meanMs": 1.8907597333333335,
+              "p50Ms": 1.883125,
+              "p95Ms": 2.029625,
+              "p99Ms": 2.0895,
+              "throughputPerSecond": 528.8879292119472
+            },
+            "loopP99Ms": 3.256319
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.827333,
+              "maxMs": 2.706084,
+              "totalMs": 294.474212,
+              "meanMs": 1.9631614133333335,
+              "p50Ms": 1.939083,
+              "p95Ms": 2.201333,
+              "p99Ms": 2.337375,
+              "throughputPerSecond": 509.3824650424737
+            },
+            "loopP99Ms": 3.487743
+          }
+        },
+        "digests": {
+          "keyword": "9fd9e6eeb3952fdad7bcfd066d1deb3d441ecbc7c410fd72a6dde4e3a5fffc24",
+          "semantic": "e10e583308beefff2a1ee47f98b6e403dec8e99882ed396936bae1ba7eeef69a",
+          "hybrid": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312",
+          "strict": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312"
+        },
+        "hybrid": {
+          "returned": 10,
+          "residualMs": 0.1430840000000002,
+          "branches": [
+            {
+              "channel": "vector",
+              "ms": 1.282833,
+              "rows": 30,
+              "plan": [
+                "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "COMPOUND QUERY",
+                "LEFT-MOST SUBQUERY",
+                "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                "UNION ALL",
+                "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            },
+            {
+              "channel": "fts",
+              "ms": 0.522125,
+              "rows": 30,
+              "plan": [
+                "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "COMPOUND QUERY",
+                "LEFT-MOST SUBQUERY",
+                "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                "UNION ALL",
+                "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            }
+          ]
+        }
+      },
+      "original": {
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 35.573,
+              "maxMs": 38.163667,
+              "totalMs": 5477.031254,
+              "meanMs": 36.51354169333334,
+              "p50Ms": 36.486,
+              "p95Ms": 37.296625,
+              "p99Ms": 38.11925,
+              "throughputPerSecond": 27.38709951498845
+            },
+            "loopP99Ms": 39.256063
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 104.6075,
+              "maxMs": 166.654417,
+              "totalMs": 16510.08625,
+              "meanMs": 110.06724166666667,
+              "p50Ms": 108.811542,
+              "p95Ms": 115.128916,
+              "p99Ms": 140.733417,
+              "throughputPerSecond": 9.08535532332546
+            },
+            "loopP99Ms": 141.950975
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 140.808875,
+              "maxMs": 175.323625,
+              "totalMs": 21909.956829,
+              "meanMs": 146.06637886,
+              "p50Ms": 144.971875,
+              "p95Ms": 152.712917,
+              "p99Ms": 164.985708,
+              "throughputPerSecond": 6.8462024444274645
+            },
+            "loopP99Ms": 165.281791
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 140.651334,
+              "maxMs": 175.698583,
+              "totalMs": 21871.26933,
+              "meanMs": 145.8084622,
+              "p50Ms": 144.6485,
+              "p95Ms": 154.893458,
+              "p99Ms": 167.105834,
+              "throughputPerSecond": 6.858312507461586
+            },
+            "loopP99Ms": 168.427519
+          }
+        },
+        "digests": {
+          "keyword": "9fd9e6eeb3952fdad7bcfd066d1deb3d441ecbc7c410fd72a6dde4e3a5fffc24",
+          "semantic": "e10e583308beefff2a1ee47f98b6e403dec8e99882ed396936bae1ba7eeef69a",
+          "hybrid": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312",
+          "strict": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312"
+        },
+        "hybrid": {
+          "returned": 10,
+          "residualMs": 0.10804200000001174,
+          "branches": [
+            {
+              "channel": "vector",
+              "ms": 107.312791,
+              "rows": 30,
+              "plan": [
+                "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                "CORRELATED SCALAR SUBQUERY 1",
+                "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            },
+            {
+              "channel": "fts",
+              "ms": 36.881959,
+              "rows": 30,
+              "plan": [
+                "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                "CORRELATED SCALAR SUBQUERY 1",
+                "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "original": {
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 35.455417,
+              "maxMs": 65.691333,
+              "totalMs": 5528.800541,
+              "meanMs": 36.85867027333333,
+              "p50Ms": 36.531292,
+              "p95Ms": 38.301125,
+              "p99Ms": 43.687042,
+              "throughputPerSecond": 27.130658609881657
+            },
+            "loopP99Ms": 44.892159
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 106.108083,
+              "maxMs": 118.927125,
+              "totalMs": 16307.418369,
+              "meanMs": 108.71612246000001,
+              "p50Ms": 108.315958,
+              "p95Ms": 112.83775,
+              "p99Ms": 118.482166,
+              "throughputPerSecond": 9.198267721219828
+            },
+            "loopP99Ms": 119.668735
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 141.405791,
+              "maxMs": 173.07375,
+              "totalMs": 21903.326708,
+              "meanMs": 146.02217805333333,
+              "p50Ms": 145.327417,
+              "p95Ms": 149.878334,
+              "p99Ms": 161.602125,
+              "throughputPerSecond": 6.8482747849080745
+            },
+            "loopP99Ms": 162.791423
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 141.474167,
+              "maxMs": 149.5305,
+              "totalMs": 21704.491418,
+              "meanMs": 144.69660945333334,
+              "p50Ms": 144.3635,
+              "p95Ms": 147.542542,
+              "p99Ms": 149.430166,
+              "throughputPerSecond": 6.9110119703427735
+            },
+            "loopP99Ms": 150.601727
+          }
+        },
+        "digests": {
+          "keyword": "9fd9e6eeb3952fdad7bcfd066d1deb3d441ecbc7c410fd72a6dde4e3a5fffc24",
+          "semantic": "e10e583308beefff2a1ee47f98b6e403dec8e99882ed396936bae1ba7eeef69a",
+          "hybrid": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312",
+          "strict": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312"
+        },
+        "hybrid": {
+          "returned": 10,
+          "residualMs": 0.14175000000000182,
+          "branches": [
+            {
+              "channel": "vector",
+              "ms": 109.993,
+              "rows": 30,
+              "plan": [
+                "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                "CORRELATED SCALAR SUBQUERY 1",
+                "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            },
+            {
+              "channel": "fts",
+              "ms": 37.28325,
+              "rows": 30,
+              "plan": [
+                "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                "CORRELATED SCALAR SUBQUERY 1",
+                "SEARCH x USING INDEX memories_lineage (project_key=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            }
+          ]
+        }
+      },
+      "candidate": {
+        "groups": {
+          "keyword": {
+            "wall": {
+              "samples": 150,
+              "minMs": 0.488791,
+              "maxMs": 1.228917,
+              "totalMs": 119.222629,
+              "meanMs": 0.7948175266666666,
+              "p50Ms": 0.721916,
+              "p95Ms": 1.216542,
+              "p99Ms": 1.227417,
+              "throughputPerSecond": 1258.150413710471
+            },
+            "loopP99Ms": 2.392063
+          },
+          "semantic": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.645625,
+              "maxMs": 2.309625,
+              "totalMs": 287.435992,
+              "meanMs": 1.9162399466666666,
+              "p50Ms": 1.949834,
+              "p95Ms": 2.06525,
+              "p99Ms": 2.256,
+              "throughputPerSecond": 521.8553144868511
+            },
+            "loopP99Ms": 3.426303
+          },
+          "hybrid": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.975959,
+              "maxMs": 4.812,
+              "totalMs": 349.027337,
+              "meanMs": 2.3268489133333334,
+              "p50Ms": 2.189667,
+              "p95Ms": 3.188,
+              "p99Ms": 4.680708,
+              "throughputPerSecond": 429.76576359117684
+            },
+            "loopP99Ms": 5.996543
+          },
+          "strict": {
+            "wall": {
+              "samples": 150,
+              "minMs": 1.954875,
+              "maxMs": 2.400417,
+              "totalMs": 327.02679,
+              "meanMs": 2.1801786,
+              "p50Ms": 2.19125,
+              "p95Ms": 2.289291,
+              "p99Ms": 2.3775,
+              "throughputPerSecond": 458.67801839720835
+            },
+            "loopP99Ms": 3.545087
+          }
+        },
+        "digests": {
+          "keyword": "9fd9e6eeb3952fdad7bcfd066d1deb3d441ecbc7c410fd72a6dde4e3a5fffc24",
+          "semantic": "e10e583308beefff2a1ee47f98b6e403dec8e99882ed396936bae1ba7eeef69a",
+          "hybrid": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312",
+          "strict": "b71c6437cdd9c5c9b68eada1015118e6e209cea4143b4af272168531f64f1312"
+        },
+        "hybrid": {
+          "returned": 10,
+          "residualMs": 0.09125000000000005,
+          "branches": [
+            {
+              "channel": "vector",
+              "ms": 1.321917,
+              "rows": 30,
+              "plan": [
+                "SEARCH m USING INDEX memories_lineage (project_key=?)",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "COMPOUND QUERY",
+                "LEFT-MOST SUBQUERY",
+                "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                "UNION ALL",
+                "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            },
+            {
+              "channel": "fts",
+              "ms": 0.541416,
+              "rows": 30,
+              "plan": [
+                "SCAN memory_fts VIRTUAL TABLE INDEX 0:M2",
+                "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "COMPOUND QUERY",
+                "LEFT-MOST SUBQUERY",
+                "SEARCH x USING INDEX memories_lineage (project_key=? AND lineage_id=?)",
+                "UNION ALL",
+                "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "changes": {
+    "keyword": {
+      "reductionMs": 36.637499999999996,
+      "reductionPercent": 97.20672128530295,
+      "consistentDirection": true
+    },
+    "semantic": {
+      "reductionMs": 110.7725,
+      "reductionPercent": 98.28532825723082,
+      "consistentDirection": true
+    },
+    "hybrid": {
+      "reductionMs": 149.20583299999998,
+      "reductionPercent": 98.34534817796131,
+      "consistentDirection": true
+    },
+    "strict": {
+      "reductionMs": 147.875542,
+      "reductionPercent": 98.48168405559908,
+      "consistentDirection": true
+    }
+  },
+  "date": "2026-12-16",
+  "design": "sourceHashes are SHA-256 of storage-sqlite.js before and after the search-only change, both with optimized save. Same WAL schema, separate clones, no added index. Three pairs alternate order. Extension comparisons use same file across reopen. Write samples alternate source order per operation and yield per pair.",
+  "parityOnly": [
+    {
+      "records": 2000,
+      "dimension": 64,
+      "digest": "e03453011b48623bece4a4b4dffd334cbc56e5dc6010ddb4539ed6892e2bdbc8",
+      "comparisons": 44,
+      "ordinaryIds": [
+        "2",
+        "4",
+        "1",
+        "3",
+        "5",
+        "7",
+        "6"
+      ],
+      "thresholdIds": [
+        "2",
+        "1",
+        "3",
+        "4",
+        "5",
+        "7"
+      ],
+      "historicalIds": [
+        "27"
+      ]
+    },
+    {
+      "records": 2000,
+      "dimension": 1024,
+      "digest": "ffaf7dc603ee3c45d4a81789eb9665e210f1325d66446d72ed1686e84098a257",
+      "comparisons": 44,
+      "ordinaryIds": [
+        "2",
+        "4",
+        "1",
+        "3",
+        "5",
+        "7",
+        "6"
+      ],
+      "thresholdIds": [
+        "2",
+        "1",
+        "3",
+        "4",
+        "5",
+        "7"
+      ],
+      "historicalIds": [
+        "27"
+      ]
+    },
+    {
+      "records": 10000,
+      "dimension": 64,
+      "digest": "ba25920db80c2ba5c725b50dd0521e2f916da39a7fd8b8a39361951eb8495247",
+      "comparisons": 44,
+      "ordinaryIds": [
+        "2",
+        "4",
+        "1",
+        "3",
+        "5",
+        "7",
+        "6"
+      ],
+      "thresholdIds": [
+        "2",
+        "1",
+        "3",
+        "4",
+        "5",
+        "7"
+      ],
+      "historicalIds": [
+        "27"
+      ]
+    }
+  ],
+  "writeChecks": [
+    {
+      "rev": "e951bf2b95462debf1c671427205f1e83f78a699",
+      "node": "v26.15.0",
+      "cpu": "Apple M4",
+      "rows": 2000,
+      "iterations": 150,
+      "warmup": 5,
+      "rounds": 6,
+      "hashes": [
+        "f42eca1ff37c6ed19c6b524b05c447dda853382ce9cf152ea57eb23438d8449f",
+        "8c0ec6706ed7095603b2b4b354ff4cf0d33b0a71dd07232e625ecb5acb4ccdce"
+      ],
+      "results": {
+        "default": [
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.1365,
+                "maxMs": 0.85175,
+                "totalMs": 31.831048,
+                "meanMs": 0.21220698666666665,
+                "p50Ms": 0.203042,
+                "p95Ms": 0.283958,
+                "p99Ms": 0.570667,
+                "throughputPerSecond": 4712.38018930448,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.496208999999908
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.184083,
+                "maxMs": 1.359417,
+                "totalMs": 58.825038,
+                "meanMs": 0.39216692,
+                "p50Ms": 0.3445,
+                "p95Ms": 0.72325,
+                "p99Ms": 0.874625,
+                "throughputPerSecond": 2549.934604377136,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.8174579999999878
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.131541,
+                "maxMs": 0.791125,
+                "totalMs": 31.686625,
+                "meanMs": 0.21124416666666665,
+                "p50Ms": 0.202667,
+                "p95Ms": 0.292791,
+                "p99Ms": 0.636292,
+                "throughputPerSecond": 4733.858528637872,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.4554160000000138
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.184125,
+                "maxMs": 1.335208,
+                "totalMs": 57.068668,
+                "meanMs": 0.3804577866666667,
+                "p50Ms": 0.341958,
+                "p95Ms": 0.636583,
+                "p99Ms": 0.842083,
+                "throughputPerSecond": 2628.4124942253775,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.7059169999999995
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.146,
+                "maxMs": 0.847916,
+                "totalMs": 34.997286,
+                "meanMs": 0.23331524,
+                "p50Ms": 0.219375,
+                "p95Ms": 0.316833,
+                "p99Ms": 0.682125,
+                "throughputPerSecond": 4286.046638016444,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.5033339999999953
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.187333,
+                "maxMs": 1.17575,
+                "totalMs": 50.109331,
+                "meanMs": 0.33406220666666664,
+                "p50Ms": 0.286042,
+                "p95Ms": 0.5635,
+                "p99Ms": 1.077583,
+                "throughputPerSecond": 2993.4544526248014,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.4482909999999265
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.144791,
+                "maxMs": 1.077583,
+                "totalMs": 34.983536,
+                "meanMs": 0.23322357333333335,
+                "p50Ms": 0.21725,
+                "p95Ms": 0.312541,
+                "p99Ms": 0.714042,
+                "throughputPerSecond": 4287.731234486988,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.4433329999999387
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.186833,
+                "maxMs": 0.974667,
+                "totalMs": 49.987577,
+                "meanMs": 0.33325051333333333,
+                "p50Ms": 0.277625,
+                "p95Ms": 0.645833,
+                "p99Ms": 0.969625,
+                "throughputPerSecond": 3000.7455652431404,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.38550000000009277
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.18325,
+                "maxMs": 1.034292,
+                "totalMs": 43.762211,
+                "meanMs": 0.29174807333333336,
+                "p50Ms": 0.257958,
+                "p95Ms": 0.4815,
+                "p99Ms": 0.95725,
+                "throughputPerSecond": 3427.614751914614,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.5436660000000302
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.203916,
+                "maxMs": 0.98125,
+                "totalMs": 52.238544,
+                "meanMs": 0.34825696,
+                "p50Ms": 0.319375,
+                "p95Ms": 0.594209,
+                "p99Ms": 0.971791,
+                "throughputPerSecond": 2871.4429713048667,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.5739580000001752
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.183125,
+                "maxMs": 0.937833,
+                "totalMs": 43.069796,
+                "meanMs": 0.2871319733333333,
+                "p50Ms": 0.26125,
+                "p95Ms": 0.451792,
+                "p99Ms": 0.865458,
+                "throughputPerSecond": 3482.7190730134876,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.5776669999997921
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.20325,
+                "maxMs": 1.079375,
+                "totalMs": 52.426118,
+                "meanMs": 0.34950745333333333,
+                "p50Ms": 0.312291,
+                "p95Ms": 0.621958,
+                "p99Ms": 1.038333,
+                "throughputPerSecond": 2861.1693125933907,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.5012919999999212
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.196667,
+                "maxMs": 0.974666,
+                "totalMs": 47.302036,
+                "meanMs": 0.31534690666666665,
+                "p50Ms": 0.292958,
+                "p95Ms": 0.473333,
+                "p99Ms": 0.970792,
+                "throughputPerSecond": 3171.110858737666,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.49020900000004985
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.221167,
+                "maxMs": 1.86325,
+                "totalMs": 62.502077,
+                "meanMs": 0.41668051333333334,
+                "p50Ms": 0.373833,
+                "p95Ms": 0.684084,
+                "p99Ms": 0.988709,
+                "throughputPerSecond": 2399.9202458503896,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.7283330000000205
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.192792,
+                "maxMs": 0.981208,
+                "totalMs": 45.924796,
+                "meanMs": 0.3061653066666667,
+                "p50Ms": 0.2885,
+                "p95Ms": 0.446917,
+                "p99Ms": 0.947041,
+                "throughputPerSecond": 3266.2093915452556,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.45270799999980227
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.223167,
+                "maxMs": 1.495958,
+                "totalMs": 60.73633,
+                "meanMs": 0.4049088666666667,
+                "p50Ms": 0.351958,
+                "p95Ms": 0.661125,
+                "p99Ms": 1.00575,
+                "throughputPerSecond": 2469.691533880957,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.7613329999999223
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.187458,
+                "maxMs": 1.25075,
+                "totalMs": 53.220876,
+                "meanMs": 0.35480584,
+                "p50Ms": 0.313167,
+                "p95Ms": 0.671541,
+                "p99Ms": 0.897208,
+                "throughputPerSecond": 2818.442898234144,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.9565419999998994
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.239667,
+                "maxMs": 1.382708,
+                "totalMs": 71.479495,
+                "meanMs": 0.4765299666666667,
+                "p50Ms": 0.432916,
+                "p95Ms": 0.833208,
+                "p99Ms": 1.090208,
+                "throughputPerSecond": 2098.5039136048736,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.8766250000003311
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.190958,
+                "maxMs": 1.210583,
+                "totalMs": 52.884459,
+                "meanMs": 0.35256306,
+                "p50Ms": 0.30875,
+                "p95Ms": 0.673458,
+                "p99Ms": 0.942875,
+                "throughputPerSecond": 2836.3720237735624,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.8759589999999662
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.24425,
+                "maxMs": 1.384166,
+                "totalMs": 71.391751,
+                "meanMs": 0.47594500666666667,
+                "p50Ms": 0.435375,
+                "p95Ms": 0.796,
+                "p99Ms": 1.035167,
+                "throughputPerSecond": 2101.083078912016,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.7809999999999491
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.194084,
+                "maxMs": 1.271666,
+                "totalMs": 53.374751,
+                "meanMs": 0.3558316733333334,
+                "p50Ms": 0.323125,
+                "p95Ms": 0.554334,
+                "p99Ms": 0.976917,
+                "throughputPerSecond": 2810.317560076299,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.7040839999999662
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.159167,
+                "maxMs": 1.819542,
+                "totalMs": 73.264288,
+                "meanMs": 0.4884285866666666,
+                "p50Ms": 0.468041,
+                "p95Ms": 0.752667,
+                "p99Ms": 0.919583,
+                "throughputPerSecond": 2047.3822116445056,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.436207999999624
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.192833,
+                "maxMs": 1.289042,
+                "totalMs": 52.907921,
+                "meanMs": 0.35271947333333337,
+                "p50Ms": 0.313084,
+                "p95Ms": 0.592,
+                "p99Ms": 0.948792,
+                "throughputPerSecond": 2835.114235541404,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.5959169999996448
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.174625,
+                "maxMs": 1.449125,
+                "totalMs": 71.932247,
+                "meanMs": 0.47954831333333336,
+                "p50Ms": 0.464292,
+                "p95Ms": 0.704292,
+                "p99Ms": 1.025333,
+                "throughputPerSecond": 2085.2956254793485,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.3827080000000933
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          }
+        ]
+      },
+      "runtime": {
+        "sqlite": "3.55.0",
+        "vec": "v0.1.9"
+      },
+      "saveMedianPairedP95ChangePercent": -0.5345970156253821,
+      "updateMedianPairedP95ChangePercent": -3.9108992087661445
+    },
+    {
+      "rev": "e951bf2b95462debf1c671427205f1e83f78a699",
+      "node": "v26.15.0",
+      "cpu": "Apple M4",
+      "rows": 2000,
+      "iterations": 150,
+      "warmup": 5,
+      "rounds": 6,
+      "hashes": [
+        "f42eca1ff37c6ed19c6b524b05c447dda853382ce9cf152ea57eb23438d8449f",
+        "8c0ec6706ed7095603b2b4b354ff4cf0d33b0a71dd07232e625ecb5acb4ccdce"
+      ],
+      "results": {
+        "default": [
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.135875,
+                "maxMs": 0.711125,
+                "totalMs": 31.697087,
+                "meanMs": 0.21131391333333333,
+                "p50Ms": 0.208875,
+                "p95Ms": 0.29,
+                "p99Ms": 0.597917,
+                "throughputPerSecond": 4732.296062411035,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.5065000000000737
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.2175,
+                "maxMs": 1.786125,
+                "totalMs": 58.258539,
+                "meanMs": 0.38839026,
+                "p50Ms": 0.341166,
+                "p95Ms": 0.603542,
+                "p99Ms": 1.366375,
+                "throughputPerSecond": 2574.7298606303875,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.9020419999999376
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.128333,
+                "maxMs": 0.804625,
+                "totalMs": 31.365713,
+                "meanMs": 0.20910475333333334,
+                "p50Ms": 0.200791,
+                "p95Ms": 0.297041,
+                "p99Ms": 0.645167,
+                "throughputPerSecond": 4782.292052471436,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.4609580000000051
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.214541,
+                "maxMs": 1.952041,
+                "totalMs": 57.519907,
+                "meanMs": 0.38346604666666667,
+                "p50Ms": 0.338291,
+                "p95Ms": 0.625042,
+                "p99Ms": 0.802,
+                "throughputPerSecond": 2607.7928116260687,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.8167499999999563
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.131416,
+                "maxMs": 1.060833,
+                "totalMs": 34.976247,
+                "meanMs": 0.23317498,
+                "p50Ms": 0.19775,
+                "p95Ms": 0.629959,
+                "p99Ms": 0.761542,
+                "throughputPerSecond": 4288.624791562113,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.4857079999999314
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.181833,
+                "maxMs": 1.025375,
+                "totalMs": 46.738871,
+                "meanMs": 0.31159247333333334,
+                "p50Ms": 0.277666,
+                "p95Ms": 0.4855,
+                "p99Ms": 0.913792,
+                "throughputPerSecond": 3209.32013954723,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.6035420000000613
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.133125,
+                "maxMs": 1.613084,
+                "totalMs": 35.93918,
+                "meanMs": 0.23959453333333333,
+                "p50Ms": 0.1995,
+                "p95Ms": 0.635125,
+                "p99Ms": 0.892792,
+                "throughputPerSecond": 4173.717931238275,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.42554100000006656
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.188291,
+                "maxMs": 1.115792,
+                "totalMs": 45.848996,
+                "meanMs": 0.30565997333333333,
+                "p50Ms": 0.264208,
+                "p95Ms": 0.486584,
+                "p99Ms": 1.027541,
+                "throughputPerSecond": 3271.609262719733,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.551082999999835
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.171041,
+                "maxMs": 0.848166,
+                "totalMs": 38.269614,
+                "meanMs": 0.25513075999999996,
+                "p50Ms": 0.244208,
+                "p95Ms": 0.331458,
+                "p99Ms": 0.78675,
+                "throughputPerSecond": 3919.5587392127863,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.404709000000139
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.166,
+                "maxMs": 0.838541,
+                "totalMs": 47.926872,
+                "meanMs": 0.31951248000000004,
+                "p50Ms": 0.297166,
+                "p95Ms": 0.604125,
+                "p99Ms": 0.803291,
+                "throughputPerSecond": 3129.768201855527,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.5713749999999891
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.164917,
+                "maxMs": 0.958333,
+                "totalMs": 37.460372,
+                "meanMs": 0.24973581333333333,
+                "p50Ms": 0.237708,
+                "p95Ms": 0.334375,
+                "p99Ms": 0.85425,
+                "throughputPerSecond": 4004.2314582460635,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.3760829999998805
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.163834,
+                "maxMs": 0.911708,
+                "totalMs": 48.058496,
+                "meanMs": 0.3203899733333333,
+                "p50Ms": 0.291666,
+                "p95Ms": 0.575708,
+                "p99Ms": 0.893,
+                "throughputPerSecond": 3121.1963021064994,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.48687500000005457
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.190125,
+                "maxMs": 1.14975,
+                "totalMs": 48.834291,
+                "meanMs": 0.32556194,
+                "p50Ms": 0.301,
+                "p95Ms": 0.492958,
+                "p99Ms": 0.919,
+                "throughputPerSecond": 3071.612117804679,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.6084999999998217
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.234334,
+                "maxMs": 1.148209,
+                "totalMs": 64.367047,
+                "meanMs": 0.4291136466666667,
+                "p50Ms": 0.401667,
+                "p95Ms": 0.695834,
+                "p99Ms": 0.802666,
+                "throughputPerSecond": 2330.384987212479,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.6372500000002219
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.196542,
+                "maxMs": 1.072333,
+                "totalMs": 48.604166,
+                "meanMs": 0.3240277733333333,
+                "p50Ms": 0.298875,
+                "p95Ms": 0.472417,
+                "p99Ms": 0.859208,
+                "throughputPerSecond": 3086.1552073540365,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.5154579999998532
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.23,
+                "maxMs": 1.127458,
+                "totalMs": 63.67276,
+                "meanMs": 0.42448506666666663,
+                "p50Ms": 0.399666,
+                "p95Ms": 0.645792,
+                "p99Ms": 0.824167,
+                "throughputPerSecond": 2355.7954767470424,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.6975000000002183
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.186166,
+                "maxMs": 1.208375,
+                "totalMs": 52.032915,
+                "meanMs": 0.34688610000000003,
+                "p50Ms": 0.310459,
+                "p95Ms": 0.557334,
+                "p99Ms": 0.855792,
+                "throughputPerSecond": 2882.790633582608,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.7104580000000169
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.234625,
+                "maxMs": 1.346292,
+                "totalMs": 70.948748,
+                "meanMs": 0.4729916533333333,
+                "p50Ms": 0.440125,
+                "p95Ms": 0.764709,
+                "p99Ms": 1.243584,
+                "throughputPerSecond": 2114.2022125605376,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.8396250000000691
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.188459,
+                "maxMs": 1.320125,
+                "totalMs": 51.15488,
+                "meanMs": 0.34103253333333333,
+                "p50Ms": 0.316667,
+                "p95Ms": 0.504042,
+                "p99Ms": 0.912833,
+                "throughputPerSecond": 2932.2715643160536,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.6036659999999756
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.234667,
+                "maxMs": 1.171209,
+                "totalMs": 70.657787,
+                "meanMs": 0.47105191333333335,
+                "p50Ms": 0.443666,
+                "p95Ms": 0.777542,
+                "p99Ms": 1.081834,
+                "throughputPerSecond": 2122.9082648739054,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.7417079999995622
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          },
+          {
+            "old": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.178709,
+                "maxMs": 1.136125,
+                "totalMs": 46.557549,
+                "meanMs": 0.31038366,
+                "p50Ms": 0.288042,
+                "p95Ms": 0.487625,
+                "p99Ms": 0.883792,
+                "throughputPerSecond": 3221.819086739295,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.6462089999999989
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.149375,
+                "maxMs": 1.201125,
+                "totalMs": 68.748212,
+                "meanMs": 0.4583214133333333,
+                "p50Ms": 0.422834,
+                "p95Ms": 0.829834,
+                "p99Ms": 1.019917,
+                "throughputPerSecond": 2181.8749264344506,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.49537499999996726
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            },
+            "new": {
+              "checkpointPages": 1000,
+              "save": {
+                "samples": 150,
+                "minMs": 0.179417,
+                "maxMs": 1.009084,
+                "totalMs": 45.798493,
+                "meanMs": 0.3053232866666667,
+                "p50Ms": 0.274792,
+                "p95Ms": 0.473917,
+                "p99Ms": 0.830167,
+                "throughputPerSecond": 3275.2169378149624,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 226,
+                  "checkpointed": 226
+                },
+                "checkpointMs": 0.5419589999996788
+              },
+              "update": {
+                "samples": 150,
+                "minMs": 0.151542,
+                "maxMs": 1.2465,
+                "totalMs": 68.118457,
+                "meanMs": 0.4541230466666667,
+                "p50Ms": 0.398042,
+                "p95Ms": 0.79275,
+                "p99Ms": 1.151125,
+                "throughputPerSecond": 2202.046355806327,
+                "checkpoint": {
+                  "busy": 0,
+                  "log": 549,
+                  "checkpointed": 549
+                },
+                "checkpointMs": 0.470332999999755
+              },
+              "digest": "940ca6f2b17a1497aa41e83af2897bf27a7df09dcd6114f6472c309927a2ad60"
+            }
+          }
+        ]
+      },
+      "runtime": {
+        "sqlite": "3.55.0",
+        "vec": "v0.1.9"
+      },
+      "saveMedianPairedP95ChangePercent": -0.9955616264132883,
+      "updateMedianPairedP95ChangePercent": -2.1227853010454103
+    }
+  ],
+  "postChangeCliDigest": {
+    "algorithm": "sha256",
+    "value": "75a5572f831f3245fa77dca5d6a3aa95e8ff83a119903cc281d2eb05865c88c2"
+  },
+  "postChangeCliP95Ms": {
+    "keyword": 1.080416,
+    "semantic": 2.140792,
+    "hybrid": 2.554083
+  }
+}

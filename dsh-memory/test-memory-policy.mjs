@@ -2357,3 +2357,92 @@ test('exact fact lookup is offline, scoped, current and never guesses a missing 
   } finally {db.close()}
   assert.equal(calls,before)
 })
+
+test('save and preflight use scope-specific exact content indexes for typed and untyped records', t => {
+  const store = openStore(':memory:')
+  t.after(() => store.db.close())
+  const { db } = store
+  const prepare = db.prepare.bind(db)
+  const plans = []
+  db.prepare = sql => {
+    const stmt = prepare(sql)
+    if (!/^SELECT .* FROM dsh_memories\s+WHERE .*content=\?/s.test(sql)) return stmt
+    return { get(...args) {
+      plans.push(prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(r => r.detail).join(' '))
+      return stmt.get(...args)
+    } }
+  }
+  const vector = Buffer.from(new Float32Array([1, 0]).buffer)
+  const projects = [null, { key: 'a', path: '/a' }, { key: 'b', path: '/b' }]
+  for (const record of [null, { kind: 'experience', key: null, value: null }]) {
+    const content = record ? 'shared typed' : 'shared plain'
+    const ids = new Set()
+    for (const project of projects) {
+      plans.length = 0
+      const preflight = () => store.preflight(content, project, null, undefined, record)
+      const save = () => store.save(content, [], vector, project, null, null, { record })
+      assert.equal(preflight().decision, 'insert')
+      const { id } = save()
+      ids.add(id)
+      assert.deepEqual(preflight(), { decision: 'reused', id })
+      assert.equal(save().id, id)
+      assert.equal(plans.length, 4)
+      for (const plan of plans) {
+        assert.match(plan, /SEARCH .*content=\?/)
+        assert.match(plan, project ? /project_content .*project_key=\?/ : /global_content/)
+      }
+    }
+    assert.equal(ids.size, 3)
+  }
+})
+
+test('search probes both lineage keys and handles NULL roots without crossing scopes', t => {
+  const store = openStore(':memory:')
+  t.after(() => store.db.close())
+  const { db } = store
+  const vector = Buffer.from(new Float32Array([1, 0]).buffer)
+  const project = { key: 'local', path: '/local' }
+  const add = (name, scope = null) => store.save('needle ' + name, [], vector, scope, null, null).id
+  const root = add('root')
+  const child = add('child')
+  const other = add('other', project)
+  const orphan = add('orphan')
+  const unrelated = add('unrelated')
+  const lineage = db.prepare('UPDATE dsh_memories SET lineage_id=? WHERE id=?')
+  lineage.run(null, root)
+  lineage.run(root, child)
+  lineage.run(root, other)
+  lineage.run(unrelated, orphan)
+  lineage.run(999, unrelated) // A reused ID alone does not make a NULL root.
+  const search = (mode, options = {}) => store.search({
+    query: 'needle', scope: 'all', key: project.key, mode, limit: 10, minScore: 0,
+    vector: mode === 'keyword' ? undefined : vector, ...options,
+  }).map(row => row.id).sort()
+  for (const mode of ['keyword', 'semantic', 'hybrid']) {
+    assert.deepEqual(search(mode), [other, orphan, unrelated].sort())
+  }
+  db.prepare("UPDATE dsh_memories SET archived_at='2020-01-01' WHERE id=?").run(root)
+  assert.deepEqual(search('hybrid', { scope: 'global' }), [child, orphan, unrelated].sort())
+  assert.deepEqual(search('hybrid', { archived: true }), [root])
+  db.prepare("UPDATE dsh_memories SET archived_at=NULL, expires_at='2000-01-01' WHERE id=?").run(root)
+  assert.deepEqual(search('hybrid'), [child, other, orphan, unrelated].sort())
+  db.prepare('UPDATE dsh_memories SET expires_at=NULL WHERE id=?').run(root)
+  db.prepare("UPDATE dsh_memories SET expires_at='2000-01-01' WHERE id=?").run(child)
+  assert.deepEqual(search('hybrid', { strictHybrid: true }), [root, other, orphan, unrelated].sort())
+
+  const plans = []
+  const prepare = db.prepare.bind(db)
+  db.prepare = sql => {
+    const stmt = prepare(sql)
+    return { all(...args) {
+      plans.push(prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(row => row.detail))
+      return stmt.all(...args)
+    } }
+  }
+  search('hybrid')
+  assert.equal(plans.length, 2)
+  for (const plan of plans) {
+    assert.ok(plan.some(line => /SEARCH x .*memories_lineage .*project_key=\? AND lineage_id=\?/.test(line)), plan.join('\n'))
+    assert.ok(plan.some(line => /SEARCH root USING INTEGER PRIMARY KEY/.test(line)))
+  }
+})

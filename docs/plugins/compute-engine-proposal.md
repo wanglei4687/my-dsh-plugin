@@ -1,6 +1,8 @@
 # Rust Compute Engine and Scalability Proposal
 
-Status: Proposed design with CMP-00 profiling delivered on 16 December 2026; CMP-01 is the next eligible roadmap package. This document is not executable backlog; `docs/roadmap.md` remains the sole queue. Baseline: 16 December 2026, installed DSH 0.3.0-rc.2, repository HEAD `baaab90` with the recorded dirty-tree state. All capacity and latency targets remain unverified.
+**Design review · 16 December 2026 · DSH 0.3.0-rc.2**
+
+CMP-00 established a moderate warm baseline. The [search follow-up](implementation.md#memory-search-with-existing-indexes) resolved the measured conflict lookup hotspot using existing SQLite indexes. The [compute roadmap](../roadmap.md#compute-engine-delivery-order) keeps native integration conditional on a demonstrated residual CPU cost. Capacity targets and native compatibility remain unverified.
 
 ## Architecture decision
 
@@ -10,7 +12,50 @@ Retain the six existing JavaScript ESM plugins and DSH native execution ownershi
 
 Current implementation is JavaScript ESM orchestration around Host/native contracts. There is no root `package.json`, `packages/compute-sdk`, Cargo workspace or pnpm workspace; future paths in this proposal are gated proposals, not existing architecture. CMP-00 delivered the [profiler](../../scripts/compute-profile.mjs), [focused tests](../../scripts/compute-profile.test.mjs) and a [moderate baseline](../evidence/compute-cmp-00-2026-12-16.json) over the real Context planner, Memory search, Observability overview and Routing scorer. Setup is separate from operation measurements; Node `fsRead`/`fsWrite` are operation counters, not byte counts.
 
-The 150-iteration warm baseline used 2,000 Memory records with 64 dimensions, 2,000 Observability turns, 128 Routing candidates and bounded Context cases. Memory keyword/semantic/hybrid P95 was 36.9/108.7/159.9 ms, with synchronous event-loop delay P99 of 42.1/126.7/182.6 ms. Observability overview P95 was 15.2 ms; the Context and Routing operation P95 values were below 0.35 ms. These are source measurements on one Apple M4, not cross-workload rankings, cold-cache results, background-work SLO observations or proposal-scale validation. The Memory result identifies a synchronous search-path hotspot to investigate with SQL query plans and optimized TypeScript/SQLite before assigning work to Rust. It does not isolate vector distance, filtering and JavaScript costs or establish a Rust benefit. See the [delivery evidence](implementation.md#cmp-00-current-javascript-and-sqlite-profiling).
+The 150-iteration warm baseline used 2,000 Memory records with 64 dimensions, 2,000 Observability turns, 128 Routing candidates and bounded Context cases. Memory keyword/semantic/hybrid P95 was 36.9/108.7/159.9 ms, with synchronous event-loop delay P99 of 42.1/126.7/182.6 ms. Observability overview P95 was 15.2 ms; the Context and Routing operation P95 values were below 0.35 ms. These are source measurements on one Apple M4, not cross-workload rankings, cold-cache results, background-work SLO observations or proposal-scale validation. The Memory result identifies a synchronous search-path hotspot to investigate with SQL query plans and optimized JavaScript/SQLite before assigning work to Rust. It does not isolate vector distance, filtering and JavaScript costs or establish a Rust benefit. See the [delivery evidence](implementation.md#cmp-00-current-javascript-and-sqlite-profiling).
+
+## Memory attribution and decision
+
+The baseline applied `coalesce(lineage_id, id)` to both sides of a correlated conflict check. The [current search](../../dsh-memory/storage-sqlite.js) probes the existing project and lineage index for explicit sibling lineages. A primary-key lookup handles a legacy root with NULL lineage. Both vector and FTS branches use these checks for current rows. Archived and historical reads keep their own visibility rules. Hybrid mode merges at most `max(30, 3 × limit)` rows per branch. At the baseline limit of ten, moving only the merge to Rust would still leave both SQL queries on the synchronous path.
+
+### Controlled comparison
+
+This protocol describes the original index experiment. Its proposed index remains fixture-only. Running the comparison now exercises the current SQL on both schemas.
+
+1. Reproduce the [CMP-00 fixture](../../scripts/compute-profile.mjs) with seed 1, 2,000 global rows, 64 dimensions, query `alpha`, limit 10, precomputed vectors and the same search options. Verify the original result digest before varying the data. Use a disposable file database with WAL and the actual store. Keep fixture creation, index build and timed search separate.
+2. Compare the original schema with a clone containing only this candidate index. Capture `EXPLAIN QUERY PLAN` with the actual bound search parameters for both branches. Record SQLite and extension versions, statistics state, index bytes, build time, WAL growth and save/update cost. Keep the original index for other callers. Restrict experimental DDL to fixtures.
+
+   ```sql
+   CREATE INDEX cmp_active_lineage
+   ON dsh_memories(project_key, coalesce(lineage_id, id))
+   WHERE archived_at IS NULL;
+   ```
+
+3. Measure full `search()` first. In separate diagnostic runs time vector SQL, FTS SQL with and without vector scoring, and JS merge/materialization. Record candidate counts, returned rows and plan changes. Never bypass conflict or visibility predicates in the benchmark winner. A faster isolated distance function alone cannot justify exporting vectors.
+4. Extend to mixed global/project data, skewed lineage sizes, selective and common terms, no hits, tied scores, and 1,024 dimensions. Vary row count and dimension separately. Start at 2K, then 10K if within the run budget. Reserve 100K and above for an approved scale run. Use fixed visibility times or timestamps safely away from expiry boundaries.
+5. Compare ordered IDs, scope, tags, pin state, channel membership, scores and RRF values for keyword, semantic, hybrid and strict hybrid. Include the strict threshold, best-score minus 0.03 boundary, duplicate channels, NULL lineage, active conflicts, expired siblings, archived and as-of reads, kind/entity filters and foreign-project denial. Require exact membership and order. Permit absolute score error up to 1e-6 only for a future alternate numeric implementation, with zero threshold or ordering changes.
+
+### Decision rule
+
+Use three independent paired runs per primary case, alternating variant order, each with five warmups and 150 measured searches per mode. Report each run's P50/P95/P99 and the median paired P95 change. Flag unstable direction for rerun. Record cold reopen separately from warm measurements. Reopening a database does not ensure a cold OS cache.
+
+| Observation | Decision |
+| --- | --- |
+| Any visibility, ranking, cancellation or integrity failure | Reject that variant and preserve the reproducer. |
+| SQLite fixes the dominant cost | Prefer a separately scoped Memory migration with upgrade, reopen, rollback, write-cost and disk tests. Rebaseline after delivery. |
+| Query time is acceptable but the Host stalls | Compare a bounded asynchronous JS worker with the synchronous path, including connection ownership, lock contention, cancellation and snapshot freshness. |
+| A separable CPU operation still dominates | Name the operation and its input bound. Estimate the best possible gain after data transfer. Proceed to native compatibility only if the residual cost can justify it. |
+| Evidence is incomplete or costs exceed budget | Keep JS and record the missing measurement. Resume only when the evidence changes. |
+
+For this review, propose a minimum 20% **and** 10 ms median paired P95 reduction on the affected interactive workload, consistent direction across runs, and at most 10% P95 regression in other search modes and writes. Measure the native candidate against the best safe JS/SQLite variant including queueing and copying. Report absolute values alongside percentages. These are proposed experiment thresholds, subject to calibration before the run. A SQL win alone supplies no native admission evidence.
+
+### Measured decision (16 December)
+
+Single-evaluation removed SQLite's duplicate cosine evaluation: the [same-version paired run](implementation.md#memory-single-evaluation-vector-retrieval) reduced semantic P95 from 271.4 to 196.06 ms (−27.7%) and hybrid from 326.7 to 253.56 ms (−22.4%) with exact parity and no write or index change. The lead's recorded run measured semantic P95 202.95 ms and hybrid 256.6 ms, so the 200 ms target is borderline, not cleanly met. The remaining time is the brute-force 100,000 × 1,024 cosine scan (memory-bandwidth and CPU bound) already computed by sqlite-vec in C with SIMD; JavaScript residual is under 0.25 ms. A Rust reimplementation over the same full scan would add extraction, copy and serialization and cannot satisfy the 20%-and-10 ms paired gate, so exact brute-force retrieval does not justify native admission.
+
+The [bounded async worker evaluation](implementation.md#memory-bounded-async-worker-evaluation) then offloaded that synchronous block to one reused `worker_thread` with its own read-only connection: main-loop event-loop P99 fell from 215.9 ms to 1.17 ms at ~198 ms end-to-end with exact parity, verified cancellation integrity and no writes. This is the correct mechanism for interactive Desktop responsiveness; the compute path itself stays sqlite-vec. Production async search wiring is a separate authorized scope.
+
+The [pre-normalized dot-product probe](implementation.md#memory-pre-normalized-dot-product-evaluation) measured a ~34% wall-time reduction (cosine P95 228.7 ms to normalized-L2 150.5 ms) with a maximum score error of 6.97e-7, but that offset is not a uniform shift and can reorder near-ties or change nonzero-threshold membership, violating the zero ordering/threshold change gate. The migration is therefore **not admitted**; exact retrieval stays on cosine single-evaluation with async offload. A safe reduction below 200 ms with headroom now requires ANN or quantization, which are approximate and remain gated on an authorized recall-quality protocol.
 
 ## Capacity and performance targets
 
@@ -37,19 +82,49 @@ Provisional SLOs: tokenize 100K tokens in P95 200 ms and 1M in P95 2 s; incremen
 
 ## Compute contracts and resource management
 
-Use a versioned request envelope: requestId, protocolVersion, operation, authorized input snapshot, snapshotVersion, deadline and resource budget. Result: requestId, engineVersion, algorithmVersion, snapshotVersion, status, typed output/error and metrics. Status distinguishes completed, cancelled, timeout, resource-exhausted and failed. Validate schemas, sizes, numerical inputs and snapshot freshness. Authorization is enforced by existing trusted TS/Host boundaries, not caller-supplied flags. Use bounded queues, cooperative cancellation, backpressure and asynchronous execution; avoid unbounded copies and worker pools. Share resources only within verified lifecycle scope. Fallback is allowed for safe computation failures, never for authorization denial; do not retry cancelled or stale work automatically. JS-only is default; shadow is opt-in, bounded and non-mutating; active requires explicit approval and parity evidence. Native process crashes cannot be caught by JS fallback.
+### Request lifecycle
+
+The Host validates caller scope, resolves the operation and reserves capacity before creating a snapshot. The adapter owns the mapping from opaque IDs to the original session, project, policy revision and plugin generation. Pass only authorized fields needed for computation. Exclude database handles, credentials, file paths and raw session history.
+
+| Boundary | Required contract |
+| --- | --- |
+| Handshake | Negotiate protocol major, supported operations, algorithm revisions and maximum input/output bytes. Disable incompatible operations before dispatch. |
+| Request | Bind a unique request ID, protocol, operation, algorithm revision, immutable snapshot revision, remaining time in milliseconds, byte limits and typed input. Check dimensions, lengths, finite numbers and overflow before allocation. |
+| Result | Echo all identity and revision fields, engine build, terminal status and bounded metrics. Only completed results carry output. Use fixed error codes and exclude payloads from telemetry. |
+| Publication | Recheck owner, project, policy, generation, deadline and snapshot against the Host immediately before returning. Reject mismatched, duplicate and late replies. Release capacity after the underlying work stops. |
+
+Start a monotonic deadline at admission. Queue time, serialization, execution and result validation consume the same allowance. A worker gets the remaining duration. The Host timer remains authoritative. Limit aggregate work to the proposed shared budget above across all instances in one verified lifecycle scope. If coordination is unavailable, allow a single isolated test owner. Reject oversized jobs before copying and drop shadow work first under pressure. A 1M × 1,024 FP32 snapshot exceeds the 1 GiB budget even before duplication. Stream bounded authorized blocks with incremental top-k reduction or decline the job.
+
+### Execution and failure policy
+
+- **JS default.** Avoid native loading and worker creation. Keep the existing plugin path usable in an isolated package.
+- **Opt-in shadow.** Run JS once and return its result independently. Compare a bounded sample only when the snapshot is identical. Record mismatch counts, timing and coverage. Drop missing, late or overloaded comparisons. Never substitute shadow output.
+- **Future active.** Require explicit approval, measured benefit, parity and a tested rollback. A missing or incompatible engine may use JS once if the operation remains authorized, current, within budget and safe to run synchronously or on an admitted worker. Otherwise return an explicit unavailable result.
+- **Terminal conditions.** Denial, expiry, cancellation, stale scope, invalid input and invalid replies stop the request. Timeout cannot trigger a second full search. On disposal stop admission, cancel queued and running jobs, invalidate the generation and drain with a deadline. Treat failed drain as a lifecycle failure. A native process crash bypasses JS fallback.
 
 ## Build, installation and lifecycle
 
-Do not begin CMP-02 until CMP-01 supplies installed signed-Desktop compatibility and lifecycle evidence. A future minimal Cargo workspace under `engines/compute` and a TS adapter under `packages/compute-sdk` are gated proposals, not current architecture; no root `package.json`, Cargo or pnpm workspace exists now. Create only needed crates (core/contracts and first measured hotspot). Keep Cargo.lock and reproducible toolchain configuration. First verify actual installed Desktop and CLI architecture, Node-API version, dependency resolution, signed native addon loading, asynchronous execution and reload/unload behavior using disposable profiles. Inspect local Harness checkout read-only; never alter app.asar, signing or security settings. If NAPI-RS is viable, ship platform-specific prebuilt optional npm dependencies with matching versions and platform metadata; no end-user Rust toolchain or startup download. Test packed artifacts rather than only workspace links. Start with actual macOS architecture, then expand matrix based on need. If native loading fails or isolation is required, evaluate an on-demand Rust executable with versioned stdio protocol, bounded frames, handshake, cancellation, crash recovery and graceful shutdown. No daemon by default. Verify checksums, provenance and signatures under a defined trust policy; explicit installation/upgrade authorization. Pin compatible plugin/engine/protocol versions; retain prior artifacts for rollback, restart host for native version changes. Separate cache/data from binaries. No competing domain writers.
+Use a minimal deterministic asynchronous fixture for CMP-01. Record each environment independently. Keep the signed application, app.asar, security settings and live profile untouched.
+
+| Probe | Evidence and exit |
+| --- | --- |
+| Identity and resolution | Record host build and signature status, OS, process architecture, Node/Electron and Node-API versions, plugin version, binary digest and resolved package origin. Verify CLI and signed Desktop separately using a packed plugin in a disposable profile. |
+| Load and failure | Exercise valid and absent optional packages, wrong platform, incompatible protocol and a rejected digest before loading. Preserve JS operation and report a bounded reason for each refusal. |
+| Lifecycle | Run idle and busy disposal, cancellation, queue saturation, three reload cycles and a cold restart. Record outstanding jobs, handles, duplicate registrations, callback generation and event-loop delay. Require zero late publications and zero retained jobs after drain. Distinguish plugin disposal from physical library unload. |
+| Decision | Record pass, failed case or unavailable test surface for each host. CLI-only success leaves Desktop pending. On native rejection keep CMP-02 closed and document whether to stop or separately admit a CMP-13 feasibility study. |
+
+After admission, keep the Rust core independent of Node and DSH. Pin the toolchain and Cargo.lock, isolate binding code and compile the optional TS adapter to ESM for packed JS consumers. Start with the verified macOS architecture. Ship matching platform-specific optional packages with verified provenance, checksums and signatures. Test clean offline install from staged artifacts, missing binaries, upgrade and rollback to the prior compatible pair with a Host restart. Require explicit installation authorization. Keep caches separate from binaries and avoid startup downloads or a user Rust toolchain.
+
+If isolation becomes necessary, evaluate an on-demand executable only after a separate roadmap decision. Require length-prefixed bounded stdio frames, handshake before data, per-request cancellation, bounded stderr, parent-exit cleanup and forced shutdown after a failed drain. A crash invalidates all pending IDs. Recheck permissions and restart under a new generation for subsequent requests. Apply the same signed-Desktop and packed-artifact checks to this transport.
 
 ## Gated work packages
 
 | ID | Scope | Admission / exit gate |
 |---|---|---|
 | CMP-00 | Profile existing JS/SQLite paths | **Delivered 16 December 2026.** Moderate warm baseline and independent review recorded in implementation.md; no proposal-scale or Rust-benefit claim |
-| CMP-01 | Desktop compatibility POC | Disposable profile; actual installed signed-Desktop native loading and lifecycle evidence, or documented blocker and sidecar decision; required before CMP-02 |
-| CMP-02 | Minimal Rust core/contracts | 01 compatibility/lifecycle evidence plus 00; schema, cancellation, limits and deterministic fixtures |
+| CMP-00A | Memory attribution | [Controlled comparison](#controlled-comparison) and [decision rule](#decision-rule) with a named residual hotspot or a stop decision |
+| CMP-01 | Desktop compatibility POC | CMP-00A native admission and disposable profile; actual installed signed-Desktop native loading and lifecycle evidence, or documented blocker and sidecar decision; required before CMP-02 |
+| CMP-02 | Minimal Rust core/contracts | 01 compatibility/lifecycle pass plus a named residual operation from 00A, schema, cancellation, limits and deterministic fixtures |
 | CMP-03 | TS adapter and fallback | 02; capability negotiation, denial preservation, stale-result rejection and bounded shadow tests |
 | CMP-04 | Tokenizer/cache | 03 and measured benefit; exact/estimated semantics, invalidation, parity and benchmark |
 | CMP-05/06 | Context analysis/planner | 04 and CTX-QUERY-01/CTX-PLAN-01; one planner, zero writes, native read parity |
@@ -61,12 +136,12 @@ Do not begin CMP-02 until CMP-01 supplies installed signed-Desktop compatibility
 | CMP-13 | Sidecar | Conditional: native restriction or demonstrated isolation need |
 | CMP-14 | Go service plane | Deferred: demonstrated sustained background orchestration need |
 
-The existing docs/roadmap.md remains the sole executable queue. CMP-01 through CMP-03 are active only under that queue; CMP-04 and later rows remain proposals. Do not reschedule delivered N0/N1/N2/N5a or strict/preferred selection. Preserve ACC-CORE-01, ACC-CONN-01, OBS-TOOL-01, OBS-MODEL-01, OBS-COST-01, MEM-SCOPE-01, CTX-QUERY-01, CTX-PLAN-01 and all native write gates. Admit only evidence-backed, explicitly authorized work packages with exclusive file ownership, dependencies and exit decisions. Record dated results in implementation.md; keep unavailable capabilities in future-capabilities.md. This proposal does not change current defaults (Context observe, Memory automatic writes off, Routing v2-shadow) and authorizes no context writes/pruning, Go service plane, daemon, ANN, Parquet, new database, production default or official-app change.
+The existing docs/roadmap.md remains the sole executable queue. After CMP-00A SQL remediation, the [100K probe](implementation.md#memory-scale-at-100k-vectors) identified residual vector query cost. CMP-01 through CMP-03 remain closed until that cost is isolated and native benefit is plausible. CMP-04 and later rows remain proposals. Do not reschedule delivered N0/N1/N2/N5a or strict/preferred selection. Preserve ACC-CORE-01, ACC-CONN-01, OBS-TOOL-01, OBS-MODEL-01, OBS-COST-01, MEM-SCOPE-01, CTX-QUERY-01, CTX-PLAN-01 and all native write gates. Admit only evidence-backed, explicitly authorized work packages with exclusive file ownership, dependencies and exit decisions. Record dated results in implementation.md; keep unavailable capabilities in future-capabilities.md. This proposal does not change current defaults (Context observe, Memory automatic writes off, Routing v2-shadow) and authorizes no context writes/pruning, Go service plane, daemon, ANN, Parquet, new database, production default or official-app change.
 
 ## Benchmark and verification
 
-Use seeded synthetic fixtures and authorized sanitized workloads. Context 10K/100K/1M/10M tokens; vectors 1K/10K/100K/1M; events 10K/100K/1M/10M/100M; replay 10K/100K/1M/100M scores. Run large cases only with explicit disk/time budgets. Compare optimized TS/SQLite against Rust end-to-end, cold/warm cache and concurrent load. Record P50/P95/P99, throughput, CPU time, peak RSS, event-loop delay, IPC/serialization, cache hit rate, mismatch, cancellation latency and fallback rate. Require deterministic parity or documented numerical tolerance, scope/authorization regressions, no unauthorized writes, malformed input handling and cleanup. Separate source, SDK and installed Desktop evidence. Run focused tests per package, broader integration at release boundaries, and existing plan checks for docs. No fabricated passes.
+Use seeded synthetic fixtures and authorized sanitized workloads. Context 10K/100K/1M/10M tokens; vectors 1K/10K/100K/1M; events 10K/100K/1M/10M/100M; replay 10K/100K/1M/100M scores. Run large cases only with explicit disk/time budgets. Compare optimized JS/SQLite against Rust end-to-end, cold/warm cache and concurrent load. Record P50/P95/P99, throughput, CPU time, peak RSS, event-loop delay, IPC/serialization, cache hit rate, mismatch, cancellation latency and fallback rate. Require deterministic parity or documented numerical tolerance, scope/authorization regressions, no unauthorized writes, malformed input handling and cleanup. Separate source, SDK and installed Desktop evidence. Run focused tests per package, broader integration at release boundaries, and existing plan checks for docs. No fabricated passes.
 
 ## Development controls
 
-Follow AGENTS.md, development skill and docs/development.md. Ordinary batch 80K cumulative token soft budget, reassess at 120K; large consolidation retains 200K/300K. Separate estimates from provider-reported usage. Reuse valid evidence, compact child reports, independent read-only review and authorized model selection. Never weaken mandatory verification for budget. No automatic commits, branches, snapshots or pushes without explicit authorization. Suggested model roles: DeepSeek V4 Pro for implementation/review, Flash for bounded fixtures/docs, subject to actual eligibility and independent review. No production code or routing configuration changes are implied by this proposal.
+Use the [development guide](../development.md#progressive-discovery-and-budget) for budgets, [delegation procedure](../development.md#delegate-and-review) for authorized model selection and independent review, and [verification matrix](../development.md#choose-the-checks) for integration boundaries. Preserve the [CMP-00 evidence](implementation.md#cmp-00-current-javascript-and-sqlite-profiling) and record each later decision with its workload, artifact identity, checks, skips and unresolved gates.

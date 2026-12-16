@@ -1,0 +1,83 @@
+{
+  "scale": "100k",
+  "records": 100000,
+  "dimension": 1024,
+  "seed": 1,
+  "query": "alpha",
+  "limit": 10,
+  "minScore": 0,
+  "config": {
+    "warmup": 5,
+    "iterations": 100
+  },
+  "budget": {
+    "diskBytes": 2147483648,
+    "timeMs": 480000
+  },
+  "peakSampledBytes": 478438472,
+  "elapsedMs": 51918.509541,
+  "environment": {
+    "node": "v26.5.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4",
+    "totalMemoryBytes": 25769803776,
+    "sqlite": "3.53.3",
+    "vec": "v0.1.9"
+  },
+  "sql": {
+    "cosineSql": "WITH scored AS MATERIALIZED (SELECT m.id AS memory_id, 1-vec_distance_cosine(embedding,?) AS score FROM dsh_memories m WHERE project_key IS NULL AND (archived_at IS NULL AND (expires_at IS NULL OR expires_at > ?)) AND NOT EXISTS (\n        SELECT 1 FROM dsh_memories x\n        WHERE x.project_key IS m.project_key AND x.lineage_id=coalesce(m.lineage_id, m.id)\n          AND x.id!=m.id AND x.archived_at IS NULL AND (x.expires_at IS NULL OR x.expires_at>?)\n        UNION ALL\n        SELECT 1 FROM dsh_memories root\n        WHERE m.lineage_id!=m.id AND root.id=m.lineage_id AND root.lineage_id IS NULL\n          AND root.project_key IS m.project_key AND root.archived_at IS NULL\n          AND (root.expires_at IS NULL OR root.expires_at>?)))\nSELECT CAST(m.id AS TEXT) AS id, CASE WHEN project_key IS NULL THEN 'global' ELSE 'project' END AS scope,\n  content, tags, created_at AS createdAt, updated_at AS updatedAt, source_type AS sourceType,\n  source_message_id AS sourceMessageId, CAST(supersedes_id AS TEXT) AS supersedesId,\n  kind, record_key AS recordKey, record_value AS recordValue, pinned, scored.score AS score FROM scored JOIN dsh_memories m ON m.id=scored.memory_id WHERE scored.score>=? ORDER BY scored.score DESC, scope DESC, m.id LIMIT ?",
+    "l2Sql": "WITH scored AS MATERIALIZED (SELECT m.id AS memory_id, vec_distance_l2(embedding,?) AS d FROM dsh_memories m WHERE project_key IS NULL AND (archived_at IS NULL AND (expires_at IS NULL OR expires_at > ?)) AND NOT EXISTS (\n        SELECT 1 FROM dsh_memories x\n        WHERE x.project_key IS m.project_key AND x.lineage_id=coalesce(m.lineage_id, m.id)\n          AND x.id!=m.id AND x.archived_at IS NULL AND (x.expires_at IS NULL OR x.expires_at>?)\n        UNION ALL\n        SELECT 1 FROM dsh_memories root\n        WHERE m.lineage_id!=m.id AND root.id=m.lineage_id AND root.lineage_id IS NULL\n          AND root.project_key IS m.project_key AND root.archived_at IS NULL\n          AND (root.expires_at IS NULL OR root.expires_at>?)))\nSELECT CAST(m.id AS TEXT) AS id, CASE WHEN project_key IS NULL THEN 'global' ELSE 'project' END AS scope,\n  content, tags, created_at AS createdAt, updated_at AS updatedAt, source_type AS sourceType,\n  source_message_id AS sourceMessageId, CAST(supersedes_id AS TEXT) AS supersedesId,\n  kind, record_key AS recordKey, record_value AS recordValue, pinned, 1 - scored.d*scored.d/2 AS score FROM scored JOIN dsh_memories m ON m.id=scored.memory_id WHERE (1 - scored.d*scored.d/2) >= ? ORDER BY score DESC, scope DESC, m.id LIMIT ?",
+    "sha256": "f04b08fe24a89eb7543203388805e2604fbc8dabe5a6474925114e427e40116c"
+  },
+  "parity": {
+    "idsIdentical": true,
+    "maxScoreDiff": 6.965818091231313e-7,
+    "returned": 10,
+    "ids": [
+      "1",
+      "76734",
+      "69543",
+      "49725",
+      "9549",
+      "60299",
+      "25867",
+      "28990",
+      "74980",
+      "18043"
+    ]
+  },
+  "cosine": {
+    "wall": {
+      "samples": 100,
+      "minMs": 194.032791,
+      "maxMs": 317.56875,
+      "totalMs": 20609.454414,
+      "meanMs": 206.09454414,
+      "p50Ms": 200.841125,
+      "p95Ms": 228.71125,
+      "p99Ms": 262.973042,
+      "throughputPerSecond": 4.852142031089868
+    },
+    "eventLoopP99Ms": 264.241151
+  },
+  "l2": {
+    "wall": {
+      "samples": 100,
+      "minMs": 136.343542,
+      "maxMs": 156.896166,
+      "totalMs": 14064.646247,
+      "meanMs": 140.64646247000002,
+      "p50Ms": 139.297459,
+      "p95Ms": 150.54025,
+      "p99Ms": 156.6925,
+      "throughputPerSecond": 7.110025964665131
+    },
+    "eventLoopP99Ms": 158.072831
+  },
+  "reduction": {
+    "p50Ms": 61.543666,
+    "p95Ms": 78.17100000000002,
+    "p99Ms": 106.28054200000003
+  }
+}

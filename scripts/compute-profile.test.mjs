@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import {
   SCHEMA_VERSION, WORKLOAD_IDS, MAX_ITERATIONS, MAX_WARMUP, MAX_SEED,
   parseArgs, percentile, wallStats, stableStringify, digestValue,
-  runProfile, DATASET_SHAPES,
+  runProfile, DATASET_SHAPES, compareMemory, repeatWrites, pairedChanges,
 } from './compute-profile.mjs'
 
 // ---------------------------------------------------------------------------
@@ -223,4 +223,57 @@ test('baseline run scales all datasets, hits real caps, and cleans up', async ()
   // Cleanup: temporary directory removed; report carries no temp absolute path.
   assert.equal(existsSync(tmpDir), false)
   assert.ok(!JSON.stringify(report).includes(tmpDir), 'report must not include temp absolute path')
+})
+
+test('CMP-00A is opt-in and rejects overrides of its paired protocol', async () => {
+  assert.equal(parseArgs([]).opts.compareMemory, undefined)
+  assert.equal(parseArgs(['--compare-memory']).opts.compareMemory, true)
+  for (const [key, value] of [['seed', '1'], ['iterations', '2'], ['warmup', '0'], ['workloads', 'memory']]) {
+    assert.match(parseArgs(['--' + key, value, '--compare-memory']).error, /fixed presets/)
+  }
+  await assert.rejects(compareMemory('other'), /Invalid comparison/)
+})
+
+test('CMP-00A takes the median of paired changes and flags direction changes', () => {
+  const variant = p95Ms => ({ groups: { hybrid: { wall: { p95Ms } } } })
+  const pairs = [[100, 50], [10, 11], [40, 10]].map(([a, b]) => ({ original: variant(a), candidate: variant(b) }))
+  assert.deepEqual(pairedChanges(pairs).hybrid, { reductionMs: 30, reductionPercent: 50, consistentDirection: false })
+})
+
+test('CMP-00A checks both real WAL query plans, exact rows, replay and edge cases', async () => {
+  const report = await compareMemory('smoke')
+  const [{ original, candidate }] = report.pairs
+  assert.deepEqual(candidate.digests, original.digests)
+  assert.equal(Object.keys(original.digests).length, 4)
+  for (const variant of [original, candidate]) {
+    assert.equal(variant.environment.journal, 'wal')
+    assert.deepEqual(Object.keys(variant.groups), ['keyword', 'semantic', 'hybrid', 'strict', 'save', 'update'])
+    for (const group of Object.values(variant.groups)) assert.equal(group.wall.samples, 2)
+    const branches = variant.diagnostics.hybrid.branches
+    assert.deepEqual(branches.map(b => b.channel), ['vector', 'fts'])
+    for (const branch of branches) {
+      assert.ok(branch.rows > 0)
+      // Both schemas can now resolve conflicts through the original index.
+      // The optional expression index may still serve the outer scan.
+      assert.ok(branch.plan.some(line => /SEARCH x .*memories_lineage .*project_key=\? AND lineage_id=\?/.test(line)))
+      assert.ok(branch.plan.some(line => /SEARCH root USING INTEGER PRIMARY KEY/.test(line)))
+      if (variant === original) assert.ok(branch.plan.every(line => !line.includes('cmp_active_lineage')))
+    }
+  }
+  assert.equal(original.disk.buildWalBytes, 0)
+  assert.ok(candidate.disk.buildWalBytes > 0)
+  assert.equal(report.hybridJsReplay.candidate.samples, 30)
+  assert.equal(report.parity[0].comparisons, 44)
+  assert.deepEqual(report.parity[0].historicalIds, ['27'])
+  // Row 4 wins on keyword rank but falls below the best semantic score minus 0.03.
+  assert.deepEqual(report.parity[0].ordinaryIds, ['2', '4', '1', '3', '5', '7', '6'])
+  assert.deepEqual(report.parity[0].thresholdIds, ['2', '1', '3', '4', '5', '7'])
+  assert.ok(!JSON.stringify(report).includes('cmp-00a-'))
+})
+
+test('CMP-00A write recheck uses fresh clones and does not repeat read timings', async () => {
+  const { pairs, changes } = await repeatWrites('smoke')
+  assert.deepEqual(Object.keys(changes), ['save', 'update'])
+  assert.equal(pairs[0].original.reopenHybridMs, null)
+  assert.equal(pairs[0].candidate.groups.update.wall.samples, 2)
 })
