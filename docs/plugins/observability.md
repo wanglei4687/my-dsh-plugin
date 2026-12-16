@@ -19,7 +19,7 @@ In **Overview**, compare failed model attempts with recovered and affected steps
 
 A step recovers when a later assistant sequence completes after its last failure in the same session version, turn and step. A repeated notification adds no attempt. Recovery alone says nothing about final task acceptance.
 
-Clear the model filter to see tool errors divided by ended calls. Missing ends are separate and may arrive later. The card uses the last span timestamp for the window. The [incident sample](tool-call-reliability.md#evidence-and-counting-rules) used the first timestamp. Align the windows before comparing rates. See the [classifier](../../dsh-observability/reliability.js) for the current reason labels.
+Clear the model filter to see tool errors divided by ended calls. Missing ends are separate and may arrive later. The card uses the last span timestamp for the window, as did the [8–15 December follow-up](tool-call-reliability.md#weekly-follow-up). The [13 December incident sample](tool-call-reliability.md#evidence-and-counting-rules) used the first timestamp. Align the timestamp rule, session versions, and attempt population before comparing rates. See the [classifier](../../dsh-observability/reliability.js) for the current reason labels.
 
 ### Repeated tool errors
 

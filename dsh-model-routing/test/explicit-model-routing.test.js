@@ -93,6 +93,26 @@ async function fixture(t, config = {}) {
   }
 }
 
+// Stub the OpenRouter decisions endpoint and the credential lookup so the test can
+// count remote classification dispatches (Jev model-decision and V2 task-classification)
+// without a live key or network. Returns the array of captured decisions dispatches.
+function stubOpenRouter(t, body = { answers: {} }) {
+  const originalFetch = globalThis.fetch
+  const originalKey = process.env.OPENROUTER_API_KEY
+  const dispatches = []
+  process.env.OPENROUTER_API_KEY = 'test-key'
+  globalThis.fetch = async (url, init) => {
+    dispatches.push({ url: String(url), body: init?.body ?? null })
+    return Response.json(body)
+  }
+  t.after(() => {
+    globalThis.fetch = originalFetch
+    if (originalKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = originalKey
+  })
+  return dispatches
+}
+
 // ---------------------------------------------------------------------------
 // Policy exports, alias validation and resolution
 // ---------------------------------------------------------------------------
@@ -1182,4 +1202,98 @@ test('replay reproduces a preferredModel decision and keeps older replay records
   assert.equal(olderRows.length, 1)
   assert.equal(olderRows[0].changed, false)
   assert.deepEqual(olderRows[0].replayed, { provider: 'p', model: 'a' })
+})
+
+test('strict+Jev issues zero discarded auxiliary model calls in V1, v2-shadow and v2-active', async t => {
+  const dispatches = stubOpenRouter(t)
+  for (const engineVersion of ['v1', 'v2-shadow', 'v2-active']) {
+    const f = await fixture(t, {
+      engineVersion, routes: [pro, flash], jev: true,
+      ...(engineVersion === 'v2-active' ? { v2: { activeTasks: ['plan'] } } : {}),
+    })
+    const before = dispatches.length
+    const out = await f.execute({ strictModel: flashPair })
+    assert.equal(dispatches.length, before, engineVersion + ' strict must not dispatch Jev')
+    assert.deepEqual(out.route, flashPair, engineVersion)
+    const modelDecision = (await f.records()).filter(r => r.kind === 'auxiliary' && r.purpose === 'model-decision')
+    assert.equal(modelDecision.length, 0, engineVersion + ' strict must not record a discarded Jev dispatch')
+  }
+  const control = await fixture(t, { engineVersion: 'v1', routes: [pro, flash], jev: true })
+  const before = dispatches.length
+  assert.ok((await control.execute()).route, 'unqualified control still routes')
+  assert.ok(dispatches.length > before, 'unqualified Jev control must still dispatch')
+  assert.ok((await control.records()).some(r => r.kind === 'auxiliary' && r.purpose === 'model-decision'))
+})
+
+test('strict+semantic issues no remote refinement in V1 and v2-shadow, keeping local classification and replay evidence', async t => {
+  const dispatches = stubOpenRouter(t)
+  const { DatabaseSync } = await import('node:sqlite')
+  for (const engineVersion of ['v1', 'v2-shadow']) {
+    const f = await fixture(t, { engineVersion, routes: [pro, flash], v2: { semantic: true } })
+    const before = dispatches.length
+    const out = await f.execute({ task: 'unknown', summary: 'Miscellaneous ambiguous request', strictModel: flashPair })
+    assert.equal(dispatches.length, before, engineVersion + ' strict must not dispatch semantic classification')
+    assert.deepEqual(out.route, flashPair, engineVersion)
+    const classification = (await f.records()).filter(r => r.kind === 'auxiliary' && r.purpose === 'task-classification')
+    assert.equal(classification.length, 0, engineVersion)
+    if (engineVersion !== 'v1') {
+      const rec = (await f.records()).find(r => r.id === out.decisionEventId)
+      assert.ok(rec.v2, engineVersion + ' comparison preserved')
+      assert.equal(rec.v2.profile.task, 'unknown', engineVersion + ' local classification preserved')
+      const db = new DatabaseSync(f.databasePath, { readOnly: true })
+      try {
+        const stored = JSON.parse(db.prepare('SELECT payload FROM routing_events WHERE event_id = ?')
+          .get(out.decisionEventId).payload)
+        assert.ok(stored.replay, engineVersion + ' replay preserved')
+        assert.equal(stored.replay.profile.task, 'unknown', engineVersion + ' replay keeps local classification')
+      } finally {
+        db.close()
+      }
+    }
+  }
+})
+
+test('v2-active strict retains the ambiguous semantic refinement and returns the same mid-tier route', async t => {
+  const mid = { provider: 'deepseek-official', model: 'deepseek-mid', tier: 'mid', tools: true, images: false, local: false,
+    contextWindow: 128000,
+    capabilities: { coding: 80, tools: 80, debugging: 80, reasoning: 80, planning: 80, context: 80, instructions: 80 } }
+  const midPair = { provider: mid.provider, model: mid.model }
+  const dispatches = stubOpenRouter(t, { answers: {
+    task: { type: 'choice', choice: 'edit', confidence: 0.9 },
+    complexity: { type: 'choice', choice: 'low', confidence: 0.9 },
+  } })
+  const { DatabaseSync } = await import('node:sqlite')
+  const f = await fixture(t, { engineVersion: 'v2-active', routes: [mid, pro], v2: { semantic: true } })
+  const before = dispatches.length
+  const out = await f.execute({ task: 'unknown', summary: 'Miscellaneous ambiguous request', strictModel: midPair })
+  assert.equal(dispatches.length, before + 1, 'ambiguous active strict must still dispatch semantic classification')
+  assert.deepEqual(out.route, midPair, 'refined edit/low reclassifies the mid-tier strict target as eligible')
+  assert.equal(out.reason, 'v2-ranked')
+  assert.equal(out.task, 'edit')
+  const classification = (await f.records()).filter(r => r.kind === 'auxiliary' && r.purpose === 'task-classification')
+  assert.equal(classification.length, 1, 'exactly one task-classification auxiliary record')
+  assert.equal(classification[0].dispatched.model, 'typesafe/jev-1.14')
+  assert.equal(classification[0].outcome, 'classified')
+  const rec = (await f.records()).find(r => r.id === out.decisionEventId)
+  assert.equal(rec.v2.profile.task, 'edit', 'refined profile persisted')
+  assert.equal(rec.v2.profile.complexity, 'low', 'refined complexity persisted')
+  const db = new DatabaseSync(f.databasePath, { readOnly: true })
+  try {
+    const stored = JSON.parse(db.prepare('SELECT payload FROM routing_events WHERE event_id = ?')
+      .get(out.decisionEventId).payload)
+    assert.ok(stored.replay, 'replay preserved')
+    assert.equal(stored.replay.profile.task, 'edit', 'replay keeps the refined classification')
+    assert.equal(stored.replay.profile.complexity, 'low')
+  } finally {
+    db.close()
+  }
+})
+
+test('unqualified semantic classification still dispatches and routes', async t => {
+  const dispatches = stubOpenRouter(t)
+  const control = await fixture(t, { engineVersion: 'v2-active', routes: [pro, flash], v2: { semantic: true } })
+  const before = dispatches.length
+  assert.ok((await control.execute({ task: 'unknown', summary: 'Miscellaneous ambiguous request' })).route, 'semantic control routes')
+  assert.ok(dispatches.length > before, 'unqualified semantic control must still dispatch')
+  assert.ok((await control.records()).some(r => r.kind === 'auxiliary' && r.purpose === 'task-classification'))
 })

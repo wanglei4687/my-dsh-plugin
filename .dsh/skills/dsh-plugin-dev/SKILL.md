@@ -19,7 +19,7 @@ Use the owner's request to choose the task type. Record the objective, allowed f
 | Verification | Run the relevant existing checks and record their scope and outcome. |
 | Research | Run explicitly authorized experiments with disposable fixtures and a concrete decision to make. |
 
-Follow [AGENTS.md](../../../AGENTS.md) and narrower file-scoped instructions. Check status, relevant staged and unstaged changes, and affected untracked files. Start with manifests, public interfaces, registrations, and targeted source ranges. Read complete files when necessary to establish behavior.
+Follow [AGENTS.md](../../../AGENTS.md) and narrower file-scoped instructions. Check status, relevant staged and unstaged changes, and affected untracked files. Apply the [discovery and budget procedure](../../../docs/development.md#progressive-discovery-and-budget) to development batches. Start with manifests, public interfaces, registrations, and targeted source ranges. Read complete files when necessary to establish behavior.
 
 For the next development round, use the [roadmap](../../../docs/roadmap.md) and its selection order. Check the [implementation register](../../../docs/plugins/implementation.md), current source/tests, dependencies, and supported host contracts before selecting an open item. A roadmap reference gives no additional implementation authority. Keep deferred work in the [future-capability register](../../../docs/plugins/future-capabilities.md) and revisit a blocker when relevant source, runtime, or evidence changes.
 
@@ -47,6 +47,6 @@ Use a small, self-contained handoff. Assign one owner per file. Require a separa
 
 ## Verify and close
 
-Run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs <scope>` from the repository root. Use `docs` or `plan` for documentation, the affected suite first for implementation, both sides plus `all` for cross-plugin changes, `ui` for shared client work, and `sdk` for tool schema, registration, or endpoint changes. Use `release` for release acceptance. Check the [verification guide](../../../docs/development.md#choose-the-checks) for prerequisites and helper self-tests. Preserve validation and access controls when a check fails.
+Run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs <scope>` from the repository root. Use `docs` or `plan` for documentation, the affected suite for each implementation work package, both sides plus `all` at cross-plugin integration, `ui` for shared client work, and `sdk` for tool schema, registration, or endpoint changes. Use `release` for release acceptance. Check the [verification guide](../../../docs/development.md#choose-the-checks) for prerequisites and helper self-tests. Preserve validation and access controls when a check fails.
 
 Report actual commands, passes, skips, baseline failures, and pending checks. Keep source, isolated package, installed SDK, live Desktop, and provider execution evidence distinct. Update the affected guide or evidence register when the deliverable changes its content. Change the roadmap only when the next action changes. For a handoff, keep a compact record of work ID, changed files, test results, blocker, and next action.

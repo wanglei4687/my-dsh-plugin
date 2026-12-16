@@ -363,6 +363,10 @@ async function strategyRoute(pool, args, binding, useJev, getKey, signal, send, 
 
 export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch, record) {
   signal?.throwIfAborted()
+  // A resolved strict target is exact-or-null: the caller's enforceStrict boundary
+  // discards any tier/Jev result, so a Jev dispatch here could never affect the final
+  // decision. Skip it up front instead of issuing a discarded auxiliary model call.
+  const jev = useJev && !args.strictModel
   // A resolved caller preference selects its eligible endpoint before any
   // configured task binding or tier/Jev decision. It is a preference, never a
   // hard binding: when the target is absent from the eligible pool, ordinary
@@ -375,9 +379,9 @@ export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch
         configuredStrategy: null, configuredFallback: 'eligible', actualStrategy: 'priority', fallbackUsed: false } }
   }
   const binding = parseTaskBinding(args.taskModel?.[args.task])
-  if (binding?.kind === 'strategy') return strategyRoute(pool, args, binding, useJev, getKey, signal, send, record)
+  if (binding?.kind === 'strategy') return strategyRoute(pool, args, binding, jev, getKey, signal, send, record)
   const pinned = binding?.kind === 'pin'
     ? pool.find(r => r.provider === binding.provider && r.model === binding.model) : undefined
   if (pinned) return { reason: 'task-rule', route: pinned }
-  return tierRule(pool, args, useJev, getKey, signal, send, record)
+  return tierRule(pool, args, jev, getKey, signal, send, record)
 }

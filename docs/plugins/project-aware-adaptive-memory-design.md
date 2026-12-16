@@ -15,7 +15,7 @@ This proposal is not an implementation plan. Current behavior belongs to the [Me
 
 ## Accepted bounded work
 
-`MEM-DISCOVERY-01` adds a read-only checkpoint list action so a fresh lead does not need to remember a workflow slug. `MEM-SCOPE-01` preserves global pins without cwd and makes scope resolution explicit. Both reuse existing storage and tools.
+[`MEM-DISCOVERY-01`](implementation.md#strict-auxiliary-call-suppression-and-checkpoint-discovery) delivered read-only checkpoint listing for a fresh lead. The [roadmap](../roadmap.md#next-development-batch) tracks `MEM-SCOPE-01` for cwd-less global pins and explicit scope resolution. Both use the existing storage and tools.
 
 ## Withdrawn proposals
 

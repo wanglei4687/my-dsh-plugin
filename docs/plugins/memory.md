@@ -358,4 +358,4 @@ Run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs memory` from the reposit
 
 ## Workflow governance
 
-The lead can use `workflow_checkpoint` to manage versioned project progress independently of embeddings. See [Workflow governance](workflow-governance.md) for usage, limits and recovery.
+The lead can use `workflow_checkpoint` to list current-project workflows without a slug and read a checkpoint before resuming work. Checkpoint operations are independent of embeddings. See the [resume procedure](workflow-governance.md#resume-a-task) for inputs, limits, and revalidation.

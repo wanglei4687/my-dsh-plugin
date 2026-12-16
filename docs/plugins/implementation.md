@@ -12,12 +12,12 @@ The RC2 agent loop ignores the deprecated startup setting `agent-loop.agents`. T
 
 The [roadmap](../roadmap.md) is the only work queue. This register records evidence, not new tasks. The [architecture ledger](architecture.md#capability-evidence-ledger) records the 15 December native/source review and the [future-capability register](future-capabilities.md) holds custom N3–N5b writes outside the active backlog.
 
-| Area | Latest established evidence before this consolidation | Remaining supported acceptance or implementation |
+| Area | Latest recorded delivery evidence | Remaining supported acceptance or implementation |
 | --- | --- | --- |
 | Context | N0 stock characterization; N1/N2 source tests; N5a read-only reporting. The latest N5a entry reports Context 64 and UI 119 passing. N1 is library-only, not a registered tool. | ACC-CORE-01 Desktop acceptance, CTX-QUERY-01 native read migration, and CTX-PLAN-01 planner consolidation. No custom writer is active. |
-| Memory | Pins, hybrid retrieval, approvals, checkpoints, and the owner checkpoint read contract. The continuity entry reports Memory 79, integrated 561, isolated 79, and installed SDK success. | ACC-CORE-01, MEM-DISCOVERY-01, and MEM-SCOPE-01. Automatic writes remain opt-in. |
-| Model Routing | Strict/alias/preferred selection and execution evidence. The preference entry reports Routing 228 and UI 120 passing, with one recorded actual Flash execution. | ROUTE-STRICT-01 removes discarded selector calls. Representative live policy quality remains unmeasured; do not change weights. |
-| Observability | Native-event capture, reliability, traces, and workflow advice have source and installed SDK evidence in dated entries. | OBS-COST-01 and matched-window/Desktop acceptance. The historical three-versus-eleven discrepancy is unresolved, not proof of dropped events. |
+| Memory | Pins, hybrid retrieval, approvals, checkpoints, and the owner checkpoint read contract. [Checkpoint discovery](#strict-auxiliary-call-suppression-and-checkpoint-discovery) records 83 source tests and installed SDK success. | ACC-CORE-01 and MEM-SCOPE-01. Automatic writes remain opt-in. |
+| Model Routing | Strict/alias/preferred selection and execution evidence. [Strict Jev suppression](#strict-auxiliary-call-suppression-and-checkpoint-discovery) records 234 source tests and installed SDK success, with Pro implementation and review executions. | ACC-CORE-01 for actual Desktop child execution. Representative live policy quality remains unmeasured; keep current weights. |
+| Observability | Native-event capture, reliability, traces, and workflow advice have source and installed SDK evidence. The [weekly sample](tool-call-reliability.md#weekly-follow-up) records observed failures and recovery counts. | ACC-CORE-01 matched-window/Desktop acceptance, OBS-TOOL-01, OBS-MODEL-01, OBS-PREVENT-01, and OBS-COST-01. The historical difference of three Trace failures and eleven session attempts remains unresolved. |
 | Airtable | Fresh 15 December synthetic suite: 35/35 passing during the architecture review. | ACC-CONN-01 configured namespace/removal and live compatibility acceptance. No feature work. |
 | Model Provider | Fresh 15 December synthetic suite: 19/19 passing during the architecture review. | ACC-CONN-01 credential, anonymous-catalog, redaction, and synthetic authenticated acceptance. No feature work. |
 | Shared UI | Supported metric, drawer, Routing filter, and mismatch behavior has source evidence; the dated UI entry reports integrated 560 passing. | Real Desktop keyboard, IME, zoom, locale, width, denial, and request-volume acceptance remains separate. |
@@ -143,6 +143,8 @@ The [four-plugin review](review-plan.md) reproduced **2 P0 and 5 P1 findings** a
 | [Routing](review-plan.md#model-routing) | R1 rework exclusion across revisions | Compare same and changed revisions with escalation enabled. |
 
 ## Next acceptance runs
+
+These procedures belong to the earlier integration record. Use the [current roadmap](../roadmap.md#next-development-batch) for the scope, order, and exit criteria of ACC-CORE-01 and ACC-CONN-01.
 
 | Order | Procedure | Pass condition |
 | --- | --- | --- |
@@ -455,3 +457,30 @@ Requested, selected, and actual endpoints matched for every row. Actual identity
 The six Phase A delegations had a combined **58,000-token estimate** and the independent review had a **12,000-token estimate**. Phase B used no child delegation. Routing `total_tokens` had zero covered assistant messages for all seven work items, so provider-reported token usage is unknown; these budgets are not actual-usage claims. Discovery stopped when the architectural decisions had sufficient evidence, and no lower-priority review tasks were added.
 
 Unrelated concurrent changes in `dsh-model-routing/cordis.patch.yml`, `dsh-model-routing/test/shipped-config.test.js`, and the Routing default-table section of `docs/plugins/model-routing.md` were preserved. They were not produced or verified by this consolidation.
+
+## Strict auxiliary-call suppression and checkpoint discovery
+
+**15 December 2026 · base `dd3ec44` with the existing instruction changes, concurrent roadmap/reliability-documentation updates, and this delivery · shell Node v26.5.0 · installed DSH 0.3.0-rc.2.** Two independent work packages landed with disjoint file ownership.
+
+- **ROUTE-STRICT-01** removes the discarded Jev call for a resolved strict target: `pickRoute` derives `jev = useJev && !args.strictModel` so V1 and `v2-shadow` never dispatch a Jev decision that `enforceStrict` would discard. Active V2 already never issues Jev. The first implementation also skipped active semantic refinement, but independent review found that unsafe: an accepted refinement changes `profile.task`/`complexity`, which gates the strict target's tier and quality. The correction restores active refinement, so the decision-affecting call is retained while V1 and shadow still issue no remote semantic refinement. Local classification, eligibility, V2 comparison, and replay evidence are preserved.
+- **MEM-DISCOVERY-01** adds a bounded `action: "list"` to `workflow_checkpoint`: lead-only and current-project, at most 20 deterministic rows (update time descending, then workflow name), each exposing only `workflow`, `revision`, `counts`, `next`, `updatedAt`, and `revalidate: true`. The input schema is object-rooted with `workflow` optional in the schema (enforced at runtime for read/save/delete), because a root `oneOf` without `type: "object"` is rejected by the provider's tool-call contract. The first delivery used that root `oneOf` and Kimi returned `tools.function.parameters.type is required and must be "object"`; restoring the object root with an optional `workflow` resolved the rejection without weakening the runtime checks. List requires no slug, respects `autoRecall` for automatic calls, returns before creating the checkpoint table, and never enables writes or embeddings. Deleted and foreign rows are omitted and child sessions are denied.
+
+| Verification layer | Actual result |
+| --- | --- |
+| Routing source | `verify routing`: 234 passed, zero failures/skips. The focused pre-fix reproductions failed for the discarded Jev call and for the unsafe active semantic skip; the mid-tier reclassification regression fails against the old guard and passes the correction. |
+| Memory source | `verify memory`: 83 passed, zero failures/skips. New list regressions cover bound/ordering, sanitized rows, no-table empty list, child denial, automatic recall, deleted/foreign omission, and the object-rooted schema with optional workflow. |
+| Installed RC2 SDK | `verify sdk` passed profile compatibility, 22 output schemas, 14 routes, owner/guest probes, and synthetic save/search/update. A separate RC2 probe registered the checkpoint tool through `NativeToolRegistry` and confirmed the parameters root is `type: "object"` so the provider tool-call contract accepts it. |
+| Documentation | `verify plan` passed (31 documents; links/anchors/examples/commands/acceptance IDs resolved). |
+| Independent review | Initial combined Pro review returned CHANGES REQUIRED with one P1 (active semantic skip changed strict eligibility) and two P2 (test gap hiding it; unresolved strict still discards Jev). MEM-DISCOVERY-01 was accepted on the first pass. After the correction and a reclassification regression, the focused re-review returned ACCEPT with no P0/P1. |
+
+Delegation evidence: requested, selected, and executed endpoints matched for every row; actual identity comes from `delegation-executed` assistant-message sources read through a read-only Routing-store query.
+
+| Work ID | Endpoint | Recommendation | Terminal outcome |
+| --- | --- | --- | --- |
+| `route-strict-01` (implementation) | `deepseek-official/deepseek-v4-pro` | `e2fd2485-4206-467b-b7f8-c564e0732ee9` | Completed |
+| `route-strict-01` (P1 correction) | `deepseek-official/deepseek-v4-pro` | `b4c0e60b-87a4-496a-92e6-044226854e66` | Completed |
+| `mem-discovery-01` | `deepseek-official/deepseek-flash` | `9cf2814a-1fe3-440c-906b-2122f58eada7` | Completed |
+| `route-mem-review-01` (initial) | `deepseek-official/deepseek-v4-pro` | `df4fd4bb-396c-4e2a-a0b7-95b9da79a085` | Completed |
+| `route-mem-review-01` (re-review, reused child) | `deepseek-official/deepseek-v4-pro` | `b86f1aa8-dad3-4d76-85ff-42f9280dc07a` | Completed via `df4fd4bb…` child |
+
+Combined selection estimate was 88,000 tokens (24,000 + 16,000 + 20,000 + 16,000 + 12,000). Provider-reported per-child `shadow` sums distinguish input, output, and cache-read tokens; reasoning is not reported separately. The re-review reused the existing review child, so its calls are recorded under the original `df4fd4bb…` recommendation and `b86f1aa8…` has no own call rows. No live Desktop acceptance, isolated-package matrix, or release scope was run. ACC-CORE-01 and ACC-CONN-01 remain the live acceptance items; the unresolved-strict Jev call remains an out-of-scope P2.

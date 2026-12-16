@@ -245,6 +245,20 @@ test('Jev dispatch is recorded as one auxiliary attempt, and skipped dispatches 
   assert.equal(rows.length, before) // no dispatch, no auxiliary record
 })
 
+test('pickRoute skips the Jev dispatch when a strict target is resolved so it is never discarded', async () => {
+  const other = { ...strong, model: 'c' }
+  const strict = { provider: strong.provider, model: strong.model }
+  const rows = []
+  let sends = 0, keys = 0
+  const result = await pickRoute([strong, other], { ...args, strictModel: strict }, true,
+    async () => { keys++; return 'key' }, undefined,
+    async () => { sends++; throw Error('must not send') }, async fields => rows.push(fields))
+  assert.equal(keys, 0)
+  assert.equal(sends, 0)
+  assert.deepEqual(result, { reason: 'tier-rule', route: strong })
+  assert.deepEqual(rows, [])
+})
+
 test('taskModel pin resolves a task to its model regardless of tier', async () => {
   const other = { ...strong, model: 'c', tier: 'cheap' }
   const decide = () => pickRoute([strong, other], { ...args, task: 'plan', taskModel: { plan: 'cloud/c' } },

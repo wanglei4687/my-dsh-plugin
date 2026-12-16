@@ -2,7 +2,7 @@
 
 Use [dsh-plugin-dev](.dsh/skills/dsh-plugin-dev/SKILL.md) for project planning, development, review, debugging, documentation, and verification. Open the file directly if the host does not list it. Follow narrower instructions for affected paths.
 
-- Check Git status, relevant staged and unstaged changes, and affected untracked files. Preserve unrelated work. Treat the local Harness checkout as a read-only reference.
+- Check Git status, relevant staged and unstaged changes, and affected untracked files. Preserve unrelated work. Create Git commits, snapshots, or branches, or push changes only with explicit authorization. Treat the local Harness checkout as a read-only reference.
 - Keep work within the user's scope. The [roadmap](docs/roadmap.md) owns active work and the [implementation register](docs/plugins/implementation.md) owns delivery evidence.
 - Keep Context read-only by default, Memory automatic writes opt-in, Routing authorization and locality intact, and Observability optional and owner-scoped. Use disposable fixtures. Keep live profiles, private provider data, Desktop processes, and publishing outside test side effects.
 - Follow the [routing procedure](docs/development.md#delegate-and-review) for every authorized child. A missing selector, null or mismatched route, or host rejection blocks dispatch.

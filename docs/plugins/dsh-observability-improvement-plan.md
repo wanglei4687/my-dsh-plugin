@@ -14,7 +14,7 @@ This proposal and its synthetic HTML companion are not authoritative. Current be
 
 ## Accepted bounded work
 
-`OBS-COST-01` resolves routing `decisionCost` coverage and possible model-span overlap in workflow totals. `ACC-CORE-01` includes matched-window and live Desktop acceptance. These are the only adopted Observability work items.
+From this proposal, `OBS-COST-01` covers routing `decisionCost` and model-span overlap in workflow totals, and `ACC-CORE-01` covers matched-window and live Desktop acceptance. For the work added after the weekly reliability review, see the [current roadmap](../roadmap.md#next-development-batch) and [weekly sample](tool-call-reliability.md#weekly-follow-up).
 
 ## Withdrawn proposals
 

@@ -28,13 +28,22 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | Use Airtable or provider account/catalog tools | [Airtable](../dsh-airtable/README.md) and [Model Provider](../dsh-model-provider/README.md) |
 | Develop, test, diagnose, or prepare a release | [Development and verification](development.md) |
 
-## Design and evidence references
+## Design and acceptance references
 
-- [Native Compression Engine](plugins/native-compression-engine.md) owns the E01–E18 future acceptance matrix. It does not schedule a writer.
-- [Long-session Context design](plugins/context-capability-plan.md) and [Context redesign](plugins/context-redesign.md) record the current read-only design and its safety rationale.
-- [Four-plugin review](plugins/review-plan.md), [tool-call reliability](plugins/tool-call-reliability.md), and [RC1 pointer](plugins/rc1-implementation.md) preserve historical findings and verification logs.
-- [Progress reconciliation](plugins/progress-alignment.md) maps superseded proposal IDs to the canonical documents without creating another backlog.
-- The architecture consolidation, adaptive Memory, Observability improvement, unified UI, and native roadmap/delegation documents are retained as short historical records. Their accepted decisions have been merged into the authoritative documents above.
+| Topic | Start here |
+| --- | --- |
+| Context measurement, preview, and recovery | [Context redesign](plugins/context-redesign.md) for runtime behavior and safety, [long-session Context design](plugins/context-capability-plan.md) for the agent contract and benchmark criteria |
+| Native compression | [Read-only deliveries](plugins/context-read-only-deliveries.md) for stock characterization, [native acceptance matrix](plugins/native-compression-engine.md#acceptance-matrix) for E01–E18, and [future capabilities](plugins/future-capabilities.md#blocked-custom-write-capabilities) for writer prerequisites |
+| Tool and model failures | [Weekly reliability follow-up](plugins/tool-call-reliability.md#weekly-follow-up) for the 8–15 December sample and design constraints, and the [roadmap](roadmap.md#next-development-batch) for its work packages |
+| Desktop checks | [Desktop and UI acceptance procedure](development.md#desktop-and-ui-acceptance) and [implementation baseline](plugins/implementation.md#current-baseline) |
+
+## Historical references
+
+- [Progress reconciliation](plugins/progress-alignment.md) maps superseded proposal IDs to source deliveries or current work.
+- [Four-plugin review](plugins/review-plan.md), [13 December incident sample](plugins/tool-call-reliability.md#evidence-and-counting-rules), and [RC1 pointer](plugins/rc1-implementation.md) retain earlier findings and verification logs.
+- Design records preserve the earlier [architecture proposals](plugins/architecture-consolidation-review-and-improvement-plan.md), [adaptive Memory proposal](plugins/project-aware-adaptive-memory-design.md), and [Observability proposal](plugins/dsh-observability-improvement-plan.md).
+- Native compression planning history remains in the [roadmap revision](plugins/native-compression-roadmap-update.md) and [delegation appendix](plugins/native-compression-model-delegation-plan.md).
+- The [unified UI proposal](plugins/dsh-core-plugins-ui-design.md), [core UI prototype](plugins/dsh-core-plugins-ui-prototype.html), and [Observability prototype](plugins/dsh-observability-ui-prototype.html) preserve earlier design explorations.
 
 ## Evidence vocabulary
 

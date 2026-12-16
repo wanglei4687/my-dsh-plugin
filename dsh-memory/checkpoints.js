@@ -21,9 +21,13 @@ function handoff(row) {
 export function checkpointTool(getDb, resolveProject, config) {
   return {
     name:'workflow_checkpoint',
-    description:'Lead only. Read, save or delete project progress by stable workflow slug. Use task IDs and test labels only. Read the revision before writing. Revalidate evidence before resuming. Never include sensitive identifiers.',
-    parameters:{ type:'object',additionalProperties:false,required:['action','workflow','trigger'],
-      properties:{ action:{type:'string',enum:['read','save','delete']},workflow:label,
+    description:'Lead only. List up to 20 recent project checkpoints, or read, save or delete project progress by stable workflow slug. Use task IDs and test labels only. Read the revision before writing. Revalidate evidence before resuming. Never include sensitive identifiers.',
+    // Object-rooted so the provider's tool-call schema accepts it; a root `oneOf`
+    // without `type: "object"` is rejected by Kimi. `workflow` stays optional in
+    // the schema and is enforced by `execute` for read/save/delete.
+    parameters:{ type:'object',additionalProperties:false,required:['action','trigger'],
+      properties:{ action:{type:'string',enum:['list','read','save','delete']},
+        workflow:{ ...label, description:'Stable workflow slug. Required for read, save and delete; omit for list.' },
         revision:{type:'integer',minimum:0}, trigger:{type:'string',enum:['explicit','automatic']},
         ...Object.fromEntries(fields.map(k=>[k,{type:'array',items:label,maxItems:64,uniqueItems:true}])) } },
     output:{ schema:{type:'object'},render:(_,value)=>[{type:'text',text:JSON.stringify(value)}] },
@@ -33,16 +37,35 @@ export function checkpointTool(getDb, resolveProject, config) {
       if (!config.enabled || !isLead(session))
         throw Error('A lead session with project identity is required')
       const { action,workflow,revision,trigger } = args
-      if (typeof workflow !== 'string' || !slug.test(workflow) || !['read','save','delete'].includes(action) ||
-          !['explicit','automatic'].includes(trigger) || Object.keys(args).some(k=>![...fields,'action','workflow','trigger','revision'].includes(k)))
+      const listAction = action === 'list'
+      if (!['list','read','save','delete'].includes(action) ||
+          !['explicit','automatic'].includes(trigger) ||
+          Object.keys(args).some(k=>![...fields,'action','workflow','trigger','revision'].includes(k)))
         throw Error('Invalid checkpoint request')
-      if (trigger === 'automatic' && (action === 'delete' || !(action === 'read' ? config.autoRecall : config.autoSave)))
+      if (listAction) {
+        if (workflow !== undefined || revision !== undefined || fields.some(k=>args[k] !== undefined))
+          throw Error('Invalid checkpoint request')
+      } else if (typeof workflow !== 'string' || !slug.test(workflow))
+        throw Error('Invalid checkpoint request')
+      if (trigger === 'automatic' && (action === 'delete' || !((listAction || action === 'read') ? config.autoRecall : config.autoSave)))
         throw Error('Automatic checkpoint operation disabled')
       const project = (await resolveProject(exec))?.key
       if (!project) throw Error('Missing project identity')
       const db = getDb()
-      if (action === 'read' && !hasCheckpointTable(db))
-        return handoff(null)
+      if ((listAction || action === 'read') && !hasCheckpointTable(db))
+        return listAction ? { checkpoints:[], truncated:false } : handoff(null)
+      if (listAction) {
+        const rows = db.prepare(`SELECT workflow,revision,updated_at,payload FROM workflow_checkpoints
+          WHERE project=? AND payload IS NOT NULL ORDER BY updated_at DESC,workflow ASC LIMIT ?`)
+          .all(project,listLimit+1)
+        const checkpoints = rows.slice(0,listLimit).map(row => {
+          const detail = checkpointDetail(row)
+          return { workflow:detail.workflow, revision:detail.revision,
+            counts:Object.fromEntries(fields.map(field=>[field,detail[field].length])),
+            next:detail.next, updatedAt:detail.updatedAt, revalidate:true }
+        })
+        return { checkpoints, truncated:rows.length > listLimit }
+      }
       db.exec(`CREATE TABLE IF NOT EXISTS workflow_checkpoints (
         project TEXT NOT NULL, workflow TEXT NOT NULL, revision INTEGER NOT NULL,
         updated_at INTEGER NOT NULL, payload TEXT, PRIMARY KEY(project,workflow))`)

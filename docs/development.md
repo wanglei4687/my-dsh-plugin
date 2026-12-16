@@ -38,7 +38,7 @@ Use the local Harness checkout for the specific integration question and record 
 
 ## Progressive discovery and budget
 
-Assign each source domain one primary owner. Reuse a compact evidence ledger with revision or dirty-tree identifier, path and symbol or line range, observation, verification status, and limitation. Revalidate entries affected by source, configuration, or runtime changes. Give reviewers the relevant evidence and changed ranges. Stop broad discovery once sufficient evidence supports the decision.
+Assign each source domain one primary owner. Reuse a compact evidence ledger with revision or dirty-tree identifier, path and symbol or line range, observation, verification status, and limitation. Use applicable instructions already loaded and valid evidence to avoid rereading instructions, documentation, and source. Revalidate entries affected by source, configuration, or runtime changes. Give reviewers the relevant evidence and changed ranges. Stop broad discovery once sufficient evidence supports the decision.
 
 Estimate child input and reserved output separately before selection. These are starting ranges for the combined child budget.
 
@@ -49,13 +49,15 @@ Estimate child input and reserved output separately before selection. These are 
 | Complex implementation or architecture review | 16,000–32,000 |
 | Large consolidation | Set a budget per phase and for the whole task |
 
-For large consolidation only, start with 200,000 cumulative tokens as a soft budget and reassess at 300,000 unless the owner specifies different limits. At reassessment, review coverage, prune duplicate reads and requests, and keep mandatory verification. Report provider input, output, cache, retries, and reasoning where available, with gaps identified. The selector's context estimate checks route fit and cannot enforce cumulative spend. See the [child budget contract](plugins/model-routing.md#child-context-budget).
+For an ordinary development batch, use a soft budget of 80,000 cumulative tokens and reassess at 120,000. For large consolidation, use a soft budget of 200,000 cumulative tokens and reassess at 300,000 unless the owner specifies different limits. At reassessment, review coverage and prune duplicate reads and requests. Never weaken mandatory verification to meet a budget.
+
+Track actual cumulative provider usage across lead and child calls, including retries, where available. Report provider input, output, cache, and reasoning where available, with gaps identified. Keep estimates separate from actual usage. The selector's context estimate checks route fit and cannot enforce cumulative spend. See the [child budget contract](plugins/model-routing.md#child-context-budget).
 
 ## Delegate and review
 
 Use delegation when authorized and worthwhile. The lead owns architecture, integration, and acceptance. Prefer `deepseek-official/deepseek-flash` for bounded documentation, inventories, fixtures, and routine edits or checks. Prefer `deepseek-official/deepseek-v4-pro` for complex changes, SDK feasibility, concurrency, persistence, difficult diagnosis, and independent review. Explicit owner and work-package assignments govern selection. These role defaults explain how to choose an assignment without changing production routing.
 
-Give the child a self-contained objective, allowed files, constraints, verified references, and acceptance criteria. Keep the complete parent conversation, private payloads, and recovery IDs out of the handoff. Assign disjoint file scopes for parallel edits.
+Give the child a self-contained objective, allowed files, constraints, verified references, and acceptance criteria. Request a compact report with a task-specific format and length target within the reserved output. Ask for changed files and check outcomes for implementation, evidence and conclusions for investigation, or findings for review. Include blockers and unresolved checks when applicable. Keep the complete parent conversation, private payloads, and recovery IDs out of the handoff. Assign disjoint file scopes for parallel edits.
 
 Before every child:
 
@@ -64,6 +66,8 @@ Before every child:
 3. Call `select_subagent_model` with the actual task, effective locality requirements, tools/images, stable non-sensitive work ID, and `strictModel` for an assigned endpoint. Use `editScope: routine` or `complex` only for `edit` or `unknown`. Configured and inherited locality still apply when a caller permits remote inference. For a strict request, resolve any alias and check the returned endpoint against the assignment.
 4. Bind the returned provider and model through the native child tool and start its description with the exact `descriptionPrefix`, then a space and the task label. A missing selector, unavailable binding, null or mismatched route, or host rejection stops the dispatch. Record the concrete blocker and preserve the assigned model.
 5. Verify requested, selected, and actual execution evidence through read-only Routing or Observability records. Treat unavailable execution evidence as pending.
+
+Reuse child context for related follow-up work only when the host supports it, the reuse is authorized, and the context remains relevant. Apply the same routing checks on reuse and keep independent reviews isolated from implementation child context.
 
 Use focused diff review and existing checks for routine work. Require a fresh read-only DeepSeek V4 Pro reviewer for complex implementation, security or authorization, storage or migration, concurrency, native SDK integration, cross-plugin contracts, significant architecture changes, or an explicit work-package requirement. Use `task: review` with the exact endpoint. The reviewer checks changed files, high-risk source ranges, acceptance criteria, and actual test evidence. Each finding gives severity, path and symbol or line range, evidence, impact, and required correction. Resolve P0/P1 findings and repeat focused review after material corrections.
 
@@ -143,7 +147,7 @@ For each run record date, commit and dirty-tree identifier, exact command and sc
 
 Treat dated entries as immutable history. Append a new entry and current baseline for a rerun instead of rewriting old counts. For documentation-only changes run `docs` or `plan`, inspect changed commands/examples, and run `git diff --check -- docs`. A valid link does not prove the referenced command or behavior.
 
-For delegated work also record work ID, requested/selected/actual endpoint, recommendation ID, terminal outcome, and evidence source. Record token budgets as estimates unless actual provider usage is independently available.
+For delegated work also record work ID, requested/selected/actual endpoint, recommendation ID, terminal outcome, and evidence source. Include the [budget estimates and usage records](#progressive-discovery-and-budget).
 
 ## Integration checks
 

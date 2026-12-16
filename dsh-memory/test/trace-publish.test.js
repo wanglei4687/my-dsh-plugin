@@ -4,7 +4,7 @@
 // the recall/save mapping, and that a missing or failing workflowTrace service
 // never affects the memory tools.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +25,7 @@ function mockEmbedding(t) {
 
 // Real plugin + SQLite store, with a fake Cordis context. `get` is omitted
 // entirely when withGet is false (a host without the service registry accessor).
-function makeHost(t, { traceService, withGet = true } = {}) {
+function makeHost(t, { traceService, withGet = true, config = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'memory-trace-'))
   const databasePath = join(dir, 'test.sqlite3')
   const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
@@ -43,7 +43,7 @@ function makeHost(t, { traceService, withGet = true } = {}) {
     } }) },
   }
   if (withGet) ctx.get = name => (name === 'workflowTrace' ? traceService : undefined)
-  apply(ctx, { databasePath, embedding })
+  apply(ctx, { databasePath, embedding, ...config })
   const host = { tools, dir, databasePath, routes, sessions, close() { for (const fn of disposers.reverse()) fn() } }
   t.after(() => { host.close(); rmSync(dir, { recursive: true, force: true }) })
   return host
@@ -308,6 +308,120 @@ test('checkpoint UI reads bounded owner-only summaries and details for the curre
   await run({action:'delete',workflow:'task-0',revision:1})
   assert.equal((await read(detailQuery)).body.checkpoint,null)
   assert.equal((await read(query)).body.truncated,false)
+})
+
+test('workflow checkpoint list discovers bounded current-project rows without a slug', async t=>{
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('Checkpoint reads must not call embeddings'))
+  const host=makeHost(t)
+  const tool=host.tools.workflow_checkpoint
+  const lead=makeExec(host.dir)
+  const run=(args,exec=lead)=>tool.execute({trigger:'explicit',...args},exec)
+
+  // A fresh store: no slug, no checkpoint table, no write.
+  assert.deepEqual(await run({action:'list'}),{checkpoints:[],truncated:false})
+  const reader=new DatabaseSync(host.databasePath,{readOnly:true})
+  try {
+    assert.equal(reader.prepare("SELECT name FROM sqlite_schema WHERE name='workflow_checkpoints'").get(),undefined)
+  } finally { reader.close() }
+
+  const child=makeExec(host.dir,{sessionId:'child'})
+  child.agent.session.header.origin='subagent'
+  await assert.rejects(run({action:'list'},child),/lead/)
+
+  // Automatic discovery follows autoRecall and does not enable automatic saves.
+  assert.deepEqual(await run({action:'list',trigger:'automatic'}),{checkpoints:[],truncated:false})
+  await assert.rejects(run({action:'save',workflow:'auto-write',revision:0,pending:['M1'],trigger:'automatic'}),/disabled/)
+
+  // Fixed clock proves deterministic ordering: updated_at DESC, workflow ASC.
+  const now=1_700_000_000_000
+  t.mock.method(Date,'now',()=>now)
+  for (let i=0;i<21;i++) await run({action:'save',workflow:'task-'+String(i).padStart(2,'0'),revision:0,
+    completed:['done-task'],pending:['wait-task'],passed:['pass-task'],failed:['fail-task']})
+  const listed=await run({action:'list'})
+  assert.equal(listed.checkpoints.length,20)
+  assert.equal(listed.truncated,true)
+  assert.deepEqual(listed.checkpoints.map(row=>row.workflow),
+    Array.from({length:20},(_,i)=>'task-'+String(i).padStart(2,'0')))
+  const [row]=listed.checkpoints
+  assert.deepEqual(row,{
+    workflow:'task-00',revision:1,
+    counts:{completed:1,pending:1,blocked:0,passed:1,failed:1},
+    next:'fail-task',updatedAt:now,revalidate:true,
+  })
+  assert.deepEqual(Object.keys(row).sort(),
+    ['counts','next','revalidate','revision','updatedAt','workflow'])
+  assert.deepEqual(Object.keys(row.counts).sort(),
+    ['blocked','completed','failed','passed','pending'])
+  const serialized=JSON.stringify(listed)
+  for (const leaked of ['done-task','wait-task','pass-task','payload','projectKey'])
+    assert.equal(serialized.includes(leaked),false,'list leaked '+leaked)
+})
+
+test('automatic checkpoint discovery requires autoRecall without enabling writes', async t=>{
+  const host=makeHost(t,{config:{autoRecall:false}})
+  const tool=host.tools.workflow_checkpoint
+  const lead=makeExec(host.dir)
+  const run=(args,exec=lead)=>tool.execute({trigger:'explicit',...args},exec)
+  await assert.rejects(run({action:'list',trigger:'automatic'}),/disabled/)
+  assert.deepEqual(await run({action:'list'}),{checkpoints:[],truncated:false})
+  await run({action:'save',workflow:'explicit-only',revision:0,pending:['M1']})
+  assert.equal((await run({action:'list'})).checkpoints[0].workflow,'explicit-only')
+  await assert.rejects(run({action:'read',workflow:'explicit-only',trigger:'automatic'}),/disabled/)
+  await assert.rejects(run({action:'save',workflow:'auto-only',revision:0,pending:['M1'],trigger:'automatic'}),/disabled/)
+})
+
+test('checkpoint list omits deleted and foreign-project rows and rejects list payloads', async t=>{
+  const host=makeHost(t)
+  const tool=host.tools.workflow_checkpoint
+  const lead=makeExec(host.dir)
+  const run=(args,exec=lead)=>tool.execute({trigger:'explicit',...args},exec)
+  const now=1_700_000_000_000
+  t.mock.method(Date,'now',()=>now)
+  const foreignDir=join(host.dir,'foreign')
+  mkdirSync(foreignDir)
+  const foreign=makeExec(foreignDir,{sessionId:'foreign'})
+  await run({action:'save',workflow:'shared',revision:0,completed:['a-done'],failed:['a-fail']})
+  await run({action:'save',workflow:'only-a',revision:0,pending:['a-wait']})
+  await run({action:'save',workflow:'deleted',revision:0,pending:['gone']})
+  await run({action:'delete',workflow:'deleted',revision:1})
+  await run({action:'save',workflow:'shared',revision:0,completed:['b-done'],failed:['b-fail']},foreign)
+  await run({action:'save',workflow:'only-b',revision:0,pending:['b-wait']},foreign)
+  const aList=await run({action:'list'})
+  assert.deepEqual(aList,{
+    checkpoints:[
+      {workflow:'only-a',revision:1,counts:{completed:0,pending:1,blocked:0,passed:0,failed:0},
+        next:'a-wait',updatedAt:now,revalidate:true},
+      {workflow:'shared',revision:1,counts:{completed:1,pending:0,blocked:0,passed:0,failed:1},
+        next:'a-fail',updatedAt:now,revalidate:true},
+    ],
+    truncated:false,
+  })
+  const bList=await run({action:'list'},foreign)
+  assert.deepEqual(bList.checkpoints.map(row=>row.workflow),['only-b','shared'])
+  assert.equal(bList.checkpoints[1].next,'b-fail')
+  const aJson=JSON.stringify(aList)
+  assert.equal(aJson.includes('b-done'),false)
+  assert.equal(aJson.includes('deleted'),false)
+  for (const invalid of [
+    {action:'list',workflow:'shared'},
+    {action:'list',revision:0},
+    {action:'list',pending:['M1']},
+  ]) await assert.rejects(run(invalid),/Invalid checkpoint request/)
+})
+
+test('workflow checkpoint input schema is object-rooted with an optional workflow for list', t=>{
+  const { tools } = makeHost(t)
+  const schema = tools.workflow_checkpoint.parameters
+  assert.equal(schema.type,'object')
+  assert.equal(schema.additionalProperties,false)
+  assert.deepEqual(schema.required.toSorted(),['action','trigger'])
+  assert.equal(schema.required.includes('workflow'),false)
+  assert.deepEqual(schema.properties.action.enum.toSorted(),['delete','list','read','save'])
+  assert.equal(schema.properties.action.type,'string')
+  assert.ok(schema.properties.workflow)
+  assert.deepEqual(schema.properties.trigger.enum.toSorted(),['automatic','explicit'])
+  for (const field of ['completed','pending','blocked','passed','failed'])
+    assert.equal(schema.properties[field].type,'array')
 })
 
 test('Desktop registration accepts a typed object or a union of typed output branches', t => {

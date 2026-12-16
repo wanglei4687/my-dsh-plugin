@@ -14,7 +14,7 @@ Related guides: [component architecture](architecture.md), [Desktop UI design](u
 
 With `allowRecovery: true`, `context_read` pages catalog-validated originals and `context_search` performs bounded local search over visible messages, summaries, and eligible originals. N1 `engine/plan.js` and `engine/snapshot.js` are read-only library modules, not a registered tool. N5a records bounded sanitized measurement history for the owner view.
 
-The target simplification is not another engine. CTX-QUERY-01 uses native sessionQuery for covered reads, and CTX-PLAN-01 keeps exactly one preview planner. Custom N3–N5b write operations belong to the [future-capability register](future-capabilities.md).
+The [roadmap](../roadmap.md#next-development-batch) tracks CTX-QUERY-01 for migration to equivalent native sessionQuery reads and CTX-PLAN-01 for consolidation of the preview policy. Custom N3–N5b write operations belong to the [future-capability register](future-capabilities.md).
 
 ## Ownership and request flow
 
@@ -22,7 +22,7 @@ DSH owns session events, visible message ordering, request assembly, and stock c
 
 1. At an admitted step, preserve downstream rejection, cancellation, message identity, and request-series fields. Measure with the native tokenMeter and invalidate stale estimates after scope, route, limit, or visible-content changes.
 2. A read-only planner may evaluate protected balanced groups and estimate savings. It cannot authorize or execute a replacement. Only one planner owns this policy after CTX-PLAN-01.
-3. Search/read requests revalidate session lineage, project scope, ownership, replacement links, and current versions. Native sessionQuery supplies data where equivalent; it does not authorize the caller.
+3. The Context search/catalog path revalidates session lineage, project scope, ownership, replacement links, and current versions. The planned native migration keeps those checks in Context because sessionQuery supplies data without caller authorization.
 4. Recovery returns bounded untrusted text. A successful read does not restore the visible surface or prove delivery to a later model.
 5. Telemetry and UI views expose aggregates only. Missing siblings leave measurement and authorized reads available.
 

@@ -1,10 +1,10 @@
 # Tool call reliability and model failure recovery
 
-**Incident baseline and acceptance plan · 13 December 2026**
+**Incident baseline · 13 December 2026 · Weekly follow-up through 15 December 2026**
 
-See the [implementation record](implementation.md) for current results. Failure classification and the Reliability card are available. The [RC2 smoke check](../../dsh-observability/test/desktop-smoke.mjs) reconciles two synthetic results across Overview, Timeline and plugin Trace. A matched production comparison and the remaining prevention scenarios below are still open.
+The [weekly follow-up](#weekly-follow-up) records the latest sample and the design constraints for OBS-TOOL-01, OBS-MODEL-01, and OBS-PREVENT-01. Use the [roadmap](../roadmap.md#next-development-batch) for their execution order, file scopes, and acceptance criteria.
 
-Use the [current baseline](implementation.md#current-baseline) to distinguish implemented diagnostics from the acceptance targets below. The next compression test needs the active tool owner. Keep automatic retries, profile changes and history mutation out of the first release. The observed failures justify better diagnostics. They do not establish that Context caused a failed call or that a different model would have prevented it.
+Failure classification and the Reliability card are available. The [RC2 smoke check](../../dsh-observability/test/desktop-smoke.mjs) reconciles two synthetic results across Overview, Timeline and plugin Trace. The [implementation baseline](implementation.md#current-baseline) records delivery evidence and pending matched-window acceptance. Verify the active compression tool owner before attributing the observed failures.
 
 ## Evidence and counting rules
 
@@ -35,7 +35,17 @@ The five Kimi K3.1 Pro failures were 429 engine overloads. The six DeepSeek V4 P
 
 The four largest categories account for 30 of 37 errors. The one observed automatic save denial says nothing about manual save availability. Compare absolute counts and denominators before prioritizing small samples.
 
+## Weekly follow-up
+
+**8 December 22:06 to 15 December 22:06, 2026 · Asia/Shanghai.** The read-only Desktop session sample contained 91 errors in 7,251 ended tool calls, with 73 unknown reasons. It contained 66 errors in 5,491 model attempts with completed or error status. Thirty-three of 45 affected model steps later completed. Error notifications, retry events, and Trace projections were counted separately. Keep the same latest-span timestamp and canonical session-version filters when comparing follow-up samples. To compare with the 13 December sample, align its first-span timestamp rule and model attempt statuses first.
+
+- **Tool evidence.** Join `tools/result` and session `tool/result` by profile, session version, turn, step, and call ID. Use verified allowlisted structured codes. A later generic result cannot overwrite a specific code. Conflicting specific codes remain unknown unless the verified result contract establishes precedence. Include duplicate delivery, late updates, call-ID reuse, and unchanged privacy boundaries in replay tests. Keep historical records intact.
+- **Model evidence.** Eight Kimi and DeepSeek timeout pairs ended 4–43 ms apart across a lead and its child. The 15 December transport burst affected a lead and four children within 33 ms, and all five steps later completed. Group failures only within a verified parent/child tree and an explicit short time window. A group shows timing and membership, with the cause left open. Where supported, correlate retry scheduling and start by retry ID and attempt number within the same session version and step. Keep a later step completion separate unless explicit linkage establishes a retry outcome. Compare concurrent unrelated runs, duplicate events, missing lifecycle events, and recovery after reload.
+- **Follow-up measurement.** On matched windows, report unknown tool failures over all tool failures, same-turn repeated errors over ended calls, and recovered model steps over affected steps. Include absolute counts and capture gaps before comparing rates. Use the [roadmap](../roadmap.md#next-development-batch) for sequencing and the [implementation register](implementation.md) for verified outcomes.
+
 ## P0 · Make failures and recovery measurable
+
+This section and the P0–P2 sections below retain the original design and test cases. Use the current roadmap for any implementation or promotion decision, including the scoped Observability changes and the separately gated native compression work.
 
 ### Capture and storage
 
@@ -118,6 +128,7 @@ Leave retries with the host. Do not add a second retry loop or change model weig
 ### Project facts, inspection and editing
 
 - Resolve current paths from the working tree and [handbook](../README.md). For example, locate context-redesign.md before guessing a design filename. Search the local reference checkout when available. An Electron archive is not an ordinary search directory. Treat source and installed builds as separate evidence.
+- After a missing-path error, verify the working directory and resolve the target before trying again. After two matching search failures, use the existing inspection signal to check the search root and pattern before another call. If the signal cannot be established from available evidence, leave the recovery link unresolved.
 - Keep project facts in [Memory](memory.md) only through an authorized save. Scope each fact to the project, record its source and revalidate before use. Ignore moved, deleted or stale entries. Respect autoRecall and autoSave independently. With either integration absent, local discovery must still work.
 - Let Context include only relevant, bounded hints under the permitted disclosure policy. Never inject private records into remote requests. Check live inspect capabilities per surface. Require query.provider and query.method. If discovery is unavailable, report that limitation without probing guessed names repeatedly.
 - After an edit mismatch, reread the affected region and require a unique anchor. Stop if ambiguity remains. Never switch to replace-all automatically. For an unavailable child, refresh the roster once and return an unresolved handoff to the lead. Keep goal creation restricted to eligible turns.

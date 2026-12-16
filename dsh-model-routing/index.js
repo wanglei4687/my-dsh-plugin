@@ -548,6 +548,11 @@ export function apply(ctx, raw = {}) {
         try {
           const facts = (await store()).facts(exec.agent?.session?.id, args.project, pool)
           let profile = classify(req, facts.previous)
+          // A resolved strict target is exact-or-null, but V2 still gates the strict
+          // target on tier/quality derived from the FINAL task, so an accepted semantic
+          // refinement can move a mid-tier strict target from rejected (tier) to eligible.
+          // Restore the refinement in active mode: V1 and shadow still skip it because
+          // there the V2 comparison can never change the returned decision.
           if (active) profile = await refine(profile, req, settings, getKey, exec.signal)
           if (profile.semanticCall) {
             await record({ kind: 'auxiliary', purpose: 'task-classification', logicalId: randomUUID(), attempt: 1,

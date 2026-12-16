@@ -61,6 +61,8 @@ The Memory tool `workflow_checkpoint` requires a lead session and a resolvable p
 
 Use the following sequence only for a direct user request. Agent-initiated calls must use `trigger=automatic`. Automatic reads respect `autoRecall`, automatic writes respect `autoSave` (off by default) and deletion always needs an explicit request.
 
+Discover available workflows without knowing a slug by calling `{"action":"list","trigger":"explicit"}`. The read-only result contains at most 20 active checkpoints from the current project, ordered by update time and then workflow name, plus a `truncated` marker. Each row contains only `workflow`, `revision`, `updatedAt`, the five label `counts`, `next` and `revalidate: true`. Deleted and foreign-project records are omitted. Automatic listing respects `autoRecall`; it neither creates the checkpoint table nor enables automatic writes.
+
 ```json
 {"action":"read","workflow":"plugin-improvement","trigger":"explicit"}
 ```
