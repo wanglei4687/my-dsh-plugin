@@ -363,9 +363,12 @@
     "repeated_tool_errors": "Repeated tool errors",
     "failure_groups": "Synchronized failure groups",
     "grouped_failures": "Failures in groups",
-    "linked_retries": "Linked retries",
-    "unlinked_retries": "Unlinked retries",
+    "retries_observed": "Observed retries",
+    "retries_identified": "Retries with an ID",
+    "retries_correlated": "Correlated retries",
+    "retries_unlinked": "Unlinked retries",
     "failure_groups_hint": "Groups span one parent/child tree and a ≤50 ms end window; the cause stays unknown.",
-    "retry_link_hint": "Only an explicit host retry identifier links a retry; step recovery is separate and never a retry."
+    "retry_unknown_outcomes": "Retries with unknown outcome",
+    "retry_link_hint": "Several retries can share an ID. The host reports neither the originating attempt nor the retry outcome. Step recovery is counted separately."
   }
 }
