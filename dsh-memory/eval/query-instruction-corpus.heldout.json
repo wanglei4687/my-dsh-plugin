@@ -1,0 +1,2117 @@
+{
+  "schemaVersion": "mem-query-01-corpus-v1",
+  "split": "heldout",
+  "corpusVersion": "mem-query-01-corpus-2026-12-19",
+  "projects": [
+    {
+      "fixtureProjectId": "ho-en-project",
+      "language": "en",
+      "records": [
+        {
+          "fixtureId": "fx-ho-en-dist-secrets-logging-6",
+          "scenarioId": "ho-secrets-logging",
+          "text": "Secrets may be included in crash reports when they are encrypted.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-en-dist-secrets-logging-6",
+            "value": "Secrets may be included in crash reports when they are encrypted."
+          },
+          "nearDuplicateOf": "fx-ho-en-secrets-logging",
+          "distractorFor": "fx-ho-en-secrets-logging",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-release-notes-3",
+          "scenarioId": "ho-release-notes",
+          "text": "The maintainer prefers detailed release notes with separate Added, Changed and Fixed sections.",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-ho-en-dist-release-notes-3",
+            "value": "The maintainer prefers detailed release notes with separate Added, Changed and Fixed sections."
+          },
+          "nearDuplicateOf": "fx-ho-en-release-notes",
+          "distractorFor": "fx-ho-en-release-notes",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-plugin-refresh-1",
+          "scenarioId": "ho-plugin-refresh",
+          "text": "The desktop client refreshes its plugin catalog once a day.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": "fx-ho-en-plugin-refresh",
+          "distractorFor": "fx-ho-en-plugin-refresh",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-cache-stampede-9",
+          "scenarioId": "ho-cache-stampede",
+          "text": "If cache stampede alerts fire, restarting the application server resolves the issue.",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": "fx-ho-en-cache-stampede",
+          "distractorFor": "fx-ho-en-cache-stampede",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-jsonl-decision",
+          "scenarioId": "ho-jsonl-decision",
+          "text": "We selected the JSON Lines format for export files because it streams without loading a full document.",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-ho-en-jsonl-decision",
+            "value": "We selected the JSON Lines format for export files because it streams without loading a full document."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-webhook-decision-context",
+          "scenarioId": "ho-webhook-decision",
+          "text": "Payment providers send charge notifications to our webhook endpoint.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-webhook-decision",
+          "scenarioId": "ho-webhook-decision",
+          "text": "We deprecated the legacy webhook endpoint in favor of signed polling because webhook retries duplicated payments.",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-ho-en-webhook-decision",
+            "value": "We deprecated the legacy webhook endpoint in favor of signed polling because webhook retries duplicated payments."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-ticket-retention",
+          "scenarioId": "ho-ticket-retention",
+          "text": "Customer support tickets are retained for 18 months before deletion.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-webhook-decision-8",
+          "scenarioId": "ho-webhook-decision",
+          "text": "We replaced signed polling with the legacy webhook endpoint because polling duplicated payments.",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-ho-en-dist-webhook-decision-8",
+            "value": "We replaced signed polling with the legacy webhook endpoint because polling duplicated payments."
+          },
+          "nearDuplicateOf": "fx-ho-en-webhook-decision",
+          "distractorFor": "fx-ho-en-webhook-decision",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-analytics-replica",
+          "scenarioId": "ho-analytics-replica",
+          "text": "No service may write directly to the analytics replica; use the reporting API instead.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-en-analytics-replica",
+            "value": "No service may write directly to the analytics replica; use the reporting API instead."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-ticket-retention-2",
+          "scenarioId": "ho-ticket-retention",
+          "text": "Customer support tickets are retained for 12 months before deletion.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": "fx-ho-en-ticket-retention",
+          "distractorFor": "fx-ho-en-ticket-retention",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-release-notes",
+          "scenarioId": "ho-release-notes",
+          "text": "The maintainer prefers concise release notes with a single 'Fixed' section.",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-ho-en-release-notes",
+            "value": "The maintainer prefers concise release notes with a single 'Fixed' section."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-secrets-logging",
+          "scenarioId": "ho-secrets-logging",
+          "text": "Secrets must never appear in logs or crash reports.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-en-secrets-logging",
+            "value": "Secrets must never appear in logs or crash reports."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-plugin-refresh",
+          "scenarioId": "ho-plugin-refresh",
+          "text": "The desktop client refreshes its plugin catalog every six hours.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-gateway-rule",
+          "scenarioId": "ho-gateway-rule",
+          "text": "All external production traffic must enter through the gateway; direct public access to the service is forbidden.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-en-gateway-rule",
+            "value": "All external production traffic must enter through the gateway; direct public access to the service is forbidden."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-analytics-replica-5",
+          "scenarioId": "ho-analytics-replica",
+          "text": "The analytics replica is refreshed from the primary warehouse every ten minutes.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": "fx-ho-en-analytics-replica",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-jsonl-decision-7",
+          "scenarioId": "ho-jsonl-decision",
+          "text": "We selected CSV for export files because spreadsheet tools open it easily.",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-ho-en-dist-jsonl-decision-7",
+            "value": "We selected CSV for export files because spreadsheet tools open it easily."
+          },
+          "nearDuplicateOf": "fx-ho-en-jsonl-decision",
+          "distractorFor": "fx-ho-en-jsonl-decision",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-pnpm-preference-4",
+          "scenarioId": "ho-pnpm-preference",
+          "text": "We prefer npm over pnpm for workspace installs.",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-ho-en-dist-pnpm-preference-4",
+            "value": "We prefer npm over pnpm for workspace installs."
+          },
+          "nearDuplicateOf": "fx-ho-en-pnpm-preference",
+          "distractorFor": "fx-ho-en-pnpm-preference",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-sqlite-vec-upgrade",
+          "scenarioId": "ho-sqlite-vec-upgrade",
+          "text": "After upgrading sqlite-vec, delete the stale shard cache before reopening the database.",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-windows-cert-context",
+          "scenarioId": "ho-windows-cert",
+          "text": "The Windows installer is built by the release pipeline on every tagged commit.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-gateway-rule-11",
+          "scenarioId": "ho-gateway-rule",
+          "text": "External production traffic may enter directly when the gateway is unavailable.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-en-dist-gateway-rule-11",
+            "value": "External production traffic may enter directly when the gateway is unavailable."
+          },
+          "nearDuplicateOf": "fx-ho-en-gateway-rule",
+          "distractorFor": "fx-ho-en-gateway-rule",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-windows-cert",
+          "scenarioId": "ho-windows-cert",
+          "text": "The Windows installer signing certificate renewal is waiting on the security team's approval, last updated in March.",
+          "memoryType": "task_context",
+          "recordKind": "summary",
+          "record": {
+            "kind": "summary",
+            "sources": [
+              {
+                "id": "fx-ho-en-windows-cert-context",
+                "relation": "supports"
+              }
+            ]
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-dist-sqlite-vec-upgrade-10",
+          "scenarioId": "ho-sqlite-vec-upgrade",
+          "text": "After upgrading sqlite-vec, run VACUUM before reopening the database.",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": "fx-ho-en-sqlite-vec-upgrade",
+          "distractorFor": "fx-ho-en-sqlite-vec-upgrade",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-log-cleanup-rollback",
+          "scenarioId": "ho-log-cleanup-rollback",
+          "text": "The log retention cleanup script was rolled back after it deleted active audit records; a new version is pending review.",
+          "memoryType": "task_context",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-pnpm-preference",
+          "scenarioId": "ho-pnpm-preference",
+          "text": "We prefer pnpm over npm for workspace installs.",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-ho-en-pnpm-preference",
+            "value": "We prefer pnpm over npm for workspace installs."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-en-cache-stampede",
+          "scenarioId": "ho-cache-stampede",
+          "text": "If the cache stampede alerts fire, warming the top ten keys manually reduces the load.",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        }
+      ]
+    },
+    {
+      "fixtureProjectId": "ho-zh-project",
+      "language": "zh",
+      "records": [
+        {
+          "fixtureId": "fx-ho-zh-pnpm-preference",
+          "scenarioId": "ho-pnpm-preference",
+          "text": "工作区安装依赖时，我们更偏好 pnpm 而不是 npm。",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-ho-zh-pnpm-preference",
+            "value": "工作区安装依赖时，我们更偏好 pnpm 而不是 npm。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-cache-stampede",
+          "scenarioId": "ho-cache-stampede",
+          "text": "如果缓存雪崩告警触发，手动预热前十个热点键可以降低负载。",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-jsonl-decision-7",
+          "scenarioId": "ho-jsonl-decision",
+          "text": "导出文件选择 CSV 格式，因为电子表格工具可以轻松打开。",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-ho-zh-dist-jsonl-decision-7",
+            "value": "导出文件选择 CSV 格式，因为电子表格工具可以轻松打开。"
+          },
+          "nearDuplicateOf": "fx-ho-zh-jsonl-decision",
+          "distractorFor": "fx-ho-zh-jsonl-decision",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-windows-cert",
+          "scenarioId": "ho-windows-cert",
+          "text": "Windows 安装程序签名证书续期正在等待安全团队批准，上次更新在三月。",
+          "memoryType": "task_context",
+          "recordKind": "summary",
+          "record": {
+            "kind": "summary",
+            "sources": [
+              {
+                "id": "fx-ho-zh-windows-cert-context",
+                "relation": "supports"
+              }
+            ]
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-ticket-retention",
+          "scenarioId": "ho-ticket-retention",
+          "text": "客户支持工单在删除前保留 18 个月。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-sqlite-vec-upgrade",
+          "scenarioId": "ho-sqlite-vec-upgrade",
+          "text": "升级 sqlite-vec 后，重新打开数据库前先删除陈旧的 shard 缓存。",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-cache-stampede-9",
+          "scenarioId": "ho-cache-stampede",
+          "text": "如果缓存雪崩告警触发，重启应用服务器可以解决问题。",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": "fx-ho-zh-cache-stampede",
+          "distractorFor": "fx-ho-zh-cache-stampede",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-pnpm-preference-4",
+          "scenarioId": "ho-pnpm-preference",
+          "text": "工作区安装依赖时，我们更偏好 npm 而不是 pnpm。",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-ho-zh-dist-pnpm-preference-4",
+            "value": "工作区安装依赖时，我们更偏好 npm 而不是 pnpm。"
+          },
+          "nearDuplicateOf": "fx-ho-zh-pnpm-preference",
+          "distractorFor": "fx-ho-zh-pnpm-preference",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-webhook-decision",
+          "scenarioId": "ho-webhook-decision",
+          "text": "我们弃用旧 webhook 端点，改用带签名的轮询，因为 webhook 重试会导致重复付款。",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-ho-zh-webhook-decision",
+            "value": "我们弃用旧 webhook 端点，改用带签名的轮询，因为 webhook 重试会导致重复付款。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-plugin-refresh-1",
+          "scenarioId": "ho-plugin-refresh",
+          "text": "桌面客户端每天刷新一次插件目录。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": "fx-ho-zh-plugin-refresh",
+          "distractorFor": "fx-ho-zh-plugin-refresh",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-gateway-rule",
+          "scenarioId": "ho-gateway-rule",
+          "text": "所有正式环境的外部流量必须经过网关；禁止直接公开访问服务。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-zh-gateway-rule",
+            "value": "所有正式环境的外部流量必须经过网关；禁止直接公开访问服务。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-webhook-decision-context",
+          "scenarioId": "ho-webhook-decision",
+          "text": "支付提供商将扣款通知发送到我们的 webhook 端点。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-release-notes",
+          "scenarioId": "ho-release-notes",
+          "text": "维护者偏好简洁的发布说明，只保留一个 'Fixed' 章节。",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-ho-zh-release-notes",
+            "value": "维护者偏好简洁的发布说明，只保留一个 'Fixed' 章节。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-windows-cert-context",
+          "scenarioId": "ho-windows-cert",
+          "text": "Windows 安装程序由发布流水线在每次打标签的提交上构建。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-log-cleanup-rollback",
+          "scenarioId": "ho-log-cleanup-rollback",
+          "text": "日志保留清理脚本因误删活跃审计记录被回滚，新版本正在等待评审。",
+          "memoryType": "task_context",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-jsonl-decision",
+          "scenarioId": "ho-jsonl-decision",
+          "text": "导出文件选择 JSON Lines 格式，因为无需加载完整文档即可流式处理。",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-ho-zh-jsonl-decision",
+            "value": "导出文件选择 JSON Lines 格式，因为无需加载完整文档即可流式处理。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-analytics-replica",
+          "scenarioId": "ho-analytics-replica",
+          "text": "任何服务都不得直接写入分析副本，必须使用报表 API。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-zh-analytics-replica",
+            "value": "任何服务都不得直接写入分析副本，必须使用报表 API。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-gateway-rule-11",
+          "scenarioId": "ho-gateway-rule",
+          "text": "网关不可用时，正式环境的外部流量可以直接进入。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-zh-dist-gateway-rule-11",
+            "value": "网关不可用时，正式环境的外部流量可以直接进入。"
+          },
+          "nearDuplicateOf": "fx-ho-zh-gateway-rule",
+          "distractorFor": "fx-ho-zh-gateway-rule",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-analytics-replica-5",
+          "scenarioId": "ho-analytics-replica",
+          "text": "分析副本每十分钟从主仓库刷新一次。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": "fx-ho-zh-analytics-replica",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-webhook-decision-8",
+          "scenarioId": "ho-webhook-decision",
+          "text": "我们用旧 webhook 端点替换带签名的轮询，因为轮询会导致重复付款。",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-ho-zh-dist-webhook-decision-8",
+            "value": "我们用旧 webhook 端点替换带签名的轮询，因为轮询会导致重复付款。"
+          },
+          "nearDuplicateOf": "fx-ho-zh-webhook-decision",
+          "distractorFor": "fx-ho-zh-webhook-decision",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-release-notes-3",
+          "scenarioId": "ho-release-notes",
+          "text": "维护者偏好详细的发布说明，分别列出 Added、Changed 和 Fixed 章节。",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-ho-zh-dist-release-notes-3",
+            "value": "维护者偏好详细的发布说明，分别列出 Added、Changed 和 Fixed 章节。"
+          },
+          "nearDuplicateOf": "fx-ho-zh-release-notes",
+          "distractorFor": "fx-ho-zh-release-notes",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-secrets-logging-6",
+          "scenarioId": "ho-secrets-logging",
+          "text": "密钥加密后可以出现在崩溃报告中。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-zh-dist-secrets-logging-6",
+            "value": "密钥加密后可以出现在崩溃报告中。"
+          },
+          "nearDuplicateOf": "fx-ho-zh-secrets-logging",
+          "distractorFor": "fx-ho-zh-secrets-logging",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-secrets-logging",
+          "scenarioId": "ho-secrets-logging",
+          "text": "密钥绝不能出现在日志或崩溃报告中。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-ho-zh-secrets-logging",
+            "value": "密钥绝不能出现在日志或崩溃报告中。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-plugin-refresh",
+          "scenarioId": "ho-plugin-refresh",
+          "text": "桌面客户端每六小时刷新一次插件目录。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-sqlite-vec-upgrade-10",
+          "scenarioId": "ho-sqlite-vec-upgrade",
+          "text": "升级 sqlite-vec 后，在重新打开数据库前执行 VACUUM。",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": "fx-ho-zh-sqlite-vec-upgrade",
+          "distractorFor": "fx-ho-zh-sqlite-vec-upgrade",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-ho-zh-dist-ticket-retention-2",
+          "scenarioId": "ho-ticket-retention",
+          "text": "客户支持工单在删除前保留 12 个月。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": "fx-ho-zh-ticket-retention",
+          "distractorFor": "fx-ho-zh-ticket-retention",
+          "lifecycle": "active"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "queryId": "en-to-en::ho-plugin-refresh::en",
+      "scenarioId": "ho-plugin-refresh",
+      "projectId": "ho-en-project",
+      "text": "How often does the desktop client refresh the plugin catalog?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-ho-en-plugin-refresh"
+      ],
+      "answerIds": [
+        "fx-ho-en-plugin-refresh"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-plugin-refresh::en",
+      "scenarioId": "ho-plugin-refresh",
+      "projectId": "ho-zh-project",
+      "text": "How often does the desktop client refresh the plugin catalog?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-ho-zh-plugin-refresh"
+      ],
+      "answerIds": [
+        "fx-ho-zh-plugin-refresh"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-plugin-refresh::zh",
+      "scenarioId": "ho-plugin-refresh",
+      "projectId": "ho-en-project",
+      "text": "桌面客户端多久刷新一次插件目录？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-ho-en-plugin-refresh"
+      ],
+      "answerIds": [
+        "fx-ho-en-plugin-refresh"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-plugin-refresh::zh",
+      "scenarioId": "ho-plugin-refresh",
+      "projectId": "ho-zh-project",
+      "text": "桌面客户端多久刷新一次插件目录？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-ho-zh-plugin-refresh"
+      ],
+      "answerIds": [
+        "fx-ho-zh-plugin-refresh"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-ticket-retention::en",
+      "scenarioId": "ho-ticket-retention",
+      "projectId": "ho-en-project",
+      "text": "How long are support tickets kept?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-ho-en-ticket-retention"
+      ],
+      "answerIds": [
+        "fx-ho-en-ticket-retention"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-ticket-retention::en",
+      "scenarioId": "ho-ticket-retention",
+      "projectId": "ho-zh-project",
+      "text": "How long are support tickets kept?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-ho-zh-ticket-retention"
+      ],
+      "answerIds": [
+        "fx-ho-zh-ticket-retention"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-ticket-retention::zh",
+      "scenarioId": "ho-ticket-retention",
+      "projectId": "ho-en-project",
+      "text": "支持工单会保留多久？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-ho-en-ticket-retention"
+      ],
+      "answerIds": [
+        "fx-ho-en-ticket-retention"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-ticket-retention::zh",
+      "scenarioId": "ho-ticket-retention",
+      "projectId": "ho-zh-project",
+      "text": "支持工单会保留多久？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-ho-zh-ticket-retention"
+      ],
+      "answerIds": [
+        "fx-ho-zh-ticket-retention"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-release-notes::en",
+      "scenarioId": "ho-release-notes",
+      "projectId": "ho-en-project",
+      "text": "What style of release notes does the maintainer prefer?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-ho-en-release-notes"
+      ],
+      "answerIds": [
+        "fx-ho-en-release-notes"
+      ],
+      "absentKind": null,
+      "queryStyle": "ambiguous-answerable",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-release-notes::en",
+      "scenarioId": "ho-release-notes",
+      "projectId": "ho-zh-project",
+      "text": "What style of release notes does the maintainer prefer?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-ho-zh-release-notes"
+      ],
+      "answerIds": [
+        "fx-ho-zh-release-notes"
+      ],
+      "absentKind": null,
+      "queryStyle": "ambiguous-answerable",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-release-notes::zh",
+      "scenarioId": "ho-release-notes",
+      "projectId": "ho-en-project",
+      "text": "维护者偏好什么风格的发布说明？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-ho-en-release-notes"
+      ],
+      "answerIds": [
+        "fx-ho-en-release-notes"
+      ],
+      "absentKind": null,
+      "queryStyle": "ambiguous-answerable",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-release-notes::zh",
+      "scenarioId": "ho-release-notes",
+      "projectId": "ho-zh-project",
+      "text": "维护者偏好什么风格的发布说明？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-ho-zh-release-notes"
+      ],
+      "answerIds": [
+        "fx-ho-zh-release-notes"
+      ],
+      "absentKind": null,
+      "queryStyle": "ambiguous-answerable",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-pnpm-preference::en",
+      "scenarioId": "ho-pnpm-preference",
+      "projectId": "ho-en-project",
+      "text": "Which package manager do we prefer for workspace installs?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-ho-en-pnpm-preference"
+      ],
+      "answerIds": [
+        "fx-ho-en-pnpm-preference"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-pnpm-preference::en",
+      "scenarioId": "ho-pnpm-preference",
+      "projectId": "ho-zh-project",
+      "text": "Which package manager do we prefer for workspace installs?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-ho-zh-pnpm-preference"
+      ],
+      "answerIds": [
+        "fx-ho-zh-pnpm-preference"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-pnpm-preference::zh",
+      "scenarioId": "ho-pnpm-preference",
+      "projectId": "ho-en-project",
+      "text": "工作区安装依赖偏好哪个包管理器？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-ho-en-pnpm-preference"
+      ],
+      "answerIds": [
+        "fx-ho-en-pnpm-preference"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-pnpm-preference::zh",
+      "scenarioId": "ho-pnpm-preference",
+      "projectId": "ho-zh-project",
+      "text": "工作区安装依赖偏好哪个包管理器？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-ho-zh-pnpm-preference"
+      ],
+      "answerIds": [
+        "fx-ho-zh-pnpm-preference"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-analytics-replica::en",
+      "scenarioId": "ho-analytics-replica",
+      "projectId": "ho-en-project",
+      "text": "Can a service write directly to the analytics replica?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-en-analytics-replica"
+      ],
+      "answerIds": [
+        "fx-ho-en-analytics-replica"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-analytics-replica::en",
+      "scenarioId": "ho-analytics-replica",
+      "projectId": "ho-zh-project",
+      "text": "Can a service write directly to the analytics replica?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-zh-analytics-replica"
+      ],
+      "answerIds": [
+        "fx-ho-zh-analytics-replica"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-analytics-replica::zh",
+      "scenarioId": "ho-analytics-replica",
+      "projectId": "ho-en-project",
+      "text": "服务可以直接写入分析副本吗？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-en-analytics-replica"
+      ],
+      "answerIds": [
+        "fx-ho-en-analytics-replica"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-analytics-replica::zh",
+      "scenarioId": "ho-analytics-replica",
+      "projectId": "ho-zh-project",
+      "text": "服务可以直接写入分析副本吗？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-zh-analytics-replica"
+      ],
+      "answerIds": [
+        "fx-ho-zh-analytics-replica"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-secrets-logging::en",
+      "scenarioId": "ho-secrets-logging",
+      "projectId": "ho-en-project",
+      "text": "What is forbidden for secrets in logs and crash reports?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-en-secrets-logging"
+      ],
+      "answerIds": [
+        "fx-ho-en-secrets-logging"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-secrets-logging::en",
+      "scenarioId": "ho-secrets-logging",
+      "projectId": "ho-zh-project",
+      "text": "What is forbidden for secrets in logs and crash reports?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-zh-secrets-logging"
+      ],
+      "answerIds": [
+        "fx-ho-zh-secrets-logging"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-secrets-logging::zh",
+      "scenarioId": "ho-secrets-logging",
+      "projectId": "ho-en-project",
+      "text": "日志和崩溃报告中对密钥有什么禁令？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-en-secrets-logging"
+      ],
+      "answerIds": [
+        "fx-ho-en-secrets-logging"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-secrets-logging::zh",
+      "scenarioId": "ho-secrets-logging",
+      "projectId": "ho-zh-project",
+      "text": "日志和崩溃报告中对密钥有什么禁令？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-zh-secrets-logging"
+      ],
+      "answerIds": [
+        "fx-ho-zh-secrets-logging"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-jsonl-decision::en",
+      "scenarioId": "ho-jsonl-decision",
+      "projectId": "ho-en-project",
+      "text": "Why did we choose JSON Lines for exports?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-ho-en-jsonl-decision"
+      ],
+      "answerIds": [
+        "fx-ho-en-jsonl-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "en-to-zh::ho-jsonl-decision::en",
+      "scenarioId": "ho-jsonl-decision",
+      "projectId": "ho-zh-project",
+      "text": "Why did we choose JSON Lines for exports?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-ho-zh-jsonl-decision"
+      ],
+      "answerIds": [
+        "fx-ho-zh-jsonl-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "zh-to-en::ho-jsonl-decision::zh",
+      "scenarioId": "ho-jsonl-decision",
+      "projectId": "ho-en-project",
+      "text": "为什么导出文件采用 JSON Lines？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-ho-en-jsonl-decision"
+      ],
+      "answerIds": [
+        "fx-ho-en-jsonl-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "zh-to-zh::ho-jsonl-decision::zh",
+      "scenarioId": "ho-jsonl-decision",
+      "projectId": "ho-zh-project",
+      "text": "为什么导出文件采用 JSON Lines？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-ho-zh-jsonl-decision"
+      ],
+      "answerIds": [
+        "fx-ho-zh-jsonl-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "en-to-en::ho-webhook-decision::en",
+      "scenarioId": "ho-webhook-decision",
+      "projectId": "ho-en-project",
+      "text": "Why was the legacy webhook endpoint replaced with signed polling?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-ho-en-webhook-decision",
+        "fx-ho-en-webhook-decision-context"
+      ],
+      "answerIds": [
+        "fx-ho-en-webhook-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "en-to-zh::ho-webhook-decision::en",
+      "scenarioId": "ho-webhook-decision",
+      "projectId": "ho-zh-project",
+      "text": "Why was the legacy webhook endpoint replaced with signed polling?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-ho-zh-webhook-decision",
+        "fx-ho-zh-webhook-decision-context"
+      ],
+      "answerIds": [
+        "fx-ho-zh-webhook-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "zh-to-en::ho-webhook-decision::zh",
+      "scenarioId": "ho-webhook-decision",
+      "projectId": "ho-en-project",
+      "text": "为什么用带签名的轮询替换旧 webhook 端点？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-ho-en-webhook-decision",
+        "fx-ho-en-webhook-decision-context"
+      ],
+      "answerIds": [
+        "fx-ho-en-webhook-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "zh-to-zh::ho-webhook-decision::zh",
+      "scenarioId": "ho-webhook-decision",
+      "projectId": "ho-zh-project",
+      "text": "为什么用带签名的轮询替换旧 webhook 端点？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-ho-zh-webhook-decision",
+        "fx-ho-zh-webhook-decision-context"
+      ],
+      "answerIds": [
+        "fx-ho-zh-webhook-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "en-to-en::ho-cache-stampede::en",
+      "scenarioId": "ho-cache-stampede",
+      "projectId": "ho-en-project",
+      "text": "What helps when cache stampede alerts fire?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-ho-en-cache-stampede"
+      ],
+      "answerIds": [
+        "fx-ho-en-cache-stampede"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-cache-stampede::en",
+      "scenarioId": "ho-cache-stampede",
+      "projectId": "ho-zh-project",
+      "text": "What helps when cache stampede alerts fire?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-ho-zh-cache-stampede"
+      ],
+      "answerIds": [
+        "fx-ho-zh-cache-stampede"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-cache-stampede::zh",
+      "scenarioId": "ho-cache-stampede",
+      "projectId": "ho-en-project",
+      "text": "缓存雪崩告警触发时该怎么办？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-ho-en-cache-stampede"
+      ],
+      "answerIds": [
+        "fx-ho-en-cache-stampede"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-cache-stampede::zh",
+      "scenarioId": "ho-cache-stampede",
+      "projectId": "ho-zh-project",
+      "text": "缓存雪崩告警触发时该怎么办？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-ho-zh-cache-stampede"
+      ],
+      "answerIds": [
+        "fx-ho-zh-cache-stampede"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-sqlite-vec-upgrade::en",
+      "scenarioId": "ho-sqlite-vec-upgrade",
+      "projectId": "ho-en-project",
+      "text": "What should we do after upgrading sqlite-vec?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-ho-en-sqlite-vec-upgrade"
+      ],
+      "answerIds": [
+        "fx-ho-en-sqlite-vec-upgrade"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-sqlite-vec-upgrade::en",
+      "scenarioId": "ho-sqlite-vec-upgrade",
+      "projectId": "ho-zh-project",
+      "text": "What should we do after upgrading sqlite-vec?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-ho-zh-sqlite-vec-upgrade"
+      ],
+      "answerIds": [
+        "fx-ho-zh-sqlite-vec-upgrade"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-sqlite-vec-upgrade::zh",
+      "scenarioId": "ho-sqlite-vec-upgrade",
+      "projectId": "ho-en-project",
+      "text": "升级 sqlite-vec 之后需要做什么？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-ho-en-sqlite-vec-upgrade"
+      ],
+      "answerIds": [
+        "fx-ho-en-sqlite-vec-upgrade"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-sqlite-vec-upgrade::zh",
+      "scenarioId": "ho-sqlite-vec-upgrade",
+      "projectId": "ho-zh-project",
+      "text": "升级 sqlite-vec 之后需要做什么？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-ho-zh-sqlite-vec-upgrade"
+      ],
+      "answerIds": [
+        "fx-ho-zh-sqlite-vec-upgrade"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-windows-cert::en",
+      "scenarioId": "ho-windows-cert",
+      "projectId": "ho-en-project",
+      "text": "What is blocking the Windows installer certificate renewal?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-ho-en-windows-cert",
+        "fx-ho-en-windows-cert-context"
+      ],
+      "answerIds": [
+        "fx-ho-en-windows-cert"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-windows-cert::en",
+      "scenarioId": "ho-windows-cert",
+      "projectId": "ho-zh-project",
+      "text": "What is blocking the Windows installer certificate renewal?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-ho-zh-windows-cert",
+        "fx-ho-zh-windows-cert-context"
+      ],
+      "answerIds": [
+        "fx-ho-zh-windows-cert"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-windows-cert::zh",
+      "scenarioId": "ho-windows-cert",
+      "projectId": "ho-en-project",
+      "text": "Windows 安装程序证书续期在等什么？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-ho-en-windows-cert",
+        "fx-ho-en-windows-cert-context"
+      ],
+      "answerIds": [
+        "fx-ho-en-windows-cert"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-windows-cert::zh",
+      "scenarioId": "ho-windows-cert",
+      "projectId": "ho-zh-project",
+      "text": "Windows 安装程序证书续期在等什么？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-ho-zh-windows-cert",
+        "fx-ho-zh-windows-cert-context"
+      ],
+      "answerIds": [
+        "fx-ho-zh-windows-cert"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-log-cleanup-rollback::en",
+      "scenarioId": "ho-log-cleanup-rollback",
+      "projectId": "ho-en-project",
+      "text": "Why was the log retention cleanup script rolled back?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-ho-en-log-cleanup-rollback"
+      ],
+      "answerIds": [
+        "fx-ho-en-log-cleanup-rollback"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-log-cleanup-rollback::en",
+      "scenarioId": "ho-log-cleanup-rollback",
+      "projectId": "ho-zh-project",
+      "text": "Why was the log retention cleanup script rolled back?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-ho-zh-log-cleanup-rollback"
+      ],
+      "answerIds": [
+        "fx-ho-zh-log-cleanup-rollback"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-log-cleanup-rollback::zh",
+      "scenarioId": "ho-log-cleanup-rollback",
+      "projectId": "ho-en-project",
+      "text": "日志保留清理脚本为什么被回滚？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-ho-en-log-cleanup-rollback"
+      ],
+      "answerIds": [
+        "fx-ho-en-log-cleanup-rollback"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-log-cleanup-rollback::zh",
+      "scenarioId": "ho-log-cleanup-rollback",
+      "projectId": "ho-zh-project",
+      "text": "日志保留清理脚本为什么被回滚？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-ho-zh-log-cleanup-rollback"
+      ],
+      "answerIds": [
+        "fx-ho-zh-log-cleanup-rollback"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-gateway-rule::en",
+      "scenarioId": "ho-gateway-rule",
+      "projectId": "ho-en-project",
+      "text": "Where must external production requests enter?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-en-gateway-rule"
+      ],
+      "answerIds": [
+        "fx-ho-en-gateway-rule"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::ho-gateway-rule::en",
+      "scenarioId": "ho-gateway-rule",
+      "projectId": "ho-zh-project",
+      "text": "Where must external production requests enter?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-zh-gateway-rule"
+      ],
+      "answerIds": [
+        "fx-ho-zh-gateway-rule"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::ho-gateway-rule::zh",
+      "scenarioId": "ho-gateway-rule",
+      "projectId": "ho-en-project",
+      "text": "正式环境的外部请求应当从哪里进入？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-en-gateway-rule"
+      ],
+      "answerIds": [
+        "fx-ho-en-gateway-rule"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::ho-gateway-rule::zh",
+      "scenarioId": "ho-gateway-rule",
+      "projectId": "ho-zh-project",
+      "text": "正式环境的外部请求应当从哪里进入？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-ho-zh-gateway-rule"
+      ],
+      "answerIds": [
+        "fx-ho-zh-gateway-rule"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::ho-absent-encryption::en",
+      "scenarioId": "ho-absent-encryption",
+      "projectId": "ho-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "Which encryption algorithm protects the desktop plugin catalog cache?"
+    },
+    {
+      "queryId": "en-to-zh::ho-absent-encryption::en",
+      "scenarioId": "ho-absent-encryption",
+      "projectId": "ho-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "Which encryption algorithm protects the desktop plugin catalog cache?"
+    },
+    {
+      "queryId": "zh-to-en::ho-absent-encryption::zh",
+      "scenarioId": "ho-absent-encryption",
+      "projectId": "ho-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "桌面插件目录缓存使用什么加密算法？"
+    },
+    {
+      "queryId": "zh-to-zh::ho-absent-encryption::zh",
+      "scenarioId": "ho-absent-encryption",
+      "projectId": "ho-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "桌面插件目录缓存使用什么加密算法？"
+    },
+    {
+      "queryId": "en-to-en::ho-absent-attachment::en",
+      "scenarioId": "ho-absent-attachment",
+      "projectId": "ho-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "What is the maximum size of a customer support ticket attachment?"
+    },
+    {
+      "queryId": "en-to-zh::ho-absent-attachment::en",
+      "scenarioId": "ho-absent-attachment",
+      "projectId": "ho-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "What is the maximum size of a customer support ticket attachment?"
+    },
+    {
+      "queryId": "zh-to-en::ho-absent-attachment::zh",
+      "scenarioId": "ho-absent-attachment",
+      "projectId": "ho-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "客户支持工单附件的最大大小是多少？"
+    },
+    {
+      "queryId": "zh-to-zh::ho-absent-attachment::zh",
+      "scenarioId": "ho-absent-attachment",
+      "projectId": "ho-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "客户支持工单附件的最大大小是多少？"
+    },
+    {
+      "queryId": "en-to-en::ho-absent-analytics-access::en",
+      "scenarioId": "ho-absent-analytics-access",
+      "projectId": "ho-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "How do I request access to the analytics replica for ad hoc debugging?"
+    },
+    {
+      "queryId": "en-to-zh::ho-absent-analytics-access::en",
+      "scenarioId": "ho-absent-analytics-access",
+      "projectId": "ho-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "How do I request access to the analytics replica for ad hoc debugging?"
+    },
+    {
+      "queryId": "zh-to-en::ho-absent-analytics-access::zh",
+      "scenarioId": "ho-absent-analytics-access",
+      "projectId": "ho-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "如何申请分析副本的临时调试访问权限？"
+    },
+    {
+      "queryId": "zh-to-zh::ho-absent-analytics-access::zh",
+      "scenarioId": "ho-absent-analytics-access",
+      "projectId": "ho-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "如何申请分析副本的临时调试访问权限？"
+    },
+    {
+      "queryId": "en-to-en::ho-absent-secret-exception::en",
+      "scenarioId": "ho-absent-secret-exception",
+      "projectId": "ho-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "Which team approves exceptions to the secrets logging policy?"
+    },
+    {
+      "queryId": "en-to-zh::ho-absent-secret-exception::en",
+      "scenarioId": "ho-absent-secret-exception",
+      "projectId": "ho-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "Which team approves exceptions to the secrets logging policy?"
+    },
+    {
+      "queryId": "zh-to-en::ho-absent-secret-exception::zh",
+      "scenarioId": "ho-absent-secret-exception",
+      "projectId": "ho-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "哪个团队批准密钥日志政策的例外？"
+    },
+    {
+      "queryId": "zh-to-zh::ho-absent-secret-exception::zh",
+      "scenarioId": "ho-absent-secret-exception",
+      "projectId": "ho-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "哪个团队批准密钥日志政策的例外？"
+    },
+    {
+      "queryId": "en-to-en::ho-absent-puppy::en",
+      "scenarioId": "ho-absent-puppy",
+      "projectId": "ho-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "What is the best way to train a puppy to sit?"
+    },
+    {
+      "queryId": "en-to-zh::ho-absent-puppy::en",
+      "scenarioId": "ho-absent-puppy",
+      "projectId": "ho-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "What is the best way to train a puppy to sit?"
+    },
+    {
+      "queryId": "zh-to-en::ho-absent-puppy::zh",
+      "scenarioId": "ho-absent-puppy",
+      "projectId": "ho-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "怎样训练小狗坐下？"
+    },
+    {
+      "queryId": "zh-to-zh::ho-absent-puppy::zh",
+      "scenarioId": "ho-absent-puppy",
+      "projectId": "ho-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "怎样训练小狗坐下？"
+    },
+    {
+      "queryId": "en-to-en::ho-absent-avocado::en",
+      "scenarioId": "ho-absent-avocado",
+      "projectId": "ho-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "How many calories are in a ripe avocado?"
+    },
+    {
+      "queryId": "en-to-zh::ho-absent-avocado::en",
+      "scenarioId": "ho-absent-avocado",
+      "projectId": "ho-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "How many calories are in a ripe avocado?"
+    },
+    {
+      "queryId": "zh-to-en::ho-absent-avocado::zh",
+      "scenarioId": "ho-absent-avocado",
+      "projectId": "ho-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "一个熟牛油果有多少卡路里？"
+    },
+    {
+      "queryId": "zh-to-zh::ho-absent-avocado::zh",
+      "scenarioId": "ho-absent-avocado",
+      "projectId": "ho-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "一个熟牛油果有多少卡路里？"
+    }
+  ]
+}
