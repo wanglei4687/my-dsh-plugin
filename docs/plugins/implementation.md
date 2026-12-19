@@ -23,6 +23,66 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 ## Detailed evidence
 
 
+### PORT-01 platform identity and capability contracts · 19 December 2026
+
+**Authorized source implementation accepted; independent review ACCEPT (no P0/P1).** Base `c4ff748`, detached worktree at `.worktrees/PORT-01`. New standalone `platform-contracts/` directory — README contract v1, `src/scope.mjs`, `src/dsh-compat.mjs`, five frozen fixtures, five tests (13 files) — with no `package.json`, `apply`, registration, storage, runtime entry point, or import from the six bundles.
+
+`authorizeScope` implements deny-first precedence (deny → cancelled/disposed → missing → stale → unsupported/unknown → missing-authorization → allow) with a begin→disclose ticket protocol that revalidates full principal/platform/project/workspace/session identity plus binding and authorization revisions before disclosure, so revocation prevents late disclosure. Capability is a separate argument that never authorizes. `resolveDshProject`/`resolveDshPinScope` preserve DSH semantics: transient Git failure → `git-unavailable` with no directory/alternate/global fallback; genuine cwd-less → global-only pins; resolved project → trusted derived key (lowercase SHA-256, precomputed vectors). `independence.test.mjs` scans `src` for zero imports and no Cordis/DSH/Compute/storage/network/process/timer/Node-builtin references.
+
+| Check | Result |
+| --- | --- |
+| `node --test platform-contracts/test/*.test.mjs` | 77/77 passed, 0 skipped |
+| `node --test dsh-memory/test-memory-policy.mjs` | 54/54 passed, 0 skipped |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs memory` | 100/100 passed, 0 skipped |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs plan` | Passed |
+| `git diff --check` | Clean |
+
+Independent review: fresh `deepseek-official/deepseek-v4-pro` reviewer returned ACCEPT, no P0/P1; only P3s (single host-capability status without a separate compute dimension; a linked-worktree fixture label nuance; non-string cwd is stricter than current DSH — safe).
+
+Routing: planning (design) requested/selected/dispatched `moonshotai/kimi-k3.1-pro` (`741b6c29-…`); implementation `deepseek-official/deepseek-v4-pro` (strict, `28cc0220-…`); review `deepseek-official/deepseek-v4-pro` (`2522ed9c-…`). Provider execution telemetry not independently queried.
+
+
+### OBS-MODEL-01 synchronized model-failure correlation · 19 December 2026
+
+**Authorized source implementation accepted; independent review ACCEPT (no P0/P1).** Base `c4ff748`, detached worktree at `.worktrees/OBS-MODEL-01`. Scope: the eight roadmap-owned files only (`dsh-observability/capture.js`, `reliability.js`, `database.js`, `client.js`, `locale/en.json`, `locale/zh.json`, `test/observability.test.js`, `test/client.test.js`). `capture-trace.js`, `model-attempt.js`, `execution.js`, `writer*.js` and `index.js` were not touched.
+
+The implementation adds owner-scoped, read-only grouping of synchronized model failures across a verified parent/child tree within `MODEL_FAILURE_GROUP_WINDOW_MS = 50` (cause left unknown, never inferred from timing alone), plus retry linkage gated on an explicit retry identifier, with `recoveredSteps` kept separate from confirmed retry outcomes. Grouping is a derived view; existing per-attempt and cost totals are unchanged (`capture.js` retry-started handler is additive-only). Bounded at 4,096 tracked failures with a `failureGroupsPartial` lower-bound flag.
+
+| Check | Result |
+| --- | --- |
+| `node --test dsh-observability/test/observability.test.js dsh-observability/test/client.test.js` | 80/80 passed, 0 skipped |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs observability` | 164/164 passed, 0 skipped |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs ui` | 130/130 passed, 0 skipped |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs plan` | Passed |
+| `git diff --check` | Clean |
+
+Eight acceptance tests prove eight pairs → eight groups/16 failures, five-way burst → one group/five failures, unrelated-session exclusion, duplicate/late non-inflation, unchanged attempt/cost totals, step recovery ≠ retry, missing retry ID unlinked, bounded grouping + owner denial (403), and en/zh label parity.
+
+Independent review: fresh `deepseek-official/deepseek-v4-pro` reviewer returned ACCEPT, no blockers; non-blocking P2 (retry linkage gates on identifier only, not attempt number — reconcile wording) and P3s (window rationale not backed by committed telemetry; `parentOf` loads retained sessions per overview). Accepted as non-blocking.
+
+Routing: implementation requested/selected/dispatched `deepseek-official/deepseek-v4-pro` (strict, recommendation `4467c3cb-…`); review `deepseek-official/deepseek-v4-pro` (`cb52b1f1-…`). Provider execution telemetry not independently queried. External `compress` and live Desktop matched-window acceptance remain separately tracked (not claimed).
+
+
+### MEM-QUERY-01 query-instruction recall evaluation · 19 December 2026
+
+**Authorized evaluation harness accepted; independent review ACCEPT (no P0/P1/P2).** Base `c4ff748`, detached worktree at `.worktrees/MEM-QUERY-01`. New files under `dsh-memory/eval/` (variants registry, dev + held-out frozen corpora, manifest, backend, metrics, report + schema, CLI, test) plus generated `mem-query-01-report-v1.{json,md}` — 12 files, no production change.
+
+Compares Q0–Q4 (Q5 bounded) query instruction variants across zh↔en directions over `qwen3-legacy`/`qwen3`/`qwen3-256`. The deterministic backend is labeled `synthetic-regression-only` (semantic quality unmeasured); real Ollama replay/live paths are loopback-only and were not run. The report decision is `hold` with explicit reasons (synthetic evidence and per-direction held-out counts 13 positive/6 absent, below the proposed 30/15 minimum) — no recall-improvement claim. Split hygiene, leakage isolation (fresh temp database per run, no live DB, project-scope enforcement), and reproducibility (identical ranking digest across two passes) are enforced.
+
+| Check | Result |
+| --- | --- |
+| `node --test dsh-memory/eval/query-instruction.test.mjs` | 9/9 passed, 0 skipped |
+| `node --test dsh-memory/eval/*.test.mjs` | 23/23 passed, 0 skipped |
+| `node dsh-memory/eval/query-instruction-run.mjs --backend=deterministic` | exit 0, decision `hold`, 36/36 valid runs, reproducible |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs memory` | 100/100 passed, 0 skipped |
+| `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs plan` | Passed |
+| `git diff --check` | Clean |
+
+Independent review: fresh `deepseek-official/deepseek-v4-pro` reviewer returned ACCEPT, no P0/P1/P2; only P3s (synthetic hybrid yields 0% absent rejection so that gate is unmeasurable until real embeddings; primary search relies on the production `minScore` default; corpora immutability finalized at commit).
+
+Routing: evaluation design requested/selected/dispatched `moonshotai/kimi-k3.1-pro` (`5797592f-…`); harness implementation `deepseek-official/deepseek-flash` (strict, `42a9ac1d-…`); review `deepseek-official/deepseek-v4-pro` (`9231de29-…`). Provider execution telemetry not independently queried. Real-embedding quality remains unmeasured and separate.
+
+
 ### PLAN-SYNC-01 roadmap reconciliation and admission · 19 December 2026
 
 **Phase 0 reconciliation delivered; independent review ACCEPT (no P0/P1/P2).** Base `76f49fa5364341624ee4cfcc38ebadf566231760` (main HEAD, commit "docs: record PORT-00 platform dependency audit"), clean detached worktree at `.worktrees/PLAN-SYNC-01`. Documentation-only change; no production source, configuration, credential, live profile, or Desktop process changed. `git log` confirms `48f97911` is an ancestor of `76f49fa`, and the `.worktrees/PORT-00` checkout is clean and detached at the same `76f49fa`, so PORT-00 is integrated.
