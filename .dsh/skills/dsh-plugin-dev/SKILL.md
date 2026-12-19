@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-dev
-description: Plan, implement, debug, review and verify my-dsh-plugin code, Desktop UI, documentation and project skills. Use for continuing the roadmap, selecting the next batch or checking delivery evidence.
+description: Plan, implement, debug, review, verify and integrate my-dsh-plugin code, Desktop UI, documentation and project skills. Use for continuing the roadmap, selecting the next batch or checking delivery evidence.
 ---
 
 # DSH plugin development
@@ -37,10 +37,12 @@ Use the [workflow signals](../../../docs/plugins/operations.md#inspect-a-run) at
 - For a failed read or search, verify the root, path and current line range. For a missing or ambiguous edit anchor, reread the affected region and select a unique match. For an unavailable service, check the registered Host or client surface. Check the active compression contract before retrying and respect breaker or no-gain results.
 - Before redispatch after a timeout or interrupted stream, check child state, existing edits and completed checks. Resume only unfinished work. On `pauseDelegation`, review the exhausted budget before launching more children. Use `editScope` only for `edit` or `unknown`. Keep unknown outcomes open until verified.
 
-## Close the batch
+## Verify and integrate each task
 
 Run [applicable checks](../../../docs/development.md#choose-the-checks) from the repository root, including package gates. For skill changes run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs docs` and exercise affected workflows. For helper changes also run `node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs`.
 
-Include the task ID, worktree path, base commit, branch or detached state, pending changes and [integration status](../../../docs/development.md#integrate-completed-tasks) in the handoff. Leave the worktree intact for later integration.
+For authorized development, [commit and merge into local `main`](../../../docs/development.md#integrate-completed-tasks) once the task passes its required checks and reviews. Apply the repository's standing authorization without asking again. Respect requests to stop before committing or merging. Read-only work ends with findings.
+
+On resume, check what is already committed and reachable from `main`. Continue from the first incomplete step. Verify the integrated result before starting dependent work. Preserve the worktree and report any blocker, including a failed check after a successful merge.
 
 [Record results](../../../docs/development.md#record-verification-evidence) within authorized files. Report changed behavior, checks, failures, skips and remaining acceptance. Keep source, installed SDK and live results separate. Identify which path the probe exercised, especially when a missing service selects a fallback. When failures affected delivery, summarize the corrective action, verified recovery and remaining uncertainty.
