@@ -360,6 +360,12 @@
     "recovered_steps": "Recovered / affected steps",
     "failed_tools": "Errors / ended tools",
     "pending_tools": "Tools without end",
-    "repeated_tool_errors": "Repeated tool errors"
+    "repeated_tool_errors": "Repeated tool errors",
+    "failure_groups": "Synchronized failure groups",
+    "grouped_failures": "Failures in groups",
+    "linked_retries": "Linked retries",
+    "unlinked_retries": "Unlinked retries",
+    "failure_groups_hint": "Groups span one parent/child tree and a ≤50 ms end window; the cause stays unknown.",
+    "retry_link_hint": "Only an explicit host retry identifier links a retry; step recovery is separate and never a retry."
   }
 }

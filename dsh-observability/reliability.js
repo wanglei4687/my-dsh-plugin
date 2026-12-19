@@ -49,6 +49,7 @@ export function reliability() {
   const steps = new Map()
   const seenFailures = new Set()
   const result = { failedAttempts:0, abortedAttempts:0, unsettledAttempts:0, affectedSteps:0, recoveredSteps:0, unlinkedFailures:0,
+    linkedRetries:0, unlinkedRetries:0,
     modelReasons:{}, toolReasons:{}, toolErrors:0, toolEnded:0, toolOpen:0, repeatedToolErrors:0, repeatsPartial:false }
   function add(histogram, d) {
     const reason = reasonOf(d.failure)
@@ -85,12 +86,76 @@ export function reliability() {
       else if (seenFailures.size < 4096) seenFailures.add(key)
       else result.repeatsPartial = true
     },
+    retry(row,d) {
+      // A retry is a confirmed retry only when the Host supplied an explicit
+      // retry identifier. Attempt number or matching turn/step alone never
+      // establishes linkage; those remain explicitly unlinked.
+      if (d.retryLinked === true) result.linkedRetries++
+      else result.unlinkedRetries++
+    },
     finish() {
       for (const step of steps.values()) if (step.error >= 0) {
         result.affectedSteps++
         if (step.completed > step.error) result.recoveredSteps++
       }
       return result
+    }
+  }
+}
+
+// --- Synchronized model-failure grouping ---------------------------------
+// Bounded, owner-scoped, read-only grouping of synchronized model failures.
+// A group is a maximal set of failed attempts that (a) share one verified
+// parent/child family root, (b) end within MODEL_FAILURE_GROUP_WINDOW_MS of the
+// group's earliest member, and (c) span at least two distinct sessions. Timing
+// alone never establishes a shared cause: a group exposes timing and membership
+// only, and the cause stays open (unknown).
+//
+// Window rationale: the observed lead/child timeout pairs ended 4-43 ms apart
+// and the 15 December transport burst stayed within 33 ms. 50 ms sits above
+// both observations, keeps the window "short" as required, and is far narrower
+// than any plausible step boundary, so unrelated sequential failures never
+// chain into one group.
+export const MODEL_FAILURE_GROUP_WINDOW_MS = 50
+// Hard cap on tracked failures so a pathological window stays bounded; the
+// caller reports `failureGroupsPartial` instead of growing memory without limit.
+const MAX_GROUPED_FAILURES = 4096
+
+export function failureGroups() {
+  const families = new Map()  // family root -> [{ sid, end }]
+  const seen = new Set()      // attempt-identity dedup (sid+version+id)
+  let partial = false
+  const result = { groups: 0, grouped: 0 }
+  const countCluster = cluster => {
+    if (cluster.length >= 2 && new Set(cluster.map(m => m.sid)).size >= 2) {
+      result.groups++
+      result.grouped += cluster.length
+    }
+  }
+  return {
+    add(row) {
+      if (!row?.root || !row?.sid || !Number.isFinite(row.end) || !row.key) return
+      if (seen.has(row.key)) return
+      if (seen.size >= MAX_GROUPED_FAILURES) { partial = true; return }
+      seen.add(row.key)
+      let members = families.get(row.root)
+      if (!members) { members = []; families.set(row.root, members) }
+      members.push({ sid: row.sid, end: row.end })
+    },
+    finish() {
+      for (const members of families.values()) {
+        members.sort((a, b) => a.end - b.end)
+        let cluster = []
+        for (const m of members) {
+          if (cluster.length && m.end - cluster[0].end > MODEL_FAILURE_GROUP_WINDOW_MS) {
+            countCluster(cluster)
+            cluster = []
+          }
+          cluster.push(m)
+        }
+        countCluster(cluster)
+      }
+      return { failureGroups: result.groups, groupedFailures: result.grouped, failureGroupsPartial: partial }
     }
   }
 }

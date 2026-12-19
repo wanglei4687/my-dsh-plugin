@@ -307,10 +307,21 @@ export function createCapture(emit, counters, execution = true) {
         if (execution) patch.executionVersion = 1
         break
       }
-      case 'llm/retry-started':
+      case 'llm/retry-started': {
         if (!execution) return
-        kind = 'retry'; id = String(e.seq); patch = { retry:count(d.retry) }
+        kind = 'retry'; id = String(e.seq)
+        const attempt = count(d.retry)
+        // A retry is linked to its originating failure only when the Host also
+        // supplies an explicit retry identifier. The attempt number alone, or a
+        // matching session version/step, never establishes a retry link (no
+        // timing or adjacency guess). Missing identifiers stay explicitly
+        // unlinked, and a later step completion is never a retry outcome.
+        const retryId = identifier(d.retryId) ?? identifier(d.retryIdentifier)
+        patch = { ...(attempt !== undefined ? { retry: attempt } : {}) }
+        if (retryId) { patch.retryId = retryId; patch.retryLinked = true }
+        else patch.retryLinked = false
         break
+      }
       case 'tool/call':
       case 'tool/result': {
         const call = identifier(e.type === 'tool/call' ? d.callId : d.message?.toolCallId)

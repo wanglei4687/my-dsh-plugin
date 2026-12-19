@@ -124,6 +124,7 @@ test('owner-only routes, optional projections, waterfall integrity and worker fa
   assert.equal((await http('timeline','/?sessionId=one','member')).status,403)
   assert.equal((await http('timeline','/?offset=-1','owner')).status,400)
   assert.equal((await http('overview','/','owner','POST')).status,405)
+  assert.equal((await http('overview','/','member')).status,403)
   const detail=await http('timeline','/?sessionId=one','owner')
   assert.equal(detail.status,200); assert.equal(detail.body.host.mode,'history')
   assert.equal(detail.body.rows.length,2)
@@ -741,6 +742,7 @@ test('Model reliability deduplicates retries and notifications and redacts tool 
   const query=async()=> (await writer.query({...all,view:'overview'})).reliability
   assert.equal((await writer.query({...all,view:'overview'})).attempts,23)
   assert.deepEqual(await query(),{failedAttempts:11,abortedAttempts:2,unsettledAttempts:1,affectedSteps:9,recoveredSteps:9,unlinkedFailures:0,
+    linkedRetries:0,unlinkedRetries:0,failureGroups:0,groupedFailures:0,failureGroupsPartial:false,
     modelReasons:{rate_limited:11},toolReasons:{path_missing:1,unknown:1},toolErrors:2,toolEnded:2,toolOpen:0,repeatedToolErrors:0,repeatsPartial:false})
   ev(105,'assistant/attempt',{turn:1,step:1,stream:[{chunk:{type:'finish',reason:{kind:'error'}}}]})
   ev(106,'assistant/message',{turn:1,step:1},child)
@@ -1450,4 +1452,143 @@ test('Session live lookup ignores per-frame revision across an abandoned retry',
   assert.equal(model[0].patch.start, 5200, 'B retry keeps its own live start')
   assert.equal(model[0].patch.firstChunkMs, 50)
   assert.equal(model[0].patch.end, 5300)
+})
+
+// --- OBS-MODEL-01: synchronized failure grouping and retry linkage ---
+function obsFailureRow({ sid, version = 4, seq, time, parent = null, child = false, depth = 0, turn = 1, step = 1, code = 'RATE_LIMIT' }) {
+  return { schemaVersion: 1, sid, version, source: 'session', seq: String(seq), time, turn, step,
+    kind: 'model', id: String(seq), parent, child, depth,
+    patch: { status: 'error', failure: { code }, start: time, end: time } }
+}
+
+test('OBS-MODEL-01 eight synchronized parent/child pairs replay as eight groups and sixteen failures', async t => {
+  const { config } = await fixture(t)
+  const db = openDatabase(config, 'pairs')
+  t.after(() => db.close())
+  const base = Date.now(), rows = []
+  let seq = 0
+  for (let i = 0; i < 8; i++) {
+    const at = base + i * 100
+    rows.push(obsFailureRow({ sid: 'lead-' + i, seq: ++seq, time: at }))
+    rows.push(obsFailureRow({ sid: 'child-' + i, seq: ++seq, time: at + 30, parent: 'lead-' + i, child: true, depth: 1 }))
+  }
+  db.write(rows)
+  const q = db.query({ ...all, view: 'overview' })
+  assert.equal(q.attempts, 16)
+  assert.equal(q.reliability.failedAttempts, 16)
+  assert.equal(q.reliability.failureGroups, 8)
+  assert.equal(q.reliability.groupedFailures, 16)
+})
+
+test('OBS-MODEL-01 five-way transport burst replays as one group and five failures', async t => {
+  const { config } = await fixture(t)
+  const db = openDatabase(config, 'burst')
+  t.after(() => db.close())
+  const base = Date.now(), rows = []
+  rows.push(obsFailureRow({ sid: 'lead', seq: 1, time: base }))
+  for (let i = 0; i < 4; i++) {
+    rows.push(obsFailureRow({ sid: 'child-' + i, seq: 2 + i, time: base + [5, 12, 20, 33][i], parent: 'lead', child: true, depth: 1 }))
+  }
+  db.write(rows)
+  const q = db.query({ ...all, view: 'overview' })
+  assert.equal(q.attempts, 5)
+  assert.equal(q.reliability.failedAttempts, 5)
+  assert.equal(q.reliability.failureGroups, 1)
+  assert.equal(q.reliability.groupedFailures, 5)
+})
+
+test('OBS-MODEL-01 unrelated sessions never group even inside the window', async t => {
+  const { config } = await fixture(t)
+  const db = openDatabase(config, 'unrelated')
+  t.after(() => db.close())
+  const base = Date.now()
+  db.write([
+    obsFailureRow({ sid: 'lead-a', seq: 1, time: base }),
+    obsFailureRow({ sid: 'lead-b', seq: 2, time: base + 5 }),
+  ])
+  const q = db.query({ ...all, view: 'overview' })
+  assert.equal(q.reliability.failedAttempts, 2)
+  assert.equal(q.reliability.failureGroups, 0)
+  assert.equal(q.reliability.groupedFailures, 0)
+})
+
+test('OBS-MODEL-01 duplicate and late events do not inflate group or attempt counts', async t => {
+  const { config } = await fixture(t)
+  const db = openDatabase(config, 'dup-group')
+  t.after(() => db.close())
+  const base = Date.now()
+  const rows = [
+    obsFailureRow({ sid: 'lead', seq: 1, time: base }),
+    obsFailureRow({ sid: 'child', seq: 2, time: base + 20, parent: 'lead', child: true, depth: 1 }),
+  ]
+  // Replay the exact same events: the store deduplicates by attempt identity.
+  db.write(rows)
+  db.write(rows)
+  // A late duplicate of one member also stays idempotent at the group level.
+  db.write([obsFailureRow({ sid: 'child', seq: 2, time: base + 20, parent: 'lead', child: true, depth: 1 })])
+  const q = db.query({ ...all, view: 'overview' })
+  assert.equal(q.attempts, 2)
+  assert.equal(q.reliability.failedAttempts, 2)
+  assert.equal(q.reliability.failureGroups, 1)
+  assert.equal(q.reliability.groupedFailures, 2)
+})
+
+test('OBS-MODEL-01 existing attempt and cost totals stay unchanged with grouping derived read-only', async t => {
+  const { config } = await fixture(t)
+  const db = openDatabase(config, 'totals')
+  t.after(() => db.close())
+  const base = Date.now()
+  db.write([
+    obsFailureRow({ sid: 'lead', seq: 1, time: base }),
+    obsFailureRow({ sid: 'child', seq: 2, time: base + 10, parent: 'lead', child: true, depth: 1 }),
+    { schemaVersion: 1, sid: 'lead', version: 4, source: 'session', seq: '3', time: base + 100, turn: 1, step: 1,
+      kind: 'model', id: '3', parent: null, child: false, depth: 0,
+      patch: { status: 'completed', start: base + 100, end: base + 150, reported: { provider: 'mock', model: 'fixture' },
+        usage: { inputTokens: 10, outputTokens: 2 }, cost: { amount: .01, currency: 'USD', source: 'provider' } } },
+  ])
+  const q = db.query({ ...all, view: 'overview' })
+  assert.equal(q.attempts, 3)
+  assert.equal(q.usageKnown, 1)
+  assert.equal(q.costKnown, 1)
+  assert.deepEqual(q.tokens, { input: 10, output: 2, total: 0 })
+  assert.ok(Math.abs(q.costs['USD provider'] - .01) < 1e-12)
+  assert.equal(q.reliability.failedAttempts, 2)
+  assert.equal(q.reliability.failureGroups, 1)
+  assert.equal(q.reliability.groupedFailures, 2)
+})
+
+test('OBS-MODEL-01 step recovery is not a retry outcome; missing retry identifiers stay unlinked', async t => {
+  const { config } = await fixture(t), writer = createWriter(config)
+  t.after(() => writer.close())
+  const c = createCapture(writer.push, writer.stats)
+  const s = sample('retry-link'), now = Date.now()
+  const ev = (seq, type, data) => c.event(s, { seq, time: now + seq, type, data })
+  ev(0, 'turn/start', { turn: 1 })
+  ev(1, 'step/start', { turn: 1, step: 1 })
+  ev(2, 'assistant/attempt', obsModelFailure(1, 1, now + 2))
+  // A later step completion is step recovery, never a confirmed retry outcome.
+  ev(3, 'assistant/message', obsModelMessage(1, 1, now + 3))
+  // One explicit retry identifier links; one missing identifier stays unlinked.
+  ev(4, 'llm/retry-started', { turn: 1, step: 1, retry: 1, retryId: 'retry-1' })
+  ev(5, 'llm/retry-started', { turn: 1, step: 1, retry: 2 })
+  ev(6, 'step/end', { turn: 1, step: 1 })
+  ev(7, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+  const r = (await writer.query({ ...all, view: 'overview' })).reliability
+  assert.equal(r.failedAttempts, 1)
+  assert.equal(r.recoveredSteps, 1)
+  assert.equal(r.linkedRetries, 1)
+  assert.equal(r.unlinkedRetries, 1)
+})
+
+test('OBS-MODEL-01 failure grouping is bounded and reports a lower bound past 4096 tracked failures', async () => {
+  const { failureGroups, MODEL_FAILURE_GROUP_WINDOW_MS } = await import('../reliability.js')
+  assert.equal(MODEL_FAILURE_GROUP_WINDOW_MS, 50)
+  const groups = failureGroups()
+  for (let i = 0; i < 5000; i++) {
+    groups.add({ root: 'lead', sid: i % 2 ? 'lead' : 'child', end: i, key: 'k' + i })
+  }
+  const result = groups.finish()
+  assert.equal(result.failureGroupsPartial, true)
+  assert.ok(result.groupedFailures <= 4096)
+  assert.ok(result.groupedFailures > 0)
 })

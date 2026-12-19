@@ -360,6 +360,12 @@
     "recovered_steps": "已恢复 / 受影响步骤",
     "failed_tools": "错误 / 已结束工具调用",
     "pending_tools": "缺少结束记录的工具",
-    "repeated_tool_errors": "重复工具错误"
+    "repeated_tool_errors": "重复工具错误",
+    "failure_groups": "同步失败组",
+    "grouped_failures": "组内失败次数",
+    "linked_retries": "已关联重试",
+    "unlinked_retries": "未关联重试",
+    "failure_groups_hint": "仅按同一父/子会话树和 ≤50 ms 结束窗口分组；成因保持未知。",
+    "retry_link_hint": "仅当宿主提供显式重试标识时才建立关联；步骤恢复单独统计，绝不当作重试。"
   }
 }
