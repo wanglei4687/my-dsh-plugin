@@ -187,11 +187,11 @@ The first cross-host contract is the explicit project-scoped Memory search, matc
 
 ### Parallel development and conflict matrix
 
-Statuses below are **proposed/conditional only**; this audit does not admit them. Shared contract and documentation files require serialized integration.
+Statuses below were **proposed/conditional only** at the time of the audit. **PORT-01 is now admitted** ([roadmap item 12](../roadmap.md#next-development-batch)); the remaining rows stay proposed/conditional. Shared contract and documentation files require serialized integration.
 
 | Package | Priority/status | Hard deps | Conflicts with | Recommended worktree | Integration order |
 | --- | --- | --- | --- | --- | --- |
-| PORT-01 identity/scope spec | P0 proposed | PORT-00 | (foundation) | `PORT-01` | 1 (blocking all) |
+| PORT-01 identity/scope spec | P0 active | PORT-00 (delivered) | (foundation) | `PORT-01` | 1 (blocking all) |
 | PORT-02 Memory search separation | P1 proposed | PORT-01 | PORT-07 (both own `dsh-memory/`) | `PORT-02` | 2a |
 | PORT-03 Routing policy separation | P1 proposed | PORT-01 | none at bundle level (own `dsh-model-routing/`) | `PORT-03` | 2a (parallel with 02/04) |
 | PORT-04 Provider HTTP/credential isolation | P1 proposed | PORT-01 | none (own `dsh-model-provider/`) | `PORT-04` | 2a (parallel with 02/03) |
@@ -206,11 +206,12 @@ Statuses below are **proposed/conditional only**; this audit does not admit them
 - **PORT-02 + PORT-03 + PORT-04** are parallel-compatible *after* PORT-01: they touch disjoint bundles (Memory / Routing / Provider) and share only the PORT-01 identity/scope contract, which must be frozen first. They may run in three separate worktrees concurrently.
 - **PORT-05 + PORT-07** are parallel-compatible: PORT-05 owns `dsh-context/`, PORT-07 owns `dsh-memory/`; PORT-07 is blocked on PORT-02, not on PORT-05. No shared source files.
 - **OBS-MODEL-01 + OBS-PREVENT-01** (active-batch items) are independent of the PORT stream, but OBS-MODEL-01 owns `dsh-observability/capture.js`, `reliability.js`, `database.js`, `client.js` — the same files PORT-06 would touch, so **PORT-06 is deferred until OBS-MODEL-01 integrates**. OBS-PREVENT-01 owns `docs/plugins/operations.md` + `docs/plugins/implementation.md`; both PORT-00 and OBS-PREVENT-01 write `implementation.md`, so their evidence entries integrate serially.
+- **MEM-QUERY-01** (admitted, active batch) owns `dsh-memory/eval/` evaluation fixtures and a new harness; it changes no production `dsh-memory/` search/storage module, so it is parallel-compatible with OBS-MODEL-01 and PORT-01. Its eval corpus and PORT-02's (proposed) `dsh-memory/` search module are disjoint files.
 - **Serialized integration files:** `docs/plugins/platform-portability.md` (identity/scope + per-package contracts), `docs/plugins/implementation.md` (evidence entries), `docs/roadmap.md` (status), `scripts/ui/shared-ui-kit.js` and the four embedded `client.js` copies (PORT-09 + any UI slice). No proposed package is silently promoted.
 
 ### Proposed next-stage implementation file ownership
 
-Exclusive ownership is per-package for the duration of the item; only PORT-00 is active.
+Exclusive ownership is per-package for the duration of the item; PORT-00 is delivered and PORT-01 plus MEM-QUERY-01 are active.
 
 | Package | Exclusive files | Shared/contract files (serialized) |
 | --- | --- | --- |
