@@ -4,7 +4,7 @@ import { createAsyncSearch } from './async-search.js'
 import { createSearchService } from './search-service.mjs'
 import chineseLocale from './locale/zh.json' with { type: 'json' }
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { load as loadVec } from 'sqlite-vec'
@@ -490,19 +490,25 @@ async function resolveProjectInfo(exec, { strict = false } = {}) {
   const cwd = exec?.agent?.session?.header?.cwd
   if (typeof cwd !== 'string' || cwd.trim() === '') return null
   try {
+    // Git hooks and wrappers can export a different repository into the host.
+    // Discover from the session cwd on every lookup, including scope refresh.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)))
     const { stdout } = await execFileAsync(
       'git',
       ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'],
-      { cwd, timeout: 5000, env: { ...process.env, LC_ALL: 'C' } },
+      { cwd, timeout: 5000, env: { ...env, LC_ALL: 'C' } },
     )
     const lines = strict ? stdout.replace(/\n$/, '').split('\n') : stdout.split('\n').map(s => s.trim()).filter(Boolean)
     const commonDir = lines[0]
     if (strict && (lines.length !== 2 || !lines.every(isAbsolute))) return null
     if (!commonDir) throw new Error('git: no common dir')
     const canonicalize = strict ? realpathSync : normalizeReal
+    const root = canonicalize(lines[1] || cwd)
+    const subpath = relative(root, canonicalize(cwd))
+    if (isAbsolute(subpath) || subpath === '..' || subpath.startsWith('..' + sep)) return null
     return {
       key: createHash('sha256').update(`git:${canonicalize(commonDir)}`).digest('hex'),
-      path: lines[1] ? canonicalize(lines[1]) : normalizeReal(cwd),
+      path: root,
       source: 'git',
     }
   } catch (error) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -87,6 +88,41 @@ test('DSH and host-free keyword, semantic and hybrid search agree on scoped hits
   } finally {
     store.db.close()
   }
+})
+
+test('project search binds to the session repository even with inherited Git overrides', async t => {
+  const { cwd, databasePath, exec, search } = fixture(t)
+  const foreign = join(cwd, 'foreign')
+  const local = join(cwd, 'local')
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+  const store = openStore(databasePath)
+  try {
+    for (const repo of [foreign, local]) {
+      execFileSync('git', ['init', '-q', repo], { env })
+      const key = createHash('sha256').update('git:' + join(repo, '.git')).digest('hex')
+      store.save(repo === local ? 'needle local' : 'needle foreign', [], Buffer.alloc(8), { key, path: repo }, null, null)
+    }
+  } finally {
+    store.db.close()
+  }
+  const nested = join(local, 'src')
+  mkdirSync(nested)
+  exec.agent.session.header.cwd = nested
+  const overrides = { GIT_DIR: join(foreign, '.git'), GIT_WORK_TREE: foreign, GIT_COMMON_DIR: join(foreign, '.git') }
+  for (const [name, value] of Object.entries(overrides)) {
+    const previous = process.env[name]
+    t.after(() => {
+      if (previous === undefined) delete process.env[name]
+      else process.env[name] = previous
+    })
+    process.env[name] = value
+  }
+  const result = await search({ query: 'needle', mode: 'keyword' })
+  assert.deepEqual(result.memories.map(row => row.content), ['needle local'])
+
+  // Even without environment overrides, local Git config can redirect the root.
+  execFileSync('git', ['-C', local, 'config', '--local', 'core.worktree', foreign], { env })
+  await assert.rejects(search({ query: 'needle', mode: 'keyword' }), /current project/)
 })
 
 test('an invalid Git binding and pre-cancellation stop before embedding', async t => {
