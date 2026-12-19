@@ -311,15 +311,17 @@ export function createCapture(emit, counters, execution = true) {
         if (!execution) return
         kind = 'retry'; id = String(e.seq)
         const attempt = count(d.retry)
-        // A retry is linked to its originating failure only when the Host also
-        // supplies an explicit retry identifier. The attempt number alone, or a
-        // matching session version/step, never establishes a retry link (no
-        // timing or adjacency guess). Missing identifiers stay explicitly
-        // unlinked, and a later step completion is never a retry outcome.
+        // RC4 may reuse a retryId across several retry ordinals. A start
+        // identifies neither the originating failed attempt nor its outcome.
         const retryId = identifier(d.retryId) ?? identifier(d.retryIdentifier)
-        patch = { ...(attempt !== undefined ? { retry: attempt } : {}) }
-        if (retryId) { patch.retryId = retryId; patch.retryLinked = true }
-        else patch.retryLinked = false
+        patch = {
+          retryObserved: true,
+          ...(attempt !== undefined ? { retry: attempt } : {}),
+          ...(retryId ? { retryId } : {}),
+          retryIdentified: !!retryId,
+          retryCorrelated: false,
+          retryOutcome: 'unknown',
+        }
         break
       }
       case 'tool/call':

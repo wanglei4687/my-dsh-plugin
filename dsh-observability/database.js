@@ -1,4 +1,4 @@
-import { reliability, toolTrend, mergeFailure, failureGroups } from './reliability.js'
+import { reliability, toolTrend, mergeFailure, failureGroups, retryEvidence } from './reliability.js'
 import { workflowReport, executionSettings } from './execution.js'
 import { DatabaseSync } from 'node:sqlite'
 import { closeSync, mkdirSync, openSync, statSync } from 'node:fs'
@@ -599,7 +599,12 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
     }
 
     const session = db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(profile,sid,version)
-      DO UPDATE SET last_ms=max(last_ms,excluded.last_ms),first_ms=min(first_ms,excluded.first_ms)`)
+      DO UPDATE SET last_ms=max(last_ms,excluded.last_ms),first_ms=min(first_ms,excluded.first_ms),
+        -- Negative depth marks conflicting ancestry for grouping only. Preserve
+        -- the original links used by workflow cost attribution and timelines.
+        depth=CASE WHEN excluded.child IS NOT NULL AND
+          (child IS NOT excluded.child OR parent IS NOT excluded.parent)
+          THEN -1 ELSE depth END`)
     const seen = db.prepare('SELECT 1 FROM events WHERE profile=? AND sid=? AND version=? AND source=? AND seq=?')
     const mark = db.prepare('INSERT INTO events VALUES(?,?,?,?,?,?)')
     const span = db.prepare(`INSERT INTO spans(profile,sid,version,kind,id,turn,step,first_ms,last_ms,writer,data)
@@ -662,24 +667,34 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       AND n.version>s.version AND s.last_ms BETWEEN n.first_ms AND n.last_ms)`
     const modelExpr = "coalesce(json_extract(s.data,'$.reported.model'),json_extract(s.data,'$.requested.model'))"
     const duration = d => d.start != null && d.end >= d.start ? d.end - d.start : null
+    const exactSession = db.prepare(
+      'SELECT sid,version,parent,child,depth FROM sessions WHERE profile=? AND sid=? AND version=?')
+    // The Host records only a parent ID. Two versions make that edge ambiguous.
+    const parentVersions = db.prepare(
+      'SELECT sid,version,parent,child,depth FROM sessions WHERE profile=? AND sid=? LIMIT 2')
+    function familyRoot({ sid, version }) {
+      let current = exactSession.get(profile, sid, version)
+      const visited = new Set()
+      while (current && !visited.has(current.sid)) {
+        if (current.depth < 0 || current.depth > 8) return null
+        if (current.child === 0 && current.parent == null) {
+          return JSON.stringify([current.sid, current.version])
+        }
+        if (current.child !== 1 || !current.parent || visited.size >= 8) return null
+        visited.add(current.sid)
+        const candidates = parentVersions.all(profile, current.parent)
+        if (candidates.length !== 1) return null
+        current = candidates[0]
+      }
+      return null
+    }
+
     function overview({from, to, model}) {
       const counts = reliability()
-      const groups = failureGroups()
+      const groups = failureGroups(familyRoot)
       const trend = model ? null : toolTrend(from,to)
       const where = 's.profile=? AND s.last_ms BETWEEN ? AND ? AND ' + canonical
       const params = [profile,from,to]
-      // Bounded family-root resolution for synchronized failure grouping: a
-      // child session's root is its ultimate lead (parent links walked up to
-      // depth 8); a lead's root is itself. Only same-root failures may group.
-      const parentOf = new Map()
-      for (const r of db.prepare('SELECT sid,parent,child FROM sessions WHERE profile=? ORDER BY sid,version DESC').all(profile)) {
-        if (r.child === 1 && r.parent && !parentOf.has(r.sid)) parentOf.set(r.sid, r.parent)
-      }
-      const rootOf = sid => {
-        let cur = sid, hops = 0
-        while (parentOf.has(cur) && hops++ < 8) cur = parentOf.get(cur)
-        return cur
-      }
       const turns = { completed: 0, error: 0, aborted: 0, incomplete: 0, other: 0 }
       const models = new Set(), costs = new Map(), decisionCosts = new Map()
       const turnLatencies = [], modelLatencies = [], firstChunkLatencies = [], visibleTextLatencies = []
@@ -709,8 +724,8 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
         if (r.model) models.add(r.model)
         if (model && model !== r.model) continue
         counts.model(r,d)
-        if (d.status === 'error') groups.add({ root: rootOf(r.sid), sid: r.sid,
-          end: Number.isFinite(d.end) ? d.end : r.last_ms, key: JSON.stringify([r.sid, r.version, r.id]) })
+        if (d.status === 'error') groups.add({ sid: r.sid, version: r.version,
+          end: d.end, key: JSON.stringify([r.sid, r.version, r.id]) })
         attempts++
         if (d.usage) {
           usageKnown++
@@ -753,7 +768,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       }
       const denominator = turns.completed + turns.error
       const turnStats = stats(turnLatencies)
-      return { toolTrend:trend ? {...trend.finish(),tracking:execution.enabled} : undefined, reliability: { ...counts.finish(), ...groups.finish() }, toolsIncluded: !model, turns, attempts, usageKnown, costKnown, tokens, inputKnown, outputKnown, totalKnown,
+      return { toolTrend:trend ? {...trend.finish(),tracking:execution.enabled} : undefined, reliability: { ...counts.finish(), ...groups.finish() }, toolsIncluded: !model, retriesIncluded: !model && execution.enabled, turns, attempts, usageKnown, costKnown, tokens, inputKnown, outputKnown, totalKnown,
         costs: Object.fromEntries(costs), errorRate: denominator ? turns.error / denominator : null,
         turnSamples: turnStats.samples, turnP50: turnStats.p50, turnP95: turnStats.p95,
         modelCalls: stats(modelLatencies), firstChunk: stats(firstChunkLatencies),
@@ -790,7 +805,8 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
         ORDER BY first_ms,pk LIMIT 40`)
       let unlinked = 0
       const results = page.map(r => {
-        const d = JSON.parse(r.data)
+        const data = JSON.parse(r.data)
+        const d = r.kind === 'retry' ? retryEvidence(data) : data
         let related, expansions, ambiguous = false, counted = false
         if (d.recommendation) {
           const matches = lookup.all(r.pk,profile,r.child ? r.parent : null,r.sid)

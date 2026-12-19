@@ -742,7 +742,8 @@ test('Model reliability deduplicates retries and notifications and redacts tool 
   const query=async()=> (await writer.query({...all,view:'overview'})).reliability
   assert.equal((await writer.query({...all,view:'overview'})).attempts,23)
   assert.deepEqual(await query(),{failedAttempts:11,abortedAttempts:2,unsettledAttempts:1,affectedSteps:9,recoveredSteps:9,unlinkedFailures:0,
-    linkedRetries:0,unlinkedRetries:0,failureGroups:0,groupedFailures:0,failureGroupsPartial:false,
+    retriesObserved:0,retriesIdentified:0,retriesCorrelated:0,retriesUnlinked:0,retryOutcomes:{succeeded:0,failed:0,unknown:0},
+    failureGroups:0,groupedFailures:0,failureGroupsPartial:false,
     modelReasons:{rate_limited:11},toolReasons:{path_missing:1,unknown:1},toolErrors:2,toolEnded:2,toolOpen:0,repeatedToolErrors:0,repeatsPartial:false})
   ev(105,'assistant/attempt',{turn:1,step:1,stream:[{chunk:{type:'finish',reason:{kind:'error'}}}]})
   ev(106,'assistant/message',{turn:1,step:1},child)
@@ -1512,6 +1513,24 @@ test('OBS-MODEL-01 unrelated sessions never group even inside the window', async
   assert.equal(q.reliability.groupedFailures, 0)
 })
 
+test('OBS-MODEL-01 a reused session version keeps its own parent, not a newer version parent', async t => {
+  const { config } = await fixture(t)
+  const db = openDatabase(config, 'version-reuse')
+  t.after(() => db.close())
+  const base = Date.now()
+  db.write([
+    obsFailureRow({ sid: 'lead-x', seq: 1, time: base }),
+    obsFailureRow({ sid: 'child', version: 4, seq: 2, time: base + 10, parent: 'lead-x', child: true, depth: 1 }),
+    obsFailureRow({ sid: 'lead-y', seq: 3, time: base + 1000 }),
+    obsFailureRow({ sid: 'child', version: 5, seq: 4, time: base + 1010, parent: 'lead-y', child: true, depth: 1 }),
+  ])
+  const q = db.query({ ...all, view: 'overview' })
+  assert.equal(q.attempts, 4)
+  assert.equal(q.reliability.failedAttempts, 4)
+  assert.equal(q.reliability.failureGroups, 2, 'each version groups with its own parent, never the newer version parent')
+  assert.equal(q.reliability.groupedFailures, 4)
+})
+
 test('OBS-MODEL-01 duplicate and late events do not inflate group or attempt counts', async t => {
   const { config } = await fixture(t)
   const db = openDatabase(config, 'dup-group')
@@ -1557,7 +1576,7 @@ test('OBS-MODEL-01 existing attempt and cost totals stay unchanged with grouping
   assert.equal(q.reliability.groupedFailures, 2)
 })
 
-test('OBS-MODEL-01 step recovery is not a retry outcome; missing retry identifiers stay unlinked', async t => {
+test('OBS-MODEL-01 an identifier alone is identified but unlinked, never correlated; step recovery is separate', async t => {
   const { config } = await fixture(t), writer = createWriter(config)
   t.after(() => writer.close())
   const c = createCapture(writer.push, writer.stats)
@@ -1568,7 +1587,7 @@ test('OBS-MODEL-01 step recovery is not a retry outcome; missing retry identifie
   ev(2, 'assistant/attempt', obsModelFailure(1, 1, now + 2))
   // A later step completion is step recovery, never a confirmed retry outcome.
   ev(3, 'assistant/message', obsModelMessage(1, 1, now + 3))
-  // One explicit retry identifier links; one missing identifier stays unlinked.
+  // One retry carries an identifier (identified but unlinked); one carries none.
   ev(4, 'llm/retry-started', { turn: 1, step: 1, retry: 1, retryId: 'retry-1' })
   ev(5, 'llm/retry-started', { turn: 1, step: 1, retry: 2 })
   ev(6, 'step/end', { turn: 1, step: 1 })
@@ -1576,8 +1595,11 @@ test('OBS-MODEL-01 step recovery is not a retry outcome; missing retry identifie
   const r = (await writer.query({ ...all, view: 'overview' })).reliability
   assert.equal(r.failedAttempts, 1)
   assert.equal(r.recoveredSteps, 1)
-  assert.equal(r.linkedRetries, 1)
-  assert.equal(r.unlinkedRetries, 1)
+  assert.equal(r.retriesObserved, 2)
+  assert.equal(r.retriesIdentified, 1)
+  assert.equal(r.retriesCorrelated, 0, 'an identifier alone must never count as correlated')
+  assert.equal(r.retriesUnlinked, 2)
+  assert.deepEqual(r.retryOutcomes, { succeeded: 0, failed: 0, unknown: 2 })
 })
 
 test('OBS-MODEL-01 failure grouping is bounded and reports a lower bound past 4096 tracked failures', async () => {
@@ -1591,4 +1613,107 @@ test('OBS-MODEL-01 failure grouping is bounded and reports a lower bound past 40
   assert.equal(result.failureGroupsPartial, true)
   assert.ok(result.groupedFailures <= 4096)
   assert.ok(result.groupedFailures > 0)
+})
+
+test('ambiguous, missing, cyclic and over-depth ancestry never creates a synchronized group', async t => {
+  const { config } = await fixture(t)
+  const db = openDatabase(config, 'lineage')
+  t.after(() => db.close())
+  const base = Date.now()
+  const rows = []
+  function failure(sid, parent, offset = 0, version = 4) {
+    rows.push(obsFailureRow({ sid, version, seq: rows.length + 1, time: base + offset, parent, child: true }))
+  }
+  failure('orphan-a', 'absent')
+  failure('orphan-b', 'absent')
+  failure('cycle-a', 'cycle-b')
+  failure('cycle-b', 'cycle-a')
+  failure('cycle-sibling', 'cycle-b')
+  failure('changed', 'one')
+  failure('changed', 'two')
+  failure('descendant', 'changed')
+  failure('ambiguous-a', 'reused')
+  failure('ambiguous-b', 'reused')
+  rows.push(obsFailureRow({ sid: 'one', seq: 30, time: base }))
+  rows.push(obsFailureRow({ sid: 'reused', seq: 31, time: base }))
+  rows.push(obsFailureRow({ sid: 'reused', version: 5, seq: 32, time: base + 200 }))
+  for (let i = 1; i <= 8; i++) failure('level-' + i, i === 1 ? 'one' : 'level-' + (i - 1), 500 * i)
+  failure('too-deep-a', 'level-8')
+  failure('too-deep-b', 'level-8')
+  db.write(rows)
+  const result = db.query({ ...all, view: 'overview' })
+  assert.equal(result.attempts, rows.length)
+  assert.equal(result.reliability.failureGroups, 0)
+  assert.equal(result.reliability.failureGroupsPartial, true)
+})
+
+test('an absent parent in this profile can be resolved by a late local event only', async t => {
+  const { config } = await fixture(t)
+  const local = openDatabase({ ...config, profile: 'local' }, 'local')
+  const foreign = openDatabase({ ...config, profile: 'foreign' }, 'foreign')
+  t.after(() => { local.close(); foreign.close() })
+  const base = Date.now()
+  const parent = obsFailureRow({ sid: 'parent', seq: 1, time: base })
+  foreign.write([parent])
+  local.write(['a', 'b'].map((sid, i) => obsFailureRow({
+    sid, seq: i + 2, time: base + 10, parent: 'parent', child: true,
+  })))
+  const overview = () => local.query({ ...all, view: 'overview' }).reliability
+  assert.equal(overview().failureGroups, 0)
+  assert.equal(overview().failureGroupsPartial, true)
+  local.write([parent, parent])
+  const result = overview()
+  assert.equal(result.failureGroups, 1)
+  assert.equal(result.groupedFailures, 3)
+  assert.equal(result.failureGroupsPartial, false)
+})
+
+test('failure grouping limits ancestry lookups even for unresolved failures', async () => {
+  const { failureGroups } = await import('../reliability.js')
+  let lookups = 0
+  const groups = failureGroups(() => {
+    lookups++
+    return null
+  })
+  for (let i = 0; i < 10000; i++) groups.add({ sid: 'child', key: String(i), end: i })
+  assert.equal(lookups, 4096)
+  assert.equal(groups.finish().failureGroupsPartial, true)
+})
+
+test('historical retryLinked flags are never evidence of a verified correlation', async () => {
+  const { reliability } = await import('../reliability.js')
+  const counts = reliability()
+  counts.retry({}, { retryId: 'old', retryLinked: true })
+  counts.retry({}, { retryLinked: false })
+  const result = counts.finish()
+  assert.equal(result.retriesIdentified, 1)
+  assert.equal(result.retriesCorrelated, 0)
+  assert.equal(result.retriesUnlinked, 2)
+  assert.equal(result.retryOutcomes.unknown, 2)
+})
+
+test('distinct retry starts can share a retry ID and legacy timeline flags stay unlinked', async t => {
+  const { config } = await fixture(t)
+  const db = openDatabase(config, 'retry-sequence')
+  t.after(() => db.close())
+  const rows = []
+  const capture = createCapture(row => rows.push(row), { invalid: 0, unknown: 0 })
+  const session = sample('sequence')
+  const now = Date.now()
+  for (const retry of [1, 2]) {
+    capture.event(session, { type: 'llm/retry-started', seq: retry, time: now + retry,
+      data: { retryId: 'shared', turn: 1, step: 1, retry } })
+  }
+  db.write([...rows, ...rows, { ...rows[0], id: 'legacy', seq: '3',
+    patch: { retryId: 'old', retryLinked: true, retry: 3 } }])
+  const summary = db.query({ ...all, view: 'overview' }).reliability
+  assert.equal(summary.retriesObserved, 3)
+  assert.equal(summary.retriesIdentified, 3)
+  assert.equal(summary.retriesCorrelated, 0)
+  assert.equal(summary.retryOutcomes.unknown, 3)
+  const timeline = db.query({ ...all, view: 'timeline', sid: session.id })
+  const legacy = timeline.rows.find(row => row.id === 'legacy')
+  assert.equal(legacy.retryLinked, undefined)
+  assert.equal(legacy.retryIdentified, true)
+  assert.equal(legacy.retryCorrelated, false)
 })

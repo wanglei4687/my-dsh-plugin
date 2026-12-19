@@ -874,7 +874,7 @@ test('Overview leads with separated costs and field-specific token coverage with
   }
 })
 
-test('Overview reliability card shows synchronized groups and retry linkage in both locales', () => {
+test('Overview reliability card shows synchronized groups and retry distinctions in both locales', () => {
   for (const lang of ['en', 'zh']) {
     const labels = extractInlineDict(clientSource, lang)
     const render = reliability => cx.overview({ toolsIncluded: false, reliability }, k => labels[k])
@@ -886,13 +886,16 @@ test('Overview reliability card shows synchronized groups and retry linkage in b
         if (value !== undefined) return value
       }
     }
-    const tree = render({ failureGroups: 3, groupedFailures: 7, linkedRetries: 2, unlinkedRetries: 1, failedAttempts: 7 })
-    for (const [key, value] of [['failure_groups', '3'], ['grouped_failures', '7'], ['linked_retries', '2'], ['unlinked_retries', '1']]) {
+    const tree = render({ failureGroups: 3, groupedFailures: 7, retriesObserved: 4, retriesIdentified: 2, retriesCorrelated: 1, retriesUnlinked: 3, retryOutcomes: { unknown: 4 }, failedAttempts: 7 })
+    for (const [key, value] of [['failure_groups', '3'], ['grouped_failures', '7'], ['retries_observed', '4'], ['retries_identified', '2'], ['retries_correlated', '1'], ['retries_unlinked', '3'], ['retry_unknown_outcomes', '4']]) {
       assert.ok(labels[key], lang + ' missing ' + key)
       assert.equal(metric(tree, labels[key]), value, lang + ' ' + key)
     }
+    assert.ok(!('linked_retries' in labels) && !('unlinked_retries' in labels), lang + ' legacy linked/unlinked labels removed')
     const html = JSON.stringify(tree)
     assert.ok(html.includes(labels.failure_groups_hint), lang + ' grouping hint')
     assert.ok(html.includes(labels.retry_link_hint), lang + ' retry hint')
+    const filtered = cx.overview({ retriesIncluded: false, reliability: {} }, k => labels[k])
+    assert.equal(metric(filtered, labels.retries_observed), undefined)
   }
 })

@@ -45,11 +45,26 @@ export function mergeFailure(current, incoming) {
 
 // The caller selects one profile and canonical session versions. Sequence IDs
 // order attempts even if their terminal timestamps tie or arrive out of order.
+// Historical retryLinked represented ID presence only. Normalize it on
+// read so timelines and Overview interpret the same persisted event alike.
+export function retryEvidence(data) {
+  if (!Object.hasOwn(data, 'retryLinked')) return data
+  const { retryLinked, ...event } = data
+  return {
+    ...event,
+    retryObserved: true,
+    retryIdentified: typeof data.retryId === 'string' && data.retryId.length > 0,
+    retryCorrelated: false,
+    retryOutcome: 'unknown',
+  }
+}
+
 export function reliability() {
   const steps = new Map()
   const seenFailures = new Set()
   const result = { failedAttempts:0, abortedAttempts:0, unsettledAttempts:0, affectedSteps:0, recoveredSteps:0, unlinkedFailures:0,
-    linkedRetries:0, unlinkedRetries:0,
+    retriesObserved:0, retriesIdentified:0, retriesCorrelated:0, retriesUnlinked:0,
+    retryOutcomes:{succeeded:0,failed:0,unknown:0},
     modelReasons:{}, toolReasons:{}, toolErrors:0, toolEnded:0, toolOpen:0, repeatedToolErrors:0, repeatsPartial:false }
   function add(histogram, d) {
     const reason = reasonOf(d.failure)
@@ -86,12 +101,14 @@ export function reliability() {
       else if (seenFailures.size < 4096) seenFailures.add(key)
       else result.repeatsPartial = true
     },
-    retry(row,d) {
-      // A retry is a confirmed retry only when the Host supplied an explicit
-      // retry identifier. Attempt number or matching turn/step alone never
-      // establishes linkage; those remain explicitly unlinked.
-      if (d.retryLinked === true) result.linkedRetries++
-      else result.unlinkedRetries++
+    retry(row, data) {
+      const d = retryEvidence(data)
+      result.retriesObserved++
+      if (d.retryIdentified === true) result.retriesIdentified++
+      if (d.retryCorrelated === true) result.retriesCorrelated++
+      else result.retriesUnlinked++
+      const outcome = d.retryOutcome === 'succeeded' || d.retryOutcome === 'failed' ? d.retryOutcome : 'unknown'
+      result.retryOutcomes[outcome]++
     },
     finish() {
       for (const step of steps.values()) if (step.error >= 0) {
@@ -121,7 +138,7 @@ export const MODEL_FAILURE_GROUP_WINDOW_MS = 50
 // caller reports `failureGroupsPartial` instead of growing memory without limit.
 const MAX_GROUPED_FAILURES = 4096
 
-export function failureGroups() {
+export function failureGroups(resolveRoot = row => row.root) {
   const families = new Map()  // family root -> [{ sid, end }]
   const seen = new Set()      // attempt-identity dedup (sid+version+id)
   let partial = false
@@ -134,12 +151,21 @@ export function failureGroups() {
   }
   return {
     add(row) {
-      if (!row?.root || !row?.sid || !Number.isFinite(row.end) || !row.key) return
+      if (!row?.sid || !row.key) return
       if (seen.has(row.key)) return
       if (seen.size >= MAX_GROUPED_FAILURES) { partial = true; return }
       seen.add(row.key)
-      let members = families.get(row.root)
-      if (!members) { members = []; families.set(row.root, members) }
+      // Resolve only admitted failures, never the complete Session inventory.
+      const root = resolveRoot(row)
+      if (!root || !Number.isFinite(row.end)) {
+        partial = true
+        return
+      }
+      let members = families.get(root)
+      if (!members) {
+        members = []
+        families.set(root, members)
+      }
       members.push({ sid: row.sid, end: row.end })
     },
     finish() {
