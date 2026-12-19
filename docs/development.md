@@ -12,6 +12,37 @@ Record the objective, allowed files, prerequisites, exclusions, deliverable and 
 
 Stop the affected item on missing authorization/prerequisites, a failed safety gate, conflicting ownership, or repeated attempts without new evidence. Continue independent authorized work. Do not weaken access controls or checks to pass verification.
 
+## Isolate development tasks
+
+Use one linked Git worktree per new change task, including fixes, upgrades and documentation edits. Use the roadmap ID or a short unique slug for an ad hoc request. Read-only discovery, reviews and diagnostics can run in the checkout being inspected. Resume existing work in its original checkout, including work already underway when this rule was introduced.
+
+1. Inspect `git worktree list --porcelain`, current status, staged and unstaged diffs, affected untracked files and the last task handoff. Reuse a matching worktree only after verifying its repository, task, base and ownership. An already isolated checkout supplied by the host is sufficient. Keep independent tasks in separate directories. Shared file ownership rules still apply.
+2. Resolve the requested base or use the source checkout's current commit. Record its full SHA and intended integration target. A linked checkout starts from committed content. Check for dependencies on uncommitted code, instructions, tests and roadmap changes. Keep the originating instructions in effect. If a required change is missing, use an authorized base containing it or defer dependent edits until it is integrated. Never sweep unrelated changes into a new task by copying the tree, stashing, resetting or switching the source checkout.
+3. Choose an unused absolute path under an allowed persistent directory outside other worktrees, for example a sibling directory named `my-dsh-plugin-worktrees/<task-id>`. Use a detached checkout by default to preserve the explicit branch policy. With explicit branch authorization, use a new unique task branch or an approved existing branch at the intended base. Never force an occupied branch, reuse a path based on its name alone or bypass a host denial.
+
+For a new detached checkout, set `task_dir` to the checked path and run from the source root. Use the agreed commit instead of `HEAD` if specified.
+
+```sh
+base=$(git rev-parse --verify 'HEAD^{commit}') &&
+git worktree add --detach "${task_dir:?Set an unused absolute task path}" "$base" &&
+git -C "$task_dir" rev-parse --show-toplevel HEAD &&
+git -C "$task_dir" status --short --branch
+```
+
+4. Verify the reported root and SHA before writing. Use that root as the working directory for every edit, child dispatch, verification command and evidence entry. Give each child the absolute root, task ID, base and exclusive file scope. A reviewer inspects the actual task diff read-only. Verify the child can operate in the intended root before dispatch. For concurrent independent tasks use disjoint files or serialize conflicting work.
+5. Check local dependencies, ignored fixtures and the read-only Harness reference in the task environment. Never point generated outputs, writable databases or test profiles at another checkout. Worktrees share Git metadata and may resolve to the same Memory project via Git common directory. Keep disposable data and temporary paths task-specific. If worktree creation or access fails, report the exact constraint and continue only safe independent work. Do not silently edit the shared checkout.
+
+## Integrate completed tasks
+
+At handoff record task ID, absolute path, base SHA, target, branch or detached HEAD, task HEAD, changed and untracked files, verification and review status, and outstanding dependencies. Distinguish uncommitted work, committed work awaiting integration and verified integration. Preserve the worktree and avoid automatic staging, commits, branches, merges, pushes and cleanup.
+
+For a later authorized integration:
+
+1. Recheck both roots, target branch, current tips, divergence and task ownership. Review committed changes from the recorded base plus staged, unstaged and untracked changes. Git merge only includes commits. If required changes are uncommitted, obtain commit authorization when missing, then stage only approved task paths or hunks and verify the staged diff before committing. Keep a detached task registered until its commits are reachable from the target.
+2. Integrate one task at a time in dependency order into the confirmed clean target. Reconcile shared roadmap and evidence edits against the latest target. Prefer a fast-forward when possible. If histories diverge, inspect overlapping changes and use an authorized merge strategy. Preserve both sides of conflicts, stop on ambiguous intent and avoid destructive resets or history rewrites.
+3. Verify the task tip is reachable from the target for a normal merge. Check the resulting diff and rerun affected suites, integration checks and required reviews on the combined tree. Report failed or pending checks separately from Git merge status.
+4. Remove a task worktree only when explicitly requested, verified integrated, clean and free of needed untracked or ignored artifacts. Use `git worktree remove` without force. Branch deletion and pushing require their own authorization.
+
 ## Establish the runtime and source baseline
 
 Use Node 26 with `node:sqlite`, npm, and pnpm. Check the installed Desktop runtime separately from the shell and the [recorded release baseline](plugins/implementation.md#current-baseline). Use `DSH_EXPECTED_VERSION` when verification requires an exact runtime version.

@@ -100,9 +100,9 @@ test('shipped cordis.patch.yml passes validation and pins all match routes', asy
   const config = await shippedConfig()
   validateConfig(config)
   assert.deepEqual(Object.keys(config.taskModel).sort(), ['analyze', 'chat', 'debug', 'design', 'format', 'plan', 'research', 'retrieval', 'review', 'summary', 'unknown', 'verify', 'vision', 'write'])
-  assert.deepEqual(Object.keys(config.modelAliases).sort(), ['claude-sonnet', 'deepseek-flash', 'deepseek-pro', 'gpt-sol', 'kimi-fast', 'kimi-pro'])
-  assert.equal(config.routes.length, 6)
-  assert.ok(config.routes.every(r => r.enabled === true), 'all six shipped routes are explicitly enabled')
+  assert.deepEqual(Object.keys(config.modelAliases).sort(), ['claude-sonnet', 'deepseek-flash', 'deepseek-pro', 'gpt-sol', 'kimi-pro'])
+  assert.equal(config.routes.length, 5)
+  assert.ok(config.routes.every(r => r.enabled === true), 'all five shipped routes are explicitly enabled')
   assert.equal(config.engineVersion, 'v2-shadow')
   const keys = config.routes.map(r => r.provider + '/' + r.model)
   for (const [task, target] of [...Object.entries(config.taskModel), ...Object.entries(config.editModels)]) {
@@ -122,22 +122,21 @@ test('shipped shadow policy uses the intended defaults and falls through authori
   const pro = parseTaskTarget(config.modelAliases['deepseek-pro'])
   const gpt = parseTaskTarget(config.modelAliases['gpt-sol'])
   const claude = parseTaskTarget(config.modelAliases['claude-sonnet'])
-  const kimiFast = parseTaskTarget(config.modelAliases['kimi-fast'])
   for (const task of ['chat', 'format', 'retrieval', 'summary', 'verify', 'write']) {
     assert.deepEqual((await f.execute({ task })).route, flash, task)
   }
   assert.deepEqual((await f.execute({ task: 'debug' })).route, pro)
-  f.setAllowed([gpt, claude, kimiFast, pro])
+  f.setAllowed([gpt, claude, pro])
   assert.deepEqual((await f.execute({ task: 'edit', editScope: 'routine' })).route, pro)
   assert.deepEqual((await f.execute({ task: 'plan' })).route, gpt)
   assert.deepEqual((await f.execute({ task: 'write' })).route, claude)
-  assert.deepEqual((await f.execute({ task: 'summary' })).route, kimiFast)
-  assert.deepEqual((await f.execute({ task: 'retrieval' })).route, kimiFast)
+  assert.deepEqual((await f.execute({ task: 'summary' })).route, gpt)
+  assert.deepEqual((await f.execute({ task: 'retrieval' })).route, gpt)
   assert.deepEqual((await f.execute({ task: 'verify', strictModel: 'gpt-sol' })).route, gpt)
   assert.deepEqual((await f.execute({ task: 'review', strictModel: 'gpt-sol' })).route, gpt)
   assert.equal((await f.execute({ task: 'review', strictModel: 'gpt-sol', localOnly: true })).route, null)
   assert.equal((await f.execute({ task: 'write', strictModel: 'deepseek-flash' })).route, null)
-  assert.equal((await f.execute({ task: 'retrieval', strictModel: 'gpt-sol' })).route, null)
+  assert.equal((await f.execute({ task: 'retrieval', strictModel: 'claude-sonnet' })).route, null)
   f.setAllowed([claude])
   assert.equal((await f.execute({ task: 'retrieval' })).route, null)
   assert.equal((await f.execute({ task: 'verify' })).route, null)
@@ -146,11 +145,10 @@ test('shipped shadow policy uses the intended defaults and falls through authori
 test('shipped vision routes respect host model IDs and context limits', async t => {
   const config = await shippedConfig()
   assert.equal(config.respectHostAuthorization, true)
-  assert.equal(config.routes.length, 6)
+  assert.equal(config.routes.length, 5)
   const f = await fixture(t, config)
   for (const [provider, model, tokens] of [
     ['moonshotai', 'kimi-k3.1-pro', 1048576],
-    ['moonshotai', 'kimi-k3.1-pro-highspeed', 1048576],
     ['openrouter', 'openai/gpt-6.2-sol', 1050000],
     ['openrouter-anthropic', 'anthropic/claude-sonnet-5.5', 1000000],
   ]) {

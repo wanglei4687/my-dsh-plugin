@@ -1,6 +1,6 @@
 import { registerStatus } from './status.js'
 import { plan, pressureBand, recoveryIds, replacementUsage, ownsOpenTurn } from './planner.js'
-import { sessionScope, sameScope as sameCatalogScope, isRedactedEvent } from './engine/catalog.js'
+import { sessionScope, sameScope as sameCatalogScope, isRedactedEvent, readEventExact, readSurfaceRecoverableIds } from './engine/catalog.js'
 import { search, resolveReference } from './engine/search.js'
 import { appendHistory, HISTORY_LIMIT, sanitizeHistoryRecord } from './engine/history.js'
 import { randomUUID } from 'node:crypto'
@@ -75,9 +75,28 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     catalogScopes.set(session, current)
     return current
   }
-  function owned(session) {
+  async function owned(session) {
     if (!allowRecovery || !sameScope(session) || !session.surface?.nodes) return new Set()
+    const service = optional(() => ctx.get('sessionQuery'))
+    if (service && typeof service.readSurface === 'function') {
+      const result = await readSurfaceRecoverableIds(session, service, {})
+      return result.ok ? result.ids : new Set()
+    }
     return optional(() => recoveryIds(session)) ?? new Set()
+  }
+  // Authoritative exact event read for authorized references. Native
+  // session-query is used when present; otherwise the owned legacy reader is
+  // retained as absence-only compatibility. A present native reader never
+  // falls back to session.eventAt on error, abort or identity mismatch.
+  async function readExact(session, seq, signal) {
+    const service = optional(() => ctx.get('sessionQuery'))
+    if (service && typeof service.readEvent === 'function') {
+      return readEventExact(session, service, seq, { signal })
+    }
+    let event
+    try { event = session.eventAt(seq) } catch { event = undefined }
+    if (!event || typeof event !== 'object') return { ok: false, reason: 'deleted' }
+    return { ok: true, event }
   }
   function surfaceKey(session) {
     const nodes = session.surface?.nodes
@@ -299,7 +318,7 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     async execute({offset=0}, exec) {
       const session = exec?.agent?.session
       const { status, safety, memory, accounting:usage, invalidated } = describe(session)
-      const ids = [...owned(session)]
+      const ids = [...(await owned(session))]
       if (!count(offset)) return { available:false }
       const recoverable = ids.slice(offset,offset+128)
       const next = offset+128 < ids.length ? offset+128 : null
@@ -323,8 +342,9 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
         if (typeof bookmark !== 'string') return { available: false }
         const scope = recoveryScope(session)
         if (!scope) return { available: false }
-        const resolved = resolveReference(session, { seq, bookmark }, {
+        const resolved = await resolveReference(session, { seq, bookmark }, {
           expectedScope: scope, signal: exec?.signal,
+          exactReader: (target, signal) => readExact(session, target, signal),
         })
         if (!resolved.available || resolved.kind !== 'original') return { available: false }
         const text = resolved.text
@@ -335,8 +355,10 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
         chargePage(session, page)
         return page
       }
-      if (owned(session).has(seq) && session.isOwnSeq(seq)) {
-        const event = session.eventAt(seq)
+      if ((await owned(session)).has(seq) && session.isOwnSeq(seq)) {
+        const read = await readExact(session, seq, exec?.signal)
+        if (!read.ok || !read.event) return { available: false }
+        const event = read.event
         if (event?.type !== 'tool/result' || isRedactedEvent(event)) return { available: false }
         const blocks = session.deriveEventMessage(event).content
         const text = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')
@@ -349,8 +371,9 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
       }
       const scope = recoveryScope(session)
       if (!scope) return { available: false }
-      const resolved = resolveReference(session, seq, {
+      const resolved = await resolveReference(session, seq, {
         expectedScope: scope, signal: exec?.signal,
+        exactReader: (target, signal) => readExact(session, target, signal),
       })
       if (!resolved.available || resolved.kind !== 'original') return { available: false }
       const text = resolved.text

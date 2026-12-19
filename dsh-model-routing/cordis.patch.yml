@@ -25,7 +25,6 @@
           deepseek-pro: deepseek-official/deepseek-v4-pro
           deepseek-flash: deepseek-official/deepseek-flash
           kimi-pro: moonshotai/kimi-k3.1-pro
-          kimi-fast: moonshotai/kimi-k3.1-pro-highspeed
           gpt-sol: openrouter/openai/gpt-6.2-sol
           claude-sonnet: openrouter-anthropic/anthropic/claude-sonnet-5.5
         # Task bindings. A legacy pin is 'provider/model' or { provider, model }; a
@@ -38,7 +37,6 @@
             candidates:
               - moonshotai/kimi-k3.1-pro
               - openrouter/openai/gpt-6.2-sol
-              - moonshotai/kimi-k3.1-pro-highspeed
             strategy: priority
             fallback: eligible
           design:
@@ -79,7 +77,7 @@
           summary:
             candidates:
               - deepseek-official/deepseek-flash
-              - moonshotai/kimi-k3.1-pro-highspeed
+              - openrouter/openai/gpt-6.2-sol
               - moonshotai/kimi-k3.1-pro
             strategy: priority
             fallback: eligible
@@ -87,7 +85,6 @@
             candidates:
               - moonshotai/kimi-k3.1-pro
               - openrouter/openai/gpt-6.2-sol
-              - moonshotai/kimi-k3.1-pro-highspeed
             strategy: priority
             fallback: eligible
           write:
@@ -100,7 +97,7 @@
           retrieval:
             candidates:
               - deepseek-official/deepseek-flash
-              - moonshotai/kimi-k3.1-pro-highspeed
+              - openrouter/openai/gpt-6.2-sol
             strategy: priority
             fallback: none
           analyze:
@@ -113,13 +110,13 @@
           format:
             candidates:
               - deepseek-official/deepseek-flash
-              - moonshotai/kimi-k3.1-pro-highspeed
+              - openrouter/openai/gpt-6.2-sol
             strategy: priority
             fallback: eligible
           chat:
             candidates:
               - deepseek-official/deepseek-flash
-              - moonshotai/kimi-k3.1-pro-highspeed
+              - openrouter/openai/gpt-6.2-sol
             strategy: priority
             fallback: eligible
           unknown: deepseek-official/deepseek-v4-pro
@@ -129,7 +126,7 @@
             candidates:
               - deepseek-official/deepseek-flash
               - deepseek-official/deepseek-v4-pro
-              - moonshotai/kimi-k3.1-pro-highspeed
+              - openrouter/openai/gpt-6.2-sol
             strategy: priority
             fallback: eligible
           complex:
@@ -140,7 +137,11 @@
             strategy: ranked
             fallback: eligible
         # Scores are editable task-allocation priors, not benchmark measurements.
-        # Endpoint pricing and latency come from provider metadata or observations.
+        # Pricing is USD per million tokens. DeepSeek was converted from CNY at
+        # 6.7030 USD/CNY (on-shore close 2026-12-19) using off-peak (idle) prices;
+        # its cache write bills at the cache-miss input price (no separate write fee).
+        # Kimi uses the 5-minute cache-write tier; OpenRouter cache prices are from
+        # the live model API. Route pricing overrides adapter metadata when present.
         routes:
           - provider: deepseek-official
             model: deepseek-v4-pro
@@ -151,6 +152,7 @@
             tools: true
             images: false
             contextWindow: 1000000
+            pricing: { input: 0.6713, output: 2.014, cacheRead: 0.02238, cacheWrite: 0.6713 }
             description: "DeepSeek V4 Pro flagship MoE reasoning, 1M-token context, text-only"
           - provider: deepseek-official
             model: deepseek-flash
@@ -161,6 +163,7 @@
             tools: true
             images: false
             contextWindow: 1000000
+            pricing: { input: 0.1492, output: 0.5967, cacheRead: 0.002984, cacheWrite: 0.1492 }
             description: "DeepSeek Flash low-latency frontier model, 1M-token context, text-only"
           - provider: moonshotai
             model: kimi-k3.1-pro
@@ -171,17 +174,8 @@
             tools: true
             images: true
             contextWindow: 1048576
+            pricing: { input: 2, output: 10, cacheRead: 0.20, cacheWrite: 2 }
             description: "Kimi K3.1 Pro, text and image input"
-          - provider: moonshotai
-            model: kimi-k3.1-pro-highspeed
-            enabled: true
-            revision: allocation-2026-12-09
-            capabilities: { reasoning: 89, coding: 85, instructions: 90, tools: 85, debugging: 82, planning: 93, review: 86, context: 94, writing: 90, research: 92, design: 85 }
-            tier: frontier
-            tools: true
-            images: true
-            contextWindow: 1048576
-            description: "Kimi K3.1 Pro HighSpeed, text and image input"
           - provider: openrouter
             model: openai/gpt-6.2-sol
             enabled: true
@@ -191,6 +185,7 @@
             tools: true
             images: true
             contextWindow: 1050000
+            pricing: { input: 2, output: 10, cacheRead: 0.10, cacheWrite: 2.50 }
             description: "GPT-6.2 Sol via OpenRouter, text and image input"
           - provider: openrouter-anthropic
             model: anthropic/claude-sonnet-5.5
@@ -201,4 +196,5 @@
             tools: true
             images: true
             contextWindow: 1000000
+            pricing: { input: 2, output: 10, cacheRead: 0.10, cacheWrite: 2.50 }
             description: "Claude Sonnet 5.5 via OpenRouter Anthropic, text and image input"

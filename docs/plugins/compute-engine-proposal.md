@@ -85,8 +85,8 @@ Provisional SLOs: tokenize 100K tokens in P95 200 ms and 1M in P95 2 s; incremen
 
 ## Domain boundaries
 
-- Context: reuse native sessionQuery for equivalent reads; finish CTX-QUERY-01 and CTX-PLAN-01 before integrating a single read-only planner. Cache token counts by content hash, tokenizer identity/version and relevant framing; invalidate on changes. Distinguish estimates from exact model counts. Stream snapshots, analyze incrementally, reject stale results. No custom writer, active pruning, second raw transcript or model calls introduced by computation.
-- Memory: retain SQLite/FTS5/sqlite-vec, scope filtering and approval rules. Profile existing native search before moving ranking, deduplication or diversity scoring to Rust. Reuse the [local recall baseline](operations.md#local-recall-baseline): local embedding calls dominate its small-search latency (semantic/hybrid p95 2,453/2,540 ms versus 16 ms keyword), and Rust would not address embedding latency. Preserve pins and checkpoint semantics; resolve MEM-SCOPE-01. At 1024 FP32 dimensions, 1M raw vectors require 4.096 GB before metadata/indexes; avoid full scans on interactive paths. ANN and quantization require measured need and recall-quality gates.
+- Context: reuse native sessionQuery for equivalent reads; preserve the equivalent native reads from CTX-QUERY-01 and the single read-only preview policy retained by CTX-PLAN-01. Cache token counts by content hash, tokenizer identity/version and relevant framing; invalidate on changes. Distinguish estimates from exact model counts. Stream snapshots, analyze incrementally, reject stale results. No custom writer, active pruning, second raw transcript or model calls introduced by computation.
+- Memory: retain SQLite/FTS5/sqlite-vec, scope filtering and approval rules. Profile existing native search before moving ranking, deduplication or diversity scoring to Rust. Reuse the [local recall baseline](operations.md#local-recall-baseline): local embedding calls dominate its small-search latency (semantic/hybrid p95 2,453/2,540 ms versus 16 ms keyword), and Rust would not address embedding latency. Preserve pins, checkpoint semantics and the scope rules delivered by MEM-SCOPE-01. At 1024 FP32 dimensions, 1M raw vectors require 4.096 GB before metadata/indexes; avoid full scans on interactive paths. ANN and quantization require measured need and recall-quality gates.
 - Observability: resolve OBS-TOOL-01, OBS-MODEL-01 and applicable cost correctness before accelerating affected aggregates. Preserve unknown outcomes, attempt counts, retry semantics, redaction and host-owned retries. Incremental aggregation and bounded trace reconstruction first. Optional archive partitions/Parquet only after measured need and authorized retention policy. At 2 KB/event, 100M events require 200 GB before indexes.
 - Routing: retain the existing JavaScript online policy, strict/preferred model semantics, eligibility and current weights. Rust may replay immutable policy snapshots offline. Do not infer counterfactual model success from historical decisions. No automatic policy activation.
 - Provider/Airtable: retain existing read-only contracts and credential restrictions; no Rust rewrite or background polling. Existing acceptance remains prioritized.
@@ -94,6 +94,34 @@ Provisional SLOs: tokenize 100K tokens in P95 200 ms and 1M in P95 2 s; incremen
 The [cost governance plan](ai-cost-governance-development-plan.md) and [Artifact Reuse Engine design](artifact-reuse-engine.md) reuse this admission path rather than creating another compute program. CG-09 is only a mapping to the CMP gates above. Deterministic Artifact publication, uniqueness, crash recovery, and GC safety are MVP correctness requirements, not native-admission evidence. TypeScript/SQLite is the baseline candidate; CG-00 + ART-00 still owns the actual host/storage decision. Hashing, canonical manifests, aggregation, or indexing become candidates only after a safe JavaScript/SQLite baseline identifies a separable residual bottleneck. Artifact net-benefit measurements must include validation, hydration, expansion, invalidation, and fallback overhead. These references do not open CMP-01–CMP-03 or any later row, introduce Rust or a service, or change a production default.
 
 ## Compute contracts and resource management
+
+### Independent compute interface
+
+Keep two choices independent. A host adapter supplies trusted scope and lifecycle. A compute adapter supplies an optional implementation of a bounded operation. A new host can use the default JS path without installing the compute SDK. A replacement backend must preserve the domain call and result semantics without changing host registration, tool schemas or persistence.
+
+```text
+Host adapter -> Domain service -> Operation contract
+                                     |-- JS reference implementation
+                                     +-- Optional compute adapter -> Binding -> Rust core
+```
+
+- **Domain service.** Own authorization, eligibility, snapshot construction, result validation and publication. Depend only on an operation-specific function over plain values or typed buffers. Inject the implementation at composition time. Keep platform names, backend choice and transport flags out of public domain requests.
+- **Operation contract.** Define the input and output schema, units, ordering, tie rules, numeric tolerance, byte limits and cancellation behavior for each admitted operation. Keep these semantics independent of protocol version and engine build. An incompatible semantic change requires a new algorithm revision. Reject unsupported revisions before sending payloads.
+- **Compute adapter.** Translate local cancellation and remaining time into the [request lifecycle](#request-lifecycle). Own backend negotiation, bounded queueing, buffer ownership, dispatch and cleanup. Keep Node-API, worker messages, native loading and transport errors behind this boundary. Map only fixed status codes back to the caller. Backend availability never grants access to an operation.
+- **Kernel.** Compute solely from the authorized snapshot. No Host SDK, domain store, filesystem lookup, network, model invocation or callback into a live session. Use opaque snapshot-local references. The domain retains the mapping to live records and rechecks scope before publication.
+
+For example, a future Memory ranking operation could receive bounded numeric scores and snapshot-local ordinals and return ordered ordinals. Memory would check membership, uniqueness, limits and freshness before resolving hits. Neither the host nor the kernel needs to know how the other represents a session. This example does not admit ranking work or move retrieval out of SQLite.
+
+#### Independence checks
+
+| Gate | Required evidence |
+| --- | --- |
+| PORT-00 | Identify candidate domain call sites, current JS behavior, authority and data that must stay local. Flag dependencies on Host objects or native bindings. No prototype or new dependency. |
+| CMP-02 | Run deterministic contract fixtures with no DSH, Cordis, Node runtime or domain database. Verify malformed input, unknown revisions, cancellation and bounded outputs. Keep bindings outside the core crate. |
+| CMP-03 | Run the same synthetic contract vectors through the JS reference and adapter with a test backend. Exercise missing and incompatible backends, invalid replies, timeout, unload and stale scope. Load the isolated JS package without native artifacts or sibling plugins. Adapter fixtures alone cannot establish installed native parity. |
+| Each admitted domain integration | Hold the host fixed and compare JS against the actual candidate on identical snapshots. Hold JS fixed and compare the DSH adapter with a host-free fixture. Assert unchanged public output, authorization, ordering and side effects. Measure end-to-end overhead including transfer and validation. Roll back by disabling the optional adapter and rerunning the JS control. |
+
+Apply the [failure policy](#execution-and-failure-policy) to the whole invocation. A backend swap cannot reset the deadline or trigger a second attempt after denial, cancellation, timeout or an invalid result. Under shadow execution, discard a failed comparison and preserve the independently authorized JS outcome.
 
 ### Request lifecycle
 

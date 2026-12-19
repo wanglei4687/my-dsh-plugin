@@ -42,6 +42,12 @@ Paths in the first six rows are relative to `deepseek-harness/packages/`. No ver
 | **Model Provider** | Read-only OpenRouter, DeepSeek, and Kimi native tools and credential selection | An OpenRouter MCP namespace, OAuth account, or model-call adapter | Uses native tools and credentials. Public catalog calls are anonymous; synthetic authenticated evidence is separate from live access. |
 | **Airtable** | One configured Airtable MCP registration, optional account guidance, and structured-result compatibility | A second owner for a host-configured namespace | Uses native MCP manager/account services and preserves downstream tool decisions. |
 
+### Platform portability
+
+The [adapter design](platform-portability.md) keeps DSH registration, credentials, event translation and lifecycle in the host boundary. Each domain retains its own policy and storage. The first proposed cross-host contract covers explicit project-scoped Memory search. Automatic injection, child binding, original recovery and UI require separate host capabilities. The [roadmap](../roadmap.md#platform-portability) controls admission.
+
+The [compute boundary](compute-engine-proposal.md#independent-compute-interface) is separate from the platform adapter. Each domain owns authorization, input selection and publication. An optional backend can replace a bounded calculation without changing platform registration, storage ownership or public tool contracts.
+
 ### Proposed logical Memory layers
 
 The [Memory recall requirements](memory-recall-development-plan.md) evaluate query instructions and type-aware selection over the current Memory schema first. Host session history/Context read-only recovery, scoped workflow checkpoints, and durable typed facts/directives/experiences/summaries/hypotheses retain their existing ownership. The proposed [recall policy coordination](memory-recall-development-plan.md#coordinate-recall-types-with-embedding-profiles) separates an active document embedding identity from versioned, evaluated query-time purpose policies. Exact and working-context reads can bypass embeddings; specialized discovery shares the compatible vector space and preserves general recall. Logical categories do not introduce another database, automatic durable writes, or a competing transcript. New physical storage or automated consolidation is conditional on a demonstrated gap and separate admission.
@@ -81,7 +87,7 @@ Custom N3–N5b execution is separated into the [future-capability register](fut
 
 | ID | Verified finding | Decision and work item |
 | --- | --- | --- |
-| **PC-01** | `dsh-context/index.js:1–5,240–245` imports the legacy planner, while `engine/plan.js:179` supplies a separate library-only policy. | Keep exactly one runtime planner through **CTX-PLAN-01**. Do not add a third plan tool or a native-write adapter. |
+| **PC-01** | `dsh-context/index.js:1–5,240–245` imports the legacy planner, while `engine/plan.js:179` supplied a separate library-only policy. | **CTX-PLAN-01** kept `planner.js` as the single runtime planner and removed the separate `engine/plan.js`/`engine/snapshot.js` modules. No third plan tool or native-write adapter was added. |
 | **PC-02** | `engine/search.js:236–456` and `engine/catalog.js` reimplement reads/search/lineage already partly covered by native sessionQuery. | Migrate covered operations through **CTX-QUERY-01**; retain only proven Context-specific authorization and lineage gaps. |
 | **PR-03** | With Jev enabled, selection could call Jev and discard its result for a resolved strict target. Active V2 semantic refinement can change task and tier eligibility. | **ROUTE-STRICT-01** suppresses the discarded Jev call and retains decision-affecting refinement. See the [delivery evidence](../evidence/core-delivery.md#strict-auxiliary-call-suppression-and-checkpoint-discovery). |
 | **PM-04** | Checkpoint discovery previously required a known slug for agent calls. | **MEM-DISCOVERY-01** delivers bounded, lead-only, current-project listing through the existing tool. See the [delivery evidence](../evidence/core-delivery.md#strict-auxiliary-call-suppression-and-checkpoint-discovery). |

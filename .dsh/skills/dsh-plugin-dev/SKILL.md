@@ -1,20 +1,46 @@
 ---
 name: dsh-plugin-dev
-description: Plan, develop, review, debug, and verify my-dsh-plugin changes across Context, Memory, Model Routing, Observability, Airtable, and Model Provider. Use for project documentation, shared Desktop UI, and Harness compatibility.
+description: Plan, implement, debug, review and verify my-dsh-plugin code, Desktop UI, documentation and project skills. Use for continuing the roadmap, selecting the next batch or checking delivery evidence.
 ---
 
 # DSH plugin development
 
-## Classify and scope the task
+## Route the request
 
-1. Apply [AGENTS.md](../../../AGENTS.md) and narrower file-scoped instructions. Classify the request (plan, implementation, bug, UI, review, performance, storage/security, docs, verification or research) using the [task contract](../../../docs/development.md#scope-the-task). Check the actual working tree.
-2. For scheduled work, read [selection rules](../../../docs/roadmap.md#select-work), the exact work ID and its exit criteria; read the applicable row of the [current baseline](../../../docs/plugins/implementation.md#current-baseline). A proposed or blocked ID is discovery only unless separately admitted and authorized.
-3. Use the matching [reading path](../../../docs/README.md#task-reading-paths) only when you need discovery. Start with named sections, public interfaces and relevant source/tests. Apply [discovery and budgets](../../../docs/development.md#progressive-discovery-and-budget) on development batches and reuse valid observations. Expand only for material uncertainty, applicable contracts or acceptance.
+Apply [AGENTS.md](../../../AGENTS.md) and narrower instructions. Check Git status, affected untracked files and both staged and unstaged diffs. Preserve existing edits. Use the [task contract](../../../docs/development.md#scope-the-task) to separate analysis, implementation and acceptance.
 
-For a requested Harness release upgrade, use the [Harness upgrade skill](../dsh-harness-upgrade/SKILL.md) for release comparisons and version pins.
+- For a specific request, follow its scope. A review or plan alone authorizes no fixes.
+- For a Harness release comparison or upgrade, load [dsh-harness-upgrade](../dsh-harness-upgrade/SKILL.md) once. For read-only usage analysis, use [dsh-usage-advisor](../dsh-usage-advisor/SKILL.md).
+- For a general request to continue development, select work below. A named task or component limits the selection.
 
-## Verify and close
+## Continue scheduled work
 
-Use the current host for direct work. Before a child dispatch or review, follow [delegation and review](../../../docs/development.md#delegate-and-review), including required routing, locality and fresh read-only reviewer isolation. Pending review is not acceptance.
+1. Read [selection rules and queue](../../../docs/roadmap.md#select-work) and the relevant [baseline row](../../../docs/plugins/implementation.md#current-baseline). Check the first open candidate's dependencies, file ownership and exit criteria against the latest linked evidence and working tree.
+2. Distinguish delivered source from outstanding review, SDK and live checks. If status conflicts with evidence, verify the disputed point before editing. Preserve unmet dependencies. Skip blocked or unavailable steps and continue with independent authorized work. Leave proposals outside the queue.
+3. State the selected ID, intended change and verification scope. If only acceptance remains, run the permitted checks. If nothing qualifies, report the exact missing prerequisite and what would resolve it.
 
-Run the [applicable checks and prerequisites](../../../docs/development.md#choose-the-checks) from the repository root; keep package-specific gates. [Record actual results and pending checks](../../../docs/development.md#record-verification-evidence), not inferred Desktop or provider acceptance. Update the authoritative owner only where the result changes it.
+## Isolate changes
+
+Before the first edit for a new task, [create or resume its dedicated Git worktree](../../../docs/development.md#isolate-development-tasks). Read-only reviews need no new checkout. Verify the base, task path and prerequisites. Run edits, tests and authorized children from that root. If isolation fails, preserve the original checkout and report the blocker.
+
+## Implement and verify
+
+Start with the affected registrations, contracts and tests. Use [reading paths](../../../docs/README.md#task-reading-paths) for discovery and [budgets](../../../docs/development.md#progressive-discovery-and-budget) for batches. Reuse evidence while its inputs remain valid.
+
+Work directly on the current host. Follow [delegation and independent review](../../../docs/development.md#delegate-and-review) for review requirements, routing and locality. Keep required unavailable reviews pending.
+
+## Recover from failed or repeated work
+
+Use the [workflow signals](../../../docs/plugins/operations.md#inspect-a-run) at phase boundaries when available. Reuse a current result. If calls repeat or a child stalls, the lead can refresh `workflow_status({})`. Check coverage before drawing conclusions. With missing telemetry, use the current command results and working tree. Keep unrelated authorized work moving.
+
+- On `inspectLoops`, inspect the failing operation. Stop identical invalid calls. Retry only after a relevant correction or new evidence. For an unknown reason, inspect the exit status and a bounded, sanitized diagnostic. A successful tool return alone cannot confirm a command or write succeeded.
+- For a failed read or search, verify the root, path and current line range. For a missing or ambiguous edit anchor, reread the affected region and select a unique match. For an unavailable service, check the registered Host or client surface. Check the active compression contract before retrying and respect breaker or no-gain results.
+- Before redispatch after a timeout or interrupted stream, check child state, existing edits and completed checks. Resume only unfinished work. On `pauseDelegation`, review the exhausted budget before launching more children. Use `editScope` only for `edit` or `unknown`. Keep unknown outcomes open until verified.
+
+## Close the batch
+
+Run [applicable checks](../../../docs/development.md#choose-the-checks) from the repository root, including package gates. For skill changes run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs docs` and exercise affected workflows. For helper changes also run `node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs`.
+
+Include the task ID, worktree path, base commit, branch or detached state, pending changes and [integration status](../../../docs/development.md#integrate-completed-tasks) in the handoff. Leave the worktree intact for later integration.
+
+[Record results](../../../docs/development.md#record-verification-evidence) within authorized files. Report changed behavior, checks, failures, skips and remaining acceptance. Keep source, installed SDK and live results separate. Identify which path the probe exercised, especially when a missing service selects a fallback. When failures affected delivery, summarize the corrective action, verified recovery and remaining uncertainty.

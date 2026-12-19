@@ -452,8 +452,10 @@ export function search(session, options = {}) {
 }
 
 // Resolve one reference (legacy sequence or opaque bookmark) to a single
-// authorized original. Failures carry only a bounded reason and no content.
-export function resolveReference(session, reference, options = {}) {
+// authorized original. The authoritative payload is fetched through the
+// injected exact reader (native session-query when available, the owned legacy
+// eventAt otherwise). Failures carry only a bounded reason and no content.
+export async function resolveReference(session, reference, options = {}) {
   const scope = sessionScope(session)
   if (!scope) return { available: false, reason: 'denied' }
   if (options.expectedScope !== undefined && !sameScope(scope, options.expectedScope)) {
@@ -490,14 +492,27 @@ export function resolveReference(session, reference, options = {}) {
     expectedScope: scope, bounds: options.bounds, signal: options.signal, now: options.now,
   })
   if (!resolved.available) return { available: false, reason: resolved.reason }
-  const textResult = eventText(session, resolved.event)
+  let event
+  if (typeof options.exactReader === 'function') {
+    const read = await options.exactReader(seq, options.signal)
+    if (!read?.ok || !read.event || typeof read.event !== 'object') {
+      return { available: false, reason: read?.reason ?? 'deleted' }
+    }
+    event = read.event
+  } else {
+    let raw
+    try { raw = session.eventAt(seq) } catch { raw = undefined }
+    if (!raw || typeof raw !== 'object') return { available: false, reason: 'deleted' }
+    event = raw
+  }
+  const textResult = eventText(session, event)
   if (!textResult.ok) return { available: false, reason: textResult.reason }
   if (expectedDigest !== null && contentDigest(textResult.text) !== expectedDigest) {
     return { available: false, reason: 'stale' }
   }
   return {
     available: true, seq, kind: 'original', text: textResult.text,
-    event: resolved.event, record: resolved.record,
+    event, record: resolved.record,
   }
 }
 

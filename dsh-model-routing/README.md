@@ -52,13 +52,13 @@ The bundled assignments use the following initial policy.
 | Routine edit, retrieval, format | DeepSeek Flash |
 | Design, write | Claude Sonnet 5.5 |
 | Debug, vision | GPT-6.2 Sol |
-| Summary | Kimi K3.1 Pro HighSpeed |
+| Summary | GPT-6.2 Sol |
 
-All six routes carry editable capability scores under revision `allocation-2026-12-09`. These scores express initial task allocation preferences. They require calibration against your own outcomes. Kimi Pro and HighSpeed share quality scores, with endpoint latency measured separately. Prices are taken from declared metadata or explicit configuration. The bundle uses shadow mode, so the table shows the first choice before eligibility checks and fallback. V2 comparisons use the new profiles and weights. In active mode, a classified unknown task uses the inferred task's pin, including design.
+All five routes carry editable capability scores under revision `allocation-2026-12-09`. These scores express initial task allocation preferences. They require calibration against your own outcomes. Kimi Pro carries its own quality scores, with endpoint latency measured separately. Prices are taken from declared metadata or explicit configuration. The bundle uses shadow mode, so the table shows the first choice before eligibility checks and fallback. V2 comparisons use the new profiles and weights. In active mode, a classified unknown task uses the inferred task's pin, including design.
 
 Design has a dedicated quality dimension. Pass `task: design` for visual and interaction design, and `images: true` when the child needs screenshots. A `designer` role also supports classification of unknown tasks. Review signals take precedence over design signals, and an explicit task always takes precedence over summary classification.
 
-The bundled pool has six frontier routes. Kimi K3.1 Pro, Kimi K3.1 Pro HighSpeed, GPT-6.2 Sol and Claude Sonnet 5.5 follow DeepSeek V4 Pro and DeepSeek Flash in fallback order. Child selection uses `respectHostAuthorization: true`. Enable host subagent model selection, list the exact provider/model pairs in `allowedModels`, and enable `modelSelection` on the native subagent tool instance. Configure credentials, reasoning effort, output limits and the main agent's default model in DSH.
+The bundled pool has five frontier routes. Kimi K3.1 Pro, GPT-6.2 Sol and Claude Sonnet 5.5 follow DeepSeek V4 Pro and DeepSeek Flash in fallback order. Child selection uses `respectHostAuthorization: true`. Enable host subagent model selection, list the exact provider/model pairs in `allowedModels`, and enable `modelSelection` on the native subagent tool instance. Configure credentials, reasoning effort, output limits and the main agent's default model in DSH.
 
 Edit the routing entry's config in the bundle patch before installation, or in the installed entry. Example configuration follows. Replace the illustrative model names, provider IDs and capability declarations with those of your own installations.
 
@@ -135,7 +135,7 @@ The bundled `editModels` use the new strategy shape:
 ```yaml
 editModels:
   routine:
-    candidates: [deepseek-official/deepseek-flash, moonshotai/kimi-k3.1-pro-highspeed]
+    candidates: [deepseek-official/deepseek-flash, openrouter/openai/gpt-6.2-sol]
     strategy: priority
     fallback: eligible
   complex:

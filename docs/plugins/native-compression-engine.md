@@ -44,7 +44,7 @@ The table maps historical/read-only modules and future reference files; it is no
 | Order | Deliverable | Interface and responsibility | Exit |
 | --- | --- | --- | --- |
 | N0 | test/native-engine-sdk.mjs, test/native-ownership-sdk.mjs, test/fixtures/, eval/long-session.mjs | Exercise exported classes, effective preset injection, cancellation barriers and persistence. Add a fixed synthetic coding workload, protected-source oracle and versioned machine-readable capability report. | E01–E02 characterized and the stock-reproducible E03 negative control recorded. Candidate-only cancellation boundaries are blocked, not passed. The stock probe exits with a defect report outside the release suite; it never leaves a permanent expected-failure test in `release`. |
-| N1 | engine/snapshot.js, engine/plan.js | Capture the ordered surface, derive balanced groups and return one immutable plan or a reason. Reuse the current meter and pressure bands. | E04–E06, no writes. |
+| N1 | planner.js | Capture the ordered surface, derive balanced groups and return one immutable plan or a reason. Reuse the current meter and pressure bands. | E04–E06, no writes. CTX-PLAN-01 consolidated the separate `engine/plan.js` and `engine/snapshot.js` modules into the single legacy planner. |
 | N2 | engine/catalog.js, engine/search.js | Rebuild nested replacement lineage from the full authorized log with resumable cursors. Extend context_read and add scoped context_search with explicit work, memory, index and time bounds. | E07–E08 on seeded fixtures before active writes, including more than 4,096 events, nested summaries, cursor resumption and cancellation. |
 | N3 | engine/service.js, engine/transaction.js, engine/template.js | Register the isolated service, enforce exclusive admission, service-level owner authorization, deterministic reduction, safe commit and recovery. | E01–E12, E16 and E18 green on the candidate, including direct-caller denial and the manual Desktop gate below. |
 | N4 | engine/summary.js, engine/restore.js | Add validated leaves, parent checkpoints and supported expansion. | E13–E15. Do not advertise restoration until actual next-input verification passes. |
@@ -142,7 +142,7 @@ Related guides: [component architecture](architecture.md), [Desktop UI design](u
 | `shadow` | Preview eligible savings through the active read-only planner. No writes or summary calls. |
 | `prune` | Read-only compatibility preview with recovery enabled. The legacy `no-scoped-adapter` reason means that a guarded custom writer is unavailable, not that native regional compaction is absent. |
 
-With `allowRecovery: true`, `context_read` pages catalog-validated originals and `context_search` performs bounded local search over visible messages, summaries, and eligible originals. N1 `engine/plan.js` and `engine/snapshot.js` are read-only library modules, not a registered tool. N5a records bounded sanitized measurement history for the owner view.
+With `allowRecovery: true`, `context_read` pages catalog-validated originals and `context_search` performs bounded local search over visible messages, summaries, and eligible originals. The single read-only planning policy lives in `planner.js`, not a registered tool. N5a records bounded sanitized measurement history for the owner view.
 
 The [roadmap](../roadmap.md#next-development-batch) tracks CTX-QUERY-01 for migration to equivalent native sessionQuery reads and CTX-PLAN-01 for consolidation of the preview policy. Custom N3–N5b write operations belong to the [future-capability register](future-capabilities.md).
 
@@ -158,9 +158,9 @@ DSH owns session events, visible message ordering, request assembly, and stock c
 
 ### Implemented shadow preflight
 
-The legacy planner inspects at most 4,096 events and the latest 256 visible nodes. It protects the open turn, the two newest completed turns, the four newest visible nodes, failed or mixed-media results, incomplete tool groups, and ambiguous lineage. Output is capped at 32 candidates and inspected text at 500,000 UTF-16 units.
+The single planner inspects at most 4,096 events and the latest 256 visible nodes. It protects the open turn, the two newest completed turns, the four newest visible nodes, failed or mixed-media results, incomplete tool groups, and ambiguous lineage. Output is capped at 32 candidates and inspected text at 500,000 UTF-16 units.
 
-The N1 library separately implements immutable single-use plans, exact ordered-surface binding, pressure/reserve checks, and E04–E06 fixtures. It is delivered source but is not wired into the runtime. This is why planner consolidation is an active simplification rather than a new planning feature.
+The earlier N1 library separately implemented immutable single-use plans, exact ordered-surface binding, pressure/reserve checks, and E04–E06 fixtures. It was delivered source but never wired into the runtime, so CTX-PLAN-01 removed `engine/plan.js` and `engine/snapshot.js` and consolidated planning into `planner.js`, the single read-only preview policy. The E04–E06 coverage now lives in `test/planner.test.js`.
 
 #### Active safety result
 
@@ -207,7 +207,7 @@ The [roadmap](../roadmap.md) owns implementation work and the [future-capability
 | Token measurement | Native `ctx.tokenMeter`. Treat the result as an estimate and preserve provider usage separately. |
 | Stock compaction | Native `ctx.compaction`, including `/compact` and automatic pressure handling. Context does not wrap it as a custom safe writer. |
 | Exact reads and search | Native `ctx.sessionQuery` where equivalent, with Context's owner/scope checks. CTX-QUERY-01 proves equivalence before removing custom paths. |
-| Read-only planning | One custom planner only, because no public native read-only planner supplies Context's protection and preview result. CTX-PLAN-01 resolves the current legacy/N1 duplication. |
+| Read-only planning | One custom planner only, because no public native read-only planner supplies Context's protection and preview result. CTX-PLAN-01 resolved the legacy/N1 duplication by keeping the legacy `planner.js` as the single policy. |
 | Long-term knowledge and task progress | Memory, not Context. Native prompt sections and `agent.inject()` carry authorized bounded content. |
 | Telemetry | Observability consumes metadata only. Missing telemetry never blocks measurement or recovery. |
 
@@ -215,7 +215,7 @@ The legacy `prune` setting remains a read-only compatibility preview with recove
 
 ### Agent contract
 
-The current model-facing tools are `context_status`, `context_read` when recovery is enabled, and `context_search` under the same recovery gate. N1 `engine/plan.js` and `engine/snapshot.js` are library modules, not a registered `context_plan` tool.
+The current model-facing tools are `context_status`, `context_read` when recovery is enabled, and `context_search` under the same recovery gate. The single read-only planning policy in `planner.js` is not a registered `context_plan` tool.
 
 - `context_status` reports the latest valid estimate, mode, preview, safety, and recovery accounting without exposing candidate source text.
 - `context_read` returns bounded original pages after scope, lineage, ownership, and current-version checks. Recovered text is untrusted tool data.
@@ -265,18 +265,14 @@ Findings and boundaries:
 
 ### N1 — scoped planning
 
-Read-only modules produce one immutable, single-use plan or a reason. No tool is wired yet.
-
-- [snapshot.js](../../dsh-context/engine/snapshot.js) captures the ordered visible surface, balanced group boundaries, protection reasons and event digests.
-- [plan.js](../../dsh-context/engine/plan.js) evaluates pressure/reserve/trigger, prices candidate spans through the host meter, applies the 512-token and 15%-of-span framing gates, and binds the plan to lineage, route, turn/step, policy, authority and the exact surface. `validatePlan` and `claimPlan` are pure.
-- [engine-plan.test.js](../../dsh-context/test/engine-plan.test.js) covers E04–E06.
+CTX-PLAN-01 consolidated planning into one read-only preview policy. The legacy planner in [planner.js](../../dsh-context/planner.js) is the single runtime planner; the separate N1 `engine/plan.js` and `engine/snapshot.js` modules were removed. [planner.test.js](../../dsh-context/test/planner.test.js) covers E04–E06 at the unit level, and `context.test.js` covers E06 stale-preview rejection through the runtime snapshot checks.
 
 Findings and boundaries:
 
-- Plans carry no source text; authorization binding is a non-enumerable symbol, so serialization loses it.
-- A rejected model switch is priced only against the selected target and never prices queued input under the old route.
-- Recent turns, the last four visible nodes, protected gaps and incomplete groups stay untouched; non-monotonic visible order is preserved.
-- The single-use ledger is caller-persisted; this package does not commit or append anything.
+- The preview carries no source text and never mutates the session; it is recomputed per admitted step and invalidated on scope, route, model-limit, generation, sequence or surface changes.
+- Only older, owned, successful text results become candidates; the open turn, the two newest completed turns, the four newest visible nodes, failed or redacted results, and incomplete or foreign groups stay untouched, and non-monotonic visible order is preserved.
+- Output is capped at 32 candidates and 500,000 inspected UTF-16 units, with `partial` marking truncated coverage.
+- This package does not commit, append or write anything; no planner commit path exists.
 
 ### N2 — search and recovery
 
@@ -297,7 +293,7 @@ Findings and boundaries:
 
 ### What is not delivered
 
-- `context_plan` remains an engine module, not a registered tool; no planner commit path exists.
+- `context_plan` remains an unregistered preview policy (`planner.js`), not a registered tool; no planner commit path exists.
 - Compression, expansion and automatic execution remain blocked behind the native transaction guard (N3/N4/N5b).
 - Live Desktop acceptance, installed SDK scope, isolated package matrix and provider delivery are not yet verified for these read-only deliveries.
 

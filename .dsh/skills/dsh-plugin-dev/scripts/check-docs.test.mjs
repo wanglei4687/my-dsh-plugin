@@ -18,6 +18,7 @@ const DEFAULT_FILES = {
   'dsh-context/README.md': '# Context\n',
   'dsh-model-routing/README.md': '# Model routing\n',
   'dsh-observability/README.md': '# Observability\n',
+  '.dsh/skills/dsh-harness-upgrade/SKILL.md': '# Upgrade\n',
   '.dsh/skills/dsh-plugin-dev/SKILL.md': '# Skill\n',
   '.dsh/skills/dsh-usage-advisor/SKILL.md': '# Usage advisor\n',
 }
@@ -41,7 +42,7 @@ test('valid minimal documentation fixture passes', t => {
   const report = checkDocs({ root: fixture.root })
   assert.equal(report.ok, true, report.failures.join('\n'))
   assert.equal(report.status, 'passed')
-  assert.equal(report.counts.documents, 14)
+  assert.equal(report.counts.documents, 15)
   assert.equal(report.counts.links, 1)
   assert.equal(report.counts.unverifiedReferences, 0)
   assert.match(describeDocsReport(report), /^Passed:/)
@@ -155,4 +156,20 @@ test('evidence must be reachable from the implementation register', t => {
   assert.deepEqual(checkDocs({ root: fixture.root }).failures, [
     'Evidence is not reachable from the implementation register: docs/evidence/orphan.md',
   ])
+})
+
+test('checks links in upgrade, additional directory and flat skills', t => {
+  const fixture = createDocsFixture({
+    '.dsh/skills/dsh-harness-upgrade/SKILL.md': '[missing](upgrade-missing.md)',
+    '.dsh/skills/extra/SKILL.md': '[missing](extra-missing.md)',
+    '.dsh/skills/flat.md': '[missing](flat-missing.md)',
+    '.dsh/skills/extra/references/notes.md': '[ignored](unrelated.md)',
+  })
+  t.after(fixture.cleanup)
+  const report = checkDocs({ root: fixture.root })
+  assert.equal(report.ok, false)
+  assert.equal(report.failures.length, 3)
+  for (const name of ['upgrade', 'extra', 'flat']) {
+    assert.ok(report.failures.some(line => line.includes(name + '-missing.md')))
+  }
 })

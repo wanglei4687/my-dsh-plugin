@@ -1,21 +1,30 @@
 ---
 name: dsh-harness-upgrade
-description: Upgrade my-dsh-plugin to a requested DeepSeek Harness release, compare version compatibility and changed SDK contracts, fix affected plugin integrations, and verify the new release target.
+description: Compare DeepSeek Harness releases against my-dsh-plugin dependencies and Host contracts. Use for compatibility reviews, release pin updates and requested breaking-change repairs.
 ---
 
-# Upgrade Harness compatibility
+# Harness release compatibility
 
-Apply the [project development workflow](../dsh-plugin-dev/SKILL.md). Use the requested release as the target; upgrading the installed application or publishing plugins is separate from updating this repository.
+Use the shared [project rules](../../../AGENTS.md) and [development checks](../../../docs/development.md#choose-the-checks). Keep the local Harness checkout read-only. An upgrade here covers repository compatibility. Installing Desktop or publishing plugins requires separate authorization.
 
-1. Inspect Git status, staged and unstaged changes. Inventory all local bundle manifests and active version pins. Check the installed Desktop and SDK through the existing compatibility probes; use the local `deepseek-harness/` checkout as a read-only reference. Compare the previous and target release tags, including changes to dependencies, exports, event payloads, tool schemas, lifecycle, permission checks, UI slots and persistence contracts used by local plugins. If the source tag is absent, use official release evidence and report gaps.
-2. Update the baseline in [desktop-compatibility.test.mjs](../../../scripts/desktop-compatibility.test.mjs), the exact release command in [development.md](../../../docs/development.md#choose-the-checks), and the current baseline in [implementation.md](../../../docs/plugins/implementation.md#current-baseline). Check other active pins with a targeted search. Preserve dated evidence. Evaluate each `engines.dsh` range with the installed compatibility evaluator; change ranges only when necessary and retain verified older compatibility where possible.
-3. For changed contracts that local plugins consume, reproduce actual incompatibilities with focused tests and repair the affected code. Preserve existing authorization, locality, redaction, persistence, and offline behavior. Do not suppress failing assertions, bypass compatibility checks, or attribute pre-existing failures to the upgrade.
-4. From the repository root run the focused suites and the exact-version SDK and release checks:
+## Compare releases
 
-   ```sh
-   DSH_EXPECTED_VERSION=<target> node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs sdk
-   DSH_EXPECTED_VERSION=<target> node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs release
-   ```
+1. Identify the requested target and [current baseline](../../../docs/plugins/implementation.md#current-baseline). Record checkout revision, installed Desktop and SDK versions separately. Inventory local bundle manifests, active version pins and consumed Host interfaces.
+2. Compare the two release tags for changes to dependencies, exports, events, tools, lifecycle, permissions, UI slots and persistence used by these plugins. If a tag is missing, consult official release evidence and flag gaps. Map each relevant change to a consumer and a focused check.
+3. For comparison-only requests, return affected plugins, evidence, risks and proposed repairs here. Keep pins and code unchanged.
 
-   Use the actual requested version in place of `<target>`. Keep the local Harness source, live profiles, processes and provider credentials outside test side effects. Use disposable fixtures.
-5. Record the compared versions, relevant changes, bundle admission, test counts, repairs, unrelated failures and pending live acceptance in the delivery register. Distinguish source/SDK success from full Desktop acceptance and do not claim support where verification is missing.
+## Apply an authorized upgrade
+
+[Create or resume the upgrade worktree](../../../docs/development.md#isolate-development-tasks) before editing. Run the checks there and use the [integration handoff](../../../docs/development.md#integrate-completed-tasks).
+
+- Evaluate each `engines.dsh` range with the installed compatibility evaluator. Preserve verified older support. Update only necessary ranges, the [compatibility baseline](../../../scripts/desktop-compatibility.test.mjs), exact release command in the development guide, current register target and other active pins. Preserve dated evidence.
+- Reproduce incompatibilities in focused tests and repair affected integrations. Preserve authorization, locality, redaction, persistence and offline behavior. Keep pre-existing failures visible.
+- Run focused suites first. Set `target` to the exact requested version and run from the repository root with disposable fixtures.
+
+```sh
+verify=.dsh/skills/dsh-plugin-dev/scripts/verify.mjs
+DSH_EXPECTED_VERSION="${target:?Set target to the requested Harness version}" node "$verify" sdk
+DSH_EXPECTED_VERSION="${target:?Set target to the requested Harness version}" node "$verify" release
+```
+
+The release suite repeats SDK checks. Report overlapping counts separately. If the installed version differs, label target verification pending and retain available source results. [Record](../../../docs/development.md#record-verification-evidence) compared versions, bundle admission, repairs, failures, skips and remaining live checks.

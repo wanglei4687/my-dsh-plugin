@@ -460,7 +460,7 @@ Selection returns a recommendation. The lead must still dispatch the child throu
 
 ### Request a specific child model
 
-The [shipped configuration](../../dsh-model-routing/cordis.patch.yml) uses `v2-shadow`. The V1 path returns the recommendation. V2 records a comparison. New writing (`write`) defaults to Claude Sonnet 5.5. A focused documentation update (`edit` with `editScope: routine`) tries `deepseek-official/deepseek-flash` first, then Kimi K3.1 Pro HighSpeed, then the eligible pool. Flash also has assignments for `format` and `retrieval`. These are routing defaults, not guarantees of actual execution.
+The [shipped configuration](../../dsh-model-routing/cordis.patch.yml) uses `v2-shadow`. The V1 path returns the recommendation. V2 records a comparison. New writing (`write`) defaults to Claude Sonnet 5.5. A focused documentation update (`edit` with `editScope: routine`) tries `deepseek-official/deepseek-flash` first, then `deepseek-official/deepseek-v4-pro`, then `openrouter/openai/gpt-6.2-sol`, then the eligible pool. Flash also has assignments for `format` and `retrieval`. These are routing defaults, not guarantees of actual execution.
 
 #### Exact endpoint requests
 
@@ -566,7 +566,7 @@ Resolve the effective principal and inherited locality before selection. Require
 
 ### Capability profiles and scores
 
-An endpoint is identified by its exact provider/model pair. For capability scores, use the first known value in this order: endpoint override, operator's shared canonical profile (`v2.profiles[canonicalModel]`), numeric provider metadata, a built-in profile, then the neutral prior of 50. `canonicalModel` can point another endpoint at a bundled profile, e.g. `deepseek-official/deepseek-v4-pro`. DSH 0.2.3-alpha.2 declares context limits, input modalities and reasoning effort in its resolver. Numeric capabilities, structured output and pricing are optional adapter extensions or operator inputs. Prices, live health and latency belong to the individual endpoint. Built-in scores for DeepSeek Flash and DeepSeek V4 Pro are editable policy estimates. All six shipped routes now declare complete endpoint capability priors with revision `allocation-2026-12-09`. These values express initial task allocation preferences and require outcome calibration. Kimi Pro and HighSpeed share quality priors. Missing capabilities in custom routes still use 50.
+An endpoint is identified by its exact provider/model pair. For capability scores, use the first known value in this order: endpoint override, operator's shared canonical profile (`v2.profiles[canonicalModel]`), numeric provider metadata, a built-in profile, then the neutral prior of 50. `canonicalModel` can point another endpoint at a bundled profile, e.g. `deepseek-official/deepseek-v4-pro`. DSH 0.2.3-alpha.2 declares context limits, input modalities and reasoning effort in its resolver. Numeric capabilities, structured output and pricing are optional adapter extensions or operator inputs. Prices, live health and latency belong to the individual endpoint. Built-in scores for DeepSeek Flash and DeepSeek V4 Pro are editable policy estimates. All five shipped routes now declare complete endpoint capability priors with revision `allocation-2026-12-09`. These values express initial task allocation preferences and require outcome calibration. Kimi Pro carries its own quality priors. Missing capabilities in custom routes still use 50.
 
 Supported capabilities are `reasoning`, `planning`, `coding`, `debugging`, `review`, `research`, `tools`, `context`, `writing`, `instructions` and `design`. Values range from 0 to 100. A numeric tool proficiency score and the mandatory boolean tool support flag serve separate purposes. Each ranking records capability coverage and the source used for each dimension.
 
@@ -663,14 +663,14 @@ shadow comparison. The table uses the aliases declared in the bundle.
 
 | Task | Candidate order in shadow mode | Fallback |
 | --- | --- | --- |
-| `plan`, `research` | `kimi-pro` → `gpt-sol` → `kimi-fast` | Eligible pool |
+| `plan`, `research` | `kimi-pro` → `gpt-sol` | Eligible pool |
 | `design` | `claude-sonnet` → `gpt-sol` → `kimi-pro` | None |
-| Routine `edit` | `deepseek-flash` → `deepseek-pro` → `kimi-fast` | Eligible pool |
+| Routine `edit` | `deepseek-flash` → `deepseek-pro` → `gpt-sol` | Eligible pool |
 | Complex `edit`, `debug`, `review` | `deepseek-pro` → `gpt-sol` → `claude-sonnet` | Eligible pool |
 | `verify` | `deepseek-flash` → `deepseek-pro` → `gpt-sol` | None |
-| `retrieval` | `deepseek-flash` → `kimi-fast` | None |
-| `format`, `chat` | `deepseek-flash` → `kimi-fast` | Eligible pool |
-| `summary` | `deepseek-flash` → `kimi-fast` → `kimi-pro` | Eligible pool |
+| `retrieval` | `deepseek-flash` → `gpt-sol` | None |
+| `format`, `chat` | `deepseek-flash` → `gpt-sol` | Eligible pool |
+| `summary` | `deepseek-flash` → `gpt-sol` → `kimi-pro` | Eligible pool |
 | `write` | `deepseek-flash` → `claude-sonnet` → `kimi-pro` | Eligible pool |
 | `analyze` | `kimi-pro` → `deepseek-pro` → `gpt-sol` | Eligible pool |
 | `vision` | `gpt-sol` → `claude-sonnet` → `kimi-pro` | Eligible pool |

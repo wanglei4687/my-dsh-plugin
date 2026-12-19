@@ -6,7 +6,6 @@
 import { createHash } from 'node:crypto'
 
 const isCount = value => Number.isSafeInteger(value) && value >= 0
-const isPositive = value => Number.isSafeInteger(value) && value > 0
 const isText = value => typeof value === 'string' && value.length > 0
 
 export const DEFAULT_BOUNDS = Object.freeze({
@@ -495,7 +494,8 @@ export function visibleLineage(session, options = {}) {
 }
 
 // Validate that one sequence is a current, visible-lineage original and return
-// its event. A missing, foreign, replacement or unsupported reference is denied.
+// its authorized identity and lineage record. A missing, foreign, replacement
+// or unsupported reference is denied. The caller fetches the payload.
 export function resolveOriginal(session, seq, options = {}) {
   if (!isCount(seq)) return { available: false, reason: 'denied' }
   const scope = sessionScope(session)
@@ -521,214 +521,94 @@ export function resolveOriginal(session, seq, options = {}) {
   if (lineage.conflicts.has(seq)) return { available: false, reason: 'denied' }
   const record = lineage.originals.get(seq)
   if (!record) {
-    return { available: false, reason: lineage.status === 'partial' ? 'denied' : 'denied' }
+    return { available: false, reason: 'denied' }
   }
-  let current
-  try { current = session.eventAt(seq) } catch { current = undefined }
-  if (!current) return { available: false, reason: 'deleted' }
-  return { available: true, event: current, record, scope }
+  return { available: true, seq, record, scope }
 }
 
-// Full-log resumable catalog scan. State accumulates validated links; the
-// opaque cursor binds progress to the session lineage and content generation.
-export function openCatalog(session, { expectedScope } = {}) {
+// Fetch one authoritative owned event through the native session-query exact
+// reader. Authorization (scope and ownership) is checked before any I/O, the
+// request asks for zero neighbors, and the returned session/target identity is
+// verified. A mismatch, native error or abort fails closed without a legacy
+// fallback; the caller renders the bounded reason.
+export async function readEventExact(session, service, seq, { signal } = {}) {
+  if (!isCount(seq)) return { ok: false, reason: 'invalid' }
   const scope = sessionScope(session)
-  if (!scope) return null
-  if (expectedScope !== undefined && !sameScope(scope, expectedScope)) return null
-  return {
-    scope,
-    generation: sessionGeneration(session),
-    nextSeq: 0,
-    scanned: 0,
-    complete: false,
-    links: new Map(),
-    summaries: new Map(),
-    conflicts: new Set(),
-    reasons: new Map(),
-    lastCursor: null,
+  if (!scope) return { ok: false, reason: 'denied' }
+  // The host Session exposes isOwnSeq as a method that reads instance state;
+  // call it bound to the session, never as a bare function reference.
+  let own = false
+  try { own = session.isOwnSeq(seq) === true } catch { own = false }
+  if (!own) return { ok: false, reason: 'denied' }
+  if (typeof service?.readEvent !== 'function') return { ok: false, reason: 'error' }
+  if (signal?.aborted) return { ok: false, reason: 'cancelled' }
+  let result
+  try {
+    result = await service.readEvent({ sessionId: scope.id, seq, before: 0, after: 0 }, signal)
+  } catch {
+    if (signal?.aborted) return { ok: false, reason: 'cancelled' }
+    return { ok: false, reason: 'error' }
   }
-}
-
-function catalogCursor(state, session) {
-  let head = 0
-  try { head = session.seq } catch { head = 0 }
-  return encodeCursor({
-    v: 1,
-    kind: 'catalog',
-    scope: scopeKey(state.scope),
-    generation: state.generation,
-    head: isCount(head) ? head : 0,
-    next: state.nextSeq,
-  })
-}
-
-function readCatalogCursor(token, state, session) {
-  const payload = decodeCursor(token)
-  if (!payload) return { ok: false, reason: 'denied' }
-  if (payload.v !== 1 || payload.kind !== 'catalog') return { ok: false, reason: 'denied' }
-  if (payload.scope !== scopeKey(state.scope)) return { ok: false, reason: 'foreign' }
-  if (payload.generation !== state.generation ||
-      payload.generation !== sessionGeneration(session)) return { ok: false, reason: 'stale' }
-  if (!isCount(payload.next) || !isCount(payload.head)) return { ok: false, reason: 'denied' }
-  if (payload.next !== state.nextSeq) return { ok: false, reason: 'stale' }
-  let seq
-  try { seq = session.seq } catch { return { ok: false, reason: 'denied' } }
-  if (!isCount(seq) || payload.head > seq || payload.next > seq) return { ok: false, reason: 'stale' }
-  return { ok: true }
-}
-
-export function scanCatalog(state, session, options = {}) {
-  if (!state || !(state.links instanceof Map) || !state.scope) {
-    return { status: 'denied', reason: 'denied', cursor: null, complete: false, entries: [] }
+  if (signal?.aborted) return { ok: false, reason: 'cancelled' }
+  if (!result || typeof result !== 'object') return { ok: false, reason: 'error' }
+  if (result.session?.id !== scope.id || result.target?.seq !== seq) {
+    return { ok: false, reason: 'invalid' }
   }
+  return { ok: true, event: result.target, scope }
+}
+
+// Enumerate the recoverable direct-prune IDs from the native surface snapshot.
+// The surface header must match the bound scope and capturedThroughSeq must be
+// the current head; only owned replacement events that validate as a direct
+// prune contribute their original ID. readSurface has no signal, so abort is
+// re-checked immediately before and after and nothing is emitted after abort.
+export async function readSurfaceRecoverableIds(session, service, { signal } = {}) {
   const scope = sessionScope(session)
-  if (!scope || !sameScope(scope, state.scope)) {
-    return { status: 'denied', reason: 'foreign', cursor: null, complete: false, entries: [] }
+  if (!scope) return { ok: false, ids: new Set() }
+  if (typeof service?.readSurface !== 'function') return { ok: false, ids: new Set() }
+  if (signal?.aborted) return { ok: false, ids: new Set() }
+  let result
+  try {
+    result = await service.readSurface(scope.id)
+  } catch {
+    return { ok: false, ids: new Set() }
   }
-  if (sessionGeneration(session) !== state.generation) {
-    return { status: 'denied', reason: 'stale', cursor: null, complete: false, entries: [] }
+  if (signal?.aborted) return { ok: false, ids: new Set() }
+  if (!result || typeof result !== 'object') return { ok: false, ids: new Set() }
+  if (result.session?.id !== scope.id) return { ok: false, ids: new Set() }
+  let head
+  try { head = session.seq } catch { return { ok: false, ids: new Set() } }
+  if (!isCount(head)) return { ok: false, ids: new Set() }
+  if (result.capturedThroughSeq !== head - 1) return { ok: false, ids: new Set() }
+  // The host Session methods read instance state; bind them so validation
+  // below never invokes a bare method reference with the wrong receiver.
+  const eventAt = candidate => {
+    try { return session.eventAt(candidate) } catch { return undefined }
   }
-  if (options.cursor !== undefined) {
-    const checked = readCatalogCursor(options.cursor, state, session)
-    if (!checked.ok) {
-      return { status: 'denied', reason: checked.reason, cursor: null, complete: false, entries: [] }
-    }
+  const isOwnSeq = candidate => {
+    try { return session.isOwnSeq(candidate) === true } catch { return false }
   }
-  const bounds = normalizeBounds(options.bounds)
-  const signal = options.signal
-  const now = typeof options.now === 'function' ? options.now : nowDefault
-  let started
-  try { started = now() } catch { started = 0 }
-  const reader = readerFor(session, { bounds, signal, now, started, maxReads: bounds.work })
-  let end
-  try { end = session.seq } catch { end = 0 }
-  if (!isCount(end)) return { status: 'denied', reason: 'denied', cursor: null, complete: false, entries: [] }
-  let processed = 0
-  const entries = []
-  let stopReason = null
-
-  while (state.nextSeq < end) {
-    if (reader.stopped) { stopReason = reader.stopped; break }
-    if (!reader.tick()) { stopReason = reader.stopped; break }
-    if (processed >= bounds.events) { stopReason = 'events'; break }
-    const seq = state.nextSeq
-    if (!reader.own(seq)) {
-      state.nextSeq = seq + 1
-      processed++
-      state.scanned++
-      continue
-    }
-    const event = reader.eventAt(seq)
-    if (reader.stopped) { stopReason = reader.stopped; break }
-    if (!event || typeof event !== 'object') {
-      state.reasons.set(seq, 'deleted')
-      state.nextSeq = seq + 1
-      processed++
-      state.scanned++
-      continue
-    }
-    if (event.surfaceOp?.op === 'replace') {
-      const result = validateReplacement({
-        replacement: event, seq, eventAt: reader.eventAt, isOwnSeq: reader.own,
+  const ids = new Set()
+  const events = Array.isArray(result.events) ? result.events : []
+  for (const event of events) {
+    if (signal?.aborted) return { ok: false, ids: new Set() }
+    const seq = event?.seq
+    if (!isCount(seq)) continue
+    if (!isOwnSeq(seq)) continue
+    let validated
+    try {
+      validated = validateReplacement({
+        replacement: event, seq, eventAt, isOwnSeq,
       })
-      if (reader.stopped) { stopReason = reader.stopped; break }
-      if (result.ok) {
-        if (result.originals.length > bounds.index) { stopReason = 'index'; break }
-        const newLinks = result.originals.filter(original => !state.links.has(original))
-        const newSummary = result.kind === 'summary' && !state.summaries.has(result.markerSeq)
-        const wouldBeMemory = state.links.size + newLinks.length + (newSummary ? 1 : 0)
-        if (wouldBeMemory > bounds.memory) { stopReason = 'memory'; break }
-        if (entries.length + newLinks.length > bounds.results) { stopReason = 'results'; break }
-        for (const original of result.originals) {
-          const existing = state.links.get(original)
-          if (existing && existing.replacementSeq !== seq) {
-            state.conflicts.add(original)
-            state.conflicts.add(seq)
-            state.conflicts.add(existing.replacementSeq)
-          } else if (!existing) {
-            const record = {
-              originalSeq: original, replacementSeq: seq, kind: result.kind,
-              markerSeq: result.markerSeq, range: result.range,
-            }
-            state.links.set(original, record)
-            entries.push(record)
-          }
-        }
-        if (result.kind === 'summary' && !state.summaries.has(result.markerSeq)) {
-          state.summaries.set(result.markerSeq, {
-            seq: result.markerSeq, replacementSeq: seq, kind: result.kind,
-          })
-        }
-      } else if (result.reason !== 'not-replacement' && result.reason !== 'denied') {
-        state.reasons.set(seq, result.reason)
-      }
+    } catch {
+      continue
     }
-    state.nextSeq = seq + 1
-    processed++
-    state.scanned++
-    if (reader.stopped) { stopReason = reader.stopped; break }
-    if (!reader.tick()) { stopReason = reader.stopped; break }
-  }
-
-  let complete = false
-  let cursor = null
-  if (state.nextSeq >= end) {
-    if (!reader.stopped) {
-      complete = true
-      state.complete = true
-      state.lastCursor = null
-    } else {
-      // Every event was consumed; the bound only stopped after completing it.
-      complete = true
-      state.complete = true
-      state.lastCursor = null
+    if (!validated.ok || validated.kind !== 'prune') continue
+    for (const id of validated.originals) {
+      if (isCount(id)) ids.add(id)
     }
-  } else {
-    cursor = catalogCursor(state, session)
-    state.lastCursor = cursor
   }
-  state.complete = complete
-  for (const seq of state.conflicts) {
-    state.links.delete(seq)
-  }
-  const filteredEntries = entries.filter(entry =>
-    !state.conflicts.has(entry.originalSeq) && !state.conflicts.has(entry.replacementSeq))
-  return {
-    status: complete ? 'complete' : stopReason === 'cancelled' ? 'cancelled' : 'partial',
-    reason: complete ? null : stopReason ?? 'partial',
-    cursor,
-    complete,
-    entries: filteredEntries,
-    scanned: { events: processed, reads: reader.reads, links: state.links.size },
-  }
-}
-
-export function catalogEntries(state, { offset = 0, limit } = {}) {
-  if (!state || !(state.links instanceof Map) || !isCount(offset)) return []
-  const all = [...state.links.values()].sort((left, right) => left.originalSeq - right.originalSeq)
-  const max = limit === undefined ? all.length : isCount(limit) ? limit : 0
-  return all.slice(offset, offset + max)
-}
-
-export function catalogLineage(state, seq, { maxDepth = 32 } = {}) {
-  if (!state || !(state.links instanceof Map) || !isCount(seq)) {
-    return { ok: false, reason: 'denied' }
-  }
-  const chain = []
-  const seen = new Set()
-  let current = seq
-  const depthLimit = isPositive(maxDepth) ? maxDepth : 32
-  while (state.links.has(current)) {
-    if (seen.has(current) || chain.length >= depthLimit) return { ok: false, reason: 'invalid' }
-    seen.add(current)
-    const link = state.links.get(current)
-    if (state.conflicts.has(current) || state.conflicts.has(link.replacementSeq)) {
-      return { ok: false, reason: 'denied' }
-    }
-    chain.push(link.replacementSeq)
-    current = link.replacementSeq
-  }
-  return { ok: true, chain, root: current }
+  return { ok: true, ids }
 }
 
 export { digestText as contentDigest }

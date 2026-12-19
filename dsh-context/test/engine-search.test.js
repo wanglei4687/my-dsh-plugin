@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { apply } from '../index.js'
 import {
   sessionScope, sameScope, scopeKey, validateReplacement, classifyReplacement,
-  visibleLineage, resolveOriginal, openCatalog, scanCatalog, catalogEntries,
-  catalogLineage, eventText, isRedactedEvent,
+  visibleLineage, resolveOriginal, eventText, isRedactedEvent,
   normalizeBounds, DEFAULT_BOUNDS, MAX_BOUNDS,
+  readEventExact, readSurfaceRecoverableIds,
 } from '../engine/catalog.js'
 import {
   search, resolveReference, parseQuery, scoreText, boundedExcerpt,
@@ -210,7 +210,46 @@ function buildSmallFixture(count = 3) {
   return { session, originals, replacements }
 }
 
+// Minimal session-query stand-in backed by the fixture log. It mirrors the
+// native contract: readEvent(request, signal) and readSurface(sessionId). The
+// other native query methods are stubbed to throw so any accidental use by the
+// synchronous search path fails loudly.
+function queryService(session, overrides = {}) {
+  const base = {
+    async readEvent({ sessionId, seq, before = 0, after = 0 }, signal) {
+      if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+      if (sessionId !== session.id) throw new Error('no such session')
+      const startSeq = seq - before
+      const endSeq = seq + after
+      const events = []
+      for (let current = startSeq; current <= endSeq; current += 1) {
+        const event = session.eventAt(current)
+        if (event) events.push(event)
+      }
+      return {
+        startSeq, endSeq, events,
+        target: session.eventAt(seq),
+        session: session.header,
+        inheritedEventCount: session.inheritedEventCount,
+      }
+    },
+    async readSurface(sessionId) {
+      if (sessionId !== session.id) throw new Error('no such session')
+      return {
+        events: (session.surface?.nodes ?? []).map(seq => session.eventAt(seq)).filter(Boolean),
+        capturedThroughSeq: session.seq - 1,
+        session: session.header,
+      }
+    },
+    async searchEvents() { throw new Error('search must not call searchEvents') },
+    async traceEvent() { throw new Error('search must not call traceEvent') },
+    async traceSession() { throw new Error('search must not call traceSession') },
+  }
+  return { ...base, ...overrides }
+}
+
 function mountContext(session, options = { mode: 'observe', allowRecovery: true }) {
+  const { native = false, nativeHooks, ...applyOptions } = options
   const tools = {}
   const services = {}
   const ctx = {
@@ -222,12 +261,13 @@ function mountContext(session, options = { mode: 'observe', allowRecovery: true 
     tokenMeter: { measure: () => ({ totalTokens: 1000 }), estimateMessage: () => 100 },
     llm: { resolveModelInfo: () => ({}) },
   }
+  if (native) services.sessionQuery = queryService(session, nativeHooks)
   ctx.inject = (deps, fn) => fn({
     effect: ctx.effect,
     sessions: { get: id => id === session.id ? session : null },
     webServer: { register: () => {} },
   })
-  apply(ctx, options)
+  apply(ctx, applyOptions)
   return { ctx, tools, services }
 }
 
@@ -283,150 +323,40 @@ test('E07 pure replacement validation and surrogate-safe excerpts', () => {
   assert.equal(normalizeBounds({ events: 1 }).events, 1)
 })
 
-test('E07 full-log catalog rebuilds nested lineage past 4096 events with resumable bounds', () => {
+test('E07 visible lineage reconstructs nested originals past 4096 events without a catalog scan', async () => {
   const fixture = buildLargeFixture()
   const { session, originals, chains } = fixture
   assert.ok(session.seq > 4096)
   assert.ok(session.seq - originals[originals.length - 1].seq > 4096)
 
-  const state = openCatalog(session)
-  assert.ok(state)
-  let cursor
-  let calls = 0
-  let last
-  while (!state.complete) {
-    last = scanCatalog(state, session, { bounds: { events: 700, results: 64 }, cursor })
-    calls++
-    assert.ok(calls < 100, 'bounded scan should make progress')
-    assert.ok(last.entries.length <= 64)
-    if (!last.complete) {
-      assert.equal(typeof last.cursor, 'string')
-    }
-    cursor = last.cursor
+  const lineage = visibleLineage(session)
+  assert.equal(lineage.status, 'complete')
+  assert.equal(lineage.originals.size, 65)
+  assert.equal(lineage.conflicts.size, 0)
+  for (const original of originals) {
+    const record = lineage.originals.get(original.seq)
+    assert.ok(record)
+    assert.equal(record.chain.length, 3)
   }
-  assert.ok(calls > 10)
-  assert.equal(last.status, 'complete')
-  assert.equal(last.cursor, null)
-  assert.equal(state.links.size, 195)
-  assert.equal(state.summaries.size, 130)
-  assert.equal(state.conflicts.size, 0)
-  assert.equal(catalogEntries(state).length, 195)
 
-  for (const chain of chains) {
-    const lineage = catalogLineage(state, chain.original)
-    assert.equal(lineage.ok, true)
-    assert.deepEqual(lineage.chain, [chain.prune, chain.summary1, chain.summary2])
-    assert.equal(session._surfaceState.nodes.includes(lineage.root), true)
-  }
   const resolved = resolveOriginal(session, originals[40].seq)
   assert.equal(resolved.available, true)
+  assert.equal(resolved.seq, originals[40].seq)
   assert.equal(resolved.record.chain.length, 3)
-  assert.equal(eventText(session, resolved.event).text, fixture.texts[40])
   assert.equal(resolveOriginal(session, chains[40].prune).available, false)
+
+  // The native exact reader returns the authoritative payload byte-for-byte.
+  const { tools } = mountContext(session, { native: true, mode: 'observe', allowRecovery: true })
+  const page = await tools.context_read.execute({ seq: originals[40].seq, offset: 0 }, { agent: { session } })
+  assert.equal(page.available, true)
+  assert.equal(page.text, fixture.texts[40].slice(0, page.text.length))
 })
 
-test('E07 catalog cursors resume after cancellation and enforce work, result, memory, index and time bounds', () => {
-  const { session } = buildSmallFixture(3)
-  const state = openCatalog(session)
-  const first = scanCatalog(state, session, { bounds: { events: 1000, work: 1 } })
-  assert.equal(first.status, 'partial')
-  assert.equal(first.reason, 'work')
-  assert.equal(typeof first.cursor, 'string')
-  assert.equal(first.entries.length, 0)
-  assert.ok(state.nextSeq < session.seq)
-  let cursor = first.cursor
-  while (!state.complete) {
-    const step = scanCatalog(state, session, { bounds: { events: 1000, work: 1000 }, cursor })
-    cursor = step.cursor
-  }
-  assert.equal(state.links.size, 3)
-
-  const limited = openCatalog(session)
-  const oneEntry = []
-  cursor = undefined
-  while (!limited.complete) {
-    const step = scanCatalog(limited, session, {
-      bounds: { events: 1000, results: 1 }, cursor,
-    })
-    assert.ok(step.entries.length <= 1)
-    oneEntry.push(...step.entries)
-    cursor = step.cursor
-  }
-  assert.equal(oneEntry.length, 3)
-  assert.equal(limited.links.size, 3)
-
-  const memoryState = openCatalog(session)
-  const memoryBound = scanCatalog(memoryState, session, { bounds: { events: 1000, memory: 1 } })
-  assert.equal(memoryBound.status, 'partial')
-  assert.equal(memoryBound.reason, 'memory')
-  assert.equal(memoryBound.entries.length, 0)
-  assert.equal(typeof memoryBound.cursor, 'string')
-  assert.equal(memoryState.links.size, 0)
-  const resumed = scanCatalog(memoryState, session, { bounds: { events: 1000 }, cursor: memoryBound.cursor })
-  assert.equal(resumed.status, 'complete')
-
-  const indexed = makeSession()
-  const a = appendVisibleOriginal(indexed, 'index-a', 'ia')
-  const b = appendVisibleOriginal(indexed, 'index-b', 'ib')
-  addSummaryReplacement(indexed, [a.seq, b.seq], 'combined')
-  const indexState = openCatalog(indexed)
-  const indexBound = scanCatalog(indexState, indexed, { bounds: { events: 1000, index: 1 } })
-  assert.equal(indexBound.status, 'partial')
-  assert.equal(indexBound.reason, 'index')
-  assert.equal(indexBound.entries.length, 0)
-  assert.equal(typeof indexBound.cursor, 'string')
-  const afterIndex = scanCatalog(indexState, indexed, { bounds: { events: 1000, index: 2 }, cursor: indexBound.cursor })
-  assert.equal(afterIndex.status, 'complete')
-  assert.equal(indexState.links.size, 2)
-
-  let clock = 0
-  const timed = openCatalog(session)
-  const timeBound = scanCatalog(timed, session, {
-    bounds: { events: 1000, timeMs: 10 }, now: () => { clock += 5; return clock },
-  })
-  assert.equal(timeBound.status, 'partial')
-  assert.equal(timeBound.reason, 'time')
-  assert.equal(typeof timeBound.cursor, 'string')
-  assert.ok(timeBound.scanned.events < session.seq)
-  let timeCursor = timeBound.cursor
-  while (!timed.complete) {
-    const step = scanCatalog(timed, session, { bounds: { events: 1000 }, cursor: timeCursor })
-    timeCursor = step.cursor
-  }
-  assert.equal(timed.links.size, 3)
-
-  const cancelledState = openCatalog(session)
-  const controller = new AbortController()
-  const originalAt = session.eventAt.bind(session)
-  let reads = 0
-  session.eventAt = seq => {
-    const event = originalAt(seq)
-    reads++
-    if (reads === 3) controller.abort()
-    return event
-  }
-  const cancelled = scanCatalog(cancelledState, session, {
-    bounds: { events: 1000 }, signal: controller.signal,
-  })
-  assert.equal(cancelled.status, 'cancelled')
-  assert.equal(cancelled.reason, 'cancelled')
-  assert.equal(typeof cancelled.cursor, 'string')
-  assert.equal(reads, 3)
-  session.eventAt = originalAt
-  let resumeCursor = cancelled.cursor
-  while (!cancelledState.complete) {
-    const step = scanCatalog(cancelledState, session, {
-      bounds: { events: 1000 }, cursor: resumeCursor, signal: new AbortController().signal,
-    })
-    resumeCursor = step.cursor
-  }
-  assert.equal(cancelledState.links.size, 3)
-})
-
-test('E07 restart recovers 65 nested originals byte-for-byte and finds old anchors', async () => {
+async function exerciseRestartRecovery(native) {
   const fixture = buildLargeFixture()
   const reopened = reopen(fixture.session)
-  const { tools } = mountContext(reopened)
+  const { tools } = mountContext(reopened,
+    native ? { native: true, mode: 'observe', allowRecovery: true } : { mode: 'observe', allowRecovery: true })
   assert.equal(tools.context_read !== undefined, true)
   assert.equal(tools.context_search !== undefined, true)
   const beforeSeq = reopened.seq
@@ -493,6 +423,14 @@ test('E07 restart recovers 65 nested originals byte-for-byte and finds old ancho
   const originalSeqs = new Set(all.filter(result => result.kind === 'original').map(result => result.seq))
   assert.equal(originalSeqs.size, 65)
   for (const original of fixture.originals) assert.ok(originalSeqs.has(original.seq))
+}
+
+test('E07 restart recovers 65 nested originals byte-for-byte and finds old anchors (absent service)', async () => {
+  await exerciseRestartRecovery(false)
+})
+
+test('E07 restart recovers 65 nested originals byte-for-byte via native readEvent (native service)', async () => {
+  await exerciseRestartRecovery(true)
 })
 
 test('E07 search enforces work, result, excerpt, memory, index, event and time bounds', () => {
@@ -607,7 +545,7 @@ test('E07 search cancellation stops work and resumes from the cursor', () => {
   for (const original of originals) assert.ok(found.has(original.seq))
 })
 
-test('E08 foreign workspace, profile, fork, child, copied cursor and bookmark are denied without disclosure', () => {
+test('E08 foreign workspace, profile, fork, child, copied cursor and bookmark are denied without disclosure', async () => {
   const { session, originals } = buildSmallFixture(1)
   const originalSeq = originals[0].seq
   const scope = sessionScope(session)
@@ -638,7 +576,7 @@ test('E08 foreign workspace, profile, fork, child, copied cursor and bookmark ar
   ]) {
     const reads = instrumentReads(foreign)
     const denied = search(foreign, { query: secret, cursor: searchCursor })
-    const deniedBookmark = resolveReference(foreign, { seq: originalSeq, bookmark })
+    const deniedBookmark = await resolveReference(foreign, { seq: originalSeq, bookmark })
     reads.restore()
     assert.equal(denied.available, false, label)
     assert.equal(denied.reason, 'foreign', label)
@@ -668,8 +606,8 @@ test('E08 foreign workspace, profile, fork, child, copied cursor and bookmark ar
   const forkReads = instrumentReads(fork)
   const forkSearch = search(fork, { query: 'PARENT-SECRET-🙂-inherited' })
   const forkOwnSearch = search(fork, { query: 'FORK-OWN-ANCHOR-🙂' })
-  const forkDenied = resolveReference(fork, inheritedOriginal.seq)
-  const forkBookmark = resolveReference(fork, {
+  const forkDenied = await resolveReference(fork, inheritedOriginal.seq)
+  const forkBookmark = await resolveReference(fork, {
     seq: inheritedOriginal.seq,
     bookmark: search(parent, { query: 'PARENT-SECRET-🙂-inherited' }).results[0].bookmark,
   })
@@ -683,25 +621,10 @@ test('E08 foreign workspace, profile, fork, child, copied cursor and bookmark ar
   assert.ok(forkReads.reads.every(seq => seq >= fork.inheritedEventCount))
   assert.doesNotMatch(JSON.stringify([forkSearch, forkDenied, forkBookmark]), /PARENT-SECRET/)
 
-  // A copied catalog cursor binds to its own state, scope and log position.
-  const parentState = openCatalog(parent)
-  const parentFirst = scanCatalog(parentState, parent, { bounds: { events: 1 } })
-  assert.equal(typeof parentFirst.cursor, 'string')
-  const foreignState = openCatalog(child)
-  const foreignScan = scanCatalog(foreignState, child, { cursor: parentFirst.cursor })
-  assert.equal(foreignScan.status, 'denied')
-  assert.equal(foreignScan.reason, 'foreign')
-  assert.equal(foreignScan.entries.length, 0)
-  const freshState = openCatalog(parent)
-  const copiedScan = scanCatalog(freshState, parent, { cursor: parentFirst.cursor })
-  assert.equal(copiedScan.status, 'denied')
-  assert.equal(copiedScan.status === 'denied' && copiedScan.reason, 'stale')
-  assert.equal(copiedScan.entries.length, 0)
-
   const tamperedSearch = searchCursor.slice(0, -1) + (searchCursor.endsWith('A') ? 'B' : 'A')
   assert.equal(search(tamperedSearch ? session : session, { query: secret, cursor: tamperedSearch }).available, false)
   const tamperedBookmark = bookmark.slice(0, -1) + (bookmark.endsWith('A') ? 'B' : 'A')
-  assert.equal(resolveReference(session, { seq: originalSeq, bookmark: tamperedBookmark }).available, false)
+  assert.equal((await resolveReference(session, { seq: originalSeq, bookmark: tamperedBookmark })).available, false)
 })
 
 test('E08 wrong workspace and tool-level search/bookmark denials preserve existing contracts', async () => {
@@ -752,7 +675,7 @@ test('E08 deleted, redacted and ambiguous originals expose no content or excerpt
   const deniedSearch = search(deletedSession, { query: 'NEEDLE-0', bounds: { work: 1000, events: 1000 } })
   assert.equal(deniedSearch.results.length, 0)
   assert.ok(deniedSearch.reasons.deleted >= 1)
-  const deniedSeq = resolveReference(deletedSession, deletedSeq)
+  const deniedSeq = await resolveReference(deletedSession, deletedSeq)
   assert.equal(deniedSeq.available, false)
   assert.equal(deniedSeq.reason, 'deleted')
   assert.doesNotMatch(JSON.stringify([deniedSearch, deniedSeq]), /NEEDLE-0/)
@@ -770,7 +693,7 @@ test('E08 deleted, redacted and ambiguous originals expose no content or excerpt
   const redactedSearch = search(redactedSession, { query: 'NEEDLE-0' })
   assert.equal(redactedSearch.results.length, 0)
   assert.ok(redactedSearch.reasons.redacted >= 1)
-  const redactedRef = resolveReference(redactedSession, redactedOriginal.seq)
+  const redactedRef = await resolveReference(redactedSession, redactedOriginal.seq)
   assert.equal(redactedRef.available, false)
   assert.equal(redactedRef.reason, 'redacted')
   const { tools: redactedTools } = mountContext(redactedSession)
@@ -811,7 +734,7 @@ test('E08 deleted, redacted and ambiguous originals expose no content or excerpt
   ambiguous._surfaceState.generation++
   const ambiguousSearch = search(ambiguous, { query: 'AMBIGUOUS-SECRET-🙂' })
   assert.equal(ambiguousSearch.results.length, 0)
-  const ambiguousRef = resolveReference(ambiguous, original.seq)
+  const ambiguousRef = await resolveReference(ambiguous, original.seq)
   assert.equal(ambiguousRef.available, false)
   assert.equal(ambiguousRef.reason, 'denied')
   assert.doesNotMatch(JSON.stringify([ambiguousSearch, ambiguousRef]), /AMBIGUOUS-SECRET/)
@@ -833,22 +756,13 @@ test('E08 stale cursors and bookmarks fail closed and there is no remote search'
   assert.equal(staleSearch.results.length, 0)
   assert.equal(staleSearch.next, null)
 
-  const catalogState = openCatalog(session)
-  const catalogPartial = scanCatalog(catalogState, session, { bounds: { events: 1 } })
-  assert.equal(typeof catalogPartial.cursor, 'string')
-  addSummaryReplacement(session, session._surfaceState.nodes[0], 'newer summary')
-  const staleCatalog = scanCatalog(catalogState, session, { cursor: catalogPartial.cursor })
-  assert.equal(staleCatalog.status, 'denied')
-  assert.equal(staleCatalog.reason, 'stale')
-  assert.equal(staleCatalog.entries.length, 0)
-
   const digestFixture = buildSmallFixture(1)
   const digestSession = digestFixture.session
   const digestOriginal = digestFixture.originals[0]
   const digestBookmark = search(digestSession, { query: 'NEEDLE-0' }).results[0].bookmark
   const originalTextValue = digestOriginal.data.message.content[0].text
   digestOriginal.data.message.content[0].text = originalTextValue + '-changed'
-  const staleBookmark = resolveReference(digestSession, {
+  const staleBookmark = await resolveReference(digestSession, {
     seq: digestOriginal.seq, bookmark: digestBookmark,
   })
   assert.equal(staleBookmark.available, false)
@@ -899,4 +813,285 @@ test('E08 tool context_read and context_search reject deleted, foreign and unown
   assert.equal(nested.available, true)
   assert.equal(nested.text, originals[0].data.message.content[0].text)
   assert.equal(nested.next, null)
+})
+
+function pruneFixture() {
+  const session = makeSession()
+  const original = appendVisibleOriginal(session, 'PRUNE-ORIGINAL', 'prune-call')
+  addPruneReplacement(session, original.seq, 'pruned')
+  return { session, original }
+}
+
+test('E07 search ordering golden: per-page score/seq order, dedup and cursor resume', () => {
+  const session = makeSession()
+  appendVisibleOriginal(session, 'ORDER-TERM', 'order-0')
+  appendVisibleOriginal(session, 'ORDER-TERM ORDER-TERM', 'order-1')
+  appendVisibleOriginal(session, 'ORDER-TERM ORDER-TERM ORDER-TERM', 'order-2')
+  appendVisibleOriginal(session, 'ORDER-TERM', 'order-3')
+  const collected = []
+  let cursor
+  let pages = 0
+  do {
+    const page = search(session, {
+      query: 'ORDER-TERM', cursor, bounds: { results: 2, excerpt: 64 },
+    })
+    assert.equal(page.available, true)
+    for (let index = 1; index < page.results.length; index += 1) {
+      const previous = page.results[index - 1]
+      const current = page.results[index]
+      assert.ok(
+        current.score < previous.score ||
+        (current.score === previous.score && current.seq < previous.seq),
+        'per-page score DESC, seq DESC',
+      )
+    }
+    collected.push(...page.results)
+    cursor = page.next
+    pages += 1
+    assert.ok(pages < 50)
+  } while (cursor)
+  const seen = new Set()
+  for (const result of collected) {
+    assert.equal(seen.has(result.seq), false, 'no duplicate seq')
+    seen.add(result.seq)
+  }
+  assert.equal(seen.size, 4)
+  // DFS discovery order 0,1,2,3 sorted per page yields [1,0] then [2,3].
+  assert.deepEqual(collected.map(result => result.seq), [1, 0, 2, 3])
+})
+
+test('native readEvent serves context_read exact fetch with zero neighbors and the forwarded signal', async () => {
+  const { session, original } = pruneFixture()
+  const controller = new AbortController()
+  const readCalls = []
+  const nativeText = 'NATIVE-AUTHORITATIVE-TEXT-🙂'
+  const target = {
+    ...session.eventAt(original.seq),
+    data: { message: { toolCallId: 'prune-call', content: [{ type: 'text', text: nativeText }] } },
+  }
+  const service = queryService(session, {
+    readEvent: async (req, signal) => {
+      readCalls.push({ req, signal })
+      return {
+        startSeq: req.seq, endSeq: req.seq, events: [target],
+        target, session: session.header, inheritedEventCount: session.inheritedEventCount,
+      }
+    },
+  })
+  const { tools, services } = mountContext(session)
+  services.sessionQuery = service
+  const page = await tools.context_read.execute({ seq: original.seq, offset: 0 }, {
+    agent: { session }, signal: controller.signal,
+  })
+  assert.equal(page.available, true)
+  assert.equal(page.text, nativeText)
+  assert.equal(readCalls.length, 1)
+  assert.equal(readCalls[0].req.sessionId, session.id)
+  assert.equal(readCalls[0].req.seq, original.seq)
+  assert.equal(readCalls[0].req.before, 0)
+  assert.equal(readCalls[0].req.after, 0)
+  assert.equal(readCalls[0].signal, controller.signal)
+})
+
+test('native readSurface receives only the sessionId for recoverable-id enumeration', async () => {
+  const { session, original } = pruneFixture()
+  const surfaceCalls = []
+  const base = queryService(session)
+  const service = {
+    ...base,
+    readSurface: async (...args) => {
+      surfaceCalls.push(args)
+      return base.readSurface(...args)
+    },
+  }
+  const { tools, services } = mountContext(session)
+  services.sessionQuery = service
+  const status = await tools.context_status.execute({}, { agent: { session } })
+  assert.deepEqual(status.recoverable, [original.seq])
+  assert.equal(surfaceCalls.length, 1)
+  assert.equal(surfaceCalls[0].length, 1)
+  assert.equal(surfaceCalls[0][0], session.id)
+})
+
+test('native readEventExact/readSurfaceRecoverableIds bind host session methods', async () => {
+  // The real dsh-session-store Session exposes isOwnSeq/eventAt as methods that
+  // read instance state. A bare `session.isOwnSeq` reference loses the receiver
+  // and must never be passed onward; the native helpers bind them first.
+  class StatefulSession {
+    constructor() {
+      this.inheritedEventCount = 0
+      this.id = 'stateful'
+      this.header = { id: 'stateful', version: 1, cwd: '/stateful', isSeeded: false }
+      this.surface = { nodes: [], contentGeneration: 0 }
+      this.events = []
+    }
+    get seq() { return this.events.length }
+    isOwnSeq(seq) {
+      return Number.isSafeInteger(seq) && seq >= this.inheritedEventCount && seq < this.events.length
+    }
+    eventAt(seq) { return this.events[seq] }
+    deriveEventMessage(event) { return event?.data?.message }
+  }
+  const session = new StatefulSession()
+  session.events.push({ seq: 0, type: 'tool/result', data: { message: { toolCallId: 'c0', content: [{ type: 'text', text: 'ORIGINAL-🙂' }] } } })
+  session.events.push({ seq: 1, type: 'compaction/prune', data: { shadowedRange: { start: 0, end: 0 }, shadowedSeqs: [0] } })
+  session.events.push({ seq: 2, type: 'tool/result', data: { message: { toolCallId: 'c0', content: [{ type: 'text', text: 'pruned' }] } }, surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 }, sourceEventSeqs: [0] })
+  session.surface.nodes = [2]
+
+  const service = {
+    readEvent: async req => ({
+      startSeq: req.seq, endSeq: req.seq, events: [session.eventAt(0)],
+      target: session.eventAt(0), session: session.header, inheritedEventCount: session.inheritedEventCount,
+    }),
+    readSurface: async () => ({
+      events: session.surface.nodes.map(seq => session.eventAt(seq)),
+      capturedThroughSeq: session.seq - 1, session: session.header,
+    }),
+  }
+  const exact = await readEventExact(session, service, 0)
+  assert.equal(exact.ok, true, 'readEventExact must bind the host isOwnSeq method')
+  assert.equal(exact.event.data.message.content[0].text, 'ORIGINAL-🙂')
+  const recovered = await readSurfaceRecoverableIds(session, service, {})
+  assert.equal(recovered.ok, true)
+  assert.deepEqual([...recovered.ids], [0], 'readSurfaceRecoverableIds must bind host isOwnSeq/eventAt')
+})
+
+test('native readEvent and readSurface identity mismatches fail closed', async () => {
+  const { session, original } = pruneFixture()
+  const target = session.eventAt(original.seq)
+
+  let service = queryService(session, {
+    readEvent: async req => ({
+      startSeq: req.seq, endSeq: req.seq, events: [target],
+      target, session: { ...session.header, id: 'other' },
+      inheritedEventCount: session.inheritedEventCount,
+    }),
+  })
+  let mounted = mountContext(session)
+  mounted.services.sessionQuery = service
+  let page = await mounted.tools.context_read.execute({ seq: original.seq, offset: 0 }, { agent: { session } })
+  assert.deepEqual(page, { available: false })
+
+  service = queryService(session, {
+    readEvent: async req => ({
+      startSeq: req.seq, endSeq: req.seq, events: [target],
+      target: { ...target, seq: req.seq + 1 }, session: session.header,
+      inheritedEventCount: session.inheritedEventCount,
+    }),
+  })
+  mounted = mountContext(session)
+  mounted.services.sessionQuery = service
+  page = await mounted.tools.context_read.execute({ seq: original.seq, offset: 0 }, { agent: { session } })
+  assert.deepEqual(page, { available: false })
+
+  service = queryService(session, {
+    readSurface: async () => ({
+      events: session.surface.nodes.map(seq => session.eventAt(seq)),
+      capturedThroughSeq: session.seq, session: session.header,
+    }),
+  })
+  mounted = mountContext(session)
+  mounted.services.sessionQuery = service
+  const status = await mounted.tools.context_status.execute({}, { agent: { session } })
+  assert.deepEqual(status.recoverable, [])
+})
+
+test('context_read pre-aborted signal makes zero native readEvent calls and no charge', async () => {
+  const { session, original } = pruneFixture()
+  const controller = new AbortController()
+  controller.abort()
+  const base = queryService(session)
+  let readEventCalls = 0
+  const service = {
+    ...base,
+    readEvent: async (...args) => {
+      readEventCalls += 1
+      return base.readEvent(...args)
+    },
+  }
+  const { tools, services } = mountContext(session)
+  services.sessionQuery = service
+  const page = await tools.context_read.execute({ seq: original.seq, offset: 0 }, {
+    agent: { session }, signal: controller.signal,
+  })
+  assert.deepEqual(page, { available: false })
+  assert.equal(readEventCalls, 0)
+  const status = await tools.context_status.execute({}, { agent: { session } })
+  assert.equal(status.accounting.pages, 0)
+})
+
+test('native readEvent redaction, error and late abort deny without charging or falling back', async () => {
+  {
+    const { session, original } = pruneFixture()
+    const redactedTarget = { ...session.eventAt(original.seq), redacted: true }
+    const service = queryService(session, {
+      readEvent: async req => ({
+        startSeq: req.seq, endSeq: req.seq, events: [redactedTarget],
+        target: redactedTarget, session: session.header,
+        inheritedEventCount: session.inheritedEventCount,
+      }),
+    })
+    const { tools, services } = mountContext(session)
+    services.sessionQuery = service
+    const page = await tools.context_read.execute({ seq: original.seq, offset: 0 }, { agent: { session } })
+    assert.deepEqual(page, { available: false })
+    const status = await tools.context_status.execute({}, { agent: { session } })
+    assert.equal(status.accounting.pages, 0)
+  }
+  {
+    const { session, original } = pruneFixture()
+    const service = queryService(session, {
+      readEvent: async () => { throw new Error('native down') },
+    })
+    const { tools, services } = mountContext(session)
+    services.sessionQuery = service
+    const page = await tools.context_read.execute({ seq: original.seq, offset: 0 }, { agent: { session } })
+    assert.deepEqual(page, { available: false })
+  }
+  {
+    const { session, original } = pruneFixture()
+    const controller = new AbortController()
+    const service = queryService(session, {
+      readEvent: async () => {
+        controller.abort()
+        throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+      },
+    })
+    const { tools, services } = mountContext(session)
+    services.sessionQuery = service
+    const page = await tools.context_read.execute({ seq: original.seq, offset: 0 }, {
+      agent: { session }, signal: controller.signal,
+    })
+    assert.deepEqual(page, { available: false })
+    const status = await tools.context_status.execute({}, { agent: { session } })
+    assert.equal(status.accounting.pages, 0)
+  }
+})
+
+test('absent sessionQuery uses legacy eventAt; a present failing service never falls back', async () => {
+  const { session, original } = pruneFixture()
+  const { tools } = mountContext(session)
+  const page = await tools.context_read.execute({ seq: original.seq, offset: 0 }, { agent: { session } })
+  assert.equal(page.available, true)
+  assert.equal(page.text, 'PRUNE-ORIGINAL')
+
+  const second = pruneFixture()
+  const { tools: tools2, services } = mountContext(second.session)
+  services.sessionQuery = {
+    readEvent: async () => { throw new Error('down') },
+    readSurface: async id => queryService(second.session).readSurface(id),
+  }
+  const denied = await tools2.context_read.execute({ seq: second.original.seq, offset: 0 }, {
+    agent: { session: second.session },
+  })
+  assert.deepEqual(denied, { available: false })
+})
+
+test('E07 search never calls native searchEvents, traceEvent or traceSession', async () => {
+  const { session } = buildSmallFixture(2)
+  const { tools, services } = mountContext(session)
+  services.sessionQuery = queryService(session)
+  const result = await tools.context_search.execute({ query: 'NEEDLE-' }, { agent: { session } })
+  assert.equal(result.available, true)
+  assert.ok(result.results.length >= 1)
 })
