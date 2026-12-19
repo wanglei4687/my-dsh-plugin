@@ -1,4 +1,4 @@
-import { reliability, toolTrend, mergeFailure } from './reliability.js'
+import { reliability, toolTrend, mergeFailure, failureGroups } from './reliability.js'
 import { workflowReport, executionSettings } from './execution.js'
 import { DatabaseSync } from 'node:sqlite'
 import { closeSync, mkdirSync, openSync, statSync } from 'node:fs'
@@ -664,9 +664,22 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
     const duration = d => d.start != null && d.end >= d.start ? d.end - d.start : null
     function overview({from, to, model}) {
       const counts = reliability()
+      const groups = failureGroups()
       const trend = model ? null : toolTrend(from,to)
       const where = 's.profile=? AND s.last_ms BETWEEN ? AND ? AND ' + canonical
       const params = [profile,from,to]
+      // Bounded family-root resolution for synchronized failure grouping: a
+      // child session's root is its ultimate lead (parent links walked up to
+      // depth 8); a lead's root is itself. Only same-root failures may group.
+      const parentOf = new Map()
+      for (const r of db.prepare('SELECT sid,parent,child FROM sessions WHERE profile=? ORDER BY sid,version DESC').all(profile)) {
+        if (r.child === 1 && r.parent && !parentOf.has(r.sid)) parentOf.set(r.sid, r.parent)
+      }
+      const rootOf = sid => {
+        let cur = sid, hops = 0
+        while (parentOf.has(cur) && hops++ < 8) cur = parentOf.get(cur)
+        return cur
+      }
       const turns = { completed: 0, error: 0, aborted: 0, incomplete: 0, other: 0 }
       const models = new Set(), costs = new Map(), decisionCosts = new Map()
       const turnLatencies = [], modelLatencies = [], firstChunkLatencies = [], visibleTextLatencies = []
@@ -685,7 +698,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
         if (d.status === 'completed' && duration(d) !== null) turnLatencies.push(duration(d))
         if (d.start != null) turnStarts.set(r.sid+'|'+r.version+'|'+r.turn, d.start)
       }
-      for (const r of db.prepare("SELECT s.sid,s.version,s.turn,s.step,s.id,s.data,"+modelExpr+" AS model FROM spans s WHERE s.kind='model' AND "+where).iterate(...params)) {
+      for (const r of db.prepare("SELECT s.sid,s.version,s.turn,s.step,s.id,s.last_ms,s.data,"+modelExpr+" AS model FROM spans s WHERE s.kind='model' AND "+where).iterate(...params)) {
         const d = JSON.parse(r.data)
         // Collect the turn's first model chunk before the optional model filter,
         // so "whole turn first chunk" still means the turn's first chunk.
@@ -696,6 +709,8 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
         if (r.model) models.add(r.model)
         if (model && model !== r.model) continue
         counts.model(r,d)
+        if (d.status === 'error') groups.add({ root: rootOf(r.sid), sid: r.sid,
+          end: Number.isFinite(d.end) ? d.end : r.last_ms, key: JSON.stringify([r.sid, r.version, r.id]) })
         attempts++
         if (d.usage) {
           usageKnown++
@@ -723,6 +738,9 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
         const key = d.decisionCost.currency + ' ' + d.decisionCost.source
         decisionCosts.set(key,(decisionCosts.get(key) ?? 0) + d.decisionCost.amount)
       }
+      for (const r of db.prepare("SELECT s.sid,s.version,s.data FROM spans s WHERE s.kind='retry' AND "+where).iterate(...params)) {
+        if (!model) counts.retry(r, JSON.parse(r.data))
+      }
       const turnFirstLatencies = []
       for (const [key, at] of firstChunks) {
         const start = turnStarts.get(key)
@@ -735,7 +753,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       }
       const denominator = turns.completed + turns.error
       const turnStats = stats(turnLatencies)
-      return { toolTrend:trend ? {...trend.finish(),tracking:execution.enabled} : undefined, reliability: counts.finish(), toolsIncluded: !model, turns, attempts, usageKnown, costKnown, tokens, inputKnown, outputKnown, totalKnown,
+      return { toolTrend:trend ? {...trend.finish(),tracking:execution.enabled} : undefined, reliability: { ...counts.finish(), ...groups.finish() }, toolsIncluded: !model, turns, attempts, usageKnown, costKnown, tokens, inputKnown, outputKnown, totalKnown,
         costs: Object.fromEntries(costs), errorRate: denominator ? turns.error / denominator : null,
         turnSamples: turnStats.samples, turnP50: turnStats.p50, turnP95: turnStats.p95,
         modelCalls: stats(modelLatencies), firstChunk: stats(firstChunkLatencies),

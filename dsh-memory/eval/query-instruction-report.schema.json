@@ -1,0 +1,5384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mem-query-01-report-v1",
+  "title": "MEM-QUERY-01 versioned query-instruction recall evaluation report",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "suite",
+    "reportVersion",
+    "generatedAt",
+    "backend",
+    "evidenceClass",
+    "splitSelection",
+    "gitRevision",
+    "manifest",
+    "hashes",
+    "corpus",
+    "variants",
+    "profiles",
+    "gates",
+    "validity",
+    "runs",
+    "providerPreparation",
+    "legacyDiagnostic",
+    "unresolvedTradeoffs",
+    "memRecall01Requirements",
+    "decision",
+    "reasons"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "mem-query-01-report-v1"
+    },
+    "suite": {
+      "const": "MEM-QUERY-01"
+    },
+    "reportVersion": {
+      "const": "mem-query-01-report-v1"
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "backend": {
+      "enum": [
+        "deterministic",
+        "ollama-replay",
+        "ollama-live"
+      ]
+    },
+    "evidenceClass": {
+      "type": "string"
+    },
+    "splitSelection": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "development",
+          "heldout"
+        ]
+      }
+    },
+    "gitRevision": {
+      "type": "object",
+      "required": [
+        "commit",
+        "workingTreeDirty"
+      ],
+      "properties": {
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workingTreeDirty": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "manifest": {
+      "type": "object",
+      "required": [
+        "file",
+        "sha256",
+        "schemaVersion"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "hashes": {
+      "type": "object",
+      "required": [
+        "developmentCorpus",
+        "heldoutCorpus",
+        "variantsModule",
+        "metricsModule",
+        "backendModule",
+        "reportSchema",
+        "manifest"
+      ],
+      "properties": {
+        "developmentCorpus": {
+          "type": "object",
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "heldoutCorpus": {
+          "type": "object",
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "variantsModule": {
+          "type": "object",
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "metricsModule": {
+          "type": "object",
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "backendModule": {
+          "type": "object",
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "reportSchema": {
+          "type": "object",
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "manifest": {
+          "type": "object",
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": true
+    },
+    "corpus": {
+      "type": "object",
+      "required": [
+        "development",
+        "heldout",
+        "scenarioSplitDisjoint",
+        "fixtureIdsDisjoint",
+        "queryIdsDisjoint"
+      ],
+      "properties": {
+        "development": {
+          "type": "object",
+          "required": [
+            "split",
+            "corpusVersion",
+            "schemaVersion",
+            "projects",
+            "scenarios",
+            "records",
+            "queries",
+            "distractors",
+            "nearDuplicates",
+            "supportRecords",
+            "memoryTypes",
+            "directions"
+          ],
+          "properties": {
+            "split": {
+              "type": "string"
+            },
+            "corpusVersion": {
+              "type": "string"
+            },
+            "schemaVersion": {
+              "type": "string"
+            },
+            "projects": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "scenarios": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "queries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "distractors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "nearDuplicates": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "supportRecords": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "memoryTypes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "directions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "positives",
+                  "absent",
+                  "absentByKind",
+                  "memoryTypes"
+                ],
+                "properties": {
+                  "positives": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "absent": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "absentByKind": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "memoryTypes": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "heldout": {
+          "type": "object",
+          "required": [
+            "split",
+            "corpusVersion",
+            "schemaVersion",
+            "projects",
+            "scenarios",
+            "records",
+            "queries",
+            "distractors",
+            "nearDuplicates",
+            "supportRecords",
+            "memoryTypes",
+            "directions"
+          ],
+          "properties": {
+            "split": {
+              "type": "string"
+            },
+            "corpusVersion": {
+              "type": "string"
+            },
+            "schemaVersion": {
+              "type": "string"
+            },
+            "projects": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "scenarios": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "records": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "queries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "distractors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "nearDuplicates": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "supportRecords": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "memoryTypes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "directions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "positives",
+                  "absent",
+                  "absentByKind",
+                  "memoryTypes"
+                ],
+                "properties": {
+                  "positives": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "absent": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "absentByKind": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "memoryTypes": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "scenarioSplitDisjoint": {
+          "type": "boolean"
+        },
+        "fixtureIdsDisjoint": {
+          "type": "boolean"
+        },
+        "queryIdsDisjoint": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "variants": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "prefix",
+          "prefixSha256",
+          "role",
+          "status",
+          "requiresPurpose",
+          "description",
+          "instructionOverhead"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "prefixSha256": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "requiresPurpose": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "instructionOverhead": {
+            "type": "object",
+            "required": [
+              "utf16Length",
+              "codePointLength",
+              "estimatedTokens",
+              "estimateMethod",
+              "codePointMethod"
+            ],
+            "properties": {
+              "utf16Length": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "codePointLength": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "estimatedTokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "estimateMethod": {
+                "type": "string"
+              },
+              "codePointMethod": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "profileId",
+          "nominalModel",
+          "backendModel",
+          "modelDigest",
+          "digestKind",
+          "rawDimensions",
+          "outputDimensions",
+          "normalize",
+          "documentPrefix",
+          "documentVectorRevision",
+          "catalogQueryPrefix",
+          "queryPrefixSource"
+        ],
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "nominalModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backendModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "digestKind": {
+            "enum": [
+              "synthetic",
+              "provider",
+              null
+            ]
+          },
+          "rawDimensions": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "outputDimensions": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "normalize": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "documentPrefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentVectorRevision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "catalogQueryPrefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queryPrefixSource": {
+            "type": "string"
+          },
+          "queryPrefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "gates": {
+      "type": "object"
+    },
+    "validity": {
+      "type": "object",
+      "required": [
+        "overall",
+        "manifestHashes",
+        "corpusValidation",
+        "splitDisjointness",
+        "runs",
+        "reproducibility",
+        "providerDigest"
+      ],
+      "properties": {
+        "overall": {
+          "type": "boolean"
+        },
+        "manifestHashes": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "corpusValidation": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "splitDisjointness": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "runs": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "reproducibility": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "providerDigest": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "runs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "runId",
+          "backend",
+          "evidenceClass",
+          "split",
+          "profileId",
+          "variantId",
+          "valid",
+          "invalidations",
+          "profile",
+          "instructionOverhead",
+          "metrics",
+          "pairedVsQ0",
+          "calls",
+          "timings",
+          "queries",
+          "evaluatedQueryIds",
+          "diagnostics"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "backend": {
+            "enum": [
+              "deterministic",
+              "ollama-replay",
+              "ollama-live"
+            ]
+          },
+          "evidenceClass": {
+            "type": "string"
+          },
+          "split": {
+            "enum": [
+              "development",
+              "heldout"
+            ]
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "invalidations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "profile": {
+            "type": "object",
+            "required": [
+              "profileId",
+              "nominalModel",
+              "backendModel",
+              "modelDigest",
+              "digestKind",
+              "rawDimensions",
+              "outputDimensions",
+              "normalize",
+              "documentPrefix",
+              "documentVectorRevision",
+              "catalogQueryPrefix",
+              "queryPrefixSource"
+            ],
+            "properties": {
+              "profileId": {
+                "type": "string"
+              },
+              "nominalModel": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "backendModel": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "modelDigest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "digestKind": {
+                "enum": [
+                  "synthetic",
+                  "provider",
+                  null
+                ]
+              },
+              "rawDimensions": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "outputDimensions": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "normalize": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "documentPrefix": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "documentVectorRevision": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "catalogQueryPrefix": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "queryPrefixSource": {
+                "type": "string"
+              },
+              "queryPrefix": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "instructionOverhead": {
+            "type": "object",
+            "required": [
+              "utf16Length",
+              "codePointLength",
+              "estimatedTokens",
+              "estimateMethod",
+              "codePointMethod"
+            ],
+            "properties": {
+              "utf16Length": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "codePointLength": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "estimatedTokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "estimateMethod": {
+                "type": "string"
+              },
+              "codePointMethod": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "overall",
+                  "byDirection",
+                  "byType",
+                  "byDirectionType",
+                  "byAbsentKind"
+                ],
+                "properties": {
+                  "overall": {
+                    "type": "object",
+                    "required": [
+                      "queryCount",
+                      "positiveCount",
+                      "absentCount",
+                      "counts",
+                      "top1",
+                      "recall5",
+                      "mrr5",
+                      "answerRecall5",
+                      "answerPrecision5",
+                      "absentRejection",
+                      "rejectionByKind"
+                    ],
+                    "properties": {
+                      "queryCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "positiveCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "absentCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "counts": {
+                        "type": "object",
+                        "required": [
+                          "queries",
+                          "positives",
+                          "absent",
+                          "absentByKind"
+                        ],
+                        "properties": {
+                          "queries": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "positives": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "absent": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "absentByKind": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "top1": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "recall5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "mrr5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "answerRecall5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "answerPrecision5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "absentRejection": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "rejectionByKind": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "byDirection": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "queryCount",
+                        "positiveCount",
+                        "absentCount",
+                        "counts",
+                        "top1",
+                        "recall5",
+                        "mrr5",
+                        "answerRecall5",
+                        "answerPrecision5",
+                        "absentRejection",
+                        "rejectionByKind"
+                      ],
+                      "properties": {
+                        "queryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "positiveCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "absentCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "queries",
+                            "positives",
+                            "absent",
+                            "absentByKind"
+                          ],
+                          "properties": {
+                            "queries": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "positives": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "absent": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "absentByKind": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "top1": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "recall5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "mrr5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerRecall5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerPrecision5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "absentRejection": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "rejectionByKind": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "byType": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "queryCount",
+                        "positiveCount",
+                        "absentCount",
+                        "counts",
+                        "top1",
+                        "recall5",
+                        "mrr5",
+                        "answerRecall5",
+                        "answerPrecision5",
+                        "absentRejection",
+                        "rejectionByKind"
+                      ],
+                      "properties": {
+                        "queryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "positiveCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "absentCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "queries",
+                            "positives",
+                            "absent",
+                            "absentByKind"
+                          ],
+                          "properties": {
+                            "queries": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "positives": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "absent": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "absentByKind": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "top1": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "recall5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "mrr5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerRecall5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerPrecision5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "absentRejection": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "rejectionByKind": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "byDirectionType": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "queryCount",
+                        "positiveCount",
+                        "absentCount",
+                        "counts",
+                        "top1",
+                        "recall5",
+                        "mrr5",
+                        "answerRecall5",
+                        "answerPrecision5",
+                        "absentRejection",
+                        "rejectionByKind"
+                      ],
+                      "properties": {
+                        "queryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "positiveCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "absentCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "queries",
+                            "positives",
+                            "absent",
+                            "absentByKind"
+                          ],
+                          "properties": {
+                            "queries": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "positives": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "absent": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "absentByKind": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "top1": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "recall5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "mrr5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerRecall5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerPrecision5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "absentRejection": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "rejectionByKind": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "byAbsentKind": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "numerator",
+                        "denominator"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "numerator": {
+                          "type": "number"
+                        },
+                        "denominator": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "pairedVsQ0": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "commonQueryCount",
+                  "positiveQueryCount",
+                  "absentQueryCount",
+                  "baselineOnlyQueryIds",
+                  "candidateOnlyQueryIds",
+                  "metrics",
+                  "byDirection",
+                  "byType",
+                  "byAbsentKind",
+                  "queryEmbeddingCalls"
+                ],
+                "properties": {
+                  "commonQueryCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "positiveQueryCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "absentQueryCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "baselineOnlyQueryIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "candidateOnlyQueryIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "metrics": {
+                    "type": "object",
+                    "required": [
+                      "top1",
+                      "recall5",
+                      "mrr5",
+                      "answerRecall5",
+                      "answerPrecision5",
+                      "absentRejection",
+                      "positiveQueryCount",
+                      "absentQueryCount"
+                    ],
+                    "properties": {
+                      "top1": {
+                        "type": "object",
+                        "required": [
+                          "baseline",
+                          "candidate",
+                          "delta"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "candidate": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "delta": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "gained": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lost": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "gainedQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "lostQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "improved": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "worsened": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "unchanged": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "recall5": {
+                        "type": "object",
+                        "required": [
+                          "baseline",
+                          "candidate",
+                          "delta"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "candidate": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "delta": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "gained": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lost": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "gainedQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "lostQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "improved": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "worsened": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "unchanged": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "mrr5": {
+                        "type": "object",
+                        "required": [
+                          "baseline",
+                          "candidate",
+                          "delta"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "candidate": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "delta": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "gained": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lost": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "gainedQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "lostQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "improved": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "worsened": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "unchanged": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "answerRecall5": {
+                        "type": "object",
+                        "required": [
+                          "baseline",
+                          "candidate",
+                          "delta"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "candidate": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "delta": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "gained": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lost": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "gainedQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "lostQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "improved": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "worsened": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "unchanged": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "answerPrecision5": {
+                        "type": "object",
+                        "required": [
+                          "baseline",
+                          "candidate",
+                          "delta"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "candidate": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "delta": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "gained": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lost": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "gainedQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "lostQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "improved": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "worsened": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "unchanged": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "absentRejection": {
+                        "type": "object",
+                        "required": [
+                          "baseline",
+                          "candidate",
+                          "delta"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "candidate": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "delta": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "gained": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lost": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "gainedQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "lostQueryIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "improved": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "worsened": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "unchanged": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "positiveQueryCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "absentQueryCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "byDirection": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "top1",
+                        "recall5",
+                        "mrr5",
+                        "answerRecall5",
+                        "answerPrecision5",
+                        "absentRejection",
+                        "positiveQueryCount",
+                        "absentQueryCount"
+                      ],
+                      "properties": {
+                        "top1": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "recall5": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "mrr5": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerRecall5": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerPrecision5": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "absentRejection": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "positiveQueryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "absentQueryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "byType": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "top1",
+                        "recall5",
+                        "mrr5",
+                        "answerRecall5",
+                        "answerPrecision5",
+                        "absentRejection",
+                        "positiveQueryCount",
+                        "absentQueryCount"
+                      ],
+                      "properties": {
+                        "top1": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "recall5": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "mrr5": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerRecall5": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerPrecision5": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "absentRejection": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "positiveQueryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "absentQueryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "byAbsentKind": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "absentQueryCount",
+                        "absentRejection"
+                      ],
+                      "properties": {
+                        "absentQueryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "absentRejection": {
+                          "type": "object",
+                          "required": [
+                            "baseline",
+                            "candidate",
+                            "delta"
+                          ],
+                          "properties": {
+                            "baseline": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "candidate": {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "numerator",
+                                "denominator"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "numerator": {
+                                  "type": "number"
+                                },
+                                "denominator": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "delta": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "gained": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "gainedQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lostQueryIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "improved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "worsened": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unchanged": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "queryEmbeddingCalls": {
+                    "type": "object",
+                    "required": [
+                      "baseline",
+                      "candidate",
+                      "delta"
+                    ],
+                    "properties": {
+                      "baseline": {
+                        "type": "number"
+                      },
+                      "candidate": {
+                        "type": "number"
+                      },
+                      "delta": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "calls": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "documentEmbeddingCalls",
+                  "primaryQueryEmbeddings",
+                  "keywordQueryEmbeddings",
+                  "semanticQueryEmbeddings",
+                  "strictQueryEmbeddings",
+                  "totalQueryEmbeddings",
+                  "totalEmbeddingCalls"
+                ],
+                "properties": {
+                  "documentEmbeddingCalls": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "primaryQueryEmbeddings": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "keywordQueryEmbeddings": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "semanticQueryEmbeddings": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "strictQueryEmbeddings": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "totalQueryEmbeddings": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "totalEmbeddingCalls": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "timings": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "primary",
+                  "keyword",
+                  "semantic",
+                  "strict",
+                  "estimatedReturnedTokens"
+                ],
+                "properties": {
+                  "primary": {
+                    "type": "object",
+                    "required": [
+                      "endToEndMs",
+                      "outsideEmbeddingMs"
+                    ],
+                    "properties": {
+                      "endToEndMs": {
+                        "type": "object",
+                        "required": [
+                          "count",
+                          "p50",
+                          "p95",
+                          "min",
+                          "max",
+                          "nearestRank"
+                        ],
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "p50": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "p95": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "nearestRank": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "outsideEmbeddingMs": {
+                        "type": "object",
+                        "required": [
+                          "count",
+                          "p50",
+                          "p95",
+                          "min",
+                          "max",
+                          "nearestRank"
+                        ],
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "p50": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "p95": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "nearestRank": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "keyword": {
+                    "type": "object",
+                    "required": [
+                      "endToEndMs",
+                      "outsideEmbeddingMs"
+                    ],
+                    "properties": {
+                      "endToEndMs": {
+                        "type": "object",
+                        "required": [
+                          "count",
+                          "p50",
+                          "p95",
+                          "min",
+                          "max",
+                          "nearestRank"
+                        ],
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "p50": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "p95": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "nearestRank": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "outsideEmbeddingMs": {
+                        "type": "object",
+                        "required": [
+                          "count",
+                          "p50",
+                          "p95",
+                          "min",
+                          "max",
+                          "nearestRank"
+                        ],
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "p50": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "p95": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "nearestRank": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "semantic": {
+                    "type": "object",
+                    "required": [
+                      "endToEndMs",
+                      "outsideEmbeddingMs"
+                    ],
+                    "properties": {
+                      "endToEndMs": {
+                        "type": "object",
+                        "required": [
+                          "count",
+                          "p50",
+                          "p95",
+                          "min",
+                          "max",
+                          "nearestRank"
+                        ],
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "p50": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "p95": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "nearestRank": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "outsideEmbeddingMs": {
+                        "type": "object",
+                        "required": [
+                          "count",
+                          "p50",
+                          "p95",
+                          "min",
+                          "max",
+                          "nearestRank"
+                        ],
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "p50": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "p95": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "nearestRank": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "strict": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "endToEndMs",
+                        "outsideEmbeddingMs"
+                      ],
+                      "properties": {
+                        "endToEndMs": {
+                          "type": "object",
+                          "required": [
+                            "count",
+                            "p50",
+                            "p95",
+                            "min",
+                            "max",
+                            "nearestRank"
+                          ],
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "p50": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "p95": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "min": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "max": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "nearestRank": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "outsideEmbeddingMs": {
+                          "type": "object",
+                          "required": [
+                            "count",
+                            "p50",
+                            "p95",
+                            "min",
+                            "max",
+                            "nearestRank"
+                          ],
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "p50": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "p95": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "min": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "max": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "nearestRank": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "estimatedReturnedTokens": {
+                    "type": "object",
+                    "required": [
+                      "count",
+                      "p50",
+                      "p95",
+                      "min",
+                      "max",
+                      "nearestRank",
+                      "total",
+                      "source"
+                    ],
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "p50": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "p95": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "min": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "max": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "nearestRank": {
+                        "type": "boolean"
+                      },
+                      "total": {
+                        "type": "number"
+                      },
+                      "source": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "queryId",
+                "scenarioId",
+                "direction",
+                "queryLanguage",
+                "documentLanguage",
+                "memoryType",
+                "queryStyle",
+                "explicitPurpose",
+                "absentKind",
+                "relevantIds",
+                "answerIds",
+                "returnedIds",
+                "returnedCount",
+                "rankRelevant",
+                "rankAnswer",
+                "answerHits",
+                "top1",
+                "recall5",
+                "mrr5",
+                "answerRecall5",
+                "answerPrecision5",
+                "rejected",
+                "queryEmbeddings",
+                "estimatedReturnedTokens",
+                "endToEndMs",
+                "embeddingMs",
+                "outsideEmbeddingMs"
+              ],
+              "properties": {
+                "queryId": {
+                  "type": "string"
+                },
+                "scenarioId": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string"
+                },
+                "queryLanguage": {
+                  "enum": [
+                    "en",
+                    "zh"
+                  ]
+                },
+                "documentLanguage": {
+                  "enum": [
+                    "en",
+                    "zh"
+                  ]
+                },
+                "memoryType": {
+                  "enum": [
+                    "fact",
+                    "preference",
+                    "constraint",
+                    "decision",
+                    "troubleshooting",
+                    "task_context"
+                  ]
+                },
+                "queryStyle": {
+                  "type": "string"
+                },
+                "explicitPurpose": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "absentKind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "relevantIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "answerIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "returnedIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "returnedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "rankRelevant": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "rankAnswer": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "answerHits": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "top1": {
+                  "type": "boolean"
+                },
+                "recall5": {
+                  "type": "boolean"
+                },
+                "mrr5": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "answerRecall5": {
+                  "type": "boolean"
+                },
+                "answerPrecision5": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "rejected": {
+                  "type": "boolean"
+                },
+                "queryEmbeddings": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "estimatedReturnedTokens": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "endToEndMs": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "embeddingMs": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "outsideEmbeddingMs": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "evaluatedQueryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagnostics": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "keyword",
+                  "semantic",
+                  "strict"
+                ],
+                "properties": {
+                  "keyword": {
+                    "type": "object",
+                    "required": [
+                      "queryCount",
+                      "positiveCount",
+                      "absentCount",
+                      "counts",
+                      "top1",
+                      "recall5",
+                      "mrr5",
+                      "answerRecall5",
+                      "answerPrecision5",
+                      "absentRejection",
+                      "rejectionByKind"
+                    ],
+                    "properties": {
+                      "queryCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "positiveCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "absentCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "counts": {
+                        "type": "object",
+                        "required": [
+                          "queries",
+                          "positives",
+                          "absent",
+                          "absentByKind"
+                        ],
+                        "properties": {
+                          "queries": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "positives": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "absent": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "absentByKind": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "top1": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "recall5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "mrr5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "answerRecall5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "answerPrecision5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "absentRejection": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "rejectionByKind": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "semantic": {
+                    "type": "object",
+                    "required": [
+                      "queryCount",
+                      "positiveCount",
+                      "absentCount",
+                      "counts",
+                      "top1",
+                      "recall5",
+                      "mrr5",
+                      "answerRecall5",
+                      "answerPrecision5",
+                      "absentRejection",
+                      "rejectionByKind"
+                    ],
+                    "properties": {
+                      "queryCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "positiveCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "absentCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "counts": {
+                        "type": "object",
+                        "required": [
+                          "queries",
+                          "positives",
+                          "absent",
+                          "absentByKind"
+                        ],
+                        "properties": {
+                          "queries": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "positives": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "absent": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "absentByKind": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "top1": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "recall5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "mrr5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "answerRecall5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "answerPrecision5": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "absentRejection": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "numerator",
+                          "denominator"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "numerator": {
+                            "type": "number"
+                          },
+                          "denominator": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "rejectionByKind": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "strict": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "queryCount",
+                        "positiveCount",
+                        "absentCount",
+                        "counts",
+                        "top1",
+                        "recall5",
+                        "mrr5",
+                        "answerRecall5",
+                        "answerPrecision5",
+                        "absentRejection",
+                        "rejectionByKind"
+                      ],
+                      "properties": {
+                        "queryCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "positiveCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "absentCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "queries",
+                            "positives",
+                            "absent",
+                            "absentByKind"
+                          ],
+                          "properties": {
+                            "queries": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "positives": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "absent": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "absentByKind": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "top1": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "recall5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "mrr5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerRecall5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "answerPrecision5": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "absentRejection": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "numerator",
+                            "denominator"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "numerator": {
+                              "type": "number"
+                            },
+                            "denominator": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "rejectionByKind": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "numerator",
+                              "denominator"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "numerator": {
+                                "type": "number"
+                              },
+                              "denominator": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "providerPreparation": {
+      "type": "object"
+    },
+    "legacyDiagnostic": {
+      "type": "object",
+      "required": [
+        "suite",
+        "cases",
+        "mergedIntoScores",
+        "status"
+      ],
+      "properties": {
+        "suite": {
+          "type": "string"
+        },
+        "cases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mergedIntoScores": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "unresolvedTradeoffs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "memRecall01Requirements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "decision": {
+      "enum": [
+        "hold",
+        "candidate-for-separate-review"
+      ]
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

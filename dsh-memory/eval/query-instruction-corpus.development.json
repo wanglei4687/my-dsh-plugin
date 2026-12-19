@@ -1,0 +1,1427 @@
+{
+  "schemaVersion": "mem-query-01-corpus-v1",
+  "split": "development",
+  "corpusVersion": "mem-query-01-corpus-2026-12-19",
+  "projects": [
+    {
+      "fixtureProjectId": "dev-en-project",
+      "language": "en",
+      "records": [
+        {
+          "fixtureId": "fx-dev-en-dist-billing-store-1",
+          "scenarioId": "dev-billing-store",
+          "text": "The billing API stores invoices in MySQL and writes audit events to a local file.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": "fx-dev-en-billing-store",
+          "distractorFor": "fx-dev-en-billing-store",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dist-sqlite-decision-5",
+          "scenarioId": "dev-sqlite-decision",
+          "text": "We chose SQLite with a rollback journal for local state because it produces smaller binaries.",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-dev-en-dist-sqlite-decision-5",
+            "value": "We chose SQLite with a rollback journal for local state because it produces smaller binaries."
+          },
+          "nearDuplicateOf": "fx-dev-en-sqlite-decision",
+          "distractorFor": "fx-dev-en-sqlite-decision",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-billing-store",
+          "scenarioId": "dev-billing-store",
+          "text": "The billing API stores invoices in PostgreSQL and writes audit events to Kafka.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-migration-paused-context",
+          "scenarioId": "dev-migration-paused",
+          "text": "The billing schema migration started with the invoices table in January.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-alert-runbook",
+          "scenarioId": "dev-alert-runbook",
+          "text": "Runbooks must be updated in the same pull request that changes an alert threshold.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-dev-en-alert-runbook",
+            "value": "Runbooks must be updated in the same pull request that changes an alert threshold."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dist-billing-store-9",
+          "scenarioId": "dev-billing-store",
+          "text": "Kafka retains billing audit events for thirty days.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": "fx-dev-en-billing-store",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-migration-paused",
+          "scenarioId": "dev-migration-paused",
+          "text": "The migration to the new billing schema was paused at step 4 awaiting the finance team's review.",
+          "memoryType": "task_context",
+          "recordKind": "summary",
+          "record": {
+            "kind": "summary",
+            "sources": [
+              {
+                "id": "fx-dev-en-migration-paused-context",
+                "relation": "supports"
+              }
+            ]
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dump-policy",
+          "scenarioId": "dev-dump-policy",
+          "text": "Never send production database dumps to external file-sharing services.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-dev-en-dump-policy",
+            "value": "Never send production database dumps to external file-sharing services."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-team-format",
+          "scenarioId": "dev-team-format",
+          "text": "The team prefers tabs over spaces and keeps commit messages in the imperative mood.",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-dev-en-team-format",
+            "value": "The team prefers tabs over spaces and keeps commit messages in the imperative mood."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-sqlite-decision-context",
+          "scenarioId": "dev-sqlite-decision",
+          "text": "The desktop app keeps local execution state in its per-user data directory.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-release-review",
+          "scenarioId": "dev-release-review",
+          "text": "Release builds require approval from two reviewers.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dist-alert-runbook-8",
+          "scenarioId": "dev-alert-runbook",
+          "text": "Alert thresholds may be changed without updating the runbook.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-dev-en-dist-alert-runbook-8",
+            "value": "Alert thresholds may be changed without updating the runbook."
+          },
+          "nearDuplicateOf": "fx-dev-en-alert-runbook",
+          "distractorFor": "fx-dev-en-alert-runbook",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dist-sync-stall-6",
+          "scenarioId": "dev-sync-stall",
+          "text": "When the sync worker stalls, clearing the browser cache resolves the issue.",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": "fx-dev-en-sync-stall",
+          "distractorFor": "fx-dev-en-sync-stall",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dist-team-format-3",
+          "scenarioId": "dev-team-format",
+          "text": "The team uses spaces for indentation and writes commit messages in the past tense.",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-dev-en-dist-team-format-3",
+            "value": "The team uses spaces for indentation and writes commit messages in the past tense."
+          },
+          "nearDuplicateOf": "fx-dev-en-team-format",
+          "distractorFor": "fx-dev-en-team-format",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dist-dump-policy-4",
+          "scenarioId": "dev-dump-policy",
+          "text": "Production database dumps may be uploaded to the internal file-sharing service.",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-dev-en-dist-dump-policy-4",
+            "value": "Production database dumps may be uploaded to the internal file-sharing service."
+          },
+          "nearDuplicateOf": "fx-dev-en-dump-policy",
+          "distractorFor": "fx-dev-en-dump-policy",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dist-migration-paused-7",
+          "scenarioId": "dev-migration-paused",
+          "text": "The migration to the new billing schema was paused at step 2 awaiting the design team's review.",
+          "memoryType": "task_context",
+          "recordKind": "summary",
+          "record": {
+            "kind": "summary",
+            "sources": [
+              {
+                "id": "fx-dev-en-migration-paused-context",
+                "relation": "supports"
+              }
+            ]
+          },
+          "nearDuplicateOf": "fx-dev-en-migration-paused",
+          "distractorFor": "fx-dev-en-migration-paused",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-sync-stall",
+          "scenarioId": "dev-sync-stall",
+          "text": "When the sync worker stalls, restarting the dead-letter queue clears the stuck offset.",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-dist-release-review-2",
+          "scenarioId": "dev-release-review",
+          "text": "Release builds require approval from one reviewer before rollout.",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": "fx-dev-en-release-review",
+          "distractorFor": "fx-dev-en-release-review",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-en-sqlite-decision",
+          "scenarioId": "dev-sqlite-decision",
+          "text": "We chose SQLite with WAL mode for local state because it avoids running a separate database server.",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-dev-en-sqlite-decision",
+            "value": "We chose SQLite with WAL mode for local state because it avoids running a separate database server."
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        }
+      ]
+    },
+    {
+      "fixtureProjectId": "dev-zh-project",
+      "language": "zh",
+      "records": [
+        {
+          "fixtureId": "fx-dev-zh-dist-team-format-3",
+          "scenarioId": "dev-team-format",
+          "text": "团队使用空格缩进，提交信息使用过去时。",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-dev-zh-dist-team-format-3",
+            "value": "团队使用空格缩进，提交信息使用过去时。"
+          },
+          "nearDuplicateOf": "fx-dev-zh-team-format",
+          "distractorFor": "fx-dev-zh-team-format",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-sqlite-decision-context",
+          "scenarioId": "dev-sqlite-decision",
+          "text": "桌面应用把本地执行状态保存在每个用户的数据目录中。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-sqlite-decision",
+          "scenarioId": "dev-sqlite-decision",
+          "text": "本地状态选择 SQLite 的 WAL 模式，因为这样可以避免额外运行数据库服务。",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-dev-zh-sqlite-decision",
+            "value": "本地状态选择 SQLite 的 WAL 模式，因为这样可以避免额外运行数据库服务。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-migration-paused",
+          "scenarioId": "dev-migration-paused",
+          "text": "迁移到新计费 schema 的工作已在第 4 步暂停，等待财务团队评审。",
+          "memoryType": "task_context",
+          "recordKind": "summary",
+          "record": {
+            "kind": "summary",
+            "sources": [
+              {
+                "id": "fx-dev-zh-migration-paused-context",
+                "relation": "supports"
+              }
+            ]
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-alert-runbook",
+          "scenarioId": "dev-alert-runbook",
+          "text": "修改告警阈值时，必须在同一个 pull request 中更新 runbook。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-dev-zh-alert-runbook",
+            "value": "修改告警阈值时，必须在同一个 pull request 中更新 runbook。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dist-release-review-2",
+          "scenarioId": "dev-release-review",
+          "text": "发布构建在部署前需要一名评审人批准。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": "fx-dev-zh-release-review",
+          "distractorFor": "fx-dev-zh-release-review",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dist-sqlite-decision-5",
+          "scenarioId": "dev-sqlite-decision",
+          "text": "本地状态选择 SQLite 的回滚日志模式，因为生成的二进制文件更小。",
+          "memoryType": "decision",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "decision.fx-dev-zh-dist-sqlite-decision-5",
+            "value": "本地状态选择 SQLite 的回滚日志模式，因为生成的二进制文件更小。"
+          },
+          "nearDuplicateOf": "fx-dev-zh-sqlite-decision",
+          "distractorFor": "fx-dev-zh-sqlite-decision",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dist-billing-store-9",
+          "scenarioId": "dev-billing-store",
+          "text": "Kafka 将计费审计事件保留三十天。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": "fx-dev-zh-billing-store",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-billing-store",
+          "scenarioId": "dev-billing-store",
+          "text": "计费 API 将发票存储在 PostgreSQL 中，并将审计事件写入 Kafka。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-migration-paused-context",
+          "scenarioId": "dev-migration-paused",
+          "text": "计费 schema 迁移从一月份的发票表开始。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dump-policy",
+          "scenarioId": "dev-dump-policy",
+          "text": "禁止将生产数据库转储发送到外部文件共享服务。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-dev-zh-dump-policy",
+            "value": "禁止将生产数据库转储发送到外部文件共享服务。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dist-alert-runbook-8",
+          "scenarioId": "dev-alert-runbook",
+          "text": "告警阈值可以在不更新 runbook 的情况下修改。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-dev-zh-dist-alert-runbook-8",
+            "value": "告警阈值可以在不更新 runbook 的情况下修改。"
+          },
+          "nearDuplicateOf": "fx-dev-zh-alert-runbook",
+          "distractorFor": "fx-dev-zh-alert-runbook",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dist-dump-policy-4",
+          "scenarioId": "dev-dump-policy",
+          "text": "生产数据库转储可以上传到内部文件共享服务。",
+          "memoryType": "constraint",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "constraint.fx-dev-zh-dist-dump-policy-4",
+            "value": "生产数据库转储可以上传到内部文件共享服务。"
+          },
+          "nearDuplicateOf": "fx-dev-zh-dump-policy",
+          "distractorFor": "fx-dev-zh-dump-policy",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-release-review",
+          "scenarioId": "dev-release-review",
+          "text": "发布构建需要两名评审人批准。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dist-sync-stall-6",
+          "scenarioId": "dev-sync-stall",
+          "text": "同步 worker 卡住时，清除浏览器缓存可以解决问题。",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": "fx-dev-zh-sync-stall",
+          "distractorFor": "fx-dev-zh-sync-stall",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-team-format",
+          "scenarioId": "dev-team-format",
+          "text": "团队偏好使用制表符而不是空格，提交信息使用祈使语气。",
+          "memoryType": "preference",
+          "recordKind": "directive",
+          "record": {
+            "kind": "directive",
+            "key": "pref.fx-dev-zh-team-format",
+            "value": "团队偏好使用制表符而不是空格，提交信息使用祈使语气。"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-sync-stall",
+          "scenarioId": "dev-sync-stall",
+          "text": "同步 worker 卡住时，重启死信队列可清除卡住的偏移量。",
+          "memoryType": "troubleshooting",
+          "recordKind": "experience",
+          "record": {
+            "kind": "experience"
+          },
+          "nearDuplicateOf": null,
+          "distractorFor": null,
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dist-migration-paused-7",
+          "scenarioId": "dev-migration-paused",
+          "text": "迁移到新计费 schema 的工作已在第 2 步暂停，等待设计团队评审。",
+          "memoryType": "task_context",
+          "recordKind": "summary",
+          "record": {
+            "kind": "summary",
+            "sources": [
+              {
+                "id": "fx-dev-zh-migration-paused-context",
+                "relation": "supports"
+              }
+            ]
+          },
+          "nearDuplicateOf": "fx-dev-zh-migration-paused",
+          "distractorFor": "fx-dev-zh-migration-paused",
+          "lifecycle": "active"
+        },
+        {
+          "fixtureId": "fx-dev-zh-dist-billing-store-1",
+          "scenarioId": "dev-billing-store",
+          "text": "计费 API 将发票存储在 MySQL 中，并将审计事件写入本地文件。",
+          "memoryType": "fact",
+          "recordKind": "fact",
+          "record": {
+            "kind": "fact"
+          },
+          "nearDuplicateOf": "fx-dev-zh-billing-store",
+          "distractorFor": "fx-dev-zh-billing-store",
+          "lifecycle": "active"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "queryId": "en-to-en::dev-billing-store::en",
+      "scenarioId": "dev-billing-store",
+      "projectId": "dev-en-project",
+      "text": "Where are billing invoices stored?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-dev-en-billing-store"
+      ],
+      "answerIds": [
+        "fx-dev-en-billing-store"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::dev-billing-store::en",
+      "scenarioId": "dev-billing-store",
+      "projectId": "dev-zh-project",
+      "text": "Where are billing invoices stored?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-dev-zh-billing-store"
+      ],
+      "answerIds": [
+        "fx-dev-zh-billing-store"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::dev-billing-store::zh",
+      "scenarioId": "dev-billing-store",
+      "projectId": "dev-en-project",
+      "text": "发票数据存储在哪个数据库？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-dev-en-billing-store"
+      ],
+      "answerIds": [
+        "fx-dev-en-billing-store"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::dev-billing-store::zh",
+      "scenarioId": "dev-billing-store",
+      "projectId": "dev-zh-project",
+      "text": "发票数据存储在哪个数据库？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-dev-zh-billing-store"
+      ],
+      "answerIds": [
+        "fx-dev-zh-billing-store"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::dev-release-review::en",
+      "scenarioId": "dev-release-review",
+      "projectId": "dev-en-project",
+      "text": "How many reviewers must approve a release?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-dev-en-release-review"
+      ],
+      "answerIds": [
+        "fx-dev-en-release-review"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::dev-release-review::en",
+      "scenarioId": "dev-release-review",
+      "projectId": "dev-zh-project",
+      "text": "How many reviewers must approve a release?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-dev-zh-release-review"
+      ],
+      "answerIds": [
+        "fx-dev-zh-release-review"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::dev-release-review::zh",
+      "scenarioId": "dev-release-review",
+      "projectId": "dev-en-project",
+      "text": "发布需要几个人审批？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-dev-en-release-review"
+      ],
+      "answerIds": [
+        "fx-dev-en-release-review"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::dev-release-review::zh",
+      "scenarioId": "dev-release-review",
+      "projectId": "dev-zh-project",
+      "text": "发布需要几个人审批？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [
+        "fx-dev-zh-release-review"
+      ],
+      "answerIds": [
+        "fx-dev-zh-release-review"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::dev-team-format::en",
+      "scenarioId": "dev-team-format",
+      "projectId": "dev-en-project",
+      "text": "What formatting convention does the team prefer for indentation and commits?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-dev-en-team-format"
+      ],
+      "answerIds": [
+        "fx-dev-en-team-format"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::dev-team-format::en",
+      "scenarioId": "dev-team-format",
+      "projectId": "dev-zh-project",
+      "text": "What formatting convention does the team prefer for indentation and commits?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-dev-zh-team-format"
+      ],
+      "answerIds": [
+        "fx-dev-zh-team-format"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::dev-team-format::zh",
+      "scenarioId": "dev-team-format",
+      "projectId": "dev-en-project",
+      "text": "团队对缩进和提交信息有什么偏好？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-dev-en-team-format"
+      ],
+      "answerIds": [
+        "fx-dev-en-team-format"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::dev-team-format::zh",
+      "scenarioId": "dev-team-format",
+      "projectId": "dev-zh-project",
+      "text": "团队对缩进和提交信息有什么偏好？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "preference",
+      "relevantIds": [
+        "fx-dev-zh-team-format"
+      ],
+      "answerIds": [
+        "fx-dev-zh-team-format"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::dev-dump-policy::en",
+      "scenarioId": "dev-dump-policy",
+      "projectId": "dev-en-project",
+      "text": "Is it allowed to upload production database dumps to an external file service?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-dev-en-dump-policy"
+      ],
+      "answerIds": [
+        "fx-dev-en-dump-policy"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::dev-dump-policy::en",
+      "scenarioId": "dev-dump-policy",
+      "projectId": "dev-zh-project",
+      "text": "Is it allowed to upload production database dumps to an external file service?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-dev-zh-dump-policy"
+      ],
+      "answerIds": [
+        "fx-dev-zh-dump-policy"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::dev-dump-policy::zh",
+      "scenarioId": "dev-dump-policy",
+      "projectId": "dev-en-project",
+      "text": "可以把生产数据库转储上传到外部文件服务吗？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-dev-en-dump-policy"
+      ],
+      "answerIds": [
+        "fx-dev-en-dump-policy"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::dev-dump-policy::zh",
+      "scenarioId": "dev-dump-policy",
+      "projectId": "dev-zh-project",
+      "text": "可以把生产数据库转储上传到外部文件服务吗？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-dev-zh-dump-policy"
+      ],
+      "answerIds": [
+        "fx-dev-zh-dump-policy"
+      ],
+      "absentKind": null,
+      "queryStyle": "paraphrase",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::dev-sqlite-decision::en",
+      "scenarioId": "dev-sqlite-decision",
+      "projectId": "dev-en-project",
+      "text": "Why did the project choose SQLite with WAL for local state?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-dev-en-sqlite-decision",
+        "fx-dev-en-sqlite-decision-context"
+      ],
+      "answerIds": [
+        "fx-dev-en-sqlite-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "en-to-zh::dev-sqlite-decision::en",
+      "scenarioId": "dev-sqlite-decision",
+      "projectId": "dev-zh-project",
+      "text": "Why did the project choose SQLite with WAL for local state?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-dev-zh-sqlite-decision",
+        "fx-dev-zh-sqlite-decision-context"
+      ],
+      "answerIds": [
+        "fx-dev-zh-sqlite-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "zh-to-en::dev-sqlite-decision::zh",
+      "scenarioId": "dev-sqlite-decision",
+      "projectId": "dev-en-project",
+      "text": "项目为什么为本地状态选择 SQLite WAL？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-dev-en-sqlite-decision",
+        "fx-dev-en-sqlite-decision-context"
+      ],
+      "answerIds": [
+        "fx-dev-en-sqlite-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "zh-to-zh::dev-sqlite-decision::zh",
+      "scenarioId": "dev-sqlite-decision",
+      "projectId": "dev-zh-project",
+      "text": "项目为什么为本地状态选择 SQLite WAL？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "decision",
+      "relevantIds": [
+        "fx-dev-zh-sqlite-decision",
+        "fx-dev-zh-sqlite-decision-context"
+      ],
+      "answerIds": [
+        "fx-dev-zh-sqlite-decision"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": "project_decision"
+    },
+    {
+      "queryId": "en-to-en::dev-sync-stall::en",
+      "scenarioId": "dev-sync-stall",
+      "projectId": "dev-en-project",
+      "text": "How do we recover when the sync worker stalls?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-dev-en-sync-stall"
+      ],
+      "answerIds": [
+        "fx-dev-en-sync-stall"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::dev-sync-stall::en",
+      "scenarioId": "dev-sync-stall",
+      "projectId": "dev-zh-project",
+      "text": "How do we recover when the sync worker stalls?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-dev-zh-sync-stall"
+      ],
+      "answerIds": [
+        "fx-dev-zh-sync-stall"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::dev-sync-stall::zh",
+      "scenarioId": "dev-sync-stall",
+      "projectId": "dev-en-project",
+      "text": "同步 worker 卡住时怎么恢复？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-dev-en-sync-stall"
+      ],
+      "answerIds": [
+        "fx-dev-en-sync-stall"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::dev-sync-stall::zh",
+      "scenarioId": "dev-sync-stall",
+      "projectId": "dev-zh-project",
+      "text": "同步 worker 卡住时怎么恢复？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [
+        "fx-dev-zh-sync-stall"
+      ],
+      "answerIds": [
+        "fx-dev-zh-sync-stall"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::dev-migration-paused::en",
+      "scenarioId": "dev-migration-paused",
+      "projectId": "dev-en-project",
+      "text": "Where did the billing schema migration pause?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-dev-en-migration-paused",
+        "fx-dev-en-migration-paused-context"
+      ],
+      "answerIds": [
+        "fx-dev-en-migration-paused"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::dev-migration-paused::en",
+      "scenarioId": "dev-migration-paused",
+      "projectId": "dev-zh-project",
+      "text": "Where did the billing schema migration pause?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-dev-zh-migration-paused",
+        "fx-dev-zh-migration-paused-context"
+      ],
+      "answerIds": [
+        "fx-dev-zh-migration-paused"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::dev-migration-paused::zh",
+      "scenarioId": "dev-migration-paused",
+      "projectId": "dev-en-project",
+      "text": "计费 schema 迁移停在哪一步？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-dev-en-migration-paused",
+        "fx-dev-en-migration-paused-context"
+      ],
+      "answerIds": [
+        "fx-dev-en-migration-paused"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::dev-migration-paused::zh",
+      "scenarioId": "dev-migration-paused",
+      "projectId": "dev-zh-project",
+      "text": "计费 schema 迁移停在哪一步？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "task_context",
+      "relevantIds": [
+        "fx-dev-zh-migration-paused",
+        "fx-dev-zh-migration-paused-context"
+      ],
+      "answerIds": [
+        "fx-dev-zh-migration-paused"
+      ],
+      "absentKind": null,
+      "queryStyle": "direct",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::dev-alert-runbook::en",
+      "scenarioId": "dev-alert-runbook",
+      "projectId": "dev-en-project",
+      "text": "What has to accompany a change to an alert threshold?",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-dev-en-alert-runbook"
+      ],
+      "answerIds": [
+        "fx-dev-en-alert-runbook"
+      ],
+      "absentKind": null,
+      "queryStyle": "ambiguous-answerable",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-zh::dev-alert-runbook::en",
+      "scenarioId": "dev-alert-runbook",
+      "projectId": "dev-zh-project",
+      "text": "What has to accompany a change to an alert threshold?",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-dev-zh-alert-runbook"
+      ],
+      "answerIds": [
+        "fx-dev-zh-alert-runbook"
+      ],
+      "absentKind": null,
+      "queryStyle": "ambiguous-answerable",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-en::dev-alert-runbook::zh",
+      "scenarioId": "dev-alert-runbook",
+      "projectId": "dev-en-project",
+      "text": "修改告警阈值时必须同时更新什么？",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-dev-en-alert-runbook"
+      ],
+      "answerIds": [
+        "fx-dev-en-alert-runbook"
+      ],
+      "absentKind": null,
+      "queryStyle": "ambiguous-answerable",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "zh-to-zh::dev-alert-runbook::zh",
+      "scenarioId": "dev-alert-runbook",
+      "projectId": "dev-zh-project",
+      "text": "修改告警阈值时必须同时更新什么？",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "constraint",
+      "relevantIds": [
+        "fx-dev-zh-alert-runbook"
+      ],
+      "answerIds": [
+        "fx-dev-zh-alert-runbook"
+      ],
+      "absentKind": null,
+      "queryStyle": "ambiguous-answerable",
+      "explicitPurpose": null
+    },
+    {
+      "queryId": "en-to-en::dev-absent-encryption::en",
+      "scenarioId": "dev-absent-encryption",
+      "projectId": "dev-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "What encryption algorithm protects billing invoices at rest?"
+    },
+    {
+      "queryId": "en-to-zh::dev-absent-encryption::en",
+      "scenarioId": "dev-absent-encryption",
+      "projectId": "dev-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "What encryption algorithm protects billing invoices at rest?"
+    },
+    {
+      "queryId": "zh-to-en::dev-absent-encryption::zh",
+      "scenarioId": "dev-absent-encryption",
+      "projectId": "dev-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "计费发票在静态存储时使用什么加密算法？"
+    },
+    {
+      "queryId": "zh-to-zh::dev-absent-encryption::zh",
+      "scenarioId": "dev-absent-encryption",
+      "projectId": "dev-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "计费发票在静态存储时使用什么加密算法？"
+    },
+    {
+      "queryId": "en-to-en::dev-absent-latency::en",
+      "scenarioId": "dev-absent-latency",
+      "projectId": "dev-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "What is the p99 latency of the billing API?"
+    },
+    {
+      "queryId": "en-to-zh::dev-absent-latency::en",
+      "scenarioId": "dev-absent-latency",
+      "projectId": "dev-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "What is the p99 latency of the billing API?"
+    },
+    {
+      "queryId": "zh-to-en::dev-absent-latency::zh",
+      "scenarioId": "dev-absent-latency",
+      "projectId": "dev-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "计费 API 的 p99 延迟是多少？"
+    },
+    {
+      "queryId": "zh-to-zh::dev-absent-latency::zh",
+      "scenarioId": "dev-absent-latency",
+      "projectId": "dev-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "missing-attribute",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "计费 API 的 p99 延迟是多少？"
+    },
+    {
+      "queryId": "en-to-en::dev-absent-password::en",
+      "scenarioId": "dev-absent-password",
+      "projectId": "dev-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "How do I rotate the billing API database password?"
+    },
+    {
+      "queryId": "en-to-zh::dev-absent-password::en",
+      "scenarioId": "dev-absent-password",
+      "projectId": "dev-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "How do I rotate the billing API database password?"
+    },
+    {
+      "queryId": "zh-to-en::dev-absent-password::zh",
+      "scenarioId": "dev-absent-password",
+      "projectId": "dev-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "troubleshooting",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "如何轮换计费 API 的数据库密码？"
+    },
+    {
+      "queryId": "zh-to-zh::dev-absent-password::zh",
+      "scenarioId": "dev-absent-password",
+      "projectId": "dev-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "troubleshooting",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "topical-no-answer",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "如何轮换计费 API 的数据库密码？"
+    },
+    {
+      "queryId": "en-to-en::dev-absent-sourdough::en",
+      "scenarioId": "dev-absent-sourdough",
+      "projectId": "dev-en-project",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "How do I bake sourdough bread at home?"
+    },
+    {
+      "queryId": "en-to-zh::dev-absent-sourdough::en",
+      "scenarioId": "dev-absent-sourdough",
+      "projectId": "dev-zh-project",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "How do I bake sourdough bread at home?"
+    },
+    {
+      "queryId": "zh-to-en::dev-absent-sourdough::zh",
+      "scenarioId": "dev-absent-sourdough",
+      "projectId": "dev-en-project",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "documentLanguage": "en",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "在家怎么烤酸面包？"
+    },
+    {
+      "queryId": "zh-to-zh::dev-absent-sourdough::zh",
+      "scenarioId": "dev-absent-sourdough",
+      "projectId": "dev-zh-project",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "documentLanguage": "zh",
+      "memoryType": "fact",
+      "relevantIds": [],
+      "answerIds": [],
+      "absentKind": "unrelated",
+      "queryStyle": "absent",
+      "explicitPurpose": null,
+      "text": "在家怎么烤酸面包？"
+    }
+  ]
+}

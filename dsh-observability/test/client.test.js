@@ -873,3 +873,26 @@ test('Overview leads with separated costs and field-specific token coverage with
     assert.doesNotMatch(empty,/undefined \/ undefined/)
   }
 })
+
+test('Overview reliability card shows synchronized groups and retry linkage in both locales', () => {
+  for (const lang of ['en', 'zh']) {
+    const labels = extractInlineDict(clientSource, lang)
+    const render = reliability => cx.overview({ toolsIncluded: false, reliability }, k => labels[k])
+    function metric(node, label) {
+      const children = node?.children ?? []
+      if (children[0]?.children?.[0] === label) return children[1].children[0]
+      for (const child of children) {
+        const value = metric(child, label)
+        if (value !== undefined) return value
+      }
+    }
+    const tree = render({ failureGroups: 3, groupedFailures: 7, linkedRetries: 2, unlinkedRetries: 1, failedAttempts: 7 })
+    for (const [key, value] of [['failure_groups', '3'], ['grouped_failures', '7'], ['linked_retries', '2'], ['unlinked_retries', '1']]) {
+      assert.ok(labels[key], lang + ' missing ' + key)
+      assert.equal(metric(tree, labels[key]), value, lang + ' ' + key)
+    }
+    const html = JSON.stringify(tree)
+    assert.ok(html.includes(labels.failure_groups_hint), lang + ' grouping hint')
+    assert.ok(html.includes(labels.retry_link_hint), lang + ' retry hint')
+  }
+})

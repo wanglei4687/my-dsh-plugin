@@ -1,0 +1,305 @@
+{
+  "schemaVersion": "mem-query-01-manifest-v1",
+  "suite": "MEM-QUERY-01",
+  "manifestVersion": "mem-query-01-manifest-2026-12-19",
+  "generatedAt": "2026-12-19",
+  "corpusVersion": "mem-query-01-corpus-2026-12-19",
+  "description": "Frozen MEM-QUERY-01 bilingual typed-memory fixtures, versioned query-instruction policy files and promotion gates. Fixture and policy hashes are verified by the evaluation runner.",
+  "counts": {
+    "development": {
+      "split": "development",
+      "corpusVersion": "mem-query-01-corpus-2026-12-19",
+      "schemaVersion": "mem-query-01-corpus-v1",
+      "projects": 2,
+      "scenarios": 12,
+      "records": 38,
+      "queries": 48,
+      "distractors": 18,
+      "nearDuplicates": 16,
+      "supportRecords": 4,
+      "memoryTypes": {
+        "fact": 14,
+        "decision": 4,
+        "constraint": 8,
+        "task_context": 4,
+        "preference": 4,
+        "troubleshooting": 4
+      },
+      "directions": {
+        "zh-to-zh": {
+          "positives": 8,
+          "absent": 4,
+          "absentByKind": {
+            "missing-attribute": 2,
+            "topical-no-answer": 1,
+            "unrelated": 1
+          },
+          "memoryTypes": {
+            "fact": 2,
+            "preference": 1,
+            "constraint": 2,
+            "decision": 1,
+            "troubleshooting": 1,
+            "task_context": 1
+          }
+        },
+        "zh-to-en": {
+          "positives": 8,
+          "absent": 4,
+          "absentByKind": {
+            "missing-attribute": 2,
+            "topical-no-answer": 1,
+            "unrelated": 1
+          },
+          "memoryTypes": {
+            "fact": 2,
+            "preference": 1,
+            "constraint": 2,
+            "decision": 1,
+            "troubleshooting": 1,
+            "task_context": 1
+          }
+        },
+        "en-to-zh": {
+          "positives": 8,
+          "absent": 4,
+          "absentByKind": {
+            "missing-attribute": 2,
+            "topical-no-answer": 1,
+            "unrelated": 1
+          },
+          "memoryTypes": {
+            "fact": 2,
+            "preference": 1,
+            "constraint": 2,
+            "decision": 1,
+            "troubleshooting": 1,
+            "task_context": 1
+          }
+        },
+        "en-to-en": {
+          "positives": 8,
+          "absent": 4,
+          "absentByKind": {
+            "missing-attribute": 2,
+            "topical-no-answer": 1,
+            "unrelated": 1
+          },
+          "memoryTypes": {
+            "fact": 2,
+            "preference": 1,
+            "constraint": 2,
+            "decision": 1,
+            "troubleshooting": 1,
+            "task_context": 1
+          }
+        }
+      }
+    },
+    "heldout": {
+      "split": "heldout",
+      "corpusVersion": "mem-query-01-corpus-2026-12-19",
+      "schemaVersion": "mem-query-01-corpus-v1",
+      "projects": 2,
+      "scenarios": 19,
+      "records": 52,
+      "queries": 76,
+      "distractors": 22,
+      "nearDuplicates": 20,
+      "supportRecords": 4,
+      "memoryTypes": {
+        "constraint": 10,
+        "preference": 8,
+        "fact": 14,
+        "troubleshooting": 8,
+        "decision": 8,
+        "task_context": 4
+      },
+      "directions": {
+        "zh-to-zh": {
+          "positives": 13,
+          "absent": 6,
+          "absentByKind": {
+            "missing-attribute": 2,
+            "topical-no-answer": 2,
+            "unrelated": 2
+          },
+          "memoryTypes": {
+            "fact": 2,
+            "preference": 2,
+            "constraint": 3,
+            "decision": 2,
+            "troubleshooting": 2,
+            "task_context": 2
+          }
+        },
+        "zh-to-en": {
+          "positives": 13,
+          "absent": 6,
+          "absentByKind": {
+            "missing-attribute": 2,
+            "topical-no-answer": 2,
+            "unrelated": 2
+          },
+          "memoryTypes": {
+            "fact": 2,
+            "preference": 2,
+            "constraint": 3,
+            "decision": 2,
+            "troubleshooting": 2,
+            "task_context": 2
+          }
+        },
+        "en-to-zh": {
+          "positives": 13,
+          "absent": 6,
+          "absentByKind": {
+            "missing-attribute": 2,
+            "topical-no-answer": 2,
+            "unrelated": 2
+          },
+          "memoryTypes": {
+            "fact": 2,
+            "preference": 2,
+            "constraint": 3,
+            "decision": 2,
+            "troubleshooting": 2,
+            "task_context": 2
+          }
+        },
+        "en-to-en": {
+          "positives": 13,
+          "absent": 6,
+          "absentByKind": {
+            "missing-attribute": 2,
+            "topical-no-answer": 2,
+            "unrelated": 2
+          },
+          "memoryTypes": {
+            "fact": 2,
+            "preference": 2,
+            "constraint": 3,
+            "decision": 2,
+            "troubleshooting": 2,
+            "task_context": 2
+          }
+        }
+      }
+    }
+  },
+  "proposedMinimums": {
+    "development": {
+      "positivesPerDirection": 24,
+      "absentPerDirection": 12
+    },
+    "heldout": {
+      "positivesPerDirection": 30,
+      "absentPerDirection": 15
+    },
+    "note": "Proposed design minima. This frozen corpus is smaller per direction and must be labelled accordingly; it supports harness validation, not prospective promotion."
+  },
+  "files": {
+    "developmentCorpus": {
+      "path": "dsh-memory/eval/query-instruction-corpus.development.json",
+      "sha256": "3362ecb100ce2765d1874d0ea4e96f1c64250a74b9d68e04a05f10f2963f3cc2"
+    },
+    "heldoutCorpus": {
+      "path": "dsh-memory/eval/query-instruction-corpus.heldout.json",
+      "sha256": "4ac1b5ff3054f7b05d6957c5294fca51efb004a14543084c61b53a37fb77ffd4"
+    },
+    "variantsModule": {
+      "path": "dsh-memory/eval/query-instruction-variants.mjs",
+      "sha256": "61770d9559e0a499bb36d3581a533356db09e339f40ce0531a04145da105f601"
+    },
+    "metricsModule": {
+      "path": "dsh-memory/eval/query-instruction-metrics.mjs",
+      "sha256": "e62c9371bcf784b2d0ad4f8c41ced5a11073ba2f1b5d9a617360184b16768946"
+    },
+    "backendModule": {
+      "path": "dsh-memory/eval/query-instruction-backend.mjs",
+      "sha256": "821be11a96b40c034d5405e11160fec87cc096a280cce51a43b30e1eea1cb8ae"
+    },
+    "reportModule": {
+      "path": "dsh-memory/eval/query-instruction-report.mjs",
+      "sha256": "d86e380745d122f787590119cce8c1f0454ca7703f4d4bb041e8b8bdca4ad029"
+    },
+    "reportSchema": {
+      "path": "dsh-memory/eval/query-instruction-report.schema.json",
+      "sha256": "c0bd86e260173b6096f4229827378174831c1ae8479c584b6f1dd985f8a84894"
+    },
+    "runnerModule": {
+      "path": "dsh-memory/eval/query-instruction-run.mjs",
+      "sha256": "00279707a99d2c5685675d36c9423215c5917b20b4a3aabefe3c0f8fe456b795"
+    },
+    "legacyChineseCorpus": {
+      "path": "dsh-memory/eval/chinese-recall-corpus.mjs",
+      "sha256": "9549cf4a53504c43f8cec6533de80717de0d7c77efc5b8d6777180beb04fe766"
+    }
+  },
+  "frozenGates": {
+    "evidenceBackends": [
+      "ollama-replay",
+      "ollama-live"
+    ],
+    "deterministicEvidenceClass": "synthetic-regression-only; semantic quality unmeasured",
+    "proposedMinimumHeldout": {
+      "positivesPerDirection": 30,
+      "absentPerDirection": 15
+    },
+    "proposedMinimumDevelopment": {
+      "positivesPerDirection": 24,
+      "absentPerDirection": 12
+    },
+    "nonInferiorityMargin": 0,
+    "requireNoDirectionRegression": true,
+    "requireNoProtectedTypeRegression": true,
+    "requireAbsentRejectionImprovement": true,
+    "candidateVariantIds": [
+      "Q1",
+      "Q2",
+      "Q3",
+      "Q4"
+    ],
+    "boundedVariantIds": [
+      "Q5-decision-v1"
+    ],
+    "holdWhenHeldoutBelowProposedMinimum": true,
+    "requireGatewayTop1QueryIds": [
+      "en-to-en::ho-gateway-rule::en",
+      "en-to-zh::ho-gateway-rule::en",
+      "zh-to-en::ho-gateway-rule::zh",
+      "zh-to-zh::ho-gateway-rule::zh"
+    ],
+    "promotionGateText": [
+      "No decrease in validation Top-1 or Recall@5 for any language direction or protected memory type against the same-profile Q0 baseline.",
+      "Improve or preserve absent-query rejection; do not trade positive recall for rejection.",
+      "Resolve the reproduced gateway regression (all required gateway queries rank the answer first).",
+      "Require real-provider held-out evidence that meets the proposed per-direction minimum and has zero scope leakage, no new writes and unchanged exact paths.",
+      "Do not promote automatically; candidates require separate review and an explicit default-change decision."
+    ],
+    "notes": [
+      "Strict-hybrid floors 0.3/0.4/0.5/0.6 are development-only calibration diagnostics, not acceptance thresholds.",
+      "Q5-decision-v1 is permitted only on fixtures with explicitPurpose project_decision and is not a broad-recall candidate.",
+      "The 24-case Chinese-directed suite remains separate and is not merged into these denominators."
+    ]
+  },
+  "legacyDiagnostic": {
+    "suite": "chinese-recall-v1",
+    "path": "dsh-memory/eval/chinese-recall-corpus.mjs",
+    "cases": 24,
+    "directions": [
+      "zh-to-zh",
+      "en-to-zh"
+    ],
+    "status": "separate-unchanged-diagnostic; not merged into query-instruction denominators and not re-run by this harness",
+    "mergedIntoScores": false,
+    "sha256": "9549cf4a53504c43f8cec6533de80717de0d7c77efc5b8d6777180beb04fe766"
+  },
+  "policy": {
+    "queryPrefixOverride": "variant prefix replaces the catalog queryPrefix; documentPrefix, dimensions, truncation and normalization stay with the catalog profile",
+    "documentVectors": "document inputs and stored document vectors are unchanged by query-instruction variants",
+    "productionChanges": false,
+    "liveDatabaseModified": false,
+    "automaticPromotion": false
+  }
+}
