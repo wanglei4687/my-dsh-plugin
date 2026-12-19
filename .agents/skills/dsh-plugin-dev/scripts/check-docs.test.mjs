@@ -18,9 +18,9 @@ const DEFAULT_FILES = {
   'dsh-context/README.md': '# Context\n',
   'dsh-model-routing/README.md': '# Model routing\n',
   'dsh-observability/README.md': '# Observability\n',
-  '.dsh/skills/dsh-harness-upgrade/SKILL.md': '# Upgrade\n',
-  '.dsh/skills/dsh-plugin-dev/SKILL.md': '# Skill\n',
-  '.dsh/skills/dsh-usage-advisor/SKILL.md': '# Usage advisor\n',
+  '.agents/skills/dsh-harness-upgrade/SKILL.md': '# Upgrade\n',
+  '.agents/skills/dsh-plugin-dev/SKILL.md': '# Skill\n',
+  '.agents/skills/dsh-usage-advisor/SKILL.md': '# Usage advisor\n',
 }
 
 function createDocsFixture(overrides = {}) {
@@ -160,10 +160,10 @@ test('evidence must be reachable from the implementation register', t => {
 
 test('checks links in upgrade, additional directory and flat skills', t => {
   const fixture = createDocsFixture({
-    '.dsh/skills/dsh-harness-upgrade/SKILL.md': '[missing](upgrade-missing.md)',
-    '.dsh/skills/extra/SKILL.md': '[missing](extra-missing.md)',
-    '.dsh/skills/flat.md': '[missing](flat-missing.md)',
-    '.dsh/skills/extra/references/notes.md': '[ignored](unrelated.md)',
+    '.agents/skills/dsh-harness-upgrade/SKILL.md': '[missing](upgrade-missing.md)',
+    '.agents/skills/extra/SKILL.md': '[missing](extra-missing.md)',
+    '.agents/skills/flat.md': '[missing](flat-missing.md)',
+    '.agents/skills/extra/references/notes.md': '[ignored](unrelated.md)',
   })
   t.after(fixture.cleanup)
   const report = checkDocs({ root: fixture.root })
@@ -172,4 +172,15 @@ test('checks links in upgrade, additional directory and flat skills', t => {
   for (const name of ['upgrade', 'extra', 'flat']) {
     assert.ok(report.failures.some(line => line.includes(name + '-missing.md')))
   }
+})
+
+test('an entry in the legacy root does not satisfy a required project skill', t => {
+  const entry = 'dsh-usage-advisor/SKILL.md'
+  const fixture = createDocsFixture({ ['.dsh/skills/' + entry]: '# Legacy advisor\n' })
+  t.after(fixture.cleanup)
+  rmSync(join(fixture.root, '.agents/skills', entry))
+  const report = checkDocs({ root: fixture.root })
+  assert.equal(report.ok, false)
+  assert.equal(report.failures.length, 1)
+  assert.ok(report.failures[0].startsWith('.agents/skills/' + entry + ':'))
 })

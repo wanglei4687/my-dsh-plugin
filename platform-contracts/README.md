@@ -141,7 +141,7 @@ Run from the repository root:
 ```sh
 node --test platform-contracts/test/*.test.mjs
 node --test dsh-memory/test-memory-policy.mjs
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs memory
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs plan
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs memory
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs plan
 git -C /Users/lei/my-dsh-plugin/.worktrees/PORT-01 diff --check
 ```

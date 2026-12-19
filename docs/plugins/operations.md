@@ -409,7 +409,7 @@ The exact lookup received manually specified keys. This checks attribute isolati
 
 ### Memory verification
 
-Run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs memory` from the repository root for the canonical plugin and whitespace checks. To run only the Node tests, use `node --test dsh-memory/test-memory-policy.mjs dsh-memory/test/*.test.js`. The suites exercise tool policy, migration and lineage, dashboard permissions, loaded-record filtering and trace publication.
+Run `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs memory` from the repository root for the canonical plugin and whitespace checks. To run only the Node tests, use `node --test dsh-memory/test-memory-policy.mjs dsh-memory/test/*.test.js`. The suites exercise tool policy, migration and lineage, dashboard permissions, loaded-record filtering and trace publication.
 
 `node dsh-memory/test-e2e.mjs` and `node dsh-memory/test/eval-zh.mjs` are service-dependent integration checks outside the isolated gate. Both use temporary SQLite data and require a running embedding service. The E2E script expects the bundled model on local Ollama at `127.0.0.1:11434`; the Chinese evaluation defaults to the same service and supports its documented environment overrides. Its startup probe exits with status 2 when the service or model is unavailable. Record these results separately from offline source tests.
 
@@ -1196,13 +1196,13 @@ Leave retries with the host. Do not add a second retry loop or change model weig
 Run the affected suite first from the repository root. See [development and Desktop acceptance](../development.md#desktop-and-ui-acceptance) for prerequisites.
 
 ```sh
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs observability
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs observability
 node --test dsh-context/test/context.test.js
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs routing
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs memory
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs ui
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs all
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs sdk
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs routing
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs memory
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs ui
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs all
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs sdk
 ```
 
 | Gate | Evidence required before promotion |

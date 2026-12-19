@@ -22,7 +22,7 @@ Use the shared [project rules](../../../AGENTS.md) and [development checks](../.
 - Run focused suites first. Set `target` to the exact requested version and run from the repository root with disposable fixtures.
 
 ```sh
-verify=.dsh/skills/dsh-plugin-dev/scripts/verify.mjs
+verify=.agents/skills/dsh-plugin-dev/scripts/verify.mjs
 DSH_EXPECTED_VERSION="${target:?Set target to the requested Harness version}" node "$verify" sdk
 DSH_EXPECTED_VERSION="${target:?Set target to the requested Harness version}" node "$verify" release
 ```
