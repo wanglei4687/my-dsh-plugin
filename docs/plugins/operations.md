@@ -115,6 +115,8 @@ To inspect the effective rule, call `memory_search` with the following arguments
 {"trigger":"explicit","intent":"rules","key":"docs.language"}
 ```
 
+Ordinary search and `intent: "rules"` results include `scopeResolution`. `global` means the request explicitly selected global. `project` means a project identity was resolved for an explicit project scope or for the omitted default; returned rows can still be global defaults. `unavailable` means an implicit request had no project identity, so it read global rows only. An explicit `scope: "project"` without a project identity still fails and never falls back to global. The field describes resolution, not ownership of each row: rows keep their own `scope`. Fact and evidence results omit it. Search and rules rendering states the same resolution and exposes no project path or key.
+
 #### Look up a known fact
 
 Save a confirmed attribute as a keyed fact. For example, the following `memory_save` call stores a retention period.
@@ -158,6 +160,8 @@ Use up to 512 characters of normalized content and eight tags of up to 32 charac
 
 RC2 assembles context before the first pre-step. The plugin resolves project identity in the assembly waterfall when its existing slot is empty, then reuses the matching session object, version and directory. Suppressed slots stay absent. The pre-step listener remains a fallback for older hosts. It resolves each key before filtering pins. An unpinned project override therefore suppresses a pinned global default with the same key. The block contains at most eight whole rules and 1,024 Unicode code points including its header. The current request takes precedence. Verify the generated result separately from rule lookup.
 
+A session with no working directory has no project identity. Its prepared automatic pinned-rules context can still deliver valid global pins only; project pins are never included. The same suppression, enabled and automatic-recall gates, session/version/directory invalidation and eight-rule/1,024-code-point bound apply. An explicit project lookup in that session still fails.
+
 ### Storage and visibility
 
 | SQLite object | Purpose |
@@ -175,6 +179,42 @@ RC2 assembles context before the first pre-step. The plugin resolves project ide
 The synchronous store loads sqlite-vec, disables further extension loading, enables WAL and sets a five-second busy timeout. Initialization and migration run inside an immediate transaction. Schema version 2 adds nullable provenance and supersession fields. Version 3 adds a lineage ID and backfills same-scope supersession groups. Version 4 adds typed keys, values and pins. Version 5 adds occurrences, evidence, intervals and entities, including backfill of legacy source message IDs. Separate unique indexes enforce content uniqueness for global rows and for each project, including archived records. [Schema and migrations](../../dsh-memory/storage-sqlite.js)
 
 A null project key means global. Inside Git, the key hashes the canonical common Git directory, so linked worktrees share memory. If Git lookup fails, the resolver hashes the session working directory with a distinct prefix. With no working directory, unscoped search sees global records and explicit project operations that need a project key fail. ID-based mutations can affect a global record or one in the current project. [Project resolution](../../dsh-memory/index.js) · [Visibility predicates](../../dsh-memory/storage-sqlite.js)
+
+### Embedding profiles
+
+The [proposed recall improvement requirements](memory-recall-development-plan.md) track query instruction optimization and logical multi-type memory retrieval, including [purpose-specific query policy coordination](memory-recall-development-plan.md#coordinate-recall-types-with-embedding-profiles) over one compatible active document profile. The proposed query policies are not supported configuration keys; they do not change this operational contract or current defaults.
+
+The flat `embedding` configuration remains active unless `embedding.activeProfile` is set. The bundle includes only Qwen3-Embedding-0.6B presets: `qwen3-legacy`, `qwen3`, and `qwen3-256` in [cordis.patch.yml](../../dsh-memory/cordis.patch.yml). A selected profile owns its provider, endpoint, credentials, model and dimensions; it does not inherit credentials from the legacy settings. No model is downloaded or changed automatically.
+
+`dimensions` is the expected raw provider output; optional `outputDimensions` truncates the vector locally and requires `normalize: true`. Use truncation only with a model that supports Matryoshka representations. `queryPrefix` is applied exclusively to embedding queries; `documentPrefix` to saves and updates. FTS and stored memory text remain unchanged. Document preprocessing, normalization and truncation are included in the stored revision fingerprint; unchanged legacy document vectors preserve their previous identity. Query-only formatting can change ranking without forcing a vector rebuild.
+
+Before selecting an incompatible profile, use a separate disposable database for comparison. Existing nonmatching vector identities are rejected; switching models does not migrate or overwrite stored memories. An explicit offline migration command can build a separate database; there is no automatic cutover, input token limit or routing between profiles.
+
+#### Profile benchmark and migration
+
+Run from the repository root. The screening command measures a small fixed corpus with real Ollama batch vectors and replays those vectors through the Memory tools. It reports batch latency separately; the replay does not measure end-to-end provider latency. The full command exercises 64 bilingual and 12 challenge queries per installed profile (including threshold sweeps) with direct real provider calls. Both skip missing model tags explicitly, reject provider/digest errors, and use disposable synthetic databases. No automatic model download occurs.
+
+```sh
+node dsh-memory/eval/quick-profiles.mjs
+node dsh-memory/eval/chinese-recall.mjs
+node dsh-memory/eval/benchmark-profiles.mjs qwen3-legacy qwen3 qwen3-256
+node --test dsh-memory/eval/benchmark-profiles.test.mjs dsh-memory/eval/chinese-recall.test.mjs
+```
+
+The [Chinese recall corpus](../../dsh-memory/eval/chinese-recall-corpus.mjs) ([first real run](implementation.md#chinese-directed-embedding-screening--19-december-2026)) adds a dedicated real-vector screening for Chinese-to-Chinese, Chinese-to-English and English-to-Chinese. It uses two disposable target-language projects (six records each), separate save and recall sessions and eight questions per direction (six relevant queries and two absent queries). Cases include paraphrases, near matches, mixed technical terms, missing attributes and unrelated topics. The report breaks out Top-1, Recall@5, MRR@5 and absent-answer rejection for every direction and profile, comparing Keyword, Semantic, Hybrid and strict hybrid thresholds. Each positive case must target an existing record in the corresponding language project. The small project corpus makes Recall@5 permissive; prioritize Top-1 and MRR, and do not treat the threshold sweep as independent acceptance. Only real Ollama batches are timed; the vector replay isolates ranking and is not an inference latency measurement.
+
+Use the full benchmark shortlist only as a candidate for prospective validation. It requires no regression in each language direction's hybrid Top-1/Recall@5 and in challenge recall and absent-answer rejection compared with the legacy baseline. It prefers stronger challenge results, then lower vector dimensions and latency. The small screening and known full corpus do not establish generalization. Keep the existing default until prospective cases demonstrate that a different retained profile is beneficial.
+
+For a deliberate migration, stop Memory writes before taking the snapshot and keep writes paused through any manual cutover. Use the exact built-in profile or explicitly align its configuration with [the catalog](../../dsh-memory/embedding-profiles.js). The command is local Ollama only, requires an existing v5 source and an unused destination (including SQLite sidecars), and performs a SQLite online backup before modifying a private staging copy. It re-embeds every record, including archived and expired rows, preserves IDs, text, FTS, timestamps, scope, evidence, pins and checkpoints, checks the model digest and integrity, then publishes atomically without overwrite. The source remains available for rollback; failed copies are discarded and can be retried from the original.
+
+```sh
+node dsh-memory/migrate-embeddings.mjs \
+  --source /absolute/path/source.sqlite3 \
+  --destination /absolute/path/migrated.sqlite3 \
+  --profile qwen3-256
+```
+
+After verifying the copied database, set both `databasePath` and `embedding.activeProfile` to the matching destination and profile. The CLI neither changes configuration nor launches Desktop. Restarting from the source is the current failure recovery; resumable migration is not implemented. Do not send private memories to an untrusted local proxy. The command uses only the explicitly selected loopback Ollama endpoint and disallows HTTP redirects.
 
 ### Tool execution
 
@@ -870,9 +910,13 @@ A provider-reported charge takes precedence. Otherwise the writer looks up the a
 
 Keep currencies and provider charges separate from estimates. The bundle supplies one flat rate for `deepseek-official/deepseek-v4-pro`. A flat rate cannot reflect time-of-day discounts. Missing prices or usage can leave unknown cost. Check coverage before comparing sessions. Auxiliary routing `decisionCost` is separate from model charges.
 
+Workflow and agent totals include recognized routing decision charges in a separate `USD routing-decision` group. Recognition requires the supported `select_subagent_model` source, source `routing-decision`, currency `USD`, a finite amount from 0 through 1,000,000, and a valid `decisionEvent`. Missing `decisionCost` contributes no recognized charge. It can indicate that no auxiliary call was made or that the call's cost was unavailable or not projected to the selection result: Jev can be attempted without returning a cost, and active refinement usage can be recorded separately. The projection cannot distinguish these cases. Missing evidence is neither proof of a known zero charge nor a counted invalid receipt. A provided malformed, unsupported, non-USD or identity-less receipt remains unknown and is never converted or added to another currency.
+
+Decision costs deduplicate by exact `decisionEvent` across the retained workflow projection. Timestamp, amount, recommendation ID and model endpoint are not identities. An identical duplicate within one agent counts once and adds its excluded receipts to `decisionCostDuplicates`. A conflicting amount, evidence with an invalid or unsupported value sharing that identity, or an event owned by more than one agent is ambiguous: its recognized receipts stay out of known USD and add to `decisionCostAmbiguous`; every malformed, unsupported, non-USD or unlinked receipt adds to `decisionCostUnknown`. These counters are per agent and aggregate, and cover only retained spans. The supported producer keeps routing decision costs disjoint from model spans, so no model metadata join is inferred. With a USD limit configured, the existing `costCoverage: partial` signal checks present evidence, not billing completeness: it reports unpriced model costs, non-USD known costs and counted invalid or ambiguous decision evidence, but not missing decision receipts. Excluded duplicates do not by themselves add the signal. A clean signal therefore does not prove all auxiliary costs were zero or fully billed. USD limits compare all known USD sources once, including `USD routing-decision`, while non-USD groups remain separate and unknown usage stays visible. Advice remains aggregate-only and advisory.
+
 ### Capture and storage
 
-[Session capture](../../dsh-observability/capture.js) projects host events into sessions, spans, events and links. It tracks retry starts separately from model attempts and completed responses. Tool calls are correlated within their session context. Child links depend on parent evidence and routing markers. Memory counts do not expose recalled content.
+[Session capture](../../dsh-observability/capture.js) projects host events into sessions, spans, events and links. It tracks retry starts separately from model attempts and completed responses. Tool calls are correlated within their session context. A `tools/result` hook carries no turn, step or sequence of its own. It joins only when retained session-log history contains exactly one call with that call ID, whose session version and tool name match the execution; it then uses that call's recorded turn and step. Reused or unmatched call IDs add no terminal call, including a retained same-ID call from another session version or with another tool name. The per-session history keeps 512 call rows; evicted call IDs stay ambiguous in a lazily allocated, non-persisted retirement filter for the lifetime of the live capture. The filter is a fixed 16 KiB `Uint32Array` (4096 words, 131072 bits) with three deterministic SHA-256 positions per call ID; it is never reset and uses no timers or scans. A known evicted ID always matches. A fresh ID can be a false positive when all three of its bits are already set by other retired IDs; that false positive only drops its auxiliary hook and increments the capture's existing `unknown` counter. Membership is checked only after a unique retained candidate with matching session version and tool name is established, so retained ambiguity and identity, version or name mismatches are still rejected. Fresh unique calls beyond the 512-row window continue to link until the filter is saturated. Reloading the capture or session loses that in-memory history, so this is not a universal reconstruction of historic hook identity. Session `tool/result` events remain the authoritative path: they carry the exact turn, step, call ID and structured code, so dropping an ambiguous or false-positive hook never removes that terminal evidence. A dropped hook can leave auxiliary Memory or routing hook metadata incomplete; missing hook evidence is not proof of a zero or costless outcome. Session `tool/result` evidence and hook failure codes merge idempotently: a generic or missing code cannot replace a recognized one, distinct recognized codes remain unknown, and only fixed allowlisted codes enter storage. The store merges failure codes only for tool spans; model and error failure JSON is not rewritten. Child links depend on parent evidence and routing markers. Memory counts do not expose recalled content.
 
 The writer uses `node:sqlite` in WAL mode. The session queue holds up to 4,096 entries. The trace queue has a separate bound. A crash can lose unflushed events. Database schema version 3 is independent of the trace event version. Back up a consistent SQLite snapshot before migration. Treat identifiers, timing and usage as private metadata even when prompts and tool arguments are absent.
 
@@ -901,7 +945,7 @@ Call `workflow_status` with `{}` from the lead session. Check `available`, `trun
 Open Observability → Sessions and select the lead session. The first unfiltered page shows a bilingual workflow panel above the timeline. Clear the model and format filters to restore it. The panel covers all retained dates for that session and its direct children. Each child row opens its session. It shares the existing owner-only timeline request. It does not require Workflow Trace.
 
 - Attempts include interrupted model attempts. Completed responses, retry starts, selection calls, valid recommendations, dispatch requests, actual child sessions and messages are separate counts. Messages alone cannot prove agent reuse.
-- Total tokens include cached input. The latest and peak input estimates add input, cache reads and cache writes. Unknown usage and unpriced calls remain visible. Costs use the captured model charge or the configured dated price, grouped by currency and source. USD limits compare known USD model charges only. Auxiliary routing charges remain in the existing overview.
+- Total tokens include cached input. The latest and peak input estimates add input, cache reads and cache writes. Unknown usage and unpriced calls remain visible. Costs use the captured model charge or the configured dated price, grouped by currency and source. Recognized routing decision charges add a separate `USD routing-decision` group; USD limits compare all known USD sources once. See [Interpret costs](#interpret-costs) for recognition, deduplication and partial coverage.
 - A workflow is bounded to 65 sessions and 20,000 relevant spans. Treat truncated reports as lower bounds. Older captures lack retry and repeat signals. Stale open turns without a recent event for five minutes are marked incomplete. Long silent calls may be undercounted. Peak concurrency uses child turn intervals.
 - Three consecutive calls with identical tool names and serialized arguments trigger inspection. The detector excludes waiting and polling tools and arguments over 64 KiB. It resets each turn. The general repeat detector stores a count. Repeats may be legitimate.
 
@@ -1030,6 +1074,23 @@ The five Kimi K3.1 Pro failures were 429 engine overloads. The six DeepSeek V4 P
 
 The four largest categories account for 30 of 37 errors. The one observed automatic save denial says nothing about manual save availability. Compare absolute counts and denominators before prioritizing small samples.
 
+### Model attempt reconciliation
+
+**Target for OBS-ATTEMPT-01.** The [current replay](implementation.md#observability-attempt-review) shows why Trace counts can diverge. Until the fix is verified, use Session for attempt totals and disclose missing Trace coverage.
+
+Handle the RC3 `agent/assistant-stream` payload as `{ agent, frame }` through the registered listener. Use `agent.session` and a supported attempt identity for timing when available. A start alone supplies no settled outcome. Classify the durable `assistant/attempt` or `assistant/message` once per profile, session, version and owned sequence. A later success in the same turn and step has its own sequence. Keep step recovery and explicitly linked retries separate.
+
+| Durable evidence in precedence order | Session | Trace span | Runtime model.completed outcome |
+| --- | --- | --- | --- |
+| Interrupted or aborted finish | aborted | cancelled | aborted |
+| Error finish | error | failed | error |
+| Successful message | completed | completed | completed |
+| Attempt without confirmed outcome | unsettled | incomplete | Omit and report incomplete coverage |
+
+Emit one outcome for each confirmed settlement, including failures. Keep missing executed models and usage unknown. Keep failure metadata allowlisted. Preserve existing schema versions, bounded capture, Trace opt-in, owner checks and single accounting of Session usage and cost. Keep historical rows intact.
+
+**Regression checks.** Exercise registered listeners with distinct stream starts and with durable events only. Compare the same owned fixture before persistence and after SQLite projection. Align profile, session version, eligible outcomes and time boundaries. Overview includes its upper bound while Usage excludes it. Use isolated fixtures and keep events strictly inside both windows. Verify the [two controls](implementation.md#acc-core-01-core-read-only-acceptance--18-december-2026) and the extended 23-attempt case. Expect 9 completed, 11 failed, 2 cancelled and 1 incomplete span in the extended case, with 22 confirmed outcomes. Test repeated sequences, unrelated children, late frames, missing starts and Trace disabled. Flag ambiguous or dropped evidence and check that no unrelated call is closed. Verify unchanged token and cost totals. Historical reconciliation requires separately matched Desktop evidence.
+
 ### Weekly follow-up
 
 **8 December 22:06 to 15 December 22:06, 2026 · Asia/Shanghai.** The read-only Desktop session sample contained 91 errors in 7,251 ended tool calls, with 73 unknown reasons. It contained 66 errors in 5,491 model attempts with completed or error status. Thirty-three of 45 affected model steps later completed. Error notifications, retry events, and Trace projections were counted separately. Keep the same latest-span timestamp and canonical session-version filters when comparing follow-up samples. To compare with the 13 December sample, align its first-span timestamp rule and model attempt statuses first.
@@ -1049,7 +1110,7 @@ This section and the P0–P2 sections below retain the original design and test 
 3. In [database projections](../../dsh-observability/database.js), derive counts from deduplicated rows. Start with bounded queries over existing JSON. Add an index only after measuring the query. Test any migration on a disposable copy, including reopen and rollback.
 4. Keep the writer metadata-only. Never persist raw error messages, prompts, arguments, file paths, response bodies, credentials or argument digests. Reject arbitrary provider strings as category names. Use only fixed codes. Do not backfill from private logs.
 
-The [current classifier](../../dsh-observability/reliability.js) groups patch mismatches under `anchor_mismatch` and recognizes `compression_invalid` and `compression_no_gain`. The finer categories below are targets. Unknown codes fall back to `unknown` unless a recognized status supplies a reason. The current card counts open calls immediately without a grace period.
+The [current classifier](../../dsh-observability/reliability.js) groups patch mismatches under `anchor_mismatch` and recognizes `compression_invalid` and `compression_no_gain`. The installed native `edit` miss codes `FS_EDIT_NOT_FOUND` and `FS_AMBIGUOUS_EDIT` also map to `anchor_mismatch`; verified `cordis_inspect` failures map to `provider_unregistered`, `argument_invalid`, `timeout` and `tool_failure`. `PROVIDER_UNREGISTERED` has no verified producer and stays unclassified. The finer categories below are targets. Unknown codes fall back to `unknown` unless a recognized status supplies a reason. The current card counts open calls immediately without a grace period.
 
 | Proposed reason | Required evidence | Response |
 | --- | --- | --- |

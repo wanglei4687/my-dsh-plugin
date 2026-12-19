@@ -293,6 +293,8 @@ Findings and boundaries:
 - Search never calls `fetch` or a provider and does not replay the whole log.
 - Catalog-backed reads require an observable project scope; a session without it denies rather than widening to a global scan.
 
+**RC3 search counterexample, 17 December 2026.** Runtime Inspect exposes `sessionQuery.searchEvents`, `readEvent`, `readSurface` and `traceEvent`. The installed SQLite search path uses quoted FTS5 `MATCH` with `unicode61`, whereas [`scoreText`](../../dsh-context/engine/search.js#L40) matches literal substrings. In the installed Electron Node runtime, an in-memory FTS5 table and `scoreText` gave one literal match and zero FTS hits in each case: `count` in `accounting`, `缓存` in `缓存治理`, and `🚀` in `scope 🚀`. This is tokenizer and matcher evidence, not a full `sessionQuery` replay or an authorization probe. Do not replace literal search with native full-text search alone, or use it as the only source of candidates for a complete literal search. Evaluate exact reads, surfaces and traces separately under E07–E08 before changing their paths.
+
 ### What is not delivered
 
 - `context_plan` remains an engine module, not a registered tool; no planner commit path exists.

@@ -154,7 +154,7 @@ function uiStatusDot(status) {
 function uiStatusBadge(status, label) {
   return h('span', {
     style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px',
-      color: uiStatusColor(status), whiteSpace: 'nowrap' },
+      color: UI.text, minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' },
   }, uiStatusDot(status), label)
 }
 function uiEmpty(text) {
@@ -206,7 +206,7 @@ function uiPageHeader({ title, subtitle, actions, meta }) {
         overflowWrap: 'anywhere' } }, title),
       subtitle ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '13px', lineHeight: 1.5,
         overflowWrap: 'anywhere' } }, subtitle) : null,
-      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px' } }, meta) : null),
+      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, meta) : null),
     actions ? h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, actions) : null)
 }
 
@@ -219,11 +219,11 @@ function uiMetrics(items) {
       style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
         background: UI.surface, minWidth: 0 },
     },
-      h('div', { style: { color: UI.text2, fontSize: '12px' } }, item.label),
+      h('div', { style: { color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, item.label),
       h('div', { style: { color: item.tone ? uiStatusColor(item.tone) : UI.text, fontSize: '26px', lineHeight: 1.2,
         fontWeight: 650, marginTop: '6px', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } },
         item.value ?? '—'),
-      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px' } }, item.hint) : null)))
+      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px', overflowWrap: 'anywhere' } }, item.hint) : null)))
 }
 
 function uiSegmented({ label, value, options, onChange, disabled }) {
@@ -440,6 +440,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       pins:['Memory pins','固定记忆'], included:['Included','已包含'], omitted:['Omitted','已省略'],
       pinNote:['These counts cannot confirm delivery to the model.','计数无法确认模型是否收到这些记忆。'],
       composition:['Input composition','输入构成'],
+      compositionAllocation:['Measured input allocation','已测量输入分配'],
       compositionMissing:['Breakdown unavailable for this measurement.','本次测量暂无分类明细。'],
       compositionCoverage:['Host estimate · {scanned} of {total} messages scanned','宿主估算 · 已扫描 {scanned}/{total} 条消息'],
       compositionUsage:['Calibrated with prior model usage','使用历史模型用量校准'],
@@ -499,19 +500,37 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const basis = { usage:'compositionUsage',estimated:'compositionEstimated',none:'compositionNone' }
       const showComposition = available && composition?.source==='host-token-meter' &&
         Object.hasOwn(basis,composition.basis) && count(composition.totalNodes) &&
-        composition.scannedNodes===Math.min(256,composition.totalNodes) && pieces.every(count) &&
+        composition.scannedNodes===Math.min(256,composition.totalNodes) &&
+        (composition.scannedNodes<composition.totalNodes || composition.unscannedSurface===0) && pieces.every(count) &&
         pieces.reduce((sum,value)=>sum+value,0)===d.tokens
-      const breakdown = h('section',{ 'aria-label':t('composition'),style:{display:'grid',gap:'6px'} },
+      // Only divide the measured input, never the model window or output reserve.
+      // Seven ordered tones derived from the host theme; the adjacent legend carries exact values.
+      const shades = [UI.accent, 'color-mix(in srgb, '+UI.accent+' 70%, '+UI.text+')',
+        UI.idle, 'color-mix(in srgb, '+UI.idle+' 55%, '+UI.bg+')', UI.text2,
+        'color-mix(in srgb, '+UI.accent+' 45%, '+UI.bg+')', UI.text]
+      const allocation = showComposition ? Object.entries(buckets).map(([key,text],index)=>
+        ({key,text,value:composition[key],color:shades[index]}))
+        .filter(part=>part.key!=='unscannedSurface' || composition.scannedNodes<composition.totalNodes) : []
+      const breakdown = h('section',{ 'aria-label':t('composition'),style:{display:'grid',gap:'8px'} },
         h('strong',null,t('composition')),
         showComposition ? h(React.Fragment,null,
           note(uiInterp(t('compositionCoverage'),{scanned:num(composition.scannedNodes),total:num(composition.totalNodes)}) +
             ' · '+t(basis[composition.basis])),
-          Object.entries(buckets).filter(([key])=>key!=='unscannedSurface' || composition.scannedNodes<composition.totalNodes)
-            .map(([key,text])=>h('div',{key},label(text,unit(composition[key])))),
+          d.tokens>0 && h('div',{role:'img','aria-label':t('compositionAllocation')+' · '+unit(d.tokens),
+            style:{display:'flex',height:'14px',overflow:'hidden',borderRadius:'5px',border:'1px solid '+UI.borderStrong}},
+            allocation.filter(part=>part.value>0).map(part=>h('span',{key:part.key,'aria-hidden':true,
+              style:{flexGrow:part.value,flexBasis:0,minWidth:0,background:part.color}}))),
+          h('div',{role:'list',style:{display:'grid',gap:'6px',minWidth:0}},
+            allocation.map(part=>h('div',{key:part.key,role:'listitem',style:{display:'flex',alignItems:'center',
+              justifyContent:'space-between',gap:'8px',flexWrap:'wrap',fontSize:'13px',minWidth:0}},
+              h('span',{style:{display:'inline-flex',alignItems:'center',gap:'8px',minWidth:0}},
+                h('span',{'aria-hidden':true,style:{width:'9px',height:'9px',background:part.color,border:'1px solid '+UI.borderStrong,flexShrink:0,borderRadius:'2px'}},null),
+                t(part.text)),
+              h('strong',{style:{fontVariantNumeric:'tabular-nums',overflowWrap:'anywhere'}},unit(part.value))))),
           note(t('compositionNote'))) : note(t('compositionMissing')))
       const details = {
         budget:[label('window',unit(d.window)),label('reserve',unit(d.reserve)),label('budget',unit(d.budget)),
-          label('input',unit(d.tokens)),label('left',num(d.remaining)),t('estimate'),breakdown],
+          label('input',unit(d.tokens)),label('left',unit(d.remaining)),t('estimate'),breakdown],
         preview:[preview,fallback && t('fallback'),t('unchanged')],
         recovery:[a && label('pairs',num(a.pairs)),a && delta,a?.partial && t('partial'),usage,t('recover')],
       }
@@ -533,14 +552,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             uiStatusBadge(entry.tokens>entry.budget?'fail':['critical','high','elevated'].includes(entry.band)?'warn':'ok',t(entry.band)),
             h('span',{style:{color:UI.text2}},uiFmtTime(entry.measuredAt)),
             h('span',null,[label('input',unit(entry.tokens)),label('budget',unit(entry.budget)),
-              label('left',num(entry.remaining))].join(' · '))))))) : null
+              label('left',unit(entry.remaining))].join(' · '))))))) : null
       const content = h('div',{style:stack},
         h('div',{style:badgeStyle},
           available && uiChip(t(d.mode)), available && uiStatusBadge(tone,t(d.band)),
           d.safety?.mutation==='none' && uiChip(t('readonly')),
           available && d.mode==='shadow' && d.pressure==='high' && uiChip(t('threshold'),{color:UI.warn})),
         available ? uiMetrics([
-          {key:'left',label:t('left'),value:num(d.remaining),tone},
+          {key:'left',label:t('left'),value:unit(d.remaining)},
           {key:'used',label:t('used'),value:percent},
           {key:'reserve',label:t('reserve'),value:unit(d.reserve)},
         ]) : uiEmpty(t(d.invalidated || 'unavailable')),
@@ -551,7 +570,6 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             value:Math.min(d.tokens,d.budget),style:{width:'100%',height:'14px',accentColor:color}}),
           d.tokens>=d.budget && h('strong',{style:{color}},d.tokens===d.budget?t('full'):label('over',num(d.tokens-d.budget))),
           note(label('window',unit(d.window))))),
-        history,
         !stale && (available || reader!=null) && uiCard(h('div',{style:stack},
           available && fallback && note(t('fallback')),
           h('div',{role:'list',style:stack},
@@ -560,7 +578,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           available && d.mode==='observe' && note(preview),
           reader===false && note(t('disabled')),
           available && count(pins?.included) && count(pins.omitted) && note(
-            [t('pins'),label('included',num(pins.included)),label('omitted',num(pins.omitted)),t('pinNote')].join(' · ')))))
+            [t('pins'),label('included',num(pins.included)),label('omitted',num(pins.omitted)),t('pinNote')].join(' · ')))),
+        history)
       return {content,detail:open && !stale && h('div',{style:stack},
         details[open].map((line,i)=>line && h('div',{key:i},line)))}
     }

@@ -1,4 +1,5 @@
-import { safeCode, reasonOf } from './reliability.js'
+import { reasonOf, mergeFailure } from './reliability.js'
+import { classifyModelAttempt, modelFailure, modelAttemptKey, attemptIdKey } from './model-attempt.js'
 // Only objects constructed here may cross the writer boundary.
 import { createHash, randomUUID } from 'node:crypto'
 
@@ -10,18 +11,68 @@ export function identifier(value, model = false) {
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : undefined
 const routeTag = /^\[route-([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})\](?:\s|$)/i
 const turnStates = new Set(['completed', 'aborted', 'interrupted', 'error', 'max-tokens', 'blocked', 'forked'])
-function failure(facts) {
-  let code = safeCode(facts?.code)
-  // Older adapters expose a subtype only in an error receipt. Match narrowly
-  // in memory, without forwarding the receipt or parsing arbitrary payloads.
-  const message = typeof facts?.message === 'string' ? facts.message.slice(0,1024) : ''
-  if (code === 'SERVER' && message.startsWith('upstream stream ended before a completion event;'))
-    code = 'STREAM_INTERRUPTED'
-  if (code === 'RATE_LIMIT' && /^429:\s*\{/.test(message) && /"type"\s*:\s*"engine_overloaded_error"/.test(message))
-    code = 'ENGINE_OVERLOADED'
-  const status = count(facts?.status)
-  return { code, httpStatus: status >= 400 && status <= 599 ? status : undefined }
+const callHistoryLimit = 512
+// Bounded, lazily allocated retirement filter: 4096 words = 131072 bits
+// (16 KiB), three deterministic SHA-256 positions per call ID. Set bits are
+// never cleared for the lifetime of a capture state; no timers or scans.
+const retiredWords = 4096
+const retiredBits = retiredWords * 32
+function retirementBits(call) {
+  const digest = createHash('sha256').update(call).digest()
+  return [digest.readUInt32BE(0), digest.readUInt32BE(4), digest.readUInt32BE(8)].map(n => n % retiredBits)
 }
+function retireCall(s, call) {
+  const words = s.retiredCalls ?? (s.retiredCalls = new Uint32Array(retiredWords))
+  for (const bit of retirementBits(call)) words[bit >>> 5] |= 1 << (bit & 31)
+}
+// A known retired ID always matches. A fresh ID can only collide with bits set
+// by other retired IDs, which conservatively treats it as ambiguous: the hook
+// is dropped and the existing unknown counter records the incomplete evidence.
+function isRetiredCall(s, call) {
+  const words = s.retiredCalls
+  if (!words) return false
+  return retirementBits(call).every(bit => (words[bit >>> 5] & (1 << (bit & 31))) !== 0)
+}
+// The tools/result hook has no turn or step of its own. Keep a bounded record
+// of calls observed in the session log so a hook can only join the call it
+// actually identifies; elapsed time or whatever step is current cannot do so.
+// Evicted call IDs stay marked in the bounded filter as ambiguous: a later
+// call reusing one cannot inherit an old hook, while a fresh ID still links
+// unless all three of its filter bits were set by other retired IDs.
+function rememberCall(s, version, call, turn, step, name) {
+  if (version == null || turn == null || step == null) return
+  const history = s.toolHistory ?? (s.toolHistory = [])
+  const found = history.find(row => row.version === version && row.call === call && row.turn === turn && row.step === step)
+  if (found) {
+    if (found.name == null && name != null) found.name = name
+    return
+  }
+  history.push({ version, call, turn, step, name })
+  if (history.length > callHistoryLimit) {
+    for (const row of history.splice(0, history.length - callHistoryLimit)) retireCall(s, row.call)
+  }
+}
+function linkedCall(s, version, call, name, counters) {
+  if (version == null || name == null || !s.toolHistory?.length) return
+  let match
+  for (const row of s.toolHistory) {
+    if (row.call !== call) continue
+    if (match) return
+    match = row
+  }
+  // A hook carries no turn, step or sequence. Only one retained call of this
+  // ID, in this session version, with the executed tool name can own it.
+  if (!match || match.version !== version || match.name !== name) return
+  if (isRetiredCall(s, call)) {
+    counters.unknown = (counters.unknown ?? 0) + 1
+    return
+  }
+  return match
+}
+function failure(facts) {
+  return modelFailure(facts)
+}
+
 function pair(value) {
   return { provider: identifier(value?.provider), model: identifier(value?.model, true) }
 }
@@ -65,17 +116,13 @@ function chargeOf(rawCost) {
 }
 function settle(data, type, live, requested) {
   const top = usageOf(data.usage)
-  let cost = chargeOf(data.usage?.cost), finish, failureInfo, snap
+  let cost = chargeOf(data.usage?.cost), snap
   const stream = Array.isArray(data.stream) ? data.stream : []
-  for (let i = stream.length - 1; i >= 0 && (snap === undefined || !finish || cost === undefined); --i) {
+  for (let i = stream.length - 1; i >= 0 && (snap === undefined || cost === undefined); --i) {
     const chunk = stream[i].chunk
     if (chunk?.type === 'usage') {
       if (snap === undefined) snap = usageOf(chunk.usage)
       if (cost === undefined) cost = chargeOf(chunk.usage?.cost)
-    }
-    if (!finish && chunk?.type === 'finish') {
-      finish = chunk.reason?.kind
-      if (finish === 'error') failureInfo = failure(chunk.reason?.failure)
     }
   }
   const usage = mergeUsage(top, snap)
@@ -95,12 +142,11 @@ function settle(data, type, live, requested) {
   // persisting an empty pair that would look like an answer.
   const source = type === 'assistant/message' ? pair(data.message?.source) : undefined
   const reported = source?.provider || source?.model ? source : undefined
-  let status = type === 'assistant/attempt' ? 'unsettled' : 'completed'
-  if (finish === 'error') status = 'error'
-  if (data.interrupted || finish === 'aborted') status = 'aborted'
-  return { status, start: started, firstChunkMs: started != null && firstChunkAt >= started ? firstChunkAt - started : undefined,
+  const classification = classifyModelAttempt(type, data)
+  return { status: classification.sessionStatus, start: started,
+    firstChunkMs: started != null && firstChunkAt >= started ? firstChunkAt - started : undefined,
     firstVisibleTextMs: started != null && firstVisibleAt >= started ? firstVisibleAt - started : undefined,
-    requested, reported, usage, cost, failure: failureInfo }
+    requested, reported, usage, cost, failure: classification.failure }
 }
 
 // Compare signatures only in memory. A terminal result must precede the
@@ -132,7 +178,7 @@ function trackFailures(s,e,id,signature,patch) {
   const prior = s.failures.get(key)
   s.failures.delete(key)
   const failed = patch.status === 'error'
-  const reason = reasonOf(patch.failure ?? pending.failure)
+  const reason = reasonOf(mergeFailure(patch.failure, pending.failure))
   if (failed && reason !== 'unknown') {
     if (prior?.count >= 2 && prior.reason !== reason) patch.supersededRun = prior.first
     const run = prior?.reason === reason ? prior : {first:e.seq,count:0,reason}
@@ -155,6 +201,14 @@ function trackFailures(s,e,id,signature,patch) {
 
 export function createCapture(emit, counters, execution = true) {
   const states = new WeakMap()
+  // Bounded instance-scoped identity and live-correlation state. The capture
+  // instance belongs to one writer profile; profile isolation is the writer's.
+  const modelSeen = new Map()
+  const modelSeenLimit = 4096
+  const agentTokens = new WeakMap()
+  let nextAgentToken = 0
+  const liveLimit = 64
+  const liveTtl = 300000
   function state(session) {
     let value = states.get(session)
     if (!value) { value = {}; states.set(session, value) }
@@ -162,15 +216,53 @@ export function createCapture(emit, counters, execution = true) {
   }
   function send(session, fields) {
     const sid = identifier(session?.id), version = count(session?.header?.version)
-    if (!sid || version == null || count(fields.time) == null) { counters.invalid++; return }
+    if (!sid || version == null || count(fields.time) == null) { counters.invalid++; return false }
     emit({ schemaVersion: 1, sid, version, parent: identifier(session.header.parentSession), child: session.header.origin === 'subagent',
       depth: count(session.header.delegationDepth), ...fields })
+    return true
+  }
+  function agentToken(agent) {
+    let token = agentTokens.get(agent)
+    if (token === undefined) { token = ++nextAgentToken; agentTokens.set(agent, token) }
+    return token
+  }
+  function pruneLive(s, now) {
+    const live = s.live
+    if (!live?.size) return live
+    for (const [key, row] of live)
+      if (!Number.isFinite(row.start) || now - row.start > liveTtl) live.delete(key)
+    while (live.size > liveLimit) live.delete(live.keys().next().value)
+    return live
+  }
+  function rememberModel(key) {
+    if (!key) return
+    if (modelSeen.has(key)) return
+    modelSeen.set(key, true)
+    if (modelSeen.size > modelSeenLimit) modelSeen.delete(modelSeen.keys().next().value)
+  }
+  function takeLive(s, session, turn, step, eventTime) {
+    if (count(eventTime) == null) return undefined
+    const live = pruneLive(s, Date.now())
+    if (!live?.size) return undefined
+    const sid = identifier(session.id), version = count(session.header?.version)
+    const matches = []
+    for (const [key, row] of live) {
+      if (row.sid !== sid || row.version !== version || row.turn !== turn || row.step !== step) continue
+      if (row.start > eventTime || eventTime - row.start > liveTtl) continue
+      matches.push([key, row])
+    }
+    // More than one candidate is ambiguous: no timing is invented, and no
+    // unrelated live attempt is consumed or cleared.
+    if (matches.length !== 1) return undefined
+    const [key, row] = matches[0]
+    live.delete(key)
+    return row
   }
   function event(session, e) {
-    if (!session.isOwnSeq(e.seq)) return
+    if (typeof session?.isOwnSeq !== 'function' || !session.isOwnSeq(e.seq)) return
     if (count(e.seq) == null) { counters.invalid++; return }
     const s = state(session), d = e.data
-    let turn = count(d?.turn), step = count(d?.step), kind, id, patch
+    let turn = count(d?.turn), step = count(d?.step), kind, id, patch, modelKey
     switch (e.type) {
       case 'request/context':
       case 'request/header':
@@ -188,7 +280,7 @@ export function createCapture(emit, counters, execution = true) {
           const reason = d.reason?.kind
           patch = { end: e.time, status: turnStates.has(reason) ? reason : 'unknown' }
           s.calls = s.failures = undefined
-          s.turn = s.step = s.live = undefined
+          s.turn = s.step = undefined
         }
         break
       case 'step/start':
@@ -204,14 +296,17 @@ export function createCapture(emit, counters, execution = true) {
         }
         break
       case 'assistant/message':
-      case 'assistant/attempt':
+      case 'assistant/attempt': {
+        modelKey = modelAttemptKey('capture', identifier(session.id), count(session.header?.version), e.seq)
+        if (modelKey && modelSeen.has(modelKey)) return
         kind = 'model'
         id = String(e.seq)
-        patch = settle(d, e.type, s.live?.turn === turn && s.live?.step === step ? s.live : undefined, s.requested)
+        const live = takeLive(s, session, turn, step, e.time)
+        patch = settle(d, e.type, live, s.requested)
         patch.end = e.time
         if (execution) patch.executionVersion = 1
-        s.live = undefined
         break
+      }
       case 'llm/retry-started':
         if (!execution) return
         kind = 'retry'; id = String(e.seq); patch = { retry:count(d.retry) }
@@ -221,6 +316,8 @@ export function createCapture(emit, counters, execution = true) {
         const call = identifier(e.type === 'tool/call' ? d.callId : d.message?.toolCallId)
         if (!call) { counters.invalid++; return }
         kind = 'tool'; id = [turn, step, call].join(':')
+        rememberCall(s, count(session.header.version), call, turn, step,
+          e.type === 'tool/call' ? identifier(d.name) : undefined)
         // A completed tool result never overrides the richer state the tool hook
         // recorded (zero hits / ok), so only errors are asserted here.
         // Compare only in memory. Neither the arguments nor their digest is persisted.
@@ -250,13 +347,37 @@ export function createCapture(emit, counters, execution = true) {
         return
     }
     if (kind !== 'delegation' && (turn == null || (kind !== 'turn' && step == null))) { counters.invalid++; return }
-    send(session, { source: 'session', seq: String(e.seq), time: e.time, turn, step, kind, id, patch })
+    const sent = send(session, { source: 'session', seq: String(e.seq), time: e.time, turn, step, kind, id, patch })
+    if (sent && modelKey) rememberModel(modelKey)
   }
-  function stream({ agent, frame }) {
+  function stream(payload, legacyFrame) {
+    let agent, frame
+    if (legacyFrame !== undefined) { agent = { session: payload }; frame = legacyFrame }
+    else if (payload && typeof payload === 'object') { agent = payload.agent; frame = payload.frame }
+    if (!agent || typeof agent !== 'object' || !frame || typeof frame !== 'object' || typeof frame.type !== 'string') return
     if (frame.type === 'chunk') return
-    const s = state(agent.session)
-    if (frame.type === 'start') s.live = { start: Date.now(), turn: frame.turn, step: frame.step, attempt: frame.attemptId }
-    else if (s.live?.attempt === frame.attemptId) s.live = undefined
+    const session = agent.session
+    if (!session || typeof session !== 'object') return
+    const attempt = attemptIdKey(frame.attemptId)
+    if (attempt === undefined) return
+    const s = state(session), now = Date.now()
+    const live = pruneLive(s, now) ?? (s.live = new Map())
+    // Revision is monotonic per FRAME, not per attempt. AttemptId is unique
+    // within one attached agent, so the stable lookup key is agent + attemptId
+    // (with the session/turn/step/version kept on the started record).
+    const key = agentToken(agent) + '\0' + attempt
+    if (frame.type === 'start') {
+      if (!Number.isSafeInteger(frame.turn) || !Number.isSafeInteger(frame.step)) return
+      if (live.has(key)) return
+      if (live.size >= liveLimit) live.delete(live.keys().next().value)
+      live.set(key, { attempt, start: now, turn: frame.turn, step: frame.step,
+        version: count(session.header?.version), sid: identifier(session.id) })
+    } else if (frame.type === 'end') {
+      const record = live.get(key)
+      // A late end only removes its own attempt; a newer attempt with a
+      // different ID (or a replaced agent) is untouched.
+      if (record?.attempt === attempt) live.delete(key)
+    }
   }
   function note({ agent, turn, step, provider, failure: facts, error }, source) {
     const id = randomUUID()
@@ -269,6 +390,8 @@ export function createCapture(emit, counters, execution = true) {
     const call = identifier(exec.callId)
     if (!call) return
     const v = result.isError ? undefined : result.value, s = state(session)
+    const link = linkedCall(s, count(session.header?.version), call, exec.name, counters)
+    if (!link) return
     const patch = { call, tool: exec.name }
     if (result.isError) {
       // Only the stable error code crosses the boundary; message/content stay out.
@@ -292,10 +415,10 @@ export function createCapture(emit, counters, execution = true) {
         patch.decisionCost = { amount: v.decisionCostUsd, currency: 'USD', source: 'routing-decision' }
       }
     }
-    const id = [s.turn, s.step, call].join(':')
+    const id = [link.turn, link.step, call].join(':')
     const pending = s.calls?.get(id)
-    if (pending && result.isError) pending.failure = patch.failure
-    send(session, { source: 'tools/result', seq: id, time: Date.now(), turn: s.turn, step: s.step,
+    if (pending && result.isError) pending.failure = mergeFailure(pending.failure, patch.failure)
+    send(session, { source: 'tools/result', seq: id, time: Date.now(), turn: link.turn, step: link.step,
       kind: 'tool', id, patch })
   }
   return { event, stream, note, tool }

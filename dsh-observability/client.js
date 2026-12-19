@@ -156,7 +156,7 @@ function uiStatusDot(status) {
 function uiStatusBadge(status, label) {
   return h('span', {
     style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px',
-      color: uiStatusColor(status), whiteSpace: 'nowrap' },
+      color: UI.text, minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' },
   }, uiStatusDot(status), label)
 }
 function uiEmpty(text) {
@@ -208,7 +208,7 @@ function uiPageHeader({ title, subtitle, actions, meta }) {
         overflowWrap: 'anywhere' } }, title),
       subtitle ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '13px', lineHeight: 1.5,
         overflowWrap: 'anywhere' } }, subtitle) : null,
-      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px' } }, meta) : null),
+      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, meta) : null),
     actions ? h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, actions) : null)
 }
 
@@ -221,11 +221,11 @@ function uiMetrics(items) {
       style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
         background: UI.surface, minWidth: 0 },
     },
-      h('div', { style: { color: UI.text2, fontSize: '12px' } }, item.label),
+      h('div', { style: { color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, item.label),
       h('div', { style: { color: item.tone ? uiStatusColor(item.tone) : UI.text, fontSize: '26px', lineHeight: 1.2,
         fontWeight: 650, marginTop: '6px', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } },
         item.value ?? '—'),
-      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px' } }, item.hint) : null)))
+      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px', overflowWrap: 'anywhere' } }, item.hint) : null)))
 }
 
 function uiSegmented({ label, value, options, onChange, disabled }) {
@@ -528,6 +528,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       card_turns: 'Turns', completed_turns: 'Completed turns', errors: 'Errors', aborted: 'Aborted',
       incomplete: 'Incomplete', other_finals: 'Other finals', error_rate: 'Error rate',
       card_latency: 'Latency', turn: 'Turn', model_call: 'Model call', p50: 'P50', p95: 'P95',
+      overview_decision_cost: 'Routing decision costs (all models in the time range)',
+      overview_error_rate: 'Error rate excludes aborted and incomplete turns.',
+      overview_cost_coverage: 'Cost coverage across model attempts',
+      overview_token_usage: 'Token usage',
+      overview_usage_coverage: 'Each total includes only attempts with that field reported; coverage may differ.',
       card_tokens: 'Tokens & cost', known_input: 'Known input', known_output: 'Known output',
       known_total: 'Known total', total_coverage: 'Total coverage', unknown: 'unknown',
       cost: 'Cost', cost_unknown_some: 'unknown {n} calls', cost_unknown_all: 'unknown for all {n} calls',
@@ -665,8 +670,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       trace_no_events: 'No raw events for this span.',
       trace_events_more: 'Only the first page of events is loaded.',
       trace_events_load_more: 'Load more events',
-      obs_header_title: 'See the work behind the answer.',
-      obs_header_subtitle: 'A readable record of tasks, model calls, memory and review.',
+      obs_header_title: 'Workflow traces',
+      obs_refresh_cost: 'Refresh costs',
+      obs_header_subtitle: 'Inspect runs, model calls, memory and review evidence.',
       obs_metric_completed: 'Completed runs',
       obs_metric_median: 'Median elapsed',
       obs_metric_cost: 'Model call costs',
@@ -795,6 +801,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       card_turns: '轮次', completed_turns: '已完成轮次', errors: '错误', aborted: '已中止',
       incomplete: '未完成', other_finals: '其他结束', error_rate: '错误率',
       card_latency: '延迟', turn: '轮次', model_call: '模型调用', p50: 'P50', p95: 'P95',
+      overview_decision_cost: '路由决策成本（时间范围内的全部模型）',
+      overview_error_rate: '错误率不包含已中止及未完成轮次。',
+      overview_cost_coverage: '模型调用成本覆盖率',
+      overview_token_usage: 'Token 用量',
+      overview_usage_coverage: '每项总量只包含已报告该字段的调用；覆盖率可能不同。',
       card_tokens: 'Token 与成本', known_input: '已知输入', known_output: '已知输出',
       known_total: '已知总量', total_coverage: '覆盖率', unknown: '未知',
       cost: '成本', cost_unknown_some: '未知 {n} 次调用', cost_unknown_all: '全部 {n} 次调用均未知',
@@ -932,8 +943,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       trace_no_events: '此 span 没有原始事件。',
       trace_events_more: '仅加载了第一页事件。',
       trace_events_load_more: '加载更多事件',
-      obs_header_title: '查看回答背后的工作。',
-      obs_header_subtitle: '任务、模型调用、记忆与评审的可读记录。',
+      obs_header_title: '工作流追踪',
+      obs_refresh_cost: '刷新费用',
+      obs_header_subtitle: '查看运行、模型调用、记忆和评审证据。',
       obs_metric_completed: '已完成运行',
       obs_metric_median: '中位耗时',
       obs_metric_cost: '模型调用成本',
@@ -972,17 +984,17 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
     function latencyTable(t, rows) {
       const head = {fontSize:'12px',fontWeight:600,color:UI.text2}
-      return h('table',{style:{borderCollapse:'collapse',width:'100%',fontSize:'12px'}},
+      return h('table',{style:{borderCollapse:'collapse',width:'100%',fontSize:'12px',tableLayout:'fixed'}},
         h('thead',{style:{borderBottom:'1px solid '+UI.border}},h('tr',null,
           h('th',{style:{...uiTableCell,textAlign:'left',...head}},''),
           h('th',{style:{...uiTableNum,...head}},t('p50')),
           h('th',{style:{...uiTableNum,...head}},t('p95')),
           h('th',{style:{...uiTableNum,...head}},t('ui_samples')))),
         h('tbody',null,rows.map(([label,stats]) => h('tr',{key:label,style:{borderTop:'1px solid '+UI.border}},
-          h('td',{style:{...uiTableCell,textAlign:'left'}},label),
-          h('td',{style:uiTableNum},uiFmtMs(stats?.p50)),
-          h('td',{style:uiTableNum},uiFmtMs(stats?.p95)),
-          h('td',{style:uiTableNum},uiFmtNum(stats?.samples))))))
+          h('td',{style:{...uiTableCell,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',padding:'8px 4px'}},label),
+          h('td',{style:{...uiTableNum,whiteSpace:'normal',overflowWrap:'anywhere',padding:'8px 4px'}},uiFmtMs(stats?.p50)),
+          h('td',{style:{...uiTableNum,whiteSpace:'normal',overflowWrap:'anywhere',padding:'8px 4px'}},uiFmtMs(stats?.p95)),
+          h('td',{style:{...uiTableNum,whiteSpace:'normal',overflowWrap:'anywhere',padding:'8px 4px'}},uiFmtNum(stats?.samples))))))
     }
     function repeatMetric(data,t) {
       const r=data.reliability
@@ -1016,50 +1028,55 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
     function overview(data, t) {
       const turns = data.turns ?? {}, tokens = data.tokens ?? {}
-      const bySource = new Map()
-      for (const [key,value] of Object.entries(data.costs ?? {})) {
-        const sep = key.lastIndexOf(' ')
-        const source = sep >= 0 ? key.slice(sep+1) : key
-        const currency = sep >= 0 ? key.slice(0,sep) : ''
-        if (!bySource.has(source)) bySource.set(source, new Map())
-        const byCurrency = bySource.get(source)
-        byCurrency.set(currency,(byCurrency.get(currency) ?? 0)+value)
-      }
-      const parts = []
-      for (const [source,byCurrency] of bySource) for (const [currency,amount] of byCurrency)
-        parts.push(source+' '+amount.toLocaleString(undefined,{maximumFractionDigits:8})+(currency ? ' '+currency : ''))
-      const unknown = (data.attempts ?? 0) - (data.costKnown ?? 0)
-      const costPrefix = t('cost')+' · '
-      const costLine = parts.length ? costPrefix+parts.join(' · ')+(unknown > 0 ? ' · '+uiInterp(t('cost_unknown_some'),{n:unknown}) : '')
-        : (data.attempts ? costPrefix+uiInterp(t('cost_unknown_all'),{n:data.attempts}) : '—')
+      const {tiers,unpriced} = obsCostTiers(data)
+      const coverage = n => uiFmtNum(n)+' / '+uiFmtNum(data.attempts)
+      const ratio = (n,d) => uiFmtNum(n)+' / '+uiFmtNum(d)
+      const metricGrid = (...children) => h('div',{style:{display:'grid',
+        gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,140px),1fr))',gap:'14px 16px',minWidth:0}},...children.filter(Boolean))
       const decisionParts = Object.entries(data.decisionCost ?? {}).map(([key,amount]) => {
         const sep = key.lastIndexOf(' ')
         const currency = sep >= 0 ? key.slice(0,sep) : '', source = sep >= 0 ? key.slice(sep+1) : key
-        return t('ui_decision_cost')+' · '+amount.toLocaleString(undefined,{maximumFractionDigits:8})+' '+currency+' · '+source
+        return t('ui_decision_cost')+' · '+amount.toLocaleString(undefined,{maximumFractionDigits:8})+' '+currency+' · '+obsCostSourceLabel(source,t)
       })
-      const errorColor = data.errorRate == null ? undefined
-        : data.errorRate > 0.05 ? UI.fail : data.errorRate > 0 ? UI.warn : undefined
       return h(React.Fragment,null,
+        card(uiSectionTitle(t('obs_metric_cost')),
+          tiers.length ? metricGrid(...tiers.map(tier=>uiMetric(
+            obsCostSourceLabel(tier.source,t),obsFmtMoney(tier.amount)+' '+tier.currency)))
+            : uiMetric(t('cost'),'—'),
+          h('div',{style:{fontSize:'12px',color:UI.text2}},t('overview_cost_coverage')+' · '+coverage(data.costKnown),
+            Number.isFinite(data.attempts) && Number.isFinite(data.costKnown) && unpriced>0
+              ? ' · '+uiInterp(t('obs_cost_unpriced'),{n:uiFmtNum(unpriced)}) : ''),
+          decisionParts.length ? h('details',null,
+            h('summary',{style:{cursor:'pointer',fontSize:'13px'}},t('overview_decision_cost')),
+            h('div',{style:{fontSize:'13px',overflowWrap:'anywhere'}},decisionParts.join(' · ')+' · '+t('ui_samples')+' '+uiFmtNum(data.decisionCostSamples))) : null),
+        card(uiSectionTitle(t('overview_token_usage')),
+          metricGrid(
+            uiMetric(t('known_total'),data.totalKnown ? uiFmtNum(tokens.total) : '—',{hint:coverage(data.totalKnown)}),
+            uiMetric(t('known_input'),data.inputKnown ? uiFmtNum(tokens.input) : '—',{hint:coverage(data.inputKnown)}),
+            uiMetric(t('known_output'),data.outputKnown ? uiFmtNum(tokens.output) : '—',{hint:coverage(data.outputKnown)})),
+          h('div',{style:{fontSize:'12px',color:UI.text2}},t('overview_usage_coverage'))),
         card(uiSectionTitle(t('card_turns')),
-          row(
+          metricGrid(
             uiMetric(t('completed_turns'),uiFmtNum(turns.completed)),
             uiMetric(t('errors'),uiFmtNum(turns.error)),
             uiMetric(t('aborted'),uiFmtNum(turns.aborted)),
             uiMetric(t('incomplete'),uiFmtNum(turns.incomplete)),
             uiMetric(t('other_finals'),uiFmtNum(turns.other)),
-            uiMetric(t('error_rate'),data.errorRate == null ? '—' : (data.errorRate*100).toFixed(1)+'%',{color:errorColor}))),
+            uiMetric(t('error_rate'),data.errorRate == null ? '—' : (data.errorRate*100).toFixed(1)+'%',{hint:t('overview_error_rate')}))),
         data.reliability && card(uiSectionTitle(t('reliability')),
-          row(uiMetric(t('failed_attempts'),uiFmtNum(data.reliability.failedAttempts)),
+          metricGrid(uiMetric(t('failed_attempts'),uiFmtNum(data.reliability.failedAttempts)),
             uiMetric(t('aborted_attempts'),uiFmtNum(data.reliability.abortedAttempts)),
             uiMetric(t('unsettled_attempts'),uiFmtNum(data.reliability.unsettledAttempts)),
-            uiMetric(t('recovered_steps'),data.reliability.recoveredSteps+' / '+data.reliability.affectedSteps),
-            data.toolsIncluded && uiMetric(t('failed_tools'),data.reliability.toolErrors+' / '+data.reliability.toolEnded),
+            uiMetric(t('recovered_steps'),ratio(data.reliability.recoveredSteps,data.reliability.affectedSteps)),
+            data.toolsIncluded && uiMetric(t('failed_tools'),ratio(data.reliability.toolErrors,data.reliability.toolEnded)),
             repeatMetric(data,t),
             data.toolsIncluded && uiMetric(t('pending_tools'),uiFmtNum(data.reliability.toolOpen))),
           trendPanel(data,t),
           ...[data.reliability.modelReasons,data.reliability.toolReasons].map((reasons,i)=>
             reasons && Object.keys(reasons).length ? h('div',{key:i,style:{overflowWrap:'anywhere'}},
-              t(i ? 'failed_tools' : 'failed_attempts')+' · '+Object.entries(reasons).map(([k,v])=>k+' '+v).join(' · ')) : null)),
+              h('details',null,h('summary',{style:{cursor:'pointer',fontSize:'13px'}},t(i ? 'failed_tools' : 'failed_attempts')),
+                h('div',{style:{display:'grid',gap:'6px',marginTop:'8px'}},
+                  Object.entries(reasons).sort((a,b)=>b[1]-a[1]).map(([k,v])=>h('div',{key:k,style:{display:'flex',justifyContent:'space-between',gap:'12px',fontSize:'12px',color:UI.text2}},h('span',{translate:'no'},k),h('strong',{style:{color:UI.text}},uiFmtNum(v))))))) : null)),
         card(uiSectionTitle(t('card_latency')),
           latencyTable(t,[
             [t('turn'),{p50:data.turnP50,p95:data.turnP95,samples:data.turnSamples}],
@@ -1068,17 +1085,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             [t('ui_visible_text'),data.visibleText],
             [t('ui_turn_first_chunk'),data.turnFirstChunk],
           ]),
-          h('div',{style:{fontSize:'12px',color:UI.text2}},t('ui_first_chunk_hint'))),
-        card(uiSectionTitle(t('card_tokens')),
-          row(
-            uiMetric(t('known_input'),data.inputKnown ? uiFmtNum(tokens.input) : '—'),
-            uiMetric(t('known_output'),data.outputKnown ? uiFmtNum(tokens.output) : '—'),
-            uiMetric(t('known_total'),data.totalKnown ? uiFmtNum(tokens.total) : t('unknown')),
-            uiMetric(t('total_coverage'),uiFmtNum(data.totalKnown)+' / '+uiFmtNum(data.attempts))),
-          h('div',{style:{fontSize:'13px'}},costLine),
-          decisionParts.length
-            ? h('div',{style:{fontSize:'13px'}},decisionParts.join(' · ')+' · '+t('ui_samples')+' '+uiFmtNum(data.decisionCostSamples))
-            : null))
+          h('div',{style:{fontSize:'12px',color:UI.text2}},t('ui_first_chunk_hint'))))
     }
     function describe(r, t) {
       if (r.kind === 'model') {
@@ -1528,7 +1535,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
     function traceVerdictBadge(verdict, t) {
       const v = verdict === 'pass' ? 'pass' : verdict === 'changes_requested' ? 'changes'
         : verdict === 'unknown' ? 'unknown' : 'not_reviewed'
-      const color = v === 'pass' ? UI.ok : v === 'changes' ? UI.warn : UI.idle
+      const color = UI.text
       const label = v === 'pass' ? t('trace_verdict_pass') : v === 'changes' ? t('trace_verdict_changes')
         : v === 'unknown' ? t('trace_verdict_unknown') : t('trace_verdict_not_reviewed')
       const mark = v === 'pass' ? '✓' : v === 'changes' ? '⚠' : '？'
@@ -1537,7 +1544,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       const unreviewed = v === 'unknown' || v === 'not_reviewed'
       return h('span',{title:unreviewed ? t('trace_verdict_unknown_title') : undefined,
         style:{display:'inline-flex',alignItems:'center',gap:'5px',padding:'1px 8px',borderRadius:'10px',
-          fontSize:'12px',color,whiteSpace:'nowrap',
+          fontSize:'12px',color,maxWidth:'100%',overflowWrap:'anywhere',
           border:'1px solid '+(v === 'pass' ? UI.ok : v === 'changes' ? UI.warn : UI.borderStrong)}},
         mark+' '+label)
     }
@@ -1591,8 +1598,8 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       return h('span',{key,title,translate:noTranslate ? 'no' : undefined,
         style:{display:'inline-block',padding:'2px 8px',margin:'2px 4px 2px 0',
         borderRadius:'10px',border:'1px solid '+UI.borderStrong,fontSize:'12px',
-        fontFamily:mono === false ? undefined : UI_MONO,whiteSpace:'nowrap',
-        maxWidth:'28ch',overflow:'hidden',textOverflow:'ellipsis',verticalAlign:'middle'}},text)
+        fontFamily:mono === false ? undefined : UI_MONO,whiteSpace:'normal',
+        maxWidth:'100%',minWidth:0,overflowWrap:'anywhere',boxSizing:'border-box',verticalAlign:'middle'}},text)
     }
     function traceModelChips(trace, facts, t) {
       const models = traceModelList(trace, facts)
@@ -2455,8 +2462,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         uiBtn(t('obs_retry'),() => { denied.current = false; setOwner(false) }))
       return h('div',{ref:hostRef,style:{display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}},
         h(TraceStyles),
-        uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle'),
-          actions:uiBtn(t('refresh'),() => { setLocalRevision(v => v+1); setCostRevision(n => n+1) },{title:t('refresh')})}),
+        uiPageHeader({title:t('obs_header_title'),subtitle:t('obs_header_subtitle')}),
         h('div',{ref:listRef,tabIndex:-1,style:{display:'flex',alignItems:'center',gap:'8px',flexWrap:'wrap',outline:'none'}},
           uiSegmented({label:t('trace_result'),value:status,onChange:setStatus,options:[
             {value:'',label:t('trace_status_all')},
@@ -2477,7 +2483,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           {key:'completed',label:t('obs_metric_completed'),
             value:uiFmtNum(runs.completed),
             hint:uiInterp(t('obs_loaded_runs'),{n:uiFmtNum(runs.total)}),
-            title:t('obs_loaded_runs')},
+            title:uiInterp(t('obs_loaded_runs'),{n:uiFmtNum(runs.total)})},
           {key:'median',label:t('obs_metric_median'),
             value:runs.medianMs == null ? '—' : traceFmtMs(runs.medianMs),
             hint:uiInterp(t('obs_loaded_elapsed'),{n:uiFmtNum(runs.finiteCount)})},
@@ -2488,7 +2494,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
               costStale && h('span',{style:{fontSize:'12px',color:UI.warn}},t('obs_cost_stale')),
               h('span',{style:{fontSize:'12px',color:UI.text2}},
                 uiInterp(t('obs_cost_meta'),{window:windowLabel, time: (cost?.key === windowKey && cost?.at) ? uiFmtTime(cost.at) : '—'})),
-              uiBtn(t('refresh'),() => setCostRevision(n => n+1),{title:t('refresh')}))}]),
+              uiBtn(t('obs_refresh_cost'),() => setCostRevision(n => n+1)))}]),
         // Same filter identity (status/window/scope/session): keep the loaded
         // rows visible. A manual/outer refresh only bumps the generation, so it
         // shows a small "Refreshing" note instead of unmounting the whole list.
@@ -2573,7 +2579,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         return () => ac.abort()
       },[sid,view,revision])
       const data = result?.key === key && result.data
-      const select = (label,value,choices,onChange) => h('label',null,label+' ',h('select',{value,
+      const select = (label,value,choices,onChange) => h('label',{style:{display:'grid',gap:'4px',fontSize:'12px',color:UI.text2,minWidth:0,maxWidth:'100%'}},label,h('select',{value,style:{font:'inherit',fontSize:'13px',color:UI.text,background:UI.surface,border:'1px solid '+UI.borderStrong,borderRadius:'8px',minHeight:'36px',padding:'6px 10px',maxWidth:'100%'},
         onChange:e => {setOffset(0);onChange(e.target.value)}},choices.map(([v,name]) => h('option',{key:v,value:v},name))))
       return h('div',{style:{display:'grid',gap:'14px',padding:'16px',minWidth:0,overflowWrap:'anywhere'}},
         row(...[['traces',h('span',{style:{display:'inline-flex',alignItems:'center',gap:'5px'}},

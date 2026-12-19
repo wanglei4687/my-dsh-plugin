@@ -163,7 +163,7 @@ function uiStatusDot(status) {
 function uiStatusBadge(status, label) {
   return h('span', {
     style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px',
-      color: uiStatusColor(status), whiteSpace: 'nowrap' },
+      color: UI.text, minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' },
   }, uiStatusDot(status), label)
 }
 function uiEmpty(text) {
@@ -215,7 +215,7 @@ function uiPageHeader({ title, subtitle, actions, meta }) {
         overflowWrap: 'anywhere' } }, title),
       subtitle ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '13px', lineHeight: 1.5,
         overflowWrap: 'anywhere' } }, subtitle) : null,
-      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px' } }, meta) : null),
+      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, meta) : null),
     actions ? h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, actions) : null)
 }
 
@@ -228,11 +228,11 @@ function uiMetrics(items) {
       style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
         background: UI.surface, minWidth: 0 },
     },
-      h('div', { style: { color: UI.text2, fontSize: '12px' } }, item.label),
+      h('div', { style: { color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, item.label),
       h('div', { style: { color: item.tone ? uiStatusColor(item.tone) : UI.text, fontSize: '26px', lineHeight: 1.2,
         fontWeight: 650, marginTop: '6px', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } },
         item.value ?? '—'),
-      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px' } }, item.hint) : null)))
+      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px', overflowWrap: 'anywhere' } }, item.hint) : null)))
 }
 
 function uiSegmented({ label, value, options, onChange, disabled }) {
@@ -941,7 +941,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       function LastSearch({ ls }) {
         const [expanded, setExpanded] = useState(false)
         if (!ls) {
-          return h('div', { style: { fontSize: '13px', opacity: .55, padding: '2px 0' } }, t('no_searches_yet'))
+          return h('div', { style: { fontSize: '13px', color: UI.text2, padding: '2px 0' } }, t('no_searches_yet'))
         }
         if (ls.outcome !== 'ok') {
           const reason = t('event_reason_' + (ls.reasonCode ?? 'unknown'))
@@ -952,9 +952,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         }
         const text = uiInterp(t('last_search_summary'), {
           mode: modeLabel(ls.mode),
-          n: ls.hitCount ?? 0,
-          p: ls.projectHits ?? 0,
-          g: ls.globalHits ?? 0,
+          n: uiFmtNum(ls.hitCount),
+          p: uiFmtNum(ls.projectHits),
+          g: uiFmtNum(ls.globalHits),
           time: uiFmtTime(ls.at),
         })
         const topHits = Array.isArray(ls.topHits) ? ls.topHits : []
@@ -1371,9 +1371,9 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             uiListRow({
               title: h('span', { translate: 'no' }, uiPreview(record.content, 120)),
               meta,
-              status: h('span', { style: { fontSize: '12px', color: archived ? UI.idle : UI.ok, whiteSpace: 'nowrap' } },
+              status: uiStatusBadge(archived ? 'idle' : 'ok',
                 record.archivedAt ? t('archived_only') : archived ? t('expired_only') : t('active_only')),
-              trailing: h('span', { style: { fontFamily: UI_MONO, fontSize: '12px', opacity: .55, whiteSpace: 'nowrap' }, translate: 'no' }, '#' + record.id),
+              trailing: h('span', { style: { fontFamily: UI_MONO, fontSize: '12px', color: UI.text2, minWidth: 0, overflowWrap: 'anywhere' }, translate: 'no' }, '#' + record.id),
               onOpen: () => { if (!loading) { setNotice(''); setSelectedId(record.id) } },
               selected: selectedId === record.id,
               ariaLabel: [uiPreview(record.content, 120), scopeText, record.archivedAt ? t('archived_only') : archived ? t('expired_only') : t('active_only')].join(' · '),
@@ -1386,6 +1386,14 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
             meta: (data?.databasePath ? data.databasePath + ' · ' : '') + uiInterp(t('sampled_at'), { time: uiFmtTime(sampledAt) }),
             actions,
           }),
+          data ? h('details', { style: { border: '1px solid ' + UI.border, borderRadius: '10px', padding: '10px 12px', overflowWrap: 'anywhere' } },
+            h('summary', { style: { fontSize: '13px', cursor: 'pointer', lineHeight: 1.6 } },
+              h('strong', null, t('controls')), ' · ',
+              [t('enabled') + ' ' + (data.controls?.enabled === true ? t('on') : data.controls?.enabled === false ? t('off') : '—'),
+                t('autoSave') + ' ' + (data.controls?.autoSave === true ? t('on') : data.controls?.autoSave === false ? t('off') : '—'),
+                t('autoRecall') + ' ' + (data.controls?.autoRecall === true ? t('allowed') : data.controls?.autoRecall === false ? t('not_allowed') : '—'),
+                (stale || error) ? t('stale') : null].filter(Boolean).join(' · ')),
+            h('div', { style: { marginTop: '10px', maxWidth: '520px' } }, renderControls(data.controls))) : null,
           h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end' } },
             h(uiSegmented, { label: t('record_scope'), value: scope, options: scopeOptions, onChange: setScope, disabled: loading && !data }),
             h(uiSegmented, { label: t('record_status'), value: status, options: statusOptions, onChange: setStatus, disabled: loading && !data }),
@@ -1424,12 +1432,6 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
                 h('summary', { style: { fontSize: '13px', fontWeight: 600, cursor: 'pointer' } }, t('health')),
                 h('div', { style: { marginTop: '10px' } },
                   h(StatusBody, { snap: data, error: null, expanded, setExpanded })))
-            : null,
-          data
-            ? h('details', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '12px' } },
-                h('summary', { style: { fontSize: '13px', fontWeight: 600, cursor: 'pointer' } }, t('controls')),
-                h('div', { style: { marginTop: '10px', maxWidth: '520px' } },
-                  renderControls(data.controls)))
             : null,
           h(uiDetailDrawer, {
             open: !!selectedRecord,
@@ -1532,18 +1534,19 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
               },
             },
             h(React.Fragment, null,
-              h('div', { style: { fontWeight: 600, fontSize: '13px' } }, t('recent_recall')),
-              h(LastSearch, { ls: act?.lastSearch }),
-
-              h('div', { style: { fontWeight: 600, fontSize: '13px', marginTop: '6px' } }, t('recent_activity')),
-              h('div', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.5, marginBottom: '2px' } }, t('history_note')),
-              renderEvents(act?.events),
-
               uiMetrics([
                 { key: 'saved', label: t('memories_saved_here'), value: act?.savedCount },
                 { key: 'calls', label: t('memory_tool_calls'), value: act?.callCount },
                 { key: 'last', label: t('last_activity'), value: act?.lastActivityAt ? uiFmtTime(act.lastActivityAt) : '—' },
               ]),
+
+              uiCard(h(React.Fragment, null,
+                uiSectionTitle(t('recent_recall')),
+                h(LastSearch, { ls: act?.lastSearch }))),
+              uiCard(h(React.Fragment, null,
+                uiSectionTitle(t('recent_activity')),
+                h('div', { style: { fontSize: '12px', color: UI.text2, lineHeight: 1.5 } }, t('history_note')),
+                renderEvents(act?.events))),
 
               h('details', { style: { borderTop: '1px solid ' + UI.border, paddingTop: '12px', marginTop: '4px' } },
                 h('summary', { style: { fontSize: '13px', fontWeight: 600, cursor: 'pointer' } }, t('global_status')),

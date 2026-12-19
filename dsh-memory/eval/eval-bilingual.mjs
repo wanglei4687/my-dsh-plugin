@@ -79,7 +79,7 @@ function splitOfIndex(index, total) {
 
 export function boot(dir, local = false) {
   const databasePath = join(dir, 'db.sqlite3')
-  const embedding = local ? {
+  const embedding = local && typeof local === 'object' ? local : local ? {
     provider:'ollama', model:'qwen3-embedding:0.6b', dimensions:1024,
     baseUrl:'http://127.0.0.1:11434/v1',
   } : {

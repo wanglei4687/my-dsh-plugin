@@ -1,4 +1,5 @@
 import { safeCode } from './reliability.js'
+import { classifyModelAttempt, modelAttemptKey, attemptIdKey } from './model-attempt.js'
 // Workflow Trace — v1 capture and v1/v2 validation (docs/trace-contract.md).
 //
 // The host only exposes SessionEvent types (turn/start, assistant/message,
@@ -94,6 +95,21 @@ function stable(value) { return typeof value === 'string' && STABLE.test(value) 
 function modelName(value) { return typeof value === 'string' && MODEL.test(value) }
 function count(value) { return Number.isSafeInteger(value) && value >= 0 }
 function optional(value, check) { return value === undefined || value === null || check(value) }
+// Small insertion-ordered bounded set: exact duplicates are recognised while
+// the oldest distinct entries are evicted. Callers clear it on runtime cleanup.
+function boundedSet(limit) {
+  const map = new Map()
+  return {
+    has(value) { return map.has(value) },
+    add(value) {
+      if (map.has(value)) map.delete(value)
+      map.set(value, true)
+      if (map.size > limit) map.delete(map.keys().next().value)
+    },
+    clear() { map.clear() },
+    get size() { return map.size },
+  }
+}
 // O2: shared validated callId — trim to max 128, reject only control chars or
 // absurd length, so memory producers (≤180) degrade instead of failing.
 function callIdTrim(value) {
@@ -313,6 +329,55 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
   const producerSpans = new Map()  // 'spanKind:callId|opId' -> { spanId, at }
   let bad = 0
   const unknownVersionSeen = new Set()  // A3: bounded dedup for unknown-schema coverage
+  // Bounded model settlement identity and live attempt evidence. The capture
+  // instance belongs to one writer profile. Durable settlement dedup is keyed
+  // by (writer owner implicit) current session ID + header.version + seq.
+  const settledModels = new Map()
+  const settledModelLimit = 4096
+  const liveModels = new Map()
+  const liveModelLimit = 256
+  const liveModelTtl = bufferTtl
+  const agentTokens = new WeakMap()
+  let nextAgentToken = 0
+  function agentToken(agent) {
+    let token = agentTokens.get(agent)
+    if (token === undefined) { token = ++nextAgentToken; agentTokens.set(agent, token) }
+    return token
+  }
+  function rememberSettledModel(key) {
+    if (!key || settledModels.has(key)) return
+    settledModels.set(key, true)
+    if (settledModels.size > settledModelLimit) settledModels.delete(settledModels.keys().next().value)
+  }
+  function clearLiveModels(now = Date.now()) {
+    for (const [key, item] of liveModels)
+      if (!Number.isFinite(item.startedAt) || now - item.startedAt > liveModelTtl) liveModels.delete(key)
+    while (liveModels.size > liveModelLimit) liveModels.delete(liveModels.keys().next().value)
+  }
+  function liveModelKey(sid, version, token, attempt) {
+    // RC3 revision is monotonic per FRAME, not per attempt. The stable lookup
+    // key is agent + session/version + attemptId; the started record retains
+    // version/turn/step for later durable matching.
+    return JSON.stringify([sid, version ?? null, token, attempt])
+  }
+  function takeLiveModel(sid, version, turn, step, at) {
+    if (!Number.isFinite(at)) return { startedAt: undefined, ambiguous: false }
+    const matches = []
+    for (const [key, item] of liveModels) {
+      if (item.sid !== sid || item.version !== (version ?? null) || item.turn !== turn || item.step !== step) continue
+      if (item.startedAt > at || at - item.startedAt > liveModelTtl) continue
+      matches.push(key)
+    }
+    if (matches.length === 1) {
+      const key = matches[0], item = liveModels.get(key)
+      liveModels.delete(key)
+      return { startedAt: item.startedAt, ambiguous: false }
+    }
+    // More than one candidate is explicit ambiguity: no timing is guessed and
+    // no unrelated live attempt is consumed. Zero candidates is missing
+    // timing evidence, not permission to merge by turn/step.
+    return { startedAt: undefined, ambiguous: matches.length > 1 }
+  }
 
   function rememberTool(runtime, tool, endedAt) {
     if (!tool.spanId || !runtime.traceId || !tool.callId) return
@@ -418,8 +483,8 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
       routine: routines.get(sid),
       traceId: null, runSpanId: null, lastRunSpanId: null, runParentSpan: undefined,
       runStartedAt: null, turn: null, step: null, requested: null,
-      calls: new Map(), tools: new Map(), attempts: new Map(),
-      ended: null, bufferCount: 0, bufferedAt: 0, lastSeqByFormat: new Map(), endedAt: null,
+      tools: new Map(), attempts: new Map(), turns: new Map(),
+      ended: null, bufferCount: 0, bufferedAt: 0, seenByVersion: new Map(), endedAt: null,
       formatVersion: Number.isSafeInteger(session.header?.version) ? session.header.version : null,
     }
     bySession.set(session, runtime)
@@ -427,6 +492,12 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     return runtime
   }
 
+  function rememberTurn(runtime, at) {
+    if (runtime.turn == null || !runtime.traceId || !runtime.runSpanId) return
+    runtime.turns.set(String(runtime.turn), { traceId: runtime.traceId, runSpanId: runtime.runSpanId,
+      startedAt: runtime.runStartedAt, endedAt: null, requested: runtime.requested })
+    while (runtime.turns.size > 16) runtime.turns.delete(runtime.turns.keys().next().value)
+  }
   function startRun(runtime, at) {
     runtime.runSpanId = newSpanId()
     runtime.runStartedAt = at
@@ -437,6 +508,9 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
       spanId: runtime.runSpanId, spanKind, kind: 'span.started', at,
       parentSpanId: runtime.runParentSpan, attributes,
     }))
+    // Kept bounded for late owned settlements that arrive after a later turn
+    // started; they still belong to their own turn's trace, not the new one.
+    rememberTurn(runtime, at)
   }
   function enqueue(runtime, at, action) {
     if (!unresolved.has(runtime)) { action(); return }
@@ -503,6 +577,7 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     for (const [key, ref] of producerSpans) {
       if (now - ref.at > bufferTtl) producerSpans.delete(key)
     }
+    clearLiveModels(now)
     for (const [sid, runtime] of runtimes) {
       if (runtime.endedAt != null && !unresolved.has(runtime) && now - runtime.endedAt > bufferTtl) {
         runtimes.delete(sid)
@@ -512,18 +587,8 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
   }
 
   function closeCalls(runtime, status, at) {
-    for (const call of [...runtime.calls.values()]) {
-      publish(envelope(runtime, {
-        spanId: call.spanId, spanKind: 'model.call', kind: 'span.ended', at,
-        parentSpanId: runtime.runSpanId, attempt: call.attempt,
-        attributes: {
-          status,
-          ...(at >= call.startedAt ? { durationMs: at - call.startedAt } : {}),
-          ...(status === 'failed' ? { errorCode: 'turn-closed' } : {}),
-        },
-      }))
-    }
-    runtime.calls.clear()
+    // Only durable model settlements own model span closure. Turn/step closure
+    // still ends open tool spans with the existing status semantics.
     for (const tool of [...runtime.tools.values()]) {
       publish(envelope(runtime, {
         spanId: tool.spanId, spanKind: 'tool.call', kind: 'span.ended', at,
@@ -548,6 +613,8 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     runtime.ended = status
     runtime.endedAt = at
     rememberRun(runtime, at)
+    const currentTurn = runtime.turns.get(String(runtime.turn))
+    if (currentTurn) currentTurn.endedAt = at
     runtime.lastRunSpanId = runtime.runSpanId
     runtime.runSpanId = null
   }
@@ -557,8 +624,6 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     runtime.turn = turn
     runtime.step = null
     runtime.requested = null
-    runtime.attempts.clear()
-    runtime.calls.clear()
     runtime.tools.clear()
     runtime.ended = null
     runtime.runStartedAt = at
@@ -589,93 +654,92 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     else enqueue(runtime, at, action)
   }
 
-  function pickCall(runtime, turn, step) {
-    let found = null
-    for (const call of runtime.calls.values()) if (call.turn === turn && call.step === step) found = call
-    return found
+  function sessionVersion(session, runtime) {
+    const version = session?.header?.version
+    return Number.isSafeInteger(version) ? version : runtime?.formatVersion ?? null
   }
-  function openModel(runtime, turn, step, at, source) {
-    const key = turn + ':' + step
-    // Each assistant/attempt opens its own model.call (attempt column); a retry
-    // inside the same step therefore produces sibling attempt spans.
-    const attempt = (runtime.attempts.get(key) ?? 0) + 1
-    runtime.attempts.set(key, attempt)
-    const call = { spanId: newSpanId(), key, turn, step, attempt, startedAt: at, source }
-    runtime.calls.set(call.spanId, call)
-    publish(envelope(runtime, {
-      spanId: call.spanId, spanKind: 'model.call', kind: 'span.started', at,
-      parentSpanId: runtime.runSpanId, attempt, attributes: {},
-    }))
-    return call
+  function targetFor(runtime, turn) {
+    if (runtime.traceId && runtime.turn === turn)
+      return { traceId: runtime.traceId, runSpanId: runtime.runSpanId, requested: runtime.requested }
+    const past = runtime.turns.get(String(turn))
+    return past?.traceId ? past : null
   }
-  function startAttempt(runtime, turn, step, at) {
-    const open = pickCall(runtime, turn, step)
-    if (!open) { openModel(runtime, turn, step, at, 'attempt'); return }
-    if (open.source === 'stream') { open.source = 'attempt'; return }
-    // A fresh assistant/attempt while another attempt is still open means the
-    // previous attempt failed without an assistant/message (retry).
-    publish(envelope(runtime, {
-      spanId: open.spanId, spanKind: 'model.call', kind: 'span.ended', at,
-      parentSpanId: runtime.runSpanId, attempt: open.attempt,
-      attributes: { status: 'failed', durationMs: Math.max(0, at - open.startedAt),
-        errorCode: 'attempt-superseded' },
-    }))
-    runtime.calls.delete(open.spanId)
-    openModel(runtime, turn, step, at, 'attempt')
-  }
-  function onAttempt(runtime, d, at) {
+  function publishModelSettlement(runtime, session, type, d, e, at, version, live, classification) {
     const turn = d.turn, step = d.step
-    if (!Number.isSafeInteger(turn) || !Number.isSafeInteger(step)) return
-    if (runtime.turn != null && turn !== runtime.turn) return
-    // An attempt opens the model span; the matching assistant/message closes it.
-    // A failed attempt without a message is settled by step/end or turn/end.
-    const action = () => { startAttempt(runtime, turn, step, at) }
-    if (runtime.traceId) action()
-    else enqueue(runtime, at, action)
-  }
-  function onMessage(runtime, d, e, at) {
-    const turn = d.turn, step = d.step
-    if (!Number.isSafeInteger(turn) || !Number.isSafeInteger(step)) return
-    if (runtime.turn != null && turn !== runtime.turn) return
-    const action = () => {
-      const call = pickCall(runtime, turn, step) ?? openModel(runtime, turn, step, at)
-      const invocationId = e.seq != null ? String(e.seq) : null
-      const source = pair(d.message?.source)
-      const executedModel = source?.model ?? null
-      const usage = usageOf(d.usage)
-      if (invocationId) {
-        if (runtime.requested) {
-          publish(envelope(runtime, {
-            spanId: call.spanId, spanKind: 'model.call', kind: 'model.requested', at,
-            parentSpanId: runtime.runSpanId, attempt: call.attempt,
-            attributes: {
-              invocationId,
-              requestedModel: runtime.requested.model,
-              ...(runtime.requested.provider && STABLE.test(runtime.requested.provider)
-                ? { providerId: runtime.requested.provider } : {}),
-            },
-          }))
-        }
-        publish(envelope(runtime, {
-          spanId: call.spanId, spanKind: 'model.call', kind: 'model.completed', at,
-          parentSpanId: runtime.runSpanId, attempt: call.attempt,
-          attributes: {
-            invocationId, executedModel,
-            outcome: d.interrupted ? 'aborted' : (d.message?.error ? 'error' : 'completed'),
-            ...(usage ? { usage } : {}),
-          },
-        }))
-      }
-      publish(envelope(runtime, {
-        spanId: call.spanId, spanKind: 'model.call', kind: 'span.ended', at,
-        parentSpanId: runtime.runSpanId, attempt: call.attempt,
+    const target = targetFor(runtime, turn)
+    if (!target) {
+      coverage(runtime, 'degraded', 'model-unlinked-turn', at, 1)
+      return
+    }
+    const ctx = target.traceId === runtime.traceId && target.runSpanId === runtime.runSpanId
+      ? runtime : { ...runtime, traceId: target.traceId, runSpanId: target.runSpanId }
+    const startedAt = live.startedAt ?? at
+    const attemptKey = (version ?? '') + ':' + turn + ':' + step
+    const attempt = (runtime.attempts.get(attemptKey) ?? 0) + 1
+    runtime.attempts.set(attemptKey, attempt)
+    while (runtime.attempts.size > 1024) runtime.attempts.delete(runtime.attempts.keys().next().value)
+    const spanId = newSpanId()
+    const invocationId = String(e.seq)
+    publish(envelope(ctx, {
+      spanId, spanKind: 'model.call', kind: 'span.started', at: startedAt,
+      parentSpanId: target.runSpanId, attempt, attributes: {},
+    }))
+    const source = type === 'assistant/message' ? pair(d.message?.source) : undefined
+    const executedModel = source?.model ?? null
+    const usage = usageOf(d.usage)
+    const requested = target.requested
+    if (requested) {
+      publish(envelope(ctx, {
+        spanId, spanKind: 'model.call', kind: 'model.requested', at,
+        parentSpanId: target.runSpanId, attempt,
         attributes: {
-          status: d.interrupted ? 'cancelled' : (d.message?.error ? 'failed' : 'completed'),
-          ...(at >= call.startedAt ? { durationMs: at - call.startedAt } : {}),
+          invocationId,
+          requestedModel: requested.model,
+          ...(requested.provider && STABLE.test(requested.provider)
+            ? { providerId: requested.provider } : {}),
         },
       }))
-      runtime.calls.delete(call.spanId)
     }
+    if (classification.confirmed) {
+      publish(envelope(ctx, {
+        spanId, spanKind: 'model.call', kind: 'model.completed', at,
+        parentSpanId: target.runSpanId, attempt,
+        attributes: {
+          invocationId, executedModel, outcome: classification.outcome,
+          ...(usage ? { usage } : {}),
+          ...(classification.failure?.code ? { failureCode: classification.failure.code } : {}),
+          ...(classification.failure?.httpStatus ? { httpStatus: classification.failure.httpStatus } : {}),
+        },
+      }))
+    }
+    if (live.ambiguous) coverage(ctx, 'degraded', 'model-live-ambiguous', at, 1)
+    publish(envelope(ctx, {
+      spanId, spanKind: 'model.call', kind: 'span.ended', at,
+      parentSpanId: target.runSpanId, attempt,
+      attributes: {
+        status: classification.traceStatus,
+        ...(at >= startedAt ? { durationMs: at - startedAt } : {}),
+        ...(classification.traceStatus === 'failed' && classification.failure?.code
+          ? { errorCode: classification.failure.code } : {}),
+      },
+    }))
+  }
+  function onModel(runtime, session, type, d, e, at) {
+    const turn = d?.turn, step = d?.step
+    if (!Number.isSafeInteger(turn) || !Number.isSafeInteger(step)) return
+    const version = sessionVersion(session, runtime)
+    const sid = sessionIdOf(session)
+    const identity = modelAttemptKey('trace', sid, version, e.seq)
+    if (!identity) {
+      if (runtime.traceId) coverage(runtime, 'degraded', 'model-identity-missing', at, 1)
+      return
+    }
+    if (settledModels.has(identity)) return
+    rememberSettledModel(identity)
+    const classification = classifyModelAttempt(type, d)
+    if (!classification) return
+    const live = takeLiveModel(sid, version, turn, step, at)
+    const action = () => publishModelSettlement(runtime, session, type, d, e, at, version, live, classification)
     if (runtime.traceId) action()
     else enqueue(runtime, at, action)
   }
@@ -745,13 +809,19 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     const runtime = runtimeFor(session)
     if (!runtime) return
     const at = Number.isFinite(event.time) ? event.time : Date.now()
-    // O1/B2: a replayed sequence (<= last seen) is a duplicate, never a new span.
-    // Dedup is keyed by format version because a migrated format may recycle seq.
+    // Exact duplicate delivery is idempotent by owned sequence within the
+    // current session version. Distinct late/out-of-order sequences must not
+    // be dropped by a monotonic high-water filter.
     if (Number.isSafeInteger(event.seq)) {
-      const key = runtime.formatVersion == null ? '' : String(runtime.formatVersion)
-      const last = runtime.lastSeqByFormat.get(key)
-      if (last != null && event.seq <= last) return
-      runtime.lastSeqByFormat.set(key, event.seq)
+      const versionKey = String(sessionVersion(session, runtime) ?? '')
+      let seen = runtime.seenByVersion.get(versionKey)
+      if (!seen) {
+        seen = boundedSet(4096)
+        runtime.seenByVersion.set(versionKey, seen)
+        while (runtime.seenByVersion.size > 8) runtime.seenByVersion.delete(runtime.seenByVersion.keys().next().value)
+      }
+      if (seen.has(event.seq)) return
+      seen.add(event.seq)
     }
     const d = plain(event.data) ? event.data : {}
     switch (event.type) {
@@ -768,53 +838,65 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
         return
       }
       case 'step/end': {
-        if (runtime.calls.size) {
-          for (const call of [...runtime.calls.values()]) {
-            if (call.turn === d.turn && call.step === d.step) {
-              publish(envelope(runtime, {
-                spanId: call.spanId, spanKind: 'model.call', kind: 'span.ended', at,
-                parentSpanId: runtime.runSpanId, attempt: call.attempt,
-                attributes: { status: 'failed', durationMs: Math.max(0, at - call.startedAt), errorCode: 'step-closed' },
-              }))
-              runtime.calls.delete(call.spanId)
-            }
-          }
-        }
+        // Step closure must not manufacture or close model spans; model spans
+        // are owned by their durable settlements (and tools by tool evidence).
         return
       }
       case 'request/context': {
         const requested = pair(d)
-        if (requested) runtime.requested = requested
+        if (requested) {
+          runtime.requested = requested
+          const turnRecord = runtime.turns.get(String(runtime.turn))
+          if (turnRecord) turnRecord.requested = requested
+        }
         return
       }
       case 'request/header': {
         const requested = pair(d.header?.config)
-        if (requested) runtime.requested = requested
+        if (requested) {
+          runtime.requested = requested
+          const turnRecord = runtime.turns.get(String(runtime.turn))
+          if (turnRecord) turnRecord.requested = requested
+        }
         return
       }
-      case 'assistant/attempt': onAttempt(runtime, d, at); return
-      case 'assistant/message': onMessage(runtime, d, event, at); return
+      case 'assistant/attempt':
+      case 'assistant/message': onModel(runtime, session, event.type, d, event, at); return
       case 'tool/call': onToolCall(runtime, d, at); return
       case 'tool/result': onToolResult(runtime, d, at); return
       default: return
     }
   }
 
-  function stream(session, frame) {
-    if (!frame || frame.type !== 'start') return
-    if (!Number.isSafeInteger(frame.turn) || !Number.isSafeInteger(frame.step)) return
+  function stream(payload, legacyFrame) {
+    let agent, frame
+    if (legacyFrame !== undefined) { agent = { session: payload }; frame = legacyFrame }
+    else if (plain(payload)) { agent = payload.agent; frame = payload.frame }
+    if (!plain(agent) || !plain(frame) || typeof frame.type !== 'string') return
     sweep()
-    const runtime = bySession.get(session)
-    if (!runtime) return
-    if (runtime.turn != null && frame.turn !== runtime.turn) return
-    const at = Date.now()
-    // frame.start only calibrates/creates the open model.call; assistant/attempt
-    // owns the attempt number so a stream frame never adds a phantom span.
-    const action = () => {
-      if (!pickCall(runtime, frame.turn, frame.step)) openModel(runtime, frame.turn, frame.step, at, 'stream')
+    const session = agent.session
+    if (!session || typeof session !== 'object') return
+    const sid = sessionIdOf(session)
+    if (!sid || !IDENT.test(sid)) return
+    const version = Number.isSafeInteger(session.header?.version) ? session.header.version : null
+    const attempt = attemptIdKey(frame.attemptId)
+    // A supported attemptId identifies live evidence only. Unsupported frames
+    // and unsupported IDs are ignored safely; a start never opens a span.
+    if (attempt === undefined) return
+    if (frame.type === 'chunk') return
+    const token = agentToken(agent)
+    const key = liveModelKey(sid, version, token, attempt)
+    if (frame.type === 'start') {
+      if (!Number.isSafeInteger(frame.turn) || !Number.isSafeInteger(frame.step)) return
+      if (liveModels.has(key)) return
+      while (liveModels.size >= liveModelLimit) liveModels.delete(liveModels.keys().next().value)
+      liveModels.set(key, { sid, version, agentToken: token, attemptId: attempt,
+        turn: frame.turn, step: frame.step, startedAt: Date.now() })
+    } else if (frame.type === 'end') {
+      // Keys include the agent identity, attemptId, session and version, so a
+      // late/duplicate end cannot clear a newer attempt.
+      if (liveModels.has(key)) liveModels.delete(key)
     }
-    if (runtime.traceId) action()
-    else enqueue(runtime, at, action)
   }
 
   function subagentStart(info) {

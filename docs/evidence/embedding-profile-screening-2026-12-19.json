@@ -1,0 +1,818 @@
+{
+  "provider": "ollama",
+  "method": "real-batched-vector-screening",
+  "batches": [
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9005.627125
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9147.578708000001
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 2,
+      "ms": 4652.119041999998
+    },
+    {
+      "profile": "qwen3",
+      "inputs": 4,
+      "ms": 9221.330374999998
+    },
+    {
+      "profile": "qwen3",
+      "inputs": 2,
+      "ms": 4493.405499999997
+    }
+  ],
+  "results": [
+    {
+      "profile": "qwen3-legacy",
+      "model": "qwen3-embedding:0.6b",
+      "dimensions": 1024,
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "status": "measured",
+      "metrics": {
+        "keyword": {
+          "top1": 2,
+          "hit5": 2,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "semantic": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 0,
+          "absent": 2
+        },
+        "hybrid": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 0,
+          "absent": 2
+        },
+        "strict-0.3": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 0,
+          "absent": 2
+        },
+        "strict-0.4": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "strict-0.5": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 2,
+          "absent": 2
+        },
+        "strict-0.6": {
+          "top1": 3,
+          "hit5": 3,
+          "total": 4,
+          "emptyOnAbsent": 2,
+          "absent": 2
+        }
+      },
+      "rows": [
+        {
+          "direction": "zh-to-en",
+          "target": 0,
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 1,
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-en",
+          "target": 2,
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 3,
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "absent",
+          "target": null,
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "absent",
+          "target": null,
+          "keyword": {
+            "rank": null,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        }
+      ]
+    },
+    {
+      "profile": "qwen3",
+      "model": "qwen3-embedding:0.6b",
+      "dimensions": 1024,
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "status": "measured",
+      "metrics": {
+        "keyword": {
+          "top1": 2,
+          "hit5": 2,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "semantic": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "hybrid": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "strict-0.3": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "strict-0.4": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 2,
+          "absent": 2
+        },
+        "strict-0.5": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 2,
+          "absent": 2
+        },
+        "strict-0.6": {
+          "top1": 3,
+          "hit5": 3,
+          "total": 4,
+          "emptyOnAbsent": 2,
+          "absent": 2
+        }
+      },
+      "rows": [
+        {
+          "direction": "zh-to-en",
+          "target": 0,
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 1,
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-en",
+          "target": 2,
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 3,
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "absent",
+          "target": null,
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "absent",
+          "target": null,
+          "keyword": {
+            "rank": null,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 1
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        }
+      ]
+    },
+    {
+      "profile": "qwen3-256",
+      "model": "qwen3-embedding:0.6b",
+      "dimensions": 256,
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "status": "measured",
+      "metrics": {
+        "keyword": {
+          "top1": 2,
+          "hit5": 2,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "semantic": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "hybrid": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "strict-0.3": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "strict-0.4": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 1,
+          "absent": 2
+        },
+        "strict-0.5": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 4,
+          "emptyOnAbsent": 2,
+          "absent": 2
+        },
+        "strict-0.6": {
+          "top1": 3,
+          "hit5": 3,
+          "total": 4,
+          "emptyOnAbsent": 2,
+          "absent": 2
+        }
+      },
+      "rows": [
+        {
+          "direction": "zh-to-en",
+          "target": 0,
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 1,
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-en",
+          "target": 2,
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 3,
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "absent",
+          "target": null,
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "absent",
+          "target": null,
+          "keyword": {
+            "rank": null,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        }
+      ]
+    },
+    {
+      "profile": "bge-m3",
+      "model": "bge-m3:latest",
+      "status": "unavailable"
+    },
+    {
+      "profile": "snowflake",
+      "model": "snowflake-arctic-embed2:568m",
+      "status": "unavailable"
+    },
+    {
+      "profile": "snowflake-256",
+      "model": "snowflake-arctic-embed2:568m",
+      "status": "unavailable"
+    },
+    {
+      "profile": "qwen3-4b",
+      "model": "qwen3-embedding:4b",
+      "status": "unavailable"
+    },
+    {
+      "profile": "embeddinggemma",
+      "model": "embeddinggemma:latest",
+      "status": "unavailable"
+    }
+  ],
+  "recommendation": {
+    "decision": "hold",
+    "reason": "small non-held-out screening; compare additional models and full corpus before changing default"
+  }
+}

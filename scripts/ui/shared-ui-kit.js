@@ -146,7 +146,7 @@ function uiStatusDot(status) {
 function uiStatusBadge(status, label) {
   return h('span', {
     style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px',
-      color: uiStatusColor(status), whiteSpace: 'nowrap' },
+      color: UI.text, minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' },
   }, uiStatusDot(status), label)
 }
 function uiEmpty(text) {
@@ -198,7 +198,7 @@ function uiPageHeader({ title, subtitle, actions, meta }) {
         overflowWrap: 'anywhere' } }, title),
       subtitle ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '13px', lineHeight: 1.5,
         overflowWrap: 'anywhere' } }, subtitle) : null,
-      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px' } }, meta) : null),
+      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, meta) : null),
     actions ? h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, actions) : null)
 }
 
@@ -211,11 +211,11 @@ function uiMetrics(items) {
       style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
         background: UI.surface, minWidth: 0 },
     },
-      h('div', { style: { color: UI.text2, fontSize: '12px' } }, item.label),
+      h('div', { style: { color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, item.label),
       h('div', { style: { color: item.tone ? uiStatusColor(item.tone) : UI.text, fontSize: '26px', lineHeight: 1.2,
         fontWeight: 650, marginTop: '6px', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } },
         item.value ?? '—'),
-      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px' } }, item.hint) : null)))
+      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px', overflowWrap: 'anywhere' } }, item.hint) : null)))
 }
 
 function uiSegmented({ label, value, options, onChange, disabled }) {

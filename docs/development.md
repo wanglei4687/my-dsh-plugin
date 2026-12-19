@@ -116,13 +116,14 @@ node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs
 
 Run the applicable source suite first for each implementation package. At cross-plugin integration run both affected suites and `all`; use `ui` for shared client work and `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
 
-Run `DSH_EXPECTED_VERSION=0.3.0-rc.3 node "$verify" release` for the current release target. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
+Run `DSH_EXPECTED_VERSION=0.3.0-rc.4 node "$verify" release` for the current release target. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
 
 ```sh
 node scripts/release-matrix.mjs
 node dsh-memory/eval/eval-bilingual.mjs
-node --test dsh-memory/eval/compare-recall.test.mjs
+node --test dsh-memory/eval/compare-recall.test.mjs dsh-memory/eval/benchmark-profiles.test.mjs dsh-memory/eval/chinese-recall.test.mjs
 node dsh-memory/eval/compare-recall.mjs
+node dsh-memory/eval/chinese-recall.mjs
 node dsh-memory/eval/challenge-recall.mjs --sweep
 node dsh-memory/eval/fact-recall.mjs
 node --test experiments/e1/test/*.test.mjs

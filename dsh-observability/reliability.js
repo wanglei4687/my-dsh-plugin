@@ -1,22 +1,23 @@
 // Only fixed labels cross the worker boundary. Never persist diagnostic strings.
 const groups = {
-  argument_invalid: ['INVALID_ARGS','INVALID_TOOL_ARGUMENTS','INVALID_REQUEST','SEARCH_INVALID_PATTERN','PATCH_SYNTAX'],
+  argument_invalid: ['INVALID_ARGS','INVALID_TOOL_ARGUMENTS','INVALID_REQUEST','SEARCH_INVALID_PATTERN','PATCH_SYNTAX','INSPECT_INVALID_INPUT'],
   path_missing: ['FS_NOT_FOUND','ENOENT'],
-  anchor_mismatch: ['FS_PATCH_MISMATCH','FS_STALE_VERSION'],
+  anchor_mismatch: ['FS_PATCH_MISMATCH','FS_STALE_VERSION','FS_EDIT_NOT_FOUND','FS_AMBIGUOUS_EDIT'],
   policy_denied: ['FS_SANDBOX_DENIED','AUTO_REVIEW_DENIED','POLICY_DENIED'],
   cancelled: ['ABORTED','SEARCH_ABORTED','FS_ABORTED'],
   quota_exceeded: ['QUOTA','ACCOUNT_QUOTA','QUOTA_EXCEEDED'],
   engine_overloaded: ['ENGINE_OVERLOADED','engine_overloaded_error'],
   rate_limited: ['RATE_LIMIT','RATE_LIMITED'],
   stream_interrupted: ['STREAM_INTERRUPTED'],
-  network: ['TRANSPORT','NETWORK'], timeout: ['TIMEOUT'],
+  network: ['TRANSPORT','NETWORK'], timeout: ['TIMEOUT','INSPECT_TIMEOUT'],
   authentication: ['AUTHENTICATION','INVALID_CREDENTIAL'],
   server: ['SERVER','SERVER_ERROR'],
   context_limit: ['CONTEXT_WINDOW_EXCEEDED','CONTEXT_LENGTH_EXCEEDED'],
   compression_invalid: ['COMPRESSION_INVALID'],
   compression_no_gain: ['COMPRESSION_NO_GAIN'],
-  provider_unregistered: ['PROVIDER_UNREGISTERED'],
-  tool_failure: ['TOOL_ACTIVATION_FAILED','SEARCH_FAILED','FS_IO_ERROR'],
+  provider_unregistered: ['INSPECT_PROVIDER_NOT_FOUND'],
+  tool_failure: ['TOOL_ACTIVATION_FAILED','SEARCH_FAILED','FS_IO_ERROR','TOOL_CONTEXT_UNAVAILABLE',
+    'INSPECT_METHOD_NOT_FOUND','INSPECT_TARGET_NOT_FOUND','INSPECT_INVALID_OUTPUT','INSPECT_CLIENT_UNAVAILABLE','INSPECT_FAILED'],
   unknown: ['UNKNOWN']
 }
 const codes = new Map(Object.entries(groups).flatMap(([reason,list])=>list.map(code=>[code,reason])))
@@ -25,6 +26,21 @@ export function safeCode(code) {
 }
 export function reasonOf(failure) {
   return codes.get(failure?.code) ?? (failure?.httpStatus === 429 ? 'rate_limited' : 'unknown')
+}
+
+// Join two observations of the same call without preferring the later writer.
+// Repeated evidence stays idempotent, a generic or missing code never replaces
+// a recognized one, and two different recognized codes remain unknown.
+export function mergeFailure(current, incoming) {
+  if (!incoming) return current
+  if (!current) return incoming
+  if (current.conflict || incoming.conflict) return { code: 'other', conflict: true }
+  const known = value => reasonOf(value) !== 'unknown'
+  const a = { ...current, code: safeCode(current.code) }
+  const b = { ...incoming, code: safeCode(incoming.code) }
+  if (a.code === b.code) return known(a) ? a : known(b) ? b : a
+  if (known(a) && known(b)) return { code: 'other', conflict: true }
+  return known(a) ? a : known(b) ? b : a
 }
 
 // The caller selects one profile and canonical session versions. Sequence IDs

@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const requested = process.argv.slice(2)
 const definitions = [
-  { id: 'memory', source: 'dsh-memory', policy: 'test-memory-policy.mjs', dependency: 'sqlite-vec' },
+  { id: 'memory', source: 'dsh-memory', policy: 'test-memory-policy.mjs', dependency: 'sqlite-vec', required: ['embedding-profiles.js','migrate-embeddings.mjs'] },
   { id: 'context', source: 'dsh-context', required: ['status.js','planner.js'],
     siblingTest: '^Observability accepts a real v2 envelope in an active trace$' },
   { id: 'airtable', source: 'dsh-airtable', rootTest: true, required: ['icon.svg'] },

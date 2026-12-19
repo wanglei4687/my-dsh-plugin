@@ -30,11 +30,13 @@ export function executionSettings(raw = {}) {
 
 function counters() {
   return { failureWarnings:0, matchedSuccesses:0, calls:0, completed:0, tools:0, retries:0, tokens:0, input:0, output:0, cacheRead:0, cacheWrite:0,
-    legacyCalls:0, missingUsage:0, unpriced:0, costs:{}, decisions:0, recommended:0, dispatches:0, messages:0 }
+    legacyCalls:0, missingUsage:0, unpriced:0, costs:{}, decisions:0, recommended:0, dispatches:0, messages:0,
+    decisionCostDuplicates:0, decisionCostAmbiguous:0, decisionCostUnknown:0 }
 }
 function assess(row, limits, config) {
   const signals = []
-  const usd = (row.costs['USD provider'] ?? 0) + (row.costs['USD estimate'] ?? 0)
+  let usd = 0
+  for (const [key,value] of Object.entries(row.costs)) if (key.startsWith('USD ')) usd += value
   for (const [key,value] of Object.entries({ maxTokens:row.tokens, maxModelCalls:row.calls,
     maxToolCalls:row.tools, maxDurationMinutes:row.durationMs/60000, maxCostUsd:usd,
     maxConcurrentAgents:row.activeChildren })) {
@@ -43,13 +45,56 @@ function assess(row, limits, config) {
     if (ratio >= config.budget.warningRatio) signals.push({ key, level:ratio >= 1 ? 'limit' :
       ratio >= config.budget.criticalRatio ? 'critical' : 'warning' })
   }
-  if (limits.maxCostUsd && (row.unpriced || Object.keys(row.costs).some(k => !k.startsWith('USD '))))
+  if (limits.maxCostUsd && (row.unpriced || row.decisionCostUnknown || row.decisionCostAmbiguous ||
+      Object.keys(row.costs).some(k => !k.startsWith('USD '))))
     signals.push({ key:'costCoverage', level:'partial' })
   if (row.context >= config.context.warningTokens)
     signals.push({ key:'context', level:row.context >= config.context.handoffTokens ? 'handoff' : 'warning' })
   if (row.failureWarnings) signals.push({key:'failureLoop',level:'inspect'})
   if (row.repeat >= 3) signals.push({ key:'repeatedCall', level:'inspect' })
   row.signals = signals
+}
+
+// The capture writer accepts only this bounded, explicitly denominated routing
+// receipt. A missing decisionCost contributes no recognized charge: cost may be
+// unavailable as well as unused, so absence is neither a known zero nor a
+// counted invalid receipt. Cost coverage signals check present evidence only.
+const decisionCostAmount = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1e6
+const decisionCostIdentity = value => typeof value === 'string' && value.length > 0 && value.length <= 180 &&
+  /^[\w.@:+-]+$/.test(value)
+function readDecisionCost(d) {
+  if (!Object.hasOwn(d,'decisionCost')) return null
+  const identity = decisionCostIdentity(d.decisionEvent) ? d.decisionEvent : null
+  const c = d.decisionCost
+  if (d.tool === 'select_subagent_model' && identity && c && typeof c === 'object' && !Array.isArray(c) &&
+      decisionCostAmount(c.amount) && c.currency === 'USD' && c.source === 'routing-decision')
+    return { identity, amount:c.amount, known:true }
+  return { identity, known:false }
+}
+// Resolve across the retained workflow projection. The event identity is the
+// only dedup key; amount, recommendation, model and timestamp are not identity.
+function resolveDecisionCosts(entries) {
+  const groups = new Map()
+  for (const entry of entries) {
+    if (!entry.known) entry.agent.decisionCostUnknown++
+    if (!entry.identity) continue
+    const group = groups.get(entry.identity)
+    if (group) group.push(entry)
+    else groups.set(entry.identity, [entry])
+  }
+  for (const group of groups.values()) {
+    const known = group.filter(entry => entry.known)
+    if (!known.length) continue
+    const agents = new Set(known.map(entry => entry.agent))
+    const amount = known[0].amount
+    if (known.length !== group.length || agents.size !== 1 || known.some(entry => entry.amount !== amount)) {
+      for (const entry of known) entry.agent.decisionCostAmbiguous++
+      continue
+    }
+    const agent = known[0].agent
+    agent.costs['USD routing-decision'] = (agent.costs['USD routing-decision'] ?? 0) + amount
+    agent.decisionCostDuplicates += known.length - 1
+  }
 }
 
 export function workflowReport(db, profile, sid, canonical, run, config, now = Date.now()) {
@@ -59,7 +104,7 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
     AND s.version=(SELECT MAX(n.version) FROM sessions n WHERE n.profile=s.profile AND n.sid=s.sid)
     ORDER BY s.sid=? DESC,s.last_ms DESC LIMIT 66`).all(profile,sid,sid,sid)
   if (members[0]?.sid !== sid) return null
-  const agents = [], total = counters(), intervals = []
+  const agents = [], total = counters(), intervals = [], decisionEntries = []
   let truncated = members.length > 65, remaining = 20000, first = Infinity, last = 0
   const spans = db.prepare(`SELECT s.version,s.turn,s.kind,s.data,s.writer,s.first_ms,s.last_ms FROM spans s
     WHERE s.profile=? AND s.sid=? AND s.kind IN ('turn','model','tool','retry') AND ${canonical}
@@ -104,6 +149,8 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
         if (d.tool === 'select_subagent_model') { a.decisions++; if (d.recommendation) a.recommended++ }
         if (d.tool === 'subagent') a.dispatches++
         if (d.tool === 'send_message') a.messages++
+        const decision = readDecisionCost(d)
+        if (decision) decisionEntries.push({ ...decision, agent:a })
       }
       if (row.kind !== 'model') continue
       a.calls++
@@ -123,7 +170,6 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
       if (d.cost) {
         const key = d.cost.currency+' '+d.cost.source
         a.costs[key] = (a.costs[key] ?? 0) + d.cost.amount
-        total.costs[key] = (total.costs[key] ?? 0) + d.cost.amount
       } else a.unpriced++
     }
     const activeTurn = row => row && latestTurn && a.status === 'open' &&
@@ -138,9 +184,12 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
     const end = a.status === 'open' ? now : member.last_ms
     last = Math.max(last,end)
     a.durationMs = Math.max(0,end-member.first_ms)
-    for (const key of Object.keys(total)) if (key !== 'costs') total[key] += a[key]
-    assess(a,config.agent,config)
     agents.push(a)
+  }
+  resolveDecisionCosts(decisionEntries)
+  for (const a of agents) {
+    for (const key of Object.keys(total)) if (key !== 'costs') total[key] += a[key]
+    for (const [key,value] of Object.entries(a.costs)) total.costs[key] = (total.costs[key] ?? 0) + value
   }
   total.durationMs = Math.max(0,last-first)
   total.activeChildren = agents.slice(1).filter(a => a.status === 'open').length
@@ -150,6 +199,7 @@ export function workflowReport(db, profile, sid, canonical, run, config, now = D
     active += delta
     total.peakChildren = Math.max(total.peakChildren,active)
   }
+  for (const a of agents) assess(a,config.agent,config)
   assess(total,config.workflow,config)
   return { agents,total,truncated,asOf:now,through:Math.max(...members.map(m => m.last_ms)) }
 }

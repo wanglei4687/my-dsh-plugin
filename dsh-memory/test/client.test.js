@@ -361,7 +361,7 @@ test('user data (content, tags, ids/sources) is marked translate=no', () => {
   assert.match(CLIENT_SOURCE, /record\.sourceMessageId \?\? '—', \{ mono: true, noTranslate: true \}/)
   // list row preview (title) and the trailing record id are also user data.
   assert.match(CLIENT_SOURCE, /h\('span', \{ translate: 'no' \}, uiPreview\(record\.content, 120\)\)/)
-  assert.match(CLIENT_SOURCE, /whiteSpace: 'nowrap' \}, translate: 'no' \}, '#' \+ record\.id\)/)
+  assert.match(CLIENT_SOURCE, /overflowWrap: 'anywhere' \}, translate: 'no' \}, '#' \+ record\.id\)/)
 })
 
 test('expired filter excludes manually archived records even after their expiry',()=>{
@@ -444,4 +444,28 @@ test('owner detail fetched outside sample cannot survive refresh, late response 
   await new Promise(resolve=>setImmediate(resolve))
   assert.doesNotMatch(JSON.stringify(render()),/protected detail|preview/)
   assert.ok(JSON.stringify(render()).includes(labels.en.owner_required))
+})
+
+test('inventory exposes policy permissions before filters and clears them on denial', async () => {
+  const ok = value => ({ ok: true, json: async () => value })
+  const page = { sampledAt: new Date().toISOString(), memories: [], controls: { enabled: true, autoSave: false, autoRecall: true } }
+  const client = loadClient(async () => ok(page))
+  const slots = [], labels = {}
+  client.mod.apply(makeCtx(labels, slots))
+  const render = () => client.render(slots.find(s => s.name === 'main').entry.component)
+  const refresh = () => render().children[0].props.actions.children.at(-1).props.onClick()
+  const summary = () => render().children[1]?.children?.[0]
+  await refresh()
+  assert.equal(summary().type, 'summary')
+  assert.match(summary().children.at(-1), /Memory on · Automatic writes off · Automatic recall allowed/)
+  client.setFetch(async () => ok({ ...page, controls: { enabled: false, autoRecall: false } }))
+  await refresh()
+  assert.match(summary().children.at(-1), /Memory off · Automatic writes — · Automatic recall not allowed/)
+  client.setFetch(async () => ({ ok: false, status: 503 }))
+  await refresh()
+  assert.ok(summary().children.at(-1).includes(labels.en.stale))
+  client.setFetch(async () => ({ ok: false, status: 403 }))
+  await refresh()
+  assert.equal(render().children[1].props.role, 'alert')
+  assert.doesNotMatch(JSON.stringify(render()), /Automatic recall not allowed|Memory controls/)
 })

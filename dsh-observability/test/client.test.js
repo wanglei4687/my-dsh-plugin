@@ -729,6 +729,54 @@ test('trace page denial discards selection and late costs until an explicit fres
   api.unmount()
 })
 
+test('trace list keeps similar model identifiers distinguishable and unreviewed text readable', async () => {
+  const models = ['provider/shared-prefix-for-both-models-alpha','provider/shared-prefix-for-both-models-beta']
+  const client = loadBehavioralClient(async url => okJson(url.includes('/traces?')
+    ? {traces:[{traceId:'t',status:'completed',models}],more:false} : {}))
+  const en = JSON.parse(readFileSync(join(here,'..','locale','en.json'),'utf8')).ui
+  const api = client.rt.render(client.TracesView,{t:k=>en[k] ?? k,revision:0})
+  await flush()
+  api.render()
+  const metric = findHost(api.tree,n=>typeof n.props.title==='string' && n.props.title.includes('loaded runs match'))
+  assert.equal(metric.props.title,'1 loaded runs match the current filters')
+  const list = componentIn(api.tree,'TraceList')
+  const tree = list.type(list.props)
+  const row = componentIn(tree,'uiListRow')
+  for (const model of models) {
+    const chip = findHost(row.props.meta,n=>n.props.title===model)
+    assert.equal(chip.props.style.overflowWrap,'anywhere')
+    assert.equal(chip.props.style.whiteSpace,'normal')
+    assert.equal(textOf(chip).join(''),model)
+  }
+  const verdict = findHost(row.props.title,n=>n.props.title===en.trace_verdict_unknown_title)
+  assert.match(verdict.props.style.color,/dsw-alias-label-primary/)
+  api.unmount()
+})
+
+test('workflow traces expose one clearly scoped cost refresh without duplicating the dashboard refresh', async () => {
+  const calls = []
+  const client = loadBehavioralClient(async url => {
+    calls.push(url)
+    return okJson(url.includes('/traces?') ? {traces:[],more:false} : {})
+  })
+  const props = {t:k=>k,revision:0}
+  const api = client.rt.render(client.TracesView,props)
+  await flush()
+  api.render()
+  assert.equal(calls.length,2)
+  assert.equal(findHost(api.tree,n=>n.type==='button' && textOf(n).join('')==='refresh'),null)
+  clickLabel(api,'obs_refresh_cost')
+  api.render()
+  assert.equal(calls.length,3)
+  assert.ok(calls[2].includes('/overview?'))
+  await flush()
+  api.render({...props,revision:1})
+  assert.equal(calls.length,5)
+  assert.ok(calls.slice(3).some(url=>url.includes('/traces?')))
+  assert.ok(calls.slice(3).some(url=>url.includes('/overview?')))
+  api.unmount()
+})
+
 test('cost refresh keeps authorized rows on 503 but rejects concurrent list success on 403', async () => {
   const requests = []
   const client = loadBehavioralClient(url => {
@@ -803,5 +851,25 @@ test('overview separates aborted and unsettled attempts and preserves unknown co
       assert.equal(metric(tree,labels[key]),value)
       assert.equal(metric(render({}),labels[key]),'—')
     }
+  }
+})
+
+test('Overview leads with separated costs and field-specific token coverage without inventing values',()=>{
+  for(const lang of ['en','zh']){
+    const labels=extractInlineDict(clientSource,lang)
+    const data={attempts:5,costKnown:3,costs:{'USD provider':0,'EUR estimate':0.125},
+      inputKnown:3,outputKnown:2,totalKnown:1,tokens:{input:18,output:5,total:10},
+      decisionCost:{'USD estimate':0.3},decisionCostSamples:2,
+      reliability:{modelReasons:{timeout:5,other:1}},toolsIncluded:false}
+    const tree=cx.overview(data,k=>labels[k])
+    const html=JSON.stringify(tree)
+    assert.ok(html.indexOf(labels.obs_metric_cost)<html.indexOf(labels.overview_token_usage))
+    assert.ok(html.indexOf(labels.overview_token_usage)<html.indexOf(labels.card_turns))
+    for(const value of ['0 USD','0.125 EUR','3 / 5','2 / 5','1 / 5',labels.overview_decision_cost,labels.overview_usage_coverage])
+      assert.ok(html.includes(value),value)
+    assert.ok(html.indexOf('timeout')<html.indexOf('other'))
+    const empty=JSON.stringify(cx.overview({},k=>labels[k]))
+    assert.match(empty,/— \/ —/)
+    assert.doesNotMatch(empty,/undefined \/ undefined/)
   }
 })

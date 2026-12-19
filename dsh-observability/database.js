@@ -1,4 +1,4 @@
-import { reliability, toolTrend } from './reliability.js'
+import { reliability, toolTrend, mergeFailure } from './reliability.js'
 import { workflowReport, executionSettings } from './execution.js'
 import { DatabaseSync } from 'node:sqlite'
 import { closeSync, mkdirSync, openSync, statSync } from 'node:fs'
@@ -606,6 +606,20 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(profile,sid,version,kind,id) DO UPDATE SET
       first_ms=min(first_ms,excluded.first_ms),last_ms=max(last_ms,excluded.last_ms),
       writer=excluded.writer,data=json_patch(data,excluded.data) RETURNING pk`)
+    const previous = db.prepare('SELECT data FROM spans WHERE profile=? AND sid=? AND version=? AND kind=? AND id=?')
+    function mergePatch(key, kind, id, patch) {
+      if (kind !== 'tool' || !patch || patch.failure == null) return patch
+      const row = previous.get(...key, kind, id)
+      let failure
+      if (row) {
+        try { failure = JSON.parse(row.data)?.failure } catch { failure = undefined }
+      }
+      const merged = mergeFailure(failure, patch.failure)
+      // json_patch removes null members, so an earlier status cannot survive
+      // when the merged evidence replaces it.
+      return { ...patch, failure: { code: merged.code, httpStatus: merged.httpStatus ?? null,
+        conflict: merged.conflict === true ? true : null } }
+    }
     const link = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?)')
     function write(rows) {
       let unknown = 0, duplicate = 0
@@ -618,7 +632,8 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
           if (seen.get(...key, source, seq)) { duplicate++; continue }
           if (kind === 'model') estimate(patch, time, pricing)
           session.run(...key, time, time, row.parent ?? null, Number(row.child), row.depth ?? null)
-          const {pk} = span.get(...key, kind, id, row.turn ?? null, row.step ?? null, time, time, run, JSON.stringify(patch))
+          const mergedPatch = mergePatch(key, kind, id, patch)
+          const {pk} = span.get(...key, kind, id, row.turn ?? null, row.step ?? null, time, time, run, JSON.stringify(mergedPatch))
           mark.run(...key, source, seq, pk)
           if (patch.recommendation) link.run(pk, kind === 'delegation' ? 'child' : 'recommendation', patch.recommendation)
         }

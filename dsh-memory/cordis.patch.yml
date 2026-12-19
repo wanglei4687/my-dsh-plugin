@@ -12,3 +12,26 @@
           baseUrl: http://127.0.0.1:11434/v1
           model: qwen3-embedding:0.6b
           dimensions: 1024
+          # Keep the legacy configuration active unless explicitly selected.
+          # Model or document-vector changes require a separate or rebuilt database.
+          # activeProfile: qwen3
+          profiles:
+            qwen3-legacy:
+              provider: ollama
+              baseUrl: http://127.0.0.1:11434/v1
+              model: qwen3-embedding:0.6b
+              dimensions: 1024
+            qwen3:
+              provider: ollama
+              baseUrl: http://127.0.0.1:11434/v1
+              model: qwen3-embedding:0.6b
+              dimensions: 1024
+              queryPrefix: "Instruct: Retrieve relevant project memories and engineering decisions\nQuery: "
+            qwen3-256:
+              provider: ollama
+              baseUrl: http://127.0.0.1:11434/v1
+              model: qwen3-embedding:0.6b
+              dimensions: 1024
+              outputDimensions: 256
+              normalize: true
+              queryPrefix: "Instruct: Retrieve relevant project memories and engineering decisions\nQuery: "

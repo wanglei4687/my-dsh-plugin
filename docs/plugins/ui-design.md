@@ -10,6 +10,51 @@ Use this guide to decide what belongs on each screen, what the owner can do ther
 | Change Context request or response handling | [Owner read contract](#owner-read-contract), [input composition](#input-composition) and [interaction acceptance](#acceptance-plan) |
 | Verify a UI change | Relevant [acceptance rows](#acceptance-record) and the [Desktop procedure](../development.md#desktop-and-ui-acceptance); the [15 December delivery](#supported-ui-delivery--15-december-2026) is historical, not a pass |
 
+## Prototype adoption and capability status
+
+The two local synthetic references in `ui-review/` (core plugins and Observability, 14 December design, 15 December review) inform reading order, needs-attention summaries, accessible list/detail interactions and token allocation. They are not shipped interfaces or data contracts. Keep the native Desktop slots, theme and locale; do not add a second application shell or duplicate dashboards. This register is the canonical adoption map; [the roadmap](../roadmap.md) alone schedules work.
+
+| Status | Meaning |
+| --- | --- |
+| Implemented | Present in checkout; source verification is distinct from manual Desktop acceptance. |
+| Backend Ready | An existing supported owner-read contract provides sufficient fields; UI work or conformance fixes remain. |
+| Backend Pending | Required evidence, projection, identity, or quality evaluation is incomplete; show only supported subsets. |
+| Blocked | A missing safety/authorization or host capability gate prevents implementation of the proposed action. |
+
+| Area / capability | Status | Contract, boundary and next step |
+| --- | --- | --- |
+| Shared · native panel layout, theme, bilingual labels, responsive drawer | Implemented | [Shared layout](#shared-layout-and-interaction); live responsive/IME checks pending. |
+| Shared · consistent refresh, stale, denial and scope behavior across all views | Backend Ready | Align legacy Observability Overview, Sessions and Capture Status with Traces behavior; never retain denied data or poll after denial. |
+| Memory · inventory, filtering, record and conflict inspection | Implemented | [Memory](#memory); loaded samples are not global counts. |
+| Memory · session recall and activity, read-only policy/health | Implemented | Keep recalled, owner-confirmed use and actual model utilization separate. |
+| Memory · Needs attention for supported conflict and expiry evidence | Backend Ready | Use loaded conflict and expiry evidence; link to current record, never infer stale source or promote a candidate. |
+| Memory · project Continuity list and detail | Backend Ready | [Checkpoint owner read contract](operations.md#read-project-continuity-in-desktop); read-only, on demand, revalidate before resuming. |
+| Memory · worktree/source freshness, diversified recall and candidate exclusions | Backend Pending | Project identity may span worktrees; [Memory recall proposal](memory-recall-development-plan.md) is not delivery evidence. |
+| Memory · UI edit/delete/promotion/resume writes | Blocked | No authorized UI transaction contract for these prototype actions; existing owner confirmation of reported use remains separate. |
+| Context · budget meter, textual composition, current preview/recovery and bounded history | Implemented | [Context conversation tab](#context-conversation-tab); one owner read and no implicit recovery. |
+| Context · input composition allocation bar | Implemented | Budget details use seven validated priced buckets and a labeled allocation bar; budget, output reserve and headroom remain separate. No extra read. |
+| Context · separate Memory/source attribution and cumulative task budget | Backend Pending | Whole-message estimates are not independent Memory/source estimates or billing. |
+| Context · recovery catalog/operation history beyond current aggregates | Backend Pending | Existing search/read tools are not a browser catalog or transaction projection. |
+| Context · active compression, expansion, retry of uncertain mutation | Blocked | [Native release and evidence](native-compression-engine.md#release-and-evidence); supported guard/approval and reconciliation must precede any action. |
+| Routing · decision evidence, search, outcome and read-only policy | Implemented | [Model Routing](#model-routing); recommendation, dispatch, response and verdict remain distinct. |
+| Routing · model registry with aliases and configured capabilities | Implemented | Expand the read-only configured model disclosure within Current policy; exact model IDs, capability flags, context window and declared aliases use the existing owner response. Task eligibility is not inferred. |
+| Routing · feedback coverage and ranking evidence | Implemented | Read-only existing feedback coverage; no implicit policy promotion or new benchmark. |
+| Routing · prospective quality and task-specific live eligibility preview | Backend Pending | Requires representative matched evaluation or supported read contract; never trigger selection or inference by viewing a registry. |
+| Routing · settings mutation or authorization bypass | Blocked | Preserve strict selection and locality; no UI override or silent fallback. |
+| Observability · Overview costs, usage coverage, reliability and latency | Implemented | [Observability](#observability); separate currencies, source and coverage. |
+| Observability · actionable Needs attention from existing scoped counts | Backend Ready | Use existing captured reasons, unknowns and repeat evidence; links/filter actions must preserve scope. |
+| Observability · Sessions and workflow/Trace tree | Implemented | Session/turn/span evidence and loaded task grouping; not a universal logical task ledger. |
+| Observability · full logical Tasks, request explorer and cross-plugin deep links | Backend Pending | Need stable task/attempt identities and bounded query contracts beyond existing session/run views. |
+| Observability · tool failure/recovery trend | Implemented | Existing matched tool evidence and coverage; do not invent model Episode links. |
+| Observability · unified Errors Episode (including model failures) | Backend Pending | Requires [attempt reconciliation and model failure work](../roadmap.md#next-development-batch); do not correlate by mere time proximity. |
+| Observability · task economics, exact ledger, reuse savings and efficiency signals | Backend Pending | [Cost governance](ai-cost-governance-development-plan.md) and [Artifact reuse](artifact-reuse-engine.md) conditional gates; no synthetic savings as observations. |
+| Observability · Capture Status and read-only runtime health | Implemented | Show only supported, owner-scoped fields; missing capture is not healthy. |
+| Observability · settings changes, automatic enforcement, Artifact management/purge | Blocked | Separate owner admission, lifecycle, evidence and confirmation contracts required. |
+
+### Adoption priorities and reading order
+
+Use a compact needs-attention area only when actual actionable evidence exists. Keep primary measurements and known/unknown denominators visible; put secondary provenance and settings in disclosures. Retain manual cross-plugin navigation rather than inventing links. The 19 December bounded UI slice implements the Context allocation bar and Routing model registry using their existing responses; other ready items remain design targets until admitted. See the [delivery record](implementation.md#prototype-adoption-and-read-only-ui-delivery--19-december-2026). Context retains its conversation tab, Routing retains decisions with a compact registry disclosure, and Memory and Observability keep their native navigation.
+
 ## Navigation and ownership
 
 | Owner question | Start here | Open next | Scope to keep visible |
@@ -34,7 +79,7 @@ Use the [shared UI kit](../../scripts/ui/shared-ui-kit.js) for all four clients.
 | 3. Evidence | Filters above rows, selected row marked in text | Wrap filters. Keep active choices and reset visible even with zero matches. |
 | 4. Detail | Drawer or adjacent inspector with a named close button | Use a single detail view with Back or Close. Restore selection and scroll on return. |
 
-Use theme text and surface colors for content, accent for selection, warning for partial or stale evidence, failure for denied or failed operations and success for confirmed outcomes. Pair every tone with text. Section headings and evidence rows wrap within the host panel. Metrics render every supplied item (including Memory expiry); the shared kit does not silently truncate after three cards. Use monospace for IDs, allow long values to wrap and keep user content verbatim. Translate interface labels in English and Chinese together, with the same keys in both dictionaries. At 200% zoom keep the unit and denominator visible and avoid horizontal page scrolling.
+Use theme text and surface colors for content, accent for selection, warning for partial or stale evidence, failure for denied or failed operations and success for confirmed outcomes. Pair every tone with text. State labels use theme foreground text with a colored dot, rather than using the state fill color for small text. Section headings and evidence rows wrap within the host panel. Metrics render every supplied item (including Memory expiry); the shared kit does not silently truncate after three cards. Use monospace for IDs, allow long values to wrap and keep user content verbatim. Translate interface labels in English and Chinese together, with the same keys in both dictionaries. At 200% zoom keep the unit and denominator visible and avoid horizontal page scrolling.
 
 ### State transitions
 
@@ -56,7 +101,7 @@ Memory status, Routing decisions, Context and Observability Traces pass their ac
 
 **Current · P2-1 and P2-2.** The owner can compare paged conflict previews, inspect search counts and confirm use of the latest retrieval once. [Review retention](operations.md#review-usage-and-retention) shows advisory expiry and age hints. Keep retrieval and confirmed use distinct.
 
-**Layout.** Lead with the effective save and recall settings, storage health and sample coverage. Make the record list the main workspace. Keep process-local activity separate from persistent inventory.
+**Layout.** Lead with the effective save and recall settings, storage health and sample coverage. Make the record list the main workspace. Keep process-local activity separate from persistent inventory. In the conversation, show saved count, tool calls and last activity before the separate recall and activity sections. Missing recall counts remain unknown rather than zero. Above the inventory filters, show a compact read-only Memory controls disclosure with the enabled, automatic-write and automatic-recall permissions visible while collapsed. Expand for the remaining policy details and interpretation. Use a dash for unknown permissions, mark stale evidence, and clear the disclosure on owner denial.
 
 | Area | Information and interaction |
 | --- | --- |
@@ -67,7 +112,7 @@ Memory status, Routing decisions, Context and Observability Traces pass their ac
 
 **Acceptance.** Given a global `build.tool = npm` and a project override `build.tool = pnpm`, the two scopes do not create a conflict. For two active lineages sharing the key in one project, compare both without writing. Use [authorized tools](operations.md#review-expiry-and-conflicts) for changes and refresh afterward. A reused fact is insufficient evidence that a directive was pinned.
 
-**Continuity backend available.** The Memory frontend can list recent project checkpoints from the current lead session and fetch one workflow’s labels when a detail opens. Render counts, revision, update time and a revalidation notice. Keep empty, unavailable and denied states distinct, and clear old details on session or version changes. Project checkpoints can be shared across worktrees. Display them as historical progress until current source evidence is verified. See the [Desktop HTTP contract](operations.md#read-project-continuity-in-desktop) and the delivered [agent-side listing contract](operations.md#resume-a-task).
+**Backend Ready · Continuity.** The existing owner endpoint permits a future Memory frontend to list recent project checkpoints from the current lead session and fetch one workflow’s labels when a detail opens. Render counts, revision, update time and a revalidation notice. Keep empty, unavailable and denied states distinct, and clear old details on session or version changes. Project checkpoints can be shared across worktrees. Display them as historical progress until current source evidence is verified. See the [Desktop HTTP contract](operations.md#read-project-continuity-in-desktop) and the delivered [agent-side listing contract](operations.md#resume-a-task).
 
 ## Context
 
@@ -111,7 +156,7 @@ This example shows a synthetic conversation in preview mode. Each row below repr
 
 Emphasize **1,800 tokens left**. Keep 8,200 as the measured input even when the preview predicts a reduction. A refresh reads the latest snapshot. It cannot trigger a new step, force a model lookup or improve the measurement time. The caveat that estimates reflect the last measured step lives in **Budget details**. The **Budget details** button is hidden while the summary is stale.
 
-In Observe mode, at any pressure, replace the Preview row with one line, “Observation only. No preview requested.” When recovery is disabled, show one muted line, “Reader disabled.” Never put the budget, the mode or the Read-only chip behind a disclosure. Omit the Memory row when its optional counts are unavailable.
+Give remaining headroom an explicit token unit. Place the current preview, recovery and Memory evidence before the bounded historical measurements. In Observe mode, at any pressure, replace the Preview row with one line, “Observation only. No preview requested.” When recovery is disabled, show one muted line, “Reader disabled.” Never put the budget, the mode or the Read-only chip behind a disclosure. Omit the Memory row when its optional counts are unavailable.
 
 ### Shared visual language
 
@@ -126,7 +171,7 @@ Use the [canonical kit](../../scripts/ui/shared-ui-kit.js) and the [Memory conve
 | `uiListRow`, `uiDetailDrawer` | One selectable row per detail. The drawer reads the displayed snapshot and makes no further requests. |
 | `uiAsyncState`, `uiLoading`, `uiEmpty`, `uiErrorBox` | Loading, empty, stale, denied and retry states following the [shared rules](#state-transitions). |
 
-The only new visual is a slim input meter inside the budget card. Use a native meter with a localized accessible name and value text. Use theme surface and accent colors. The fill may take the warning or failure tone, but the adjacent text always states the condition. Fill against the input budget only. The reserve sits outside that denominator. Do not stack predicted savings or recovery reads onto this meter. No animation, gradient, donut or extra palette.
+The budget card uses a slim input meter; Budget details additionally show a theme-derived allocation bar for valid nonzero measured input. Use a native meter with a localized accessible name and value text. Use theme surface and accent colors. The fill may take the warning or failure tone, but the adjacent text always states the condition. Fill against the input budget only. The reserve sits outside that denominator. Do not stack predicted savings or recovery reads onto this meter. No animation, gradient, donut or extra palette. The allocation bar partitions only the validated measured input (not the window) and its adjacent legend states exact localized token counts, including zero; do not render the bar for zero input or inconsistent composition. Hide stale or denied composition details.
 
 The [client](../../dsh-context/client.js) embeds the kit verbatim, and the [interaction tests](../../scripts/ui/shared-ui-kit.test.js) assert that this copy contains the canonical kit. Keep the meter local to this client unless another client adopts it. A shared change must reach all four embedded copies. The shared-kit parity regression now checks all four clients.
 
@@ -201,7 +246,7 @@ Budget details can display an optional `composition` object from the same owner-
 | `pending` | Estimated messages waiting to enter the measured step. |
 | `unattributed` | Host pressure total minus priced surface. It can include tool definitions, framing and differences from usage calibration. |
 
-The seven token fields sum to `tokens`. Output reserve and remaining headroom stay separate. If the meter lacks compatible node prices, the revision or visible references disagree, or the totals cannot reconcile, the server omits composition and retains the headline estimate. Neither message bodies, event IDs nor the meter's raw usage object are sent. The UI shows a localized unavailable message for absent or invalid composition and hides the detail during stale or denied reads. History, per-task budgets and Memory-specific attribution are separate work.
+The seven token fields sum to `tokens`. Output reserve and remaining headroom stay separate. If the meter lacks compatible node prices, the revision or visible references disagree, or the totals cannot reconcile, the server omits composition and retains the headline estimate. Neither message bodies, event IDs nor the meter's raw usage object are sent. The UI shows a localized unavailable message for absent or invalid composition and hides the detail during stale or denied reads. Bounded read-only history is already implemented; trend visualization, per-task budgets and Memory-specific attribution are separate work.
 
 ### Interaction and accessibility
 
@@ -267,9 +312,9 @@ See the [implementation register](../evidence/core-delivery.md#context-conversat
 
 | View | Layout and drill-down |
 | --- | --- |
-| Overview | Start with range, model and capture health. Group attempts, latency, token coverage and cost. In Reliability, separate failed, aborted and unsettled model attempts, recovered steps, tool errors and missing ends. Clear the model filter to inspect tool repeats. |
+| Overview | Start with range and model. Lead with model-call costs separated by source and currency, then token totals with their independent field coverage denominators. Place turn outcomes and reliability next, followed by latency. Keep all-model routing decision charges in a separate disclosure; a model filter does not scope those charges. Expand failure reason counts on demand, in descending count order. With no report, leave the value unknown instead of deriving a cache ratio from incompatible fields. In Reliability, separate failed, aborted and unsettled model attempts, recovered steps, tool errors and missing ends. Clear the model filter to inspect tool repeats. |
 | Sessions | Select a lead. On the first page with model and version filters cleared, label workflow totals as retained history for the lead and direct children. Place live warnings near the affected work. Keep the live Context time separate. |
-| Traces | Show root turns, status and loaded count. Open a run to inspect its task tree, then a span for metadata. Below 672 px of detail width, switch between the tree and inspector with **Back to tree**. At or above 672 px, use a 300 px inspector alongside the tree. |
+| Traces | Show root turns, status and loaded count. Keep complete model identifiers readable and wrapping, and use the page Refresh for both traces and costs; label the independent cost action **Refresh costs**. Open a run to inspect its task tree, then a span for metadata. Below 672 px of detail width, switch between the tree and inspector with **Back to tree**. At or above 672 px, use a 300 px inspector alongside the tree. |
 
 **Acceptance.** Three ended errors with one known tool and cause in the same session version and turn yield two repeats. A matching later success can retire a live warning while the historical repeats remain. Preserve the ≥ marker on bounded counts. Keep tool arguments and their hashes out of diagnostics. Show unknown cost when coverage is missing. Keep currencies, estimated charges and routing decision costs separate.
 
@@ -277,7 +322,7 @@ See the [implementation register](../evidence/core-delivery.md#context-conversat
 
 ## Model Routing
 
-**Current.** The [Routing tab](../../dsh-model-routing/client.js) reads `/model-routing/state`. Keep the policy summary visible through incomplete configuration, no decisions and zero filter matches. Only the last case calls for **Clear filters**. Policy settings are read-only.
+**Current.** The [Routing tab](../../dsh-model-routing/client.js) reads `/model-routing/state`. Keep the policy summary visible through incomplete configuration, no decisions and zero filter matches. Only the last case calls for **Clear filters**. Policy settings are read-only. Expand **Configured models** in Current policy to inspect the owner response's route count, enabled count, full provider/model IDs, tier, tool/image/local flags, exact context windows and declared alias bindings. Missing values stay unknown; configured/enabled does not establish task eligibility. This disclosure does not make another request.
 
 **Current · 15 December UI follow-up.** Loaded decisions have a local AND-word search over task, summary, decision IDs, child ID and the four recorded model fields. Evidence filters separate matched model identity, endpoint mismatch, known failed execution and unconfirmed evidence. Clear filters remains visible at zero matches; changing either control closes detail and makes no HTTP request. Counts refer to loaded records only, and policy and event views remain independent.
 
@@ -285,7 +330,7 @@ Rows and details flag actual endpoint differences against recorded recommendatio
 
 **Current · P2-5.** The V2 ranking shows revision, sample size and age-weighted count. Show verified judgments over recommendations, decayed weight and raw Wilson intervals by task separately from all owner verdicts. Leave promotion decisions to [offline review](operations.md#review-readiness-by-task). Keep endpoint cooldown separate from revision-specific feedback.
 
-**Layout.** Put task, decision time and outcome on each row. In detail, show the evidence below before candidate scores. Keep requested, configured and effective locality distinct. Show ordered bindings, actual strategy, fallback and the first actionable rejection. Label shadow choices as hypothetical.
+**Layout.** Put task, decision time and outcome on each row. Show the requested, recommended, dispatched and reported-response identifiers directly in the row, including explicit unknowns and accessible labels. In detail, show the evidence below before candidate scores. Keep requested, configured and effective locality distinct. Show ordered bindings, actual strategy, fallback and the first actionable rejection. Label shadow choices as hypothetical.
 
 | Evidence in the decision | Display | Inference to avoid |
 | --- | --- | --- |
@@ -314,7 +359,7 @@ Use the [Desktop checks](../development.md#desktop-and-ui-acceptance) in a dispo
 | Trace span open during Chinese input, then two Escape presses after composition | Span closes first, run second. Focus returns to the triggering row. | [Observability client](../../dsh-observability/test/client.test.js) |
 | Routing with zero matches, then a completed recommendation | Reset restores rows. Double activation during a pending verdict sends one write. | [Conversation checks](../../scripts/ui/shared-ui-kit.test.js) |
 
-The linked tests cover parts of these scenarios. Keyboard, real IME, screen reader, zoom and live request behavior need host verification. The shared test `all four clients embed exactly the canonical responsive kit` in the [shared UI suite](../../scripts/ui/shared-ui-kit.test.js) asserts byte-level kit parity for Memory, Context, Model Routing and Observability. Real Desktop keyboard, IME, screen-reader, zoom and request-volume checks remain open. Track source fixes, remaining host checks and the five follow-ups in the review plan.
+The linked tests cover parts of these scenarios. Keyboard, real IME, screen reader, zoom and live request behavior need host verification. The shared test `all four clients embed exactly the canonical responsive kit` in the [shared UI suite](../../scripts/ui/shared-ui-kit.test.js) asserts byte-level kit parity for Memory, Context, Model Routing and Observability. Real Desktop keyboard, IME, screen-reader, zoom and request-volume checks remain open. Track source fixes in the [capability status table](#prototype-adoption-and-capability-status), execution in the roadmap and actual acceptance in the implementation register.
 
 
 ## Supported UI delivery · 15 December 2026
@@ -327,4 +372,4 @@ The linked tests cover parts of these scenarios. Keyboard, real IME, screen read
 | Fourth Memory metric silently disappeared | Shared metrics preserve all supplied cards | Four-card regression; no fabricated counters |
 | Long evidence rows could squeeze labels | Wrapping rows and section headings across all four embedded kits | Canonical-copy parity and wrapping assertions; real zoom/IME/screen-reader checks remain pending |
 
-This delivery adopts supported portions of the proposal. Project Continuity, active Compression/Recovery actions, task-level Analytics and settings editors remain feature-gated backend work; the standalone prototypes are still synthetic references. No unsupported screen, configuration write or provider request is introduced. See the [dated evidence](../evidence/core-delivery.md#supported-ui-review-and-delivery).
+This delivery adopts supported portions of the proposal. Project Continuity has a delivered read contract but remains a UI task. Active Compression/Recovery actions, task-level Analytics and settings editors remain feature-gated work; the standalone prototypes are still synthetic references. No unsupported screen, configuration write or provider request is introduced. See the [dated evidence](../evidence/core-delivery.md#supported-ui-review-and-delivery).

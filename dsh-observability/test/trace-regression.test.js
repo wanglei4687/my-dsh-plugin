@@ -202,10 +202,11 @@ test('O3 list returns metadata without details and detail omits raw bodies', asy
   assert.ok(item.startedMs != null)
   assert.ok(item.durationMs != null)
   assert.deepEqual(item.models, ['deepseek-official/deepseek-v4-pro'])
-  assert.equal(item.spanCount, 3)
+  // The fixture contains an unconfirmed attempt and a separate successful message.
+  assert.equal(item.spanCount, 4)
   assert.ok(item.eventCount >= 3)
   assert.ok(item.summary['agent.run'] === 1)
-  assert.ok(item.summary['model.call'] === 1)
+  assert.equal(item.summary['model.call'], 2)
   assert.ok(item.cost)
   assert.equal(item.cost.currency, 'USD')
   assert.equal(item.cost.amount > 0, true)
@@ -215,7 +216,9 @@ test('O3 list returns metadata without details and detail omits raw bodies', asy
   assert.equal(item.events, undefined)
 
   const full = detail(db, run.traceId)
-  assert.ok(full.spans.length <= 500)
+  assert.equal(full.spans.length, item.spanCount)
+  assert.deepEqual(full.spans.filter(span => span.kind === 'model.call').map(span => span.status).sort(),
+    ['completed', 'incomplete'])
   for (const event of full.events) {
     assert.equal(event.payload_json, undefined)
     assert.equal(event.payload, undefined)

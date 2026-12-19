@@ -48,14 +48,28 @@ const MEMORY_PROMPT = [
 
 // ---------- config ----------
 
-function validateConfig(raw) {
+export function validateConfig(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('memory: config must be an object')
   const path = raw.databasePath ?? '~/Library/Application Support/dsh-memory/memory.sqlite3'
   if (typeof path !== 'string' || !path.trim()) throw new Error('memory: databasePath must be a path')
   const databasePath = path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
   if (!isAbsolute(databasePath)) throw new Error('memory: databasePath must be absolute or start with ~/')
 
-  const e = raw.embedding && typeof raw.embedding === 'object' ? raw.embedding : {}
+  const settings = raw.embedding && typeof raw.embedding === 'object' ? raw.embedding : {}
+  let e = settings
+  if (settings.activeProfile !== undefined) {
+    const id = settings.activeProfile
+    if (typeof id !== 'string' || !id.trim() || !settings.profiles ||
+        !Object.hasOwn(settings.profiles, id) || !settings.profiles[id] ||
+        typeof settings.profiles[id] !== 'object' || Array.isArray(settings.profiles[id])) {
+      throw new Error('memory: embedding.activeProfile must name a configured profile')
+    }
+    // Profiles own their endpoint and credentials. Do not inherit a key from
+    // a legacy endpoint when selecting a different provider.
+    e = settings.profiles[id]
+    if (e.provider !== undefined && !['ollama', 'openai-compatible'].includes(e.provider))
+      throw new Error('memory: unsupported embedding profile provider')
+  }
   const provider = e.provider === 'openai-compatible' ? 'openai-compatible' : 'ollama'
 
   let baseUrl = typeof e.baseUrl === 'string' ? e.baseUrl.trim() : ''
@@ -70,6 +84,18 @@ function validateConfig(raw) {
 
   const dimensions = Number.isInteger(e.dimensions) && e.dimensions > 0 ? e.dimensions : undefined
   if (!dimensions) throw new Error('memory: embedding.dimensions is required and must be a positive integer')
+
+  const outputDimensions = e.outputDimensions ?? dimensions
+  if (!Number.isInteger(outputDimensions) || outputDimensions < 1 || outputDimensions > dimensions)
+    throw new Error('memory: embedding.outputDimensions must be between 1 and dimensions')
+  const queryPrefix = e.queryPrefix ?? ''
+  const documentPrefix = e.documentPrefix ?? ''
+  if (typeof queryPrefix !== 'string' || typeof documentPrefix !== 'string')
+    throw new Error('memory: embedding prefixes must be strings')
+  const normalize = e.normalize ?? false
+  if (typeof normalize !== 'boolean') throw new Error('memory: embedding.normalize must be boolean')
+  if (outputDimensions < dimensions && !normalize)
+    throw new Error('memory: truncated embeddings require normalization')
 
   const apiKey = typeof e.apiKey === 'string' && e.apiKey.trim() !== '' ? e.apiKey.trim() : undefined
   const revision = typeof e.revision === 'string' && e.revision.trim() !== '' ? e.revision.trim() : undefined
@@ -96,7 +122,7 @@ function validateConfig(raw) {
       throw new Error('memory: searchAsync must be an object or boolean')
     }
   }
-  return { ...controls, databasePath, embedding: { provider, baseUrl, model, dimensions, apiKey, revision }, searchAsync }
+  return { ...controls, databasePath, embedding: { provider, baseUrl, model, dimensions, outputDimensions, queryPrefix, documentPrefix, normalize, apiKey, revision }, searchAsync }
 }
 
 // ---------- small helpers ----------
@@ -390,7 +416,17 @@ function tagsUrl(baseUrl) {
 
 // ---------- embedding ----------
 
-async function embedText(e, text) {
+// Preserve legacy identity for unchanged document vectors. Query formatting
+// changes ranking but does not require rebuilding stored document vectors.
+export function vectorRevision(e, revision) {
+  if (!e.documentPrefix && !e.normalize && e.outputDimensions === e.dimensions) return revision
+  const fingerprint = createHash('sha256').update(JSON.stringify([
+    'memory-embedding-v1', revision, e.dimensions, e.outputDimensions, e.documentPrefix, e.normalize,
+  ])).digest('hex')
+  return 'profile-v1:' + fingerprint
+}
+
+export async function embedText(e, text, purpose, options = {}) {
   const headers = { 'content-type': 'application/json' }
   if (e.apiKey) headers.authorization = `Bearer ${e.apiKey}`
   let res
@@ -398,8 +434,9 @@ async function embedText(e, text) {
     res = await fetch(`${e.baseUrl}/embeddings`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model: e.model, input: text }),
+      body: JSON.stringify({ model: e.model, input: (purpose === 'query' ? e.queryPrefix : e.documentPrefix) + text }),
       signal: AbortSignal.timeout(30_000),
+      ...options,
     })
   } catch (err) {
     throw new Error(`Embedding request failed: ${err.name === 'TimeoutError' ? 'timed out after 30s' : err.message}`)
@@ -411,14 +448,24 @@ async function embedText(e, text) {
   if (v.length !== e.dimensions) throw new Error(`Expected ${e.dimensions} dimensions, got ${v.length}`)
   if (!v.every(Number.isFinite)) throw new Error('Embedding contains non-finite components')
   if (!v.some(x => x !== 0)) throw new Error('Embedding is the zero vector')
-  return v
+  const output = v.slice(0, e.outputDimensions)
+  if (e.normalize) {
+    const scale = output.reduce((max, x) => Math.max(max, Math.abs(x)), 0)
+    if (!scale) throw new Error('Embedding is the zero vector after truncation')
+    const scaled = output.map(x => x / scale)
+    const norm = Math.sqrt(scaled.reduce((sum, x) => sum + x * x, 0))
+    return scaled.map(x => x / norm)
+  }
+  if (!output.every(x => Number.isFinite(Math.fround(x))) || !output.some(x => Math.fround(x) !== 0))
+    throw new Error('Embedding is invalid in Float32 storage')
+  return output
 }
 
-async function fetchOllamaRevision(e) {
+export async function fetchOllamaRevision(e, options = {}) {
   const url = tagsUrl(e.baseUrl)
   let res
   try {
-    res = await fetch(url, { signal: AbortSignal.timeout(10_000) })
+    res = await fetch(url, { signal: AbortSignal.timeout(10_000), ...options })
   } catch (err) {
     throw new Error(`Ollama tags request failed: ${err.name === 'TimeoutError' ? 'timeout' : err.message}`)
   }
@@ -489,7 +536,14 @@ function recallLimits(ctx, session) {
   return limits
 }
 
-function buildSearchResult(rows, limits = {budget:RESULT_BUDGET}, fallback = false) {
+function scopeResolutionLine(scopeResolution) {
+  if (scopeResolution === 'global') return 'Scope resolution: global.\n'
+  if (scopeResolution === 'project') return 'Scope resolution: project.\n'
+  if (scopeResolution === 'unavailable') return 'Scope resolution: unavailable (global only).\n'
+  return ''
+}
+
+function buildSearchResult(rows, limits = {budget:RESULT_BUDGET}, fallback = false, scopeResolution = undefined) {
   const memories = []
   let truncated = false
   for (const item of rows) {
@@ -504,7 +558,7 @@ function buildSearchResult(rows, limits = {budget:RESULT_BUDGET}, fallback = fal
   // Remove whole lowest-ranked rows without cutting evidence mid-record.
   let estimatedReturnedTokens = 0
   while (memories.length) {
-    const content = renderSearch(null, { memories, truncated, fallback })
+    const content = renderSearch(null, { memories, truncated, fallback, scopeResolution })
     estimatedReturnedTokens = Math.ceil(content.map(r => r.text).join('').length / 4)
     if (!limits?.estimate) break
     let measured
@@ -531,7 +585,8 @@ function buildSearchResult(rows, limits = {budget:RESULT_BUDGET}, fallback = fal
 
 function renderSearch(_args, value) {
   const memories = Array.isArray(value?.memories) ? value.memories : []
-  const prefix = value.fallback ? 'Keyword fallback after embedding failure.\n' : ''
+  const prefix = scopeResolutionLine(value?.scopeResolution) +
+    (value.fallback ? 'Keyword fallback after embedding failure.\n' : '')
   if (memories.length === 0) return [{ type: 'text', text: prefix + (value.truncated ? 'Memory results omitted by the context budget.' : 'No memories found') }]
   const lines = memories.map(m => {
     if (m.matchedBy?.includes('key')) return JSON.stringify({scope:m.scope,id:m.id,key:m.recordKey,value:m.recordValue})
@@ -1124,20 +1179,26 @@ export function apply(ctx, rawConfig) {
     })
   }
 
-  async function embed(text) {
+  async function embed(text, purpose = 'document') {
     const e = cfg.embedding
     let revision, values
     try {
-      revision = observation.revision ?? (e.provider === 'ollama' ? await fetchOllamaRevision(e) : e.revision)
-      if (!revision) throw new Error('memory: embedding.revision is required')
-      values = await embedText(e, text)
+      revision = observation.revision
+      if (!revision) {
+        const providerRevision = e.provider === 'ollama' ? await fetchOllamaRevision(e) : e.revision
+        if (!providerRevision) throw new Error('memory: embedding.revision is required')
+        revision = vectorRevision(e, providerRevision)
+      }
+      values = await embedText(e, text, purpose)
     } catch (err) {
       const reasonCode = embeddingReasonCode(err)
       observe.embedding({ ok: false, source: 'tool', reasonCode })
       ctx.logger?.warn?.(`memory: embedding failed: ${reasonCode}`)
       throw new EmbeddingRequestError('failed to embed memory: ' + err.message, { cause: err })
     }
-    if (!observation.revision) ensureReady().bindModel(e.model, revision, e.dimensions)
+    if (observation.revision && observation.revision !== revision)
+      throw new Error('Embedding revision changed during concurrent initialization')
+    if (!observation.revision) ensureReady().bindModel(e.model, revision, e.outputDimensions)
     observation.revision = revision
     observe.embedding({ ok: true, source: 'tool' })
     return Buffer.from(Float32Array.from(values).buffer)
@@ -1147,7 +1208,7 @@ export function apply(ctx, rawConfig) {
   // budget, fallback policy and current database contents after awaiting.
   const pendingQueries = new WeakMap()
   function queryVector(session, projectKey, query) {
-    if (!session?.header) return embed(query)
+    if (!session?.header) return embed(query, 'query')
     const {cwd, version} = session.header
     let slot = pendingQueries.get(session)
     if (!slot || slot.cwd !== cwd || slot.version !== version) {
@@ -1157,8 +1218,8 @@ export function apply(ctx, rawConfig) {
     const requests = slot.requests
     const key = JSON.stringify([projectKey,query])
     if (requests.has(key)) return requests.get(key)
-    if (requests.size >= 32) return embed(query)
-    const request = embed(query).finally(()=>requests.delete(key))
+    if (requests.size >= 32) return embed(query, 'query')
+    const request = embed(query, 'query').finally(()=>requests.delete(key))
     requests.set(key,request)
     return request
   }
@@ -1192,7 +1253,14 @@ export function apply(ctx, rawConfig) {
     const info = await resolveProjectInfo({ agent })
     if (closed || agent.session !== session || agentListeners.get(agent) !== registration ||
         session.header.cwd !== cwd || session.header.version !== version) return
+    // A genuinely cwd-less session has no project identity. Keep a scoped
+    // entry with a null project key so automatic pinned-rule rendering can
+    // read valid global pins only; the same session/version/cwd checks still
+    // invalidate it on change or disposal. Malformed non-string cwds keep the
+    // old omitted behavior.
+    const cwdLess = cwd === undefined || cwd === null || (typeof cwd === 'string' && cwd.trim() === '')
     if (info) preparedBySession.set(session, { key:info.key, cwd, version })
+    else if (cwdLess) preparedBySession.set(session, { key:null, cwd, version })
     else preparedBySession.delete(session)
     observe.preparation(String(session.id), !!info, info?.source ?? null)
   }
@@ -1272,6 +1340,10 @@ export function apply(ctx, rawConfig) {
 
   const triggerSchema = { type: 'string', enum: ['explicit', 'automatic'],
     description: 'Required for memory writes. Use explicit for a direct user request and automatic for an agent-initiated operation.' }
+  const scopeResolutionSchema = {
+    type: 'string', enum: ['global', 'project', 'unavailable'],
+    description: 'Resolved search scope: explicit global, resolved project identity (returned rows can still be global), or a global-only fallback when project identity is unavailable. Omitted for fact and evidence.',
+  }
   // Capture provenance before project resolution or embedding. Recheck synchronously
   // at the write boundary, even when a different session pinned the row meanwhile.
   function pinGuard(args, exec, source = sourceMessages.get(exec?.agent), session = exec?.agent?.session?.id) {
@@ -1528,6 +1600,7 @@ export function apply(ctx, rawConfig) {
                 mode: { type: 'string' },
                 fallback: { type: 'boolean' },
                 truncated: { type: 'boolean' },
+                scopeResolution: scopeResolutionSchema,
                 returnedCount: { type: 'integer', description: 'Number of memories returned (0 = zero hits).' },
                 estimatedReturnedTokens: { type: 'integer', description: 'Rough token estimate of the rendered payload; 0 for zero hits.' },
               },
@@ -1562,8 +1635,9 @@ export function apply(ctx, rawConfig) {
                     additionalProperties: false,
                   },
                 },
+                scopeResolution: scopeResolutionSchema,
               },
-              required: ['intent', 'count', 'rules'],
+              required: ['intent', 'count', 'rules', 'scopeResolution'],
               additionalProperties: false,
             },
             {
@@ -1628,10 +1702,11 @@ export function apply(ctx, rawConfig) {
           if (value?.intent === 'fact' && value.status === 'missing')
             return [{type:'text',text:'No current fact found for this key in the requested scope.'}]
           if (Array.isArray(value?.rules)) {
-            if (value.rules.length === 0) return [{ type: 'text', text: 'No rules found' }]
+            const prefix = scopeResolutionLine(value.scopeResolution)
+            if (value.rules.length === 0) return [{ type: 'text', text: prefix + 'No rules found' }]
             const lines = value.rules.map(r =>
               `[${r.scope}] ${r.recordKey} = ${r.recordValue}${r.pinned ? ' (pinned)' : ''} — id ${r.id}`)
-            return [{ type: 'text', text: lines.join('\n') }]
+            return [{ type: 'text', text: prefix + lines.join('\n') }]
           }
           if (Array.isArray(value?.supporting)) {
             const lines = []
@@ -1671,19 +1746,26 @@ export function apply(ctx, rawConfig) {
         if (intent === 'rules') {
           let scope = args.scope
           let projectKey = null
+          let scopeResolution
           if (scope === undefined || scope === 'project') {
             const proj = await resolveProjectInfo(exec)
             projectKey = proj === null ? null : proj.key
-            if (scope === undefined) scope = proj === null ? 'global' : 'project'
-            if (scope === 'project' && projectKey === null) throw new Error('cannot determine the current project')
+            if (scope === undefined) {
+              scope = proj === null ? 'global' : 'project'
+              scopeResolution = proj === null ? 'unavailable' : 'project'
+            } else {
+              if (projectKey === null) throw new Error('cannot determine the current project')
+              scopeResolution = 'project'
+            }
           } else {
             scope = normalizeScope(scope)
+            scopeResolution = 'global'
           }
           const key = args.key?.trim() ?? null
           const limit = args.limit === undefined ? 20 : args.limit
           if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new Error('limit must be an integer 1–20')
           const rules = ensureReady().rules({ key, scope, projectKey, limit })
-          return { intent: 'rules', count: rules.length, rules }
+          return { intent: 'rules', count: rules.length, rules, scopeResolution }
         }
         if (intent === 'evidence') {
           const id = normalizeId(args?.id)
@@ -1695,10 +1777,18 @@ export function apply(ctx, rawConfig) {
         if (args.asOf !== undefined && args.archived === true) throw new Error('asOf and archived are mutually exclusive')
         const { query, limit, minScore, scope } = normalizeSearch(args)
         let projectKey = null
-        if (scope === undefined || scope === 'project') {
+        let scopeResolution
+        if (scope === 'global') {
+          scopeResolution = 'global'
+        } else {
           const proj = await resolveProjectInfo(exec)
           projectKey = proj === null ? null : proj.key
-          if (scope === 'project' && projectKey === null) throw new Error('cannot determine the current project')
+          if (scope === 'project') {
+            if (projectKey === null) throw new Error('cannot determine the current project')
+            scopeResolution = 'project'
+          } else {
+            scopeResolution = proj === null ? 'unavailable' : 'project'
+          }
         }
         let mode = args.mode ?? (args.minScore === undefined ? 'hybrid' : 'semantic')
         if (!['semantic', 'hybrid', 'keyword'].includes(mode)) throw new Error('invalid search mode')
@@ -1715,7 +1805,7 @@ export function apply(ctx, rawConfig) {
         const adaptive = cfg.adaptiveRecall && args.trigger === 'automatic'
         const session = exec?.agent?.session
         const limits = adaptive ? recallLimits(ctx, session) : { budget:RESULT_BUDGET }
-        if (!limits.budget) return { ...buildSearchResult([]), truncated:true, mode, fallback:false }
+        if (!limits.budget) return { ...buildSearchResult([], undefined, false, scopeResolution), truncated:true, mode, fallback:false, scopeResolution }
         let vector = null
         let fallback = false
         if (mode !== 'keyword') {
@@ -1729,7 +1819,7 @@ export function apply(ctx, rawConfig) {
         if (adaptive && (vector || fallback)) {
           const fresh = recallLimits(ctx, session)
           limits.budget = Math.min(limits.budget, fresh.budget)
-          if (!limits.budget) return { ...buildSearchResult([]), truncated:true, mode, fallback }
+          if (!limits.budget) return { ...buildSearchResult([], undefined, false, scopeResolution), truncated:true, mode, fallback, scopeResolution }
           if (fresh.estimate && (limits.tokens == null || fresh.tokens < limits.tokens)) {
             // Keep the initial claim bound to the original step across awaits.
             limits.claim ??= fresh.claim
@@ -1743,7 +1833,7 @@ export function apply(ctx, rawConfig) {
         const syncRows = ensureReady().search(searchOptions)
         // Shadow sample only: the sync rows above are always what is returned.
         if (cfg.searchAsync.enabled) queueSearchShadow(searchOptions, syncRows)
-        return { ...buildSearchResult(syncRows, limits, fallback), mode, fallback }
+        return { ...buildSearchResult(syncRows, limits, fallback, scopeResolution), mode, fallback, scopeResolution }
       },
     },
     {
@@ -2029,7 +2119,7 @@ export function apply(ctx, rawConfig) {
     return {
       provider: cfg.embedding.provider,
       configuredModel: cfg.embedding.model,
-      configuredDimensions: cfg.embedding.dimensions,
+      configuredDimensions: cfg.embedding.outputDimensions,
       storedModel: findings?.metaRow?.model ?? null,
       storedDimensions: findings?.metaRow?.dimensions ?? null,
       storedRevision: findings?.metaRow?.revision ?? null,
@@ -2044,10 +2134,10 @@ export function apply(ctx, rawConfig) {
     const m = findings.metaRow
     const expectedRevision = cfg.embedding.provider === 'ollama'
       ? observation.revision
-      : cfg.embedding.revision
+      : cfg.embedding.revision && vectorRevision(cfg.embedding, cfg.embedding.revision)
     const fields = []
     if (m.model !== cfg.embedding.model) fields.push('model')
-    if (Number(m.dimensions) !== cfg.embedding.dimensions) fields.push('dimensions')
+    if (Number(m.dimensions) !== cfg.embedding.outputDimensions) fields.push('dimensions')
     const revisionUnverified = expectedRevision == null
     if (!revisionUnverified && m.revision !== expectedRevision) fields.push('revision')
     if (fields.length > 0) {

@@ -18,6 +18,8 @@
   },
   "files": [
     "index.js",
+    "embedding-profiles.js",
+    "migrate-embeddings.mjs",
     "storage-sqlite.js",
     "async-search.js",
     "checkpoints.js",

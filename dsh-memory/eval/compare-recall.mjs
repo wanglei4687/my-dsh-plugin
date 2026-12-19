@@ -74,8 +74,8 @@ export async function compare(local = false) {
       const res = await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(10000)})
       if (!res.ok || !initial || initial !== host.digest()) throw Error('Missing or changed Ollama model digest')
     }
-    const {model,dimensions} = host.embedding
-    return {provider:local?'ollama':'stub',model,dimensions,digest:host.digest(),
+    const {model,dimensions,outputDimensions = dimensions} = host.embedding
+    return {provider:local?'ollama':'stub',model,dimensions,outputDimensions,digest:host.digest(),
       embeddingCalls:host.embedCalls(),groups,overall:summarize(all),disagreements}
   } finally {
     try { host?.dispose() } finally { rmSync(root,{recursive:true,force:true}) }

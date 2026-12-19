@@ -1,0 +1,3337 @@
+{
+  "provider": "ollama",
+  "method": "real-batched-vector-screening",
+  "batches": [
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 14681.37775
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 8975.062666
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9789.414125000003
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9417.648583000002
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9099.624125000002
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9563.27175
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9152.360249999998
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9198.330000000002
+    },
+    {
+      "profile": "qwen3-legacy",
+      "inputs": 4,
+      "ms": 9065.329125000004
+    },
+    {
+      "profile": "qwen3",
+      "inputs": 4,
+      "ms": 8967.248833000005
+    },
+    {
+      "profile": "qwen3",
+      "inputs": 4,
+      "ms": 8871.951540999988
+    },
+    {
+      "profile": "qwen3",
+      "inputs": 4,
+      "ms": 8954.343666
+    },
+    {
+      "profile": "qwen3",
+      "inputs": 4,
+      "ms": 8766.503999999986
+    },
+    {
+      "profile": "qwen3",
+      "inputs": 4,
+      "ms": 9048.163584000009
+    },
+    {
+      "profile": "qwen3",
+      "inputs": 4,
+      "ms": 9164.194707999995
+    }
+  ],
+  "results": [
+    {
+      "profile": "qwen3-legacy",
+      "model": "qwen3-embedding:0.6b",
+      "dimensions": 1024,
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "status": "measured",
+      "metrics": {
+        "keyword": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 18,
+          "mrr5": 0.2222222222222222,
+          "emptyOnAbsent": 5,
+          "absent": 6
+        },
+        "semantic": {
+          "top1": 18,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 1,
+          "emptyOnAbsent": 2,
+          "absent": 6
+        },
+        "hybrid": {
+          "top1": 18,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 1,
+          "emptyOnAbsent": 2,
+          "absent": 6
+        },
+        "strict-0.3": {
+          "top1": 18,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 1,
+          "emptyOnAbsent": 2,
+          "absent": 6
+        },
+        "strict-0.4": {
+          "top1": 18,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 1,
+          "emptyOnAbsent": 3,
+          "absent": 6
+        },
+        "strict-0.5": {
+          "top1": 18,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 1,
+          "emptyOnAbsent": 4,
+          "absent": 6
+        },
+        "strict-0.6": {
+          "top1": 13,
+          "hit5": 13,
+          "total": 18,
+          "mrr5": 0.7222222222222222,
+          "emptyOnAbsent": 6,
+          "absent": 6
+        }
+      },
+      "directions": {
+        "zh-to-zh": {
+          "keyword": {
+            "top1": 4,
+            "hit5": 4,
+            "total": 6,
+            "mrr5": 0.6666666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 4,
+            "hit5": 4,
+            "total": 6,
+            "mrr5": 0.6666666666666666,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        },
+        "en-to-zh": {
+          "keyword": {
+            "top1": 0,
+            "hit5": 0,
+            "total": 6,
+            "mrr5": 0,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 0,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 0,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 0,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        },
+        "zh-to-en": {
+          "keyword": {
+            "top1": 0,
+            "hit5": 0,
+            "total": 6,
+            "mrr5": 0,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 3,
+            "hit5": 3,
+            "total": 6,
+            "mrr5": 0.5,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        }
+      },
+      "rows": [
+        {
+          "direction": "zh-to-zh",
+          "target": 0,
+          "project": 0,
+          "case": 1,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 1,
+          "project": 0,
+          "case": 2,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 2,
+          "project": 0,
+          "case": 3,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 1,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 3,
+          "project": 0,
+          "case": 4,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 1,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 4,
+          "project": 0,
+          "case": 5,
+          "kind": "code-mixed",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 5,
+          "project": 0,
+          "case": 6,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 1,
+            "returned": 4
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 7,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 8,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 0,
+          "project": 0,
+          "case": 9,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 1,
+          "project": 0,
+          "case": 10,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 2,
+          "project": 0,
+          "case": 11,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 3,
+          "project": 0,
+          "case": 12,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 4,
+          "project": 0,
+          "case": 13,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 5,
+          "project": 0,
+          "case": 14,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 15,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 16,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 1
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 0,
+          "project": 1,
+          "case": 1,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 1,
+          "project": 1,
+          "case": 2,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 2,
+          "project": 1,
+          "case": 3,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 3,
+          "project": 1,
+          "case": 4,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 4,
+          "project": 1,
+          "case": 5,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 5,
+          "project": 1,
+          "case": 6,
+          "kind": "code-mixed",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": null,
+          "project": 1,
+          "case": 7,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": null,
+          "project": 1,
+          "case": 8,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        }
+      ]
+    },
+    {
+      "profile": "qwen3",
+      "model": "qwen3-embedding:0.6b",
+      "dimensions": 1024,
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "status": "measured",
+      "metrics": {
+        "keyword": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 18,
+          "mrr5": 0.2222222222222222,
+          "emptyOnAbsent": 5,
+          "absent": 6
+        },
+        "semantic": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 3,
+          "absent": 6
+        },
+        "hybrid": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 3,
+          "absent": 6
+        },
+        "strict-0.3": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 3,
+          "absent": 6
+        },
+        "strict-0.4": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 4,
+          "absent": 6
+        },
+        "strict-0.5": {
+          "top1": 14,
+          "hit5": 14,
+          "total": 18,
+          "mrr5": 0.7777777777777778,
+          "emptyOnAbsent": 6,
+          "absent": 6
+        },
+        "strict-0.6": {
+          "top1": 8,
+          "hit5": 8,
+          "total": 18,
+          "mrr5": 0.4444444444444444,
+          "emptyOnAbsent": 6,
+          "absent": 6
+        }
+      },
+      "directions": {
+        "zh-to-zh": {
+          "keyword": {
+            "top1": 4,
+            "hit5": 4,
+            "total": 6,
+            "mrr5": 0.6666666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 5,
+            "hit5": 5,
+            "total": 6,
+            "mrr5": 0.8333333333333334,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 3,
+            "hit5": 3,
+            "total": 6,
+            "mrr5": 0.5,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        },
+        "en-to-zh": {
+          "keyword": {
+            "top1": 0,
+            "hit5": 0,
+            "total": 6,
+            "mrr5": 0,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 5,
+            "hit5": 5,
+            "total": 6,
+            "mrr5": 0.8333333333333334,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 3,
+            "hit5": 3,
+            "total": 6,
+            "mrr5": 0.5,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        },
+        "zh-to-en": {
+          "keyword": {
+            "top1": 0,
+            "hit5": 0,
+            "total": 6,
+            "mrr5": 0,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 4,
+            "hit5": 4,
+            "total": 6,
+            "mrr5": 0.6666666666666666,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 2,
+            "hit5": 2,
+            "total": 6,
+            "mrr5": 0.3333333333333333,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        }
+      },
+      "rows": [
+        {
+          "direction": "zh-to-zh",
+          "target": 0,
+          "project": 0,
+          "case": 1,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 0,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 1,
+          "project": 0,
+          "case": 2,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 2,
+          "project": 0,
+          "case": 3,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 1,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 3,
+          "project": 0,
+          "case": 4,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 1,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 4,
+          "project": 0,
+          "case": 5,
+          "kind": "code-mixed",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 5,
+          "project": 0,
+          "case": 6,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 1,
+            "returned": 4
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 7,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 8,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 0,
+          "project": 0,
+          "case": 9,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 1,
+          "project": 0,
+          "case": 10,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 2,
+          "project": 0,
+          "case": 11,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 3,
+          "project": 0,
+          "case": 12,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 4,
+          "project": 0,
+          "case": 13,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 0,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 5,
+          "project": 0,
+          "case": 14,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 1
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 15,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 16,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 0,
+          "project": 1,
+          "case": 1,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 2,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 2,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 2,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 2,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 0,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 1,
+          "project": 1,
+          "case": 2,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 2,
+          "project": 1,
+          "case": 3,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 0,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 3,
+          "project": 1,
+          "case": 4,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 4,
+          "project": 1,
+          "case": 5,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 5,
+          "project": 1,
+          "case": 6,
+          "kind": "code-mixed",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": null,
+          "project": 1,
+          "case": 7,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 1
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": null,
+          "project": 1,
+          "case": 8,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        }
+      ]
+    },
+    {
+      "profile": "qwen3-256",
+      "model": "qwen3-embedding:0.6b",
+      "dimensions": 256,
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "status": "measured",
+      "metrics": {
+        "keyword": {
+          "top1": 4,
+          "hit5": 4,
+          "total": 18,
+          "mrr5": 0.2222222222222222,
+          "emptyOnAbsent": 5,
+          "absent": 6
+        },
+        "semantic": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 3,
+          "absent": 6
+        },
+        "hybrid": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 3,
+          "absent": 6
+        },
+        "strict-0.3": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 3,
+          "absent": 6
+        },
+        "strict-0.4": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 4,
+          "absent": 6
+        },
+        "strict-0.5": {
+          "top1": 17,
+          "hit5": 18,
+          "total": 18,
+          "mrr5": 0.9722222222222222,
+          "emptyOnAbsent": 5,
+          "absent": 6
+        },
+        "strict-0.6": {
+          "top1": 12,
+          "hit5": 12,
+          "total": 18,
+          "mrr5": 0.6666666666666666,
+          "emptyOnAbsent": 6,
+          "absent": 6
+        }
+      },
+      "directions": {
+        "zh-to-zh": {
+          "keyword": {
+            "top1": 4,
+            "hit5": 4,
+            "total": 6,
+            "mrr5": 0.6666666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 4,
+            "hit5": 4,
+            "total": 6,
+            "mrr5": 0.6666666666666666,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        },
+        "en-to-zh": {
+          "keyword": {
+            "top1": 0,
+            "hit5": 0,
+            "total": 6,
+            "mrr5": 0,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 6,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 1,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 3,
+            "hit5": 3,
+            "total": 6,
+            "mrr5": 0.5,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        },
+        "zh-to-en": {
+          "keyword": {
+            "top1": 0,
+            "hit5": 0,
+            "total": 6,
+            "mrr5": 0,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "semantic": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "hybrid": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.3": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 1,
+            "absent": 2
+          },
+          "strict-0.4": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "strict-0.5": {
+            "top1": 5,
+            "hit5": 6,
+            "total": 6,
+            "mrr5": 0.9166666666666666,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          },
+          "strict-0.6": {
+            "top1": 5,
+            "hit5": 5,
+            "total": 6,
+            "mrr5": 0.8333333333333334,
+            "emptyOnAbsent": 2,
+            "absent": 2
+          }
+        }
+      },
+      "rows": [
+        {
+          "direction": "zh-to-zh",
+          "target": 0,
+          "project": 0,
+          "case": 1,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 1,
+          "project": 0,
+          "case": 2,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 1,
+            "returned": 1
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 2,
+          "project": 0,
+          "case": 3,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 1,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 3,
+          "project": 0,
+          "case": 4,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 1,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 4,
+          "project": 0,
+          "case": 5,
+          "kind": "code-mixed",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": 5,
+          "project": 0,
+          "case": 6,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 1,
+            "returned": 4
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 7,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 2
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 8,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 0,
+          "project": 0,
+          "case": 9,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 1,
+          "project": 0,
+          "case": 10,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 2,
+          "project": 0,
+          "case": 11,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 3,
+          "project": 0,
+          "case": 12,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 2
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 4,
+          "project": 0,
+          "case": 13,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 5
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 5
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": 5,
+          "project": 0,
+          "case": 14,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 15,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 2
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "en-to-zh",
+          "target": null,
+          "project": 0,
+          "case": 16,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 0,
+          "project": 1,
+          "case": 1,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 2,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 2,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 2,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 2,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 2,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 0,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 1,
+          "project": 1,
+          "case": 2,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 2,
+          "project": 1,
+          "case": 3,
+          "kind": "paraphrase",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 4
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 4
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 3,
+          "project": 1,
+          "case": 4,
+          "kind": "near-match",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 4,
+          "project": 1,
+          "case": 5,
+          "kind": "cross-language",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": 5,
+          "project": 1,
+          "case": 6,
+          "kind": "code-mixed",
+          "keyword": {
+            "rank": 0,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": 1,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": 1,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": 1,
+            "returned": 2
+          },
+          "strict-0.5": {
+            "rank": 1,
+            "returned": 1
+          },
+          "strict-0.6": {
+            "rank": 1,
+            "returned": 1
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": null,
+          "project": 1,
+          "case": 7,
+          "kind": "missing-attribute",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 3
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 3
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        },
+        {
+          "direction": "zh-to-en",
+          "target": null,
+          "project": 1,
+          "case": 8,
+          "kind": "unrelated",
+          "keyword": {
+            "rank": null,
+            "returned": 0
+          },
+          "semantic": {
+            "rank": null,
+            "returned": 0
+          },
+          "hybrid": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.3": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.4": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.5": {
+            "rank": null,
+            "returned": 0
+          },
+          "strict-0.6": {
+            "rank": null,
+            "returned": 0
+          }
+        }
+      ]
+    }
+  ],
+  "recommendation": {
+    "decision": "hold",
+    "reason": "small non-held-out screening; validate profiles on a larger prospective corpus before changing default"
+  },
+  "suite": "chinese-recall-v1"
+}

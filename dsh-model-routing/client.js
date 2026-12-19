@@ -164,7 +164,7 @@ function uiStatusDot(status) {
 function uiStatusBadge(status, label) {
   return h('span', {
     style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px',
-      color: uiStatusColor(status), whiteSpace: 'nowrap' },
+      color: UI.text, minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' },
   }, uiStatusDot(status), label)
 }
 function uiEmpty(text) {
@@ -216,7 +216,7 @@ function uiPageHeader({ title, subtitle, actions, meta }) {
         overflowWrap: 'anywhere' } }, title),
       subtitle ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '13px', lineHeight: 1.5,
         overflowWrap: 'anywhere' } }, subtitle) : null,
-      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px' } }, meta) : null),
+      meta ? h('div', { style: { marginTop: '6px', color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, meta) : null),
     actions ? h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, actions) : null)
 }
 
@@ -229,11 +229,11 @@ function uiMetrics(items) {
       style: { padding: '14px 16px', border: '1px solid ' + UI.border, borderRadius: '12px',
         background: UI.surface, minWidth: 0 },
     },
-      h('div', { style: { color: UI.text2, fontSize: '12px' } }, item.label),
+      h('div', { style: { color: UI.text2, fontSize: '12px', overflowWrap: 'anywhere' } }, item.label),
       h('div', { style: { color: item.tone ? uiStatusColor(item.tone) : UI.text, fontSize: '26px', lineHeight: 1.2,
         fontWeight: 650, marginTop: '6px', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } },
         item.value ?? '—'),
-      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px' } }, item.hint) : null)))
+      item.hint ? h('div', { style: { color: UI.text2, fontSize: '12px', lineHeight: 1.45, marginTop: '6px', overflowWrap: 'anywhere' } }, item.hint) : null)))
 }
 
 function uiSegmented({ label, value, options, onChange, disabled }) {
@@ -446,6 +446,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       reason_aborted: 'Call aborted before evaluation', showing: 'Showing {count} of {total} matching events',
       newer: 'Newer events', older: 'Older events', database: 'Database',
       policy: 'Current policy', routes_loaded: 'Loaded routes', routes_none: 'No routes loaded',
+      registry: 'Configured models', registry_hint: 'Configuration only; enabled does not establish eligibility for this task.',
+      registry_count: '{n} configured · {enabled} enabled', registry_aliases: 'Declared aliases',
+      registry_state: 'Enabled in routing configuration', registry_tier: 'Tier', registry_tools: 'Tools',
+      registry_images: 'Images', registry_local: 'Local', registry_window: 'Context window (tokens)',
+      registry_yes: 'Yes', registry_no: 'No', registry_unknown: 'Unknown', registry_no_aliases: 'No aliases declared',
       task_model: 'Task → model',
       host_selection: 'Host subagent models', host_unavailable: 'Host subagent model selection service unavailable.',
       host_disabled: 'Host subagent model selection is disabled (default). Enable it in Settings → Sub-agents → Sub-agent model selection and select models to allow active delegation.',
@@ -535,6 +540,11 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
       reason_aborted: '调用在评估前取消', showing: '符合条件的 {total} 条事件中显示 {count} 条',
       newer: '较新事件', older: '较早事件', database: '数据库',
       policy: '当前策略', routes_loaded: '已加载候选', routes_none: '未加载候选模型',
+      registry: '已配置模型', registry_hint: '仅展示配置；已启用不代表符合当前任务的选择条件。',
+      registry_count: '已配置 {n} 个 · 已启用 {enabled} 个', registry_aliases: '已声明别名',
+      registry_state: '路由配置中已启用', registry_tier: '层级', registry_tools: '工具',
+      registry_images: '图片', registry_local: '本地', registry_window: '上下文窗口（Token）',
+      registry_yes: '是', registry_no: '否', registry_unknown: '未知', registry_no_aliases: '未声明别名',
       task_model: '任务 → 模型',
       host_selection: '宿主子代理模型', host_unavailable: '宿主未提供子代理模型选择服务。',
       host_disabled: '宿主子代理模型选择未开启（默认关闭）。请在 设置 → 子代理 → 子代理模型选择 中开启并勾选模型，以允许主动委派。',
@@ -666,28 +676,6 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
 
     function badge(text, title) {
       return h('span', { title, style: { fontSize: '12px', opacity: .6, marginLeft: '6px', fontStyle: 'italic' } }, text)
-    }
-
-    function fmtCtx(n) {
-      if (!Number.isFinite(n)) return null
-      if (n >= 1e6) return (n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 1) + 'M'
-      if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k'
-      return String(n)
-    }
-
-    function routeChips(routes, t) {
-      if (!Array.isArray(routes) || !routes.length) return null
-      return routes.map((r, i) => {
-        const disabled = r.enabled === false
-        const flags = [r.tier, r.tools ? 'tools' : null, r.images ? 'vision' : null,
-          r.local ? 'local' : null, fmtCtx(r.contextWindow) ? fmtCtx(r.contextWindow) + ' ctx' : null]
-          .filter(Boolean).join(', ')
-        const label = fmtPair(r) + (flags ? ' (' + flags + ')' : '') + (disabled ? ' · ' + t('disabled') : '')
-        return React.cloneElement(
-          uiChip(label, { title: r.description ?? '' }),
-          { key: i },
-        )
-      })
     }
 
     // Pure, framework-free classification of a loaded decision from recorded
@@ -1016,14 +1004,23 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           items.map(item => {
             const evidence = decisionEvidence(item)
             const id = item.recommendationId ?? item.eventId
+            const facts = [
+              [t('fact_requested'),fmtPair(item.requestedModel)],
+              [t('fact_recommended'),fmtPair(item.route)],
+              [t('fact_dispatched'),fmtPair(item.childRequestedModel)],
+              [t('fact_responded'),fmtPair(item.executed)],
+            ]
             return h(uiListRow, {
               key: id, selected: selectedId === id, onOpen: () => onSelect(id),
-              ariaLabel: (item.summary ?? item.task ?? '') + ' · ' + evidence.label,
+              ariaLabel: [item.summary ?? item.task ?? '', ...facts.map(([label,value])=>label+' '+value), evidence.label].join(' · '),
               leading: uiStatusDot(evidence.tone),
               title: h('span', { translate: 'no' }, item.summary ?? item.task ?? '—'),
-              meta: t('fact_requested') + ' ' + fmtPair(item.requestedModel) + ' → ' + t('fact_recommended') + ' ' + fmtPair(item.route)
-            + (item.time ? ' · ' + formatDate(item.time) : ''),
-              status: h('span', { style: { color: uiStatusColor(evidence.tone), textAlign: 'right', maxWidth: '22ch' } }, evidence.label),
+              meta: h('span',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,160px),1fr))',gap:'4px 12px'}},
+                ...facts.map(([label,value])=>h('span',{key:label,style:{minWidth:0}},
+                  h('span',{style:{display:'block',color:UI.text2}},label),
+                  h('span',{translate:'no',style:{display:'block',fontFamily:UI_MONO,color:UI.text,overflowWrap:'anywhere'}},value))),
+                item.time && h('span',{style:{gridColumn:'1 / -1'}},formatDate(item.time))),
+              status: h('span', { style: { color: UI.text, textAlign: 'right', maxWidth: '22ch', overflowWrap: 'anywhere' } }, evidence.label),
             })
           }))
       }
@@ -1045,9 +1042,40 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
         return h('div', { key: task, style: { fontFamily: UI_MONO } }, task + ' → ' + fmtBinding(binding))
       }
 
+      function modelRegistry(data) {
+        const routes = Array.isArray(data.routes) ? data.routes : null
+        const aliases = data.modelAliases && typeof data.modelAliases==='object' && !Array.isArray(data.modelAliases)
+          ? Object.entries(data.modelAliases) : null
+        const yesNo = value => t(value===true?'registry_yes':value===false?'registry_no':'registry_unknown')
+        const enabled = routes && routes.every(r=>typeof r?.enabled==='boolean')
+          ? routes.filter(r=>r.enabled).length : null
+        const counts = routes ? uiInterp(t('registry_count'),{n:routes.length,enabled:enabled ?? '—'}) : t('registry_unknown')
+        return h('details',{style:{border:'1px solid '+UI.border,borderRadius:'8px',padding:'10px 12px',minWidth:0}},
+          h('summary',{style:{cursor:'pointer',fontSize:'13px',fontWeight:600,overflowWrap:'anywhere'}},t('registry')+' · '+counts),
+          h('div',{style:{display:'grid',gap:'10px',marginTop:'10px',minWidth:0}},
+            h('small',{style:{color:UI.text2}},t('registry_hint')),
+            routes?.length ? h('div',{role:'list',style:{display:'grid',gap:'8px',minWidth:0}},
+              routes.map((r,i)=>h('div',{key:i,role:'listitem',style:{border:'1px solid '+UI.border,borderRadius:'8px',
+                padding:'10px',display:'grid',gap:'6px',minWidth:0,overflowWrap:'anywhere'}},
+                h('div',{style:{fontFamily:UI_MONO,fontWeight:600},translate:'no'},fmtPair(r)),
+                h('div',{style:{display:'flex',gap:'6px',flexWrap:'wrap'}},
+                  uiChip(t('registry_state')+' · '+yesNo(r?.enabled)),
+                  uiChip(t('registry_tier')+' · '+(r?.tier ?? '—')),
+                  uiChip(t('registry_tools')+' · '+yesNo(r?.tools)),
+                  uiChip(t('registry_images')+' · '+yesNo(r?.images)),
+                  uiChip(t('registry_local')+' · '+yesNo(r?.local))),
+                h('div',{style:{fontSize:'12px',color:UI.text2}},t('registry_window')+' · '+uiFmtNum(r?.contextWindow)),
+                r?.description && h('small',{translate:'no',style:{color:UI.text2}},r.description))))
+              : uiEmpty(routes ? t('routes_none') : t('registry_unknown')),
+            h('strong',{style:{fontSize:'13px'}},t('registry_aliases')),
+            aliases?.length ? h('div',{style:{display:'grid',gap:'6px'}},
+              aliases.map(([name,target])=>h('div',{key:name,translate:'no',
+                style:{fontFamily:UI_MONO,fontSize:'12px',overflowWrap:'anywhere'}},name+' → '+fmtBinding(target))))
+              : h('small',{style:{color:UI.text2}},t(aliases?'registry_no_aliases':'registry_unknown'))))
+      }
+
       function policyStatus(data) {
         if (!data) return null
-        const routes = data.routes ?? []
         const host = data.hostSelection
         const pins = Object.entries(data.taskModel ?? {})
         for (const [scope, model] of Object.entries(data.editModels ?? {})) {
@@ -1080,9 +1108,7 @@ const uiTableNum = { ...uiTableCell, textAlign: 'right', fontVariantNumeric: 'ta
           h('div', { style: { fontSize: '12px' } },
             h('span', { style: { opacity: .7 } }, t('policy') + ' · '),
             h('span', { style: { fontFamily: UI_MONO } }, (data.engineVersion ?? 'v1') + ' · ' + (data.policyId ?? '—'))),
-          h('div', { style: { fontSize: '12px' } },
-            h('span', { style: { opacity: .7 } }, t('routes_loaded') + ' '),
-            routes.length ? routeChips(routes, t) : h('span', null, t('routes_none'))),
+          modelRegistry(data),
           pins.length > 0 && h('div', { style: { fontSize: '12px', display: 'grid', gap: '6px' } },
             h('div', { style: { opacity: .7 } }, t('task_model')),
             pins.map(([task, model]) => policyBinding(task, model))),

@@ -142,7 +142,7 @@ function createRuntime({ mobile = false } = {}) {
 function loadKit(runtime) {
   const filename = path.join(__dirname, 'shared-ui-kit.js')
   const source = fs.readFileSync(filename, 'utf8')
-    + '\n;globalThis.__kit = { uiMetrics, uiSectionTitle, uiSearch, uiDetailDrawer, uiListRow, uiSegmented, uiAsyncState }'
+    + '\n;globalThis.__kit = { uiMetrics, uiSectionTitle, uiSearch, uiDetailDrawer, uiListRow, uiSegmented, uiAsyncState, uiStatusBadge, uiPageHeader }'
   const context = {
     React: runtime.React,
     h: runtime.React.createElement,
@@ -585,6 +585,19 @@ test('metrics retain the fourth card and rows permit wrapping at narrow panel wi
   assert.equal(kit.uiSectionTitle('Title').props.style.flexWrap,'wrap')
 })
 
+test('status text uses the theme label rather than a low-contrast state fill and long labels wrap', () => {
+  const kit = loadKit(createRuntime())
+  for (const tone of ['idle','ok','warn','fail']) {
+    const badge = kit.uiStatusBadge(tone, 'long-status'.repeat(30))
+    assert.match(badge.props.style.color, /dsw-alias-label-primary/)
+    assert.equal(badge.props.style.overflowWrap, 'anywhere')
+    assert.match(badge.props.children[0].props.style.background, /dsw-alias-state-/)
+  }
+  const meta = 'session-'.repeat(100)
+  const header = kit.uiPageHeader({title:'Context',meta})
+  assert.equal(findHost(header, n => n.props.children?.includes(meta)).props.style.overflowWrap, 'anywhere')
+})
+
 test('Routing loaded-decision search and reset stay local and close incompatible details',async()=>{
   const {panel,requests}=await openRouting()
   const drawer=locate(panel.tree,n=>n.type?.name==='uiDetailDrawer')
@@ -645,8 +658,14 @@ test('Context Budget details show localized composition without a second read',a
     await settle()
     panel.render()
     button(panel,dict.details).onClick()
-    const view=JSON.stringify(panel.render())
-    for (const key of ['composition','compositionUsage','compositionSystem','compositionUnscanned','compositionUnattributed']) {
+    const tree=panel.render()
+    const chart=locate(tree,n=>n.props?.role==='img' && n.props['aria-label']?.startsWith(dict.compositionAllocation))
+    assert.ok(chart,'validated nonzero input renders allocation')
+    const segments=chart.props.children
+    assert.equal(segments.length,6,'zero bucket has no visual segment')
+    assert.equal(segments.reduce((sum,segment)=>sum+segment.props.style.flexGrow,0),contextData.tokens)
+    const view=JSON.stringify(tree)
+    for (const key of ['composition','compositionUsage','compositionSystem','compositionUnscanned','compositionUnattributed','compositionOther']) {
       assert.ok(view.includes(dict[key]),key)
     }
     assert.equal(requests.length,1)
@@ -655,7 +674,9 @@ test('Context Budget details show localized composition without a second read',a
     await settle()
     panel.render()
     button(panel,dict.details).onClick()
-    assert.ok(JSON.stringify(panel.render()).includes(dict.compositionMissing))
+    const invalid=panel.render()
+    assert.ok(JSON.stringify(invalid).includes(dict.compositionMissing))
+    assert.equal(locate(invalid,n=>n.props?.role==='img' && n.props['aria-label']?.startsWith(dict.compositionAllocation)),undefined)
     panel.unmount()
   }
 })
@@ -671,6 +692,7 @@ test('Context renders history from one response, refreshes it and clears it on d
     await settle()
     let html=JSON.stringify(panel.render())
     assert.ok(html.includes(dict.history),'history label '+lang)
+    assert.ok(html.indexOf(dict.recovery)<html.indexOf(dict.history),'current recovery before history '+lang)
     assert.ok(html.includes(dict.critical),'history band '+lang)
     assert.ok(html.includes((6421).toLocaleString()),'history tokens '+lang)
     assert.ok(html.includes((10000-6421).toLocaleString()),'history remaining '+lang)
@@ -705,6 +727,92 @@ test('Context renders history from one response, refreshes it and clears it on d
     html=JSON.stringify(panel.render())
     assert.ok(html.includes((8123).toLocaleString()),'manual retry restores history '+lang)
     assert.equal(requests.length,5)
+    panel.unmount()
+  }
+})
+
+test('Routing exposes all four evidence stages in list rows without a detail request',async()=>{
+  for(const lang of ['en','zh']){
+    const {panel,requests,dictionaries}=conversation('dsh-model-routing',lang)
+    const models={requestedModel:{provider:'p',model:'requested'},route:{provider:'p',model:'recommended'},
+      childRequestedModel:{provider:'p',model:'dispatched'}}
+    requests[0].respond(200,{delegations:[{status:'completed',recommendationId:'r',summary:'job',...models}],rows:[]})
+    await settle()
+    const row=locate(panel.render(),n=>n.type?.name==='uiListRow')
+    const label=row.props.ariaLabel
+    for(const [key,value] of [['fact_requested','p/requested'],['fact_recommended','p/recommended'],['fact_dispatched','p/dispatched'],['fact_responded','—']])
+      assert.ok(label.includes(dictionaries[lang][key]+' '+value),label)
+    assert.equal(requests.length,1)
+    panel.unmount()
+  }
+})
+
+test('Memory renders session metrics before recall and activity without additional reads',async()=>{
+  const {panel,requests}=conversation('dsh-memory')
+  requests[0].respond(200,{savedCount:3,callCount:6,events:[]})
+  requests[1].respond(200,{})
+  await settle()
+  const html=JSON.stringify(panel.render())
+  assert.ok(html.indexOf('memories_saved_here')<html.indexOf('recent_recall'))
+  assert.ok(html.indexOf('recent_recall')<html.indexOf('recent_activity'))
+  assert.equal(requests.length,2)
+  panel.unmount()
+})
+
+test('Context allocation stays separate from budget reserve, and disappears during stale or denied reads',async()=>{
+  const {panel,requests,dictionaries}=conversation('dsh-context','en')
+  const dict=dictionaries.en
+  const composition={source:'host-token-meter',basis:'estimated',scannedNodes:1,totalNodes:1,
+    system:0,conversation:contextData.tokens,toolResults:0,other:0,unscannedSurface:0,pending:0,unattributed:0}
+  requests[0].respond(200,{...contextData,composition})
+  await settle()
+  panel.render()
+  button(panel,dict.details).onClick()
+  const chartIn=tree=>locate(tree,n=>n.props?.role==='img' && n.props['aria-label']?.startsWith(dict.compositionAllocation))
+  assert.ok(chartIn(panel.render()))
+  assert.equal(requests.length,1)
+  button(panel,dict.refresh).onClick()
+  requests[1].respond(503)
+  await settle()
+  assert.equal(chartIn(panel.render()),undefined)
+  button(panel,dict.retry).onClick()
+  requests[2].respond(200,{...contextData,composition:{...composition,conversation:contextData.tokens-1,unscannedSurface:1}})
+  await settle()
+  panel.render()
+  button(panel,dict.details).onClick()
+  assert.equal(chartIn(panel.render()),undefined,'fully scanned attribution cannot hide a positive unscanned bucket')
+  button(panel,dict.refresh).onClick()
+  requests[3].respond(403)
+  await settle()
+  assert.equal(chartIn(panel.render()),undefined)
+  assert.doesNotMatch(JSON.stringify(panel.tree),new RegExp(dict.compositionAllocation))
+  panel.unmount()
+})
+
+test('Routing registry lists configuration and aliases without inferring task eligibility or adding requests',async()=>{
+  for(const lang of ['en','zh']){
+    const {panel,requests,dictionaries}=conversation('dsh-model-routing',lang)
+    const dict=dictionaries[lang]
+    const routes=[
+      {provider:'fixture',model:'configured-a',enabled:true,tier:'frontier',tools:true,images:false,local:false,contextWindow:128000},
+      {provider:'fixture',model:'configured-b',enabled:false,tools:false,local:true,contextWindow:null},
+    ]
+    requests[0].respond(200,{delegations:[],rows:[],routes,modelAliases:{'fixture-alias':'fixture/configured-a'}})
+    await settle()
+    const tree=panel.render()
+    const registry=locate(tree,n=>n.type==='details'&&JSON.stringify(n.props.children[0]).includes(dict.registry))
+    assert.ok(registry)
+    const html=JSON.stringify(registry)
+    for(const value of [dict.registry_hint,dict.registry_aliases,'fixture/configured-a','fixture/configured-b','fixture-alias',dict.registry_images+' · '+dict.registry_unknown,dict.registry_state+' · '+dict.registry_no,(128000).toLocaleString()])
+      assert.ok(html.includes(value),value)
+    assert.ok(html.includes(dict.registry_count.replace('{n}','2').replace('{enabled}','1')))
+    assert.equal(requests.length,1)
+    button(panel,dict.refresh).onClick()
+    panel.render()
+    requests[1].respond(403)
+    await settle()
+    assert.doesNotMatch(JSON.stringify(panel.render()),/fixture\/(configured-a|configured-b)|fixture-alias/)
+    assert.equal(requests.length,2)
     panel.unmount()
   }
 })

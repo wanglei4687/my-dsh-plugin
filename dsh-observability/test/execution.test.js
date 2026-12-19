@@ -7,6 +7,25 @@ import { executionSettings,advice } from '../execution.js'
 import { openDatabase } from '../database.js'
 import { createCapture } from '../capture.js'
 
+function executionHarness(t, execution = executionSettings()) {
+  const dir=mkdtempSync(join(tmpdir(),'workflow-cost-'))
+  const store=openDatabase({databasePath:join(dir,'test.db'),profile:'test',retentionDays:30,pricing:[],execution},'run')
+  t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true})})
+  const capture=createCapture(row=>store.write([row,row]),{invalid:0,unknown:0})
+  const session=(id,parentSession)=>({id,header:{version:4,parentSession,origin:parentSession?'subagent':'user'},isOwnSeq:()=>true})
+  let seq=0
+  const emit=(s,type,data={})=>capture.event(s,{seq:++seq,type,time:Date.now()+seq,data:{turn:1,step:1,...data}})
+  return {store,capture,session,emit}
+}
+const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,`${actual} != ${expected}`)
+const decision=(event,amount,extra={})=>({route:{provider:'mock',model:extra.model??'decision-model'},
+  recommendationId:extra.recommendationId??'rec-'+event,policyId:'policy-1',decisionEventId:event,
+  ...(amount===undefined?{}:{decisionCostUsd:amount})})
+function selectDecision(capture,emit,session,call,value) {
+  emit(session,'tool/call',{callId:call,name:'select_subagent_model',arguments:'PRIVATE_ARGS'})
+  capture.tool({agent:{session},callId:call,name:'select_subagent_model'},{isError:false,value})
+}
+
 test('advisory limits validate supplied values',()=>{
   for (const bad of [{mode:'enforce'},{workflow:{maxTokens:-1}},{context:{warningTokens:100000}},
     {budget:{criticalRatio:.1}}, {agent:{maxCalls:1}}]) assert.throws(()=>executionSettings(bad))
@@ -180,4 +199,161 @@ test('overview trend uses warning onset, keeps unmatched groups and excludes mod
   }
   assert.equal(trend({model:'x'}),undefined)
   assert.ok(!JSON.stringify(report).includes('PRIVATE'))
+})
+
+test('workflow decision costs count recognized USD once by decision event, separate from model costs',t=>{
+  const {store,capture,session,emit}=executionHarness(t,
+    executionSettings({workflow:{maxCostUsd:5},agent:{maxCostUsd:5}}))
+  const lead=session('lead-private-sid'),child=session('child-private-sid','lead-private-sid')
+  for (const s of [lead,child]) {
+    emit(s,'turn/start',{})
+    emit(s,'step/start',{})
+    emit(s,'assistant/message',{usage:{inputTokens:10,outputTokens:1,cost:{amount:.25,currency:'USD'}},
+      message:{source:{model:'same-model',provider:'p'}}})
+  }
+  selectDecision(capture,emit,lead,'c1',decision('event-1',.25))
+  selectDecision(capture,emit,lead,'c2',decision('event-2',.25))
+  // A later duplicate receipt with a different recommendation and model is still
+  // the same decision, so the identity alone deduplicates it.
+  selectDecision(capture,emit,lead,'c3',decision('event-1',.25,{recommendationId:'other-rec',model:'other-model'}))
+  selectDecision(capture,emit,child,'c4',decision('event-3',.1))
+  selectDecision(capture,emit,child,'c5',decision('event-3',.1,{recommendationId:'child-other'}))
+  // A missing decisionCost contributes no recognized charge, whether no auxiliary
+  // call occurred or cost was unavailable. It is neither a known zero nor a
+  // counted invalid receipt; a clean coverage signal checks present evidence only.
+  selectDecision(capture,emit,lead,'c6',decision('costless-1',undefined))
+  emit(lead,'turn/end',{reason:{kind:'completed'}})
+  emit(child,'turn/end',{reason:{kind:'completed'}})
+  const report=store.query({view:'execution',sid:'lead-private-sid'})
+  const [leadReport,childReport]=report.agents
+  assert.deepEqual(report.agents.map(a=>a.sid),['lead-private-sid','child-private-sid'])
+  near(leadReport.costs['USD provider'],.25)
+  near(leadReport.costs['USD routing-decision'],.5)
+  near(childReport.costs['USD provider'],.25)
+  near(childReport.costs['USD routing-decision'],.1)
+  near(report.total.costs['USD provider'],.5)
+  near(report.total.costs['USD routing-decision'],.6)
+  assert.deepEqual(Object.keys(report.total.costs).sort(),['USD provider','USD routing-decision'])
+  assert.equal(leadReport.decisions,4)
+  assert.equal(childReport.decisions,2)
+  assert.equal(leadReport.decisionCostDuplicates,1)
+  assert.equal(childReport.decisionCostDuplicates,1)
+  assert.equal(report.total.decisionCostDuplicates,2)
+  assert.equal(report.total.decisionCostUnknown,0)
+  assert.equal(report.total.decisionCostAmbiguous,0)
+  for (const row of [leadReport,childReport,report.total])
+    assert.ok(!row.signals.some(s=>s.key==='costCoverage'||s.key==='maxCostUsd'))
+  const guidance=advice(report)
+  for (const secret of ['private','event-1','other-rec','same-model','PRIVATE'])
+    assert.ok(!JSON.stringify(guidance).includes(secret))
+})
+
+test('malformed, unsupported and ambiguous decision costs stay partial and out of known USD',t=>{
+  const {store,capture,session,emit}=executionHarness(t,
+    executionSettings({workflow:{maxCostUsd:10},agent:{maxCostUsd:10}}))
+  const lead=session('lead-private'),child=session('child-private','lead-private')
+  for (const s of [lead,child]) { emit(s,'turn/start',{}); emit(s,'step/start',{}) }
+  selectDecision(capture,emit,lead,'ok-call',decision('known-1',.2))
+  selectDecision(capture,emit,lead,'free-call',decision('costless-1',undefined))
+  let raw=0
+  const inject=(s,id,extra)=>store.write([{schemaVersion:1,sid:s.id,version:4,source:'malformed-fixture',
+    seq:'raw-'+(++raw),time:Date.now()+100+raw,kind:'tool',id:'raw-'+id,turn:1,step:1,
+    patch:{call:id,tool:'select_subagent_model',...extra}}])
+  const usd=amount=>({amount,currency:'USD',source:'routing-decision'})
+  inject(lead,'missing-id',{decisionCost:usd(.3)})
+  inject(lead,'unsupported-1',{decisionEvent:'unsupported-1',decisionCost:{amount:.4,currency:'USD',source:'provider'}})
+  inject(lead,'eur-1',{decisionEvent:'eur-1',decisionCost:{amount:.5,currency:'EUR',source:'routing-decision'}})
+  inject(lead,'huge-1',{decisionEvent:'huge-1',decisionCost:usd(1000001)})
+  inject(lead,'negative-1',{decisionEvent:'negative-1',decisionCost:usd(-1)})
+  inject(lead,'bad-identity',{decisionEvent:'bad identity',decisionCost:usd(.2)})
+  inject(lead,'null-1',{decisionEvent:'null-1',decisionCost:null})
+  inject(lead,'conflict-1a',{decisionEvent:'conflict-1',decisionCost:usd(.4)})
+  inject(lead,'conflict-1b',{decisionEvent:'conflict-1',decisionCost:usd(.5)})
+  // Invalid evidence sharing a recognized identity makes that identity ambiguous.
+  inject(lead,'mixed-1a',{decisionEvent:'mixed-1',decisionCost:usd(.1)})
+  inject(lead,'mixed-1b',{decisionEvent:'mixed-1',decisionCost:{amount:.1,currency:'EUR',source:'routing-decision'}})
+  // Identical evidence owned by two agents has no safe owner.
+  inject(lead,'shared-1a',{decisionEvent:'shared-1',decisionCost:usd(.6)})
+  inject(child,'shared-1b',{decisionEvent:'shared-1',decisionCost:usd(.6)})
+  const report=store.query({view:'execution',sid:'lead-private'})
+  const [leadReport,childReport]=report.agents
+  assert.deepEqual(Object.keys(report.total.costs),['USD routing-decision'])
+  near(leadReport.costs['USD routing-decision'],.2)
+  assert.equal(childReport.costs['USD routing-decision'],undefined)
+  near(report.total.costs['USD routing-decision'],.2)
+  assert.equal(leadReport.decisionCostUnknown,8)
+  assert.equal(childReport.decisionCostUnknown,0)
+  assert.equal(leadReport.decisionCostAmbiguous,4)
+  assert.equal(childReport.decisionCostAmbiguous,1)
+  assert.equal(report.total.decisionCostUnknown,8)
+  assert.equal(report.total.decisionCostAmbiguous,5)
+  assert.equal(report.total.decisionCostDuplicates,0)
+  for (const row of [leadReport,childReport,report.total])
+    assert.ok(row.signals.some(s=>s.key==='costCoverage'&&s.level==='partial'))
+  assert.ok(!leadReport.signals.some(s=>s.key==='maxCostUsd'))
+  const guidance=advice(report)
+  for (const secret of ['private','known-1','conflict-1','shared-1','mixed-1','EUR','huge-1'])
+    assert.ok(!JSON.stringify(guidance).includes(secret))
+  assert.equal(guidance.pauseDelegation,false)
+})
+
+test('known decision costs contribute to advisory USD warning thresholds',t=>{
+  const {store,capture,session,emit}=executionHarness(t,
+    executionSettings({workflow:{maxCostUsd:1},agent:{maxCostUsd:1}}))
+  const lead=session('budget-private-lead')
+  emit(lead,'turn/start',{})
+  emit(lead,'step/start',{})
+  emit(lead,'assistant/message',{usage:{inputTokens:10,outputTokens:1,cost:{amount:.25,currency:'USD'}},
+    message:{source:{model:'budget-model',provider:'p'}}})
+  const level=()=>{
+    const row=store.query({view:'execution',sid:'budget-private-lead'})
+    assert.equal(row.agents[0].signals.find(s=>s.key==='maxCostUsd')?.level,
+      row.total.signals.find(s=>s.key==='maxCostUsd')?.level)
+    return row.total.signals.find(s=>s.key==='maxCostUsd')?.level ?? null
+  }
+  assert.equal(level(),null)
+  selectDecision(capture,emit,lead,'b1',decision('budget-event-1',.5))
+  assert.equal(level(),'warning')
+  assert.equal(advice(store.query({view:'execution',sid:'budget-private-lead'})).pauseDelegation,false)
+  selectDecision(capture,emit,lead,'b2',decision('budget-event-2',.1875))
+  assert.equal(level(),'critical')
+  selectDecision(capture,emit,lead,'b3',decision('budget-event-3',.0625))
+  assert.equal(level(),'limit')
+  const report=store.query({view:'execution',sid:'budget-private-lead'})
+  near(report.total.costs['USD provider'],.25)
+  near(report.total.costs['USD routing-decision'],.75)
+  assert.ok(!report.total.signals.some(s=>s.key==='costCoverage'))
+  const guidance=advice(report)
+  assert.equal(guidance.pauseDelegation,true)
+  for (const secret of ['private','budget-event-1','rec-budget-event-1','budget-model'])
+    assert.ok(!JSON.stringify(guidance).includes(secret))
+})
+
+test('verified hook codes still drive warning runs while conflicting codes stay unknown',t=>{
+  const {store,capture,session,emit}=executionHarness(t)
+  const s=session('hook-warning')
+  emit(s,'turn/start',{})
+  emit(s,'step/start',{})
+  const pair=(id,args,hookCode,sessionCode)=>{
+    emit(s,'tool/call',{callId:id,name:'edit',arguments:args})
+    capture.tool({agent:{session:s},callId:id,name:'edit'},
+      {isError:true,...(hookCode===undefined?{}:{error:{info:{code:hookCode}}})})
+    emit(s,'tool/result',{message:{toolCallId:id,isError:true},
+      ...(sessionCode===undefined?{}:{error:{code:sessionCode}})})
+  }
+  const report=()=>store.query({view:'execution',sid:'hook-warning'})
+  pair('a','first','FS_EDIT_NOT_FOUND',undefined)
+  pair('b','first','FS_EDIT_NOT_FOUND',undefined)
+  assert.equal(report().total.failureWarnings,1)
+  // Different specific codes from the two paths conflict and cannot warn.
+  pair('c','second','ENOENT','TIMEOUT')
+  pair('d','second','ENOENT','TIMEOUT')
+  assert.equal(report().total.failureWarnings,1)
+  // A generic hook cannot erase the session result's verified code.
+  pair('e','third',undefined,'FS_AMBIGUOUS_EDIT')
+  pair('f','third',undefined,'FS_AMBIGUOUS_EDIT')
+  assert.equal(report().total.failureWarnings,2)
+  const rows=store.query({view:'execution',sid:'hook-warning'}).agents[0]
+  assert.equal(rows.repeat,0)
+  assert.ok(!JSON.stringify(rows).includes('first'))
 })

@@ -1,6 +1,7 @@
 // Exercise the real plugin and SQLite store with deterministic embeddings.
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -2445,4 +2446,530 @@ test('search probes both lineage keys and handles NULL roots without crossing sc
     assert.ok(plan.some(line => /SEARCH x .*memories_lineage .*project_key=\? AND lineage_id=\?/.test(line)), plan.join('\n'))
     assert.ok(plan.some(line => /SEARCH root USING INTEGER PRIMARY KEY/.test(line)))
   }
+})
+
+test('MEM-SCOPE-01: cwd-less sessions prepare global-only pins with existing gates and bounds', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-cwdless-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+  const tools = {}, contexts = {}, events = {}, disposers = []
+  let stats
+  const ctx = {
+    provide(name, value) { if (name === 'memoryPinStats') stats = value },
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {}, context(reg) { contexts[reg.name] = reg } },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on(name, cb) { events[name] = cb },
+    inject(keys, fn) { fn({ webServer: { register() {}, getOrigin: () => '' } }) },
+  }
+  apply(ctx, { databasePath, embedding, enabled: true, autoRecall: true })
+  t.after(() => { for (const fn of disposers.reverse()) fn?.() })
+
+  function attach(agent) {
+    const handlers = {}
+    agent.ctx = { on(name, fn) { handlers[name] = fn; return () => { delete handlers[name] } } }
+    events['agent/created']({ agent })
+    return handlers
+  }
+  const call = (tool, args, agent) => tools['memory_' + tool].execute(args, { agent })
+  const render = agent => contexts['memory:pinned-rules'].text({ session: agent.session })
+  const decision = { kind: 'enter' }
+  const assemble = events['system-prompt/assemble']
+  const runAssemble = async (agent, list = [{ name: 'memory:pinned-rules', text: '' }]) => {
+    const assembly = { contexts: list }
+    await assemble(assembly, { agent, session: agent.session }, async () => assembly)
+    return assembly
+  }
+
+  const projectDir = join(dir, 'project')
+  mkdirSync(projectDir)
+  const projectAgent = { session: { id: 'project', header: { cwd: projectDir, version: 1 } } }
+  const projectReg = attach(projectAgent)
+  projectReg['agent/inbox/claimed']({ agent: projectAgent, message: { id: 'message-project', source: { kind: 'user' } } })
+  for (let i = 0; i < 9; i++) {
+    await call('save', { content: 'global pin ' + i, scope: 'global', trigger: 'explicit',
+      record: { kind: 'directive', key: 'pin.' + i, value: 'v' + i, pinned: true } }, projectAgent)
+  }
+  await call('save', { content: 'project pin', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'pin.private', value: 'project-value-must-not-leak', pinned: true } }, projectAgent)
+
+  const cwdless = { session: { id: 'cwdless', header: { version: 1 } } }
+  const cwdlessReg = attach(cwdless)
+  assert.equal(render(cwdless), '')
+  const firstAssembly = await runAssemble(cwdless)
+  const block = firstAssembly.contexts[0].text
+  assert.ok(block.includes('pin.0 = v0'), block)
+  assert.ok(!block.includes('project-value-must-not-leak'), block)
+  assert.equal(render(cwdless), block)
+  assert.ok([...block].length <= PINNED_RULES_CODEPOINTS)
+  assert.equal(block.split('\n').filter(line => line.startsWith('- ')).length, PINNED_RULES_LIMIT)
+  assert.deepEqual(stats.inspect(cwdless.session), { included: PINNED_RULES_LIMIT, omitted: 1 })
+
+  // Suppressed and already-rendered slots stay untouched and do not prepare identity.
+  const suppressedAgent = { session: { id: 'cwdless-suppressed', header: { version: 1 } } }
+  attach(suppressedAgent)
+  const suppressed = { contexts: [] }
+  await assemble(suppressed, { agent: suppressedAgent, session: suppressedAgent.session }, async () => suppressed)
+  assert.deepEqual(suppressed.contexts, [])
+  assert.equal(render(suppressedAgent), '')
+  const retained = { contexts: [{ name: 'memory:pinned-rules', text: 'retained' }] }
+  await assemble(retained, { agent: suppressedAgent, session: suppressedAgent.session }, async () => retained)
+  assert.equal(retained.contexts[0].text, 'retained')
+  assert.equal(render(suppressedAgent), '')
+
+  // A version or cwd change invalidates the prepared entry until re-prepared.
+  cwdless.session.header.version = 2
+  assert.equal(render(cwdless), '')
+  const versioned = await runAssemble(cwdless)
+  assert.equal(versioned.contexts[0].text, block)
+  cwdless.session.header.cwd = projectDir
+  assert.equal(render(cwdless), '')
+  await cwdlessReg['agent/pre-step']({ agent: cwdless }, async () => decision)
+  const withProject = render(cwdless)
+  assert.ok(withProject.includes('project-value-must-not-leak'), withProject)
+  assert.ok(withProject.includes('pin.0 = v0'), withProject)
+  delete cwdless.session.header.cwd
+  assert.equal(render(cwdless), '')
+  await cwdlessReg['agent/pre-step']({ agent: cwdless }, async () => decision)
+  const backToGlobal = render(cwdless)
+  assert.ok(backToGlobal.includes('pin.0 = v0'), backToGlobal)
+  assert.ok(!backToGlobal.includes('project-value-must-not-leak'), backToGlobal)
+
+  // An in-flight identity resolution that becomes stale must not store anything.
+  const raceVersion = { session: { id: 'race-version', header: { version: 1 } } }
+  const raceVersionReg = attach(raceVersion)
+  const pendingVersion = raceVersionReg['agent/pre-step']({ agent: raceVersion }, async () => decision)
+  raceVersion.session.header.version = 2
+  await pendingVersion
+  assert.equal(render(raceVersion), '')
+  await raceVersionReg['agent/pre-step']({ agent: raceVersion }, async () => decision)
+  assert.ok(render(raceVersion).includes('pin.0 = v0'))
+
+  const raceSession = { session: { id: 'race-session', header: { version: 1 } } }
+  const raceSessionReg = attach(raceSession)
+  const originalSession = raceSession.session
+  const pendingSession = raceSessionReg['agent/pre-step']({ agent: raceSession }, async () => decision)
+  raceSession.session = { id: 'race-session-other', header: { version: 1 } }
+  await pendingSession
+  assert.equal(render({ session: originalSession }), '')
+  assert.equal(render(raceSession), '')
+
+  const raceDisposed = { session: { id: 'race-disposed', header: { version: 1 } } }
+  const raceDisposedReg = attach(raceDisposed)
+  const pendingDispose = raceDisposedReg['agent/pre-step']({ agent: raceDisposed }, async () => decision)
+  events['agent/disposed']({ agent: raceDisposed })
+  await pendingDispose
+  assert.equal(render(raceDisposed), '')
+
+  // A malformed non-string cwd keeps the old omitted behavior.
+  const malformed = { session: { id: 'malformed', header: { cwd: 123, version: 1 } } }
+  const malformedReg = attach(malformed)
+  await malformedReg['agent/pre-step']({ agent: malformed }, async () => decision)
+  assert.equal(render(malformed), '')
+})
+
+test('MEM-SCOPE-01: cwd-less pins remain gated by enabled and automatic recall', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-cwdless-gates-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  for (const [label, settings] of [['autoRecall', { autoRecall: false }], ['enabled', { enabled: false }]]) {
+    const contexts = {}, events = {}, disposers = []
+    const ctx = {
+      tools: { register() {} },
+      systemPrompt: { section() {}, context(reg) { contexts[reg.name] = reg } },
+      effect(fn) { const d = fn(); if (d) disposers.push(d) },
+      on(name, cb) { events[name] = cb },
+      inject() {},
+    }
+    apply(ctx, { databasePath: join(dir, label + '.sqlite3'), embedding, ...settings })
+    try {
+      const agent = { session: { id: label, header: { version: 1 } } }
+      const handlers = {}
+      agent.ctx = { on(name, fn) { handlers[name] = fn; return () => { delete handlers[name] } } }
+      events['agent/created']({ agent })
+      const assembly = { contexts: [{ name: 'memory:pinned-rules', text: '' }] }
+      await events['system-prompt/assemble'](assembly,
+        { agent, session: agent.session }, async () => assembly)
+      assert.equal(assembly.contexts[0].text, '')
+      assert.equal(contexts['memory:pinned-rules'].text({ session: agent.session }), '')
+      await handlers['agent/pre-step']({ agent }, async () => ({ kind: 'enter' }))
+      assert.equal(contexts['memory:pinned-rules'].text({ session: agent.session }), '')
+    } finally {
+      for (const fn of disposers.reverse()) fn?.()
+    }
+  }
+})
+
+test('MEM-SCOPE-01: scopeResolution is present on search and rules paths but not fact or evidence', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-scope-resolution-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  let embeddingCalls = 0, offline = false
+  t.mock.method(globalThis, 'fetch', async () => {
+    embeddingCalls++
+    if (offline) throw new Error('offline')
+    return Response.json({ data: [{ embedding: [1, 1] }] })
+  })
+  const tools = {}, disposers = []
+  const ctx = {
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {}, context() {} },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on() {}, inject() {},
+  }
+  apply(ctx, { databasePath, embedding, adaptiveRecall: true })
+  t.after(() => { for (const fn of disposers.reverse()) fn?.() })
+
+  const projectA = join(dir, 'project-a'), projectB = join(dir, 'project-b')
+  mkdirSync(projectA); mkdirSync(projectB)
+  const sessionA = { agent: { session: { id: 'a', header: { cwd: projectA, version: 1 } } } }
+  const sessionB = { agent: { session: { id: 'b', header: { cwd: projectB, version: 1 } } } }
+  const sessionNone = { agent: { session: { id: 'none', header: { version: 1 } } } }
+  const call = (tool, args, exec = sessionA) => tools['memory_' + tool].execute(args, exec)
+  const save = (content, scope, extra = {}, exec = sessionA) =>
+    call('save', { content, scope, trigger: 'explicit', ...extra }, exec)
+  const search = (args = {}, exec = sessionA) => call('search', { query: 'shared', mode: 'keyword', ...args }, exec)
+  const rules = (args = {}, exec = sessionA) => call('search', { intent: 'rules', ...args }, exec)
+
+  const globalNote = await save('shared global note', 'global')
+  const aNote = await save('shared alpha note', 'project')
+  const bNote = await save('shared beta note', 'project', {}, sessionB)
+  await save('global rule', 'global', { record: { kind: 'directive', key: 'rule.global', value: 'G' } })
+  await save('project rule', 'project', { record: { kind: 'directive', key: 'rule.project', value: 'A' } })
+  await save('other project rule', 'project', { record: { kind: 'directive', key: 'rule.other', value: 'B' } }, sessionB)
+  await save('fact global', 'global', { record: { kind: 'fact', key: 'fact.key', value: 'global-fact' } })
+  const source = await save('evidence source note', 'global', { record: { kind: 'experience' } })
+  const summary = await save('evidence summary note', 'global', { record: { kind: 'summary', sources: [{ id: String(source.id), relation: 'supports' }] } })
+
+  const countRows = () => {
+    const db = new DatabaseSync(databasePath, { readOnly: true })
+    try { return db.prepare('SELECT count(*) AS n FROM dsh_memories').get().n }
+    finally { db.close() }
+  }
+  const seededRows = countRows()
+  const seededCalls = embeddingCalls
+
+  const globalSearch = await search({ scope: 'global' })
+  assert.equal(globalSearch.scopeResolution, 'global')
+  assert.ok(globalSearch.memories.length > 0)
+  assert.ok(globalSearch.memories.every(m => m.scope === 'global'))
+  const aImplicit = await search()
+  assert.equal(aImplicit.scopeResolution, 'project')
+  const aIds = new Set(aImplicit.memories.map(m => m.id))
+  assert.ok(aIds.has(globalNote.id) && aIds.has(aNote.id))
+  assert.ok(!aIds.has(bNote.id))
+  // Project resolution does not mean every returned row is project-owned.
+  assert.ok(aImplicit.memories.some(m => m.scope === 'global'))
+  assert.ok(aImplicit.memories.some(m => m.scope === 'project'))
+  const aProject = await search({ scope: 'project' })
+  assert.equal(aProject.scopeResolution, 'project')
+  assert.ok(aProject.memories.every(m => m.scope === 'project'))
+  assert.ok(aProject.memories.some(m => m.id === aNote.id))
+  const noneImplicit = await search({}, sessionNone)
+  assert.equal(noneImplicit.scopeResolution, 'unavailable')
+  const noneIds = new Set(noneImplicit.memories.map(m => m.id))
+  assert.ok(noneIds.has(globalNote.id))
+  assert.ok(!noneIds.has(aNote.id) && !noneIds.has(bNote.id))
+  assert.ok(noneImplicit.memories.every(m => m.scope === 'global'))
+  assert.ok(!JSON.stringify(noneImplicit).includes(projectA))
+  assert.ok(!JSON.stringify(globalSearch).includes(projectA))
+  await assert.rejects(search({ scope: 'project' }, sessionNone), /current project/)
+
+  for (const [args, exec, expected] of [
+    [{ query: 'no-such-token-xyz' }, sessionA, 'project'],
+    [{ query: 'no-such-token-xyz', scope: 'global' }, sessionA, 'global'],
+    [{ query: 'no-such-token-xyz' }, sessionNone, 'unavailable'],
+  ]) {
+    const result = await search(args, exec)
+    assert.equal(result.memories.length, 0)
+    assert.equal(result.scopeResolution, expected)
+    const rendered = tools.memory_search.output.render({}, result)[0].text
+    assert.ok(rendered.includes('Scope resolution: ' + expected), rendered)
+    assert.match(rendered, /No memories found/)
+  }
+
+  const rulesGlobal = await rules({ scope: 'global' })
+  assert.equal(rulesGlobal.scopeResolution, 'global')
+  assert.ok(rulesGlobal.rules.some(r => r.recordKey === 'rule.global'))
+  assert.ok(!rulesGlobal.rules.some(r => r.recordKey === 'rule.project'))
+  const rulesProject = await rules()
+  assert.equal(rulesProject.scopeResolution, 'project')
+  assert.ok(rulesProject.rules.some(r => r.recordKey === 'rule.global'))
+  assert.ok(rulesProject.rules.some(r => r.recordKey === 'rule.project'))
+  assert.ok(!rulesProject.rules.some(r => r.recordKey === 'rule.other'))
+  const rulesExplicit = await rules({ scope: 'project' })
+  assert.equal(rulesExplicit.scopeResolution, 'project')
+  assert.ok(!rulesExplicit.rules.some(r => r.recordKey === 'rule.other'))
+  const rulesNone = await rules({}, sessionNone)
+  assert.equal(rulesNone.scopeResolution, 'unavailable')
+  assert.ok(rulesNone.rules.some(r => r.recordKey === 'rule.global'))
+  assert.ok(!rulesNone.rules.some(r => r.recordKey === 'rule.project'))
+  await assert.rejects(rules({ scope: 'project' }, sessionNone), /current project/)
+  const rulesEmpty = await rules({ key: 'no.such.rule' }, sessionNone)
+  assert.equal(rulesEmpty.count, 0)
+  assert.equal(rulesEmpty.scopeResolution, 'unavailable')
+  assert.match(tools.memory_search.output.render({}, rulesEmpty)[0].text,
+    /Scope resolution: unavailable \(global only\)\.\nNo rules found/)
+  assert.match(tools.memory_search.output.render({}, rulesProject)[0].text, /Scope resolution: project\./)
+
+  const factResult = await call('search', { intent: 'fact', key: 'fact.key', scope: 'global', trigger: 'explicit' })
+  assert.equal(factResult.status, 'found')
+  assert.ok(!('scopeResolution' in factResult))
+  assert.deepEqual(Object.keys(factResult).sort(),
+    ['estimatedReturnedTokens', 'intent', 'memories', 'returnedCount', 'status', 'truncated'])
+  assert.doesNotMatch(tools.memory_search.output.render({}, factResult)[0].text, /Scope resolution/)
+  const evidenceResult = await call('search', { intent: 'evidence', id: summary.id, trigger: 'explicit' })
+  assert.ok(!('scopeResolution' in evidenceResult))
+  assert.deepEqual(Object.keys(evidenceResult).sort(),
+    ['contradicting', 'id', 'intent', 'sources', 'supporting'])
+  assert.doesNotMatch(tools.memory_search.output.render({}, evidenceResult)[0].text, /Scope resolution/)
+
+  const schema = tools.memory_search.output.schema
+  const searchBranch = schema.oneOf.find(b => b.properties?.memories)
+  const rulesBranch = schema.oneOf.find(b => b.properties?.rules)
+  const evidenceBranch = schema.oneOf.find(b => b.properties?.supporting)
+  assert.deepEqual(searchBranch.properties.scopeResolution.enum, ['global', 'project', 'unavailable'])
+  assert.equal(searchBranch.properties.scopeResolution.type, 'string')
+  assert.deepEqual(rulesBranch.properties.scopeResolution.enum, ['global', 'project', 'unavailable'])
+  assert.ok(rulesBranch.required.includes('scopeResolution'))
+  assert.ok(!('scopeResolution' in evidenceBranch.properties))
+  assert.ok(!JSON.stringify(searchBranch.properties.scopeResolution).includes(projectA))
+
+  // Keyword search, rules, fact and evidence paths issue no embedding request
+  // or write. The fixture provider is mocked and local.
+  assert.equal(embeddingCalls, seededCalls)
+  assert.equal(countRows(), seededRows)
+
+  // Budget zero before any retrieval path.
+  ctx.get = name => name === 'context' ? { inspect: () => ({ band: 'critical' }) } : undefined
+  const budgetZero = await call('search', { query: 'shared', mode: 'keyword', trigger: 'automatic' })
+  assert.equal(budgetZero.truncated, true)
+  assert.equal(budgetZero.returnedCount, 0)
+  assert.equal(budgetZero.mode, 'keyword')
+  assert.equal(budgetZero.fallback, false)
+  assert.equal(budgetZero.scopeResolution, 'project')
+  assert.match(tools.memory_search.output.render({}, budgetZero)[0].text,
+    /Scope resolution: project\.\nMemory results omitted by the context budget\./)
+  const budgetZeroNone = await call('search', { query: 'shared', mode: 'keyword', trigger: 'automatic' }, sessionNone)
+  assert.equal(budgetZeroNone.truncated, true)
+  assert.equal(budgetZeroNone.scopeResolution, 'unavailable')
+
+  // Budget exhausted after the awaited embedding/fallback path.
+  let checks = 0
+  ctx.get = name => name === 'context' ? {
+    inspect: () => ({ band: 'normal' }),
+    recallBudget: () => ++checks === 1 ? 400 : 0,
+  } : undefined
+  offline = true
+  const fallbackEarly = await call('search', { query: 'shared', mode: 'hybrid', trigger: 'automatic' })
+  assert.equal(checks, 2)
+  assert.equal(fallbackEarly.truncated, true)
+  assert.equal(fallbackEarly.returnedCount, 0)
+  assert.equal(fallbackEarly.mode, 'keyword')
+  assert.equal(fallbackEarly.fallback, true)
+  assert.equal(fallbackEarly.scopeResolution, 'project')
+
+  // Normal return after keyword fallback, including the global-only fallback.
+  delete ctx.get
+  const fallbackNormal = await call('search', { query: 'shared', mode: 'hybrid', trigger: 'automatic' })
+  assert.equal(fallbackNormal.mode, 'keyword')
+  assert.equal(fallbackNormal.fallback, true)
+  assert.equal(fallbackNormal.scopeResolution, 'project')
+  assert.ok(fallbackNormal.returnedCount > 0)
+  assert.match(tools.memory_search.output.render({}, fallbackNormal)[0].text,
+    /Scope resolution: project\.\nKeyword fallback after embedding failure\./)
+  const fallbackNone = await call('search', { query: 'shared', mode: 'hybrid', trigger: 'automatic' }, sessionNone)
+  assert.equal(fallbackNone.fallback, true)
+  assert.equal(fallbackNone.scopeResolution, 'unavailable')
+  assert.ok(fallbackNone.memories.every(m => m.scope === 'global'))
+  offline = false
+  assert.equal(countRows(), seededRows)
+})
+
+test('MEM-SCOPE-01: nested non-Git dirs, shared Git common dir and unrelated repos keep identity boundaries', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-git-scope-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mainDir = join(dir, 'main'), linkedDir = join(dir, 'linked'), otherDir = join(dir, 'other')
+  mkdirSync(mainDir); mkdirSync(linkedDir); mkdirSync(otherDir)
+  execFileSync('git', ['init', '-q', mainDir], { stdio: 'ignore' })
+  execFileSync('git', ['init', '-q', otherDir], { stdio: 'ignore' })
+  const adminDir = join(mainDir, '.git', 'worktrees', 'wt')
+  mkdirSync(adminDir, { recursive: true })
+  writeFileSync(join(linkedDir, '.git'), 'gitdir: ' + adminDir + '\n')
+  writeFileSync(join(adminDir, 'gitdir'), join(linkedDir, '.git') + '\n')
+  writeFileSync(join(adminDir, 'commondir'), '../..\n')
+  writeFileSync(join(adminDir, 'HEAD'), 'ref: refs/heads/main\n')
+  const rev = path => execFileSync('git',
+    ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'],
+    { cwd: path, encoding: 'utf8' }).trim().split('\n').map(s => s.trim())
+  const mainRev = rev(mainDir), linkedRev = rev(linkedDir), otherRev = rev(otherDir)
+  assert.equal(mainRev[0], linkedRev[0])
+  assert.notEqual(mainRev[1], linkedRev[1])
+  assert.notEqual(mainRev[0], otherRev[0])
+  const mainSub = join(mainDir, 'nested', 'deeper')
+  mkdirSync(mainSub, { recursive: true })
+  const subRev = rev(mainSub)
+  assert.equal(subRev[0], mainRev[0])
+  assert.equal(subRev[1], mainRev[1])
+  const plainRoot = join(dir, 'plain')
+  const plainA = join(plainRoot, 'outer-a', 'nested-a'), plainB = join(plainRoot, 'outer-b', 'nested-b')
+  mkdirSync(plainA, { recursive: true }); mkdirSync(plainB, { recursive: true })
+  for (const path of [plainA, plainB]) {
+    assert.throws(() => execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: path, stdio: 'ignore' }))
+  }
+
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  let embeddingCalls = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    embeddingCalls++
+    return Response.json({ data: [{ embedding: [1, 1] }] })
+  })
+  const tools = {}, disposers = []
+  apply({
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {}, context() {} },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on() {}, inject() {},
+  }, { databasePath, embedding })
+  t.after(() => { for (const fn of disposers.reverse()) fn?.() })
+
+  const exec = (id, cwd) => ({ agent: { session: { id, header: { cwd, version: 1 } } } })
+  const main = exec('main', mainDir), linked = exec('linked', linkedDir), sub = exec('sub', mainSub)
+  const other = exec('other', otherDir), plainExecA = exec('plain-a', plainA), plainExecB = exec('plain-b', plainB)
+  const none = { agent: { session: { id: 'none', header: { version: 1 } } } }
+  const call = (tool, args, executor) => tools['memory_' + tool].execute(args, executor)
+  const save = (content, scope, executor) => call('save', { content, scope, trigger: 'explicit' }, executor)
+  const read = (args, executor) => call('search', { query: 'shared', mode: 'keyword', ...args }, executor)
+  const ids = result => new Set(result.memories.map(m => m.id))
+
+  const globalNote = await save('shared global seed', 'global', main)
+  const mainNote = await save('shared main seed', 'project', main)
+  const linkedNote = await save('shared linked seed', 'project', linked)
+  const otherNote = await save('shared other seed', 'project', other)
+  const plainANote = await save('shared plain alpha seed', 'project', plainExecA)
+  const plainBNote = await save('shared plain beta seed', 'project', plainExecB)
+  const countRows = () => {
+    const db = new DatabaseSync(databasePath, { readOnly: true })
+    try { return db.prepare('SELECT count(*) AS n FROM dsh_memories').get().n }
+    finally { db.close() }
+  }
+  const seededRows = countRows()
+  const seededCalls = embeddingCalls
+
+  const mainImplicit = await read({}, main)
+  assert.equal(mainImplicit.scopeResolution, 'project')
+  assert.ok(ids(mainImplicit).has(globalNote.id) && ids(mainImplicit).has(mainNote.id) && ids(mainImplicit).has(linkedNote.id))
+  assert.ok(!ids(mainImplicit).has(otherNote.id) && !ids(mainImplicit).has(plainANote.id) && !ids(mainImplicit).has(plainBNote.id))
+
+  const linkedImplicit = await read({}, linked)
+  assert.equal(linkedImplicit.scopeResolution, 'project')
+  assert.ok(ids(linkedImplicit).has(mainNote.id) && ids(linkedImplicit).has(linkedNote.id))
+  assert.ok(!ids(linkedImplicit).has(otherNote.id))
+
+  const subImplicit = await read({}, sub)
+  assert.equal(subImplicit.scopeResolution, 'project')
+  assert.ok(ids(subImplicit).has(mainNote.id) && ids(subImplicit).has(linkedNote.id))
+  assert.ok(!ids(subImplicit).has(otherNote.id))
+
+  const otherImplicit = await read({}, other)
+  assert.equal(otherImplicit.scopeResolution, 'project')
+  assert.ok(ids(otherImplicit).has(globalNote.id) && ids(otherImplicit).has(otherNote.id))
+  assert.ok(!ids(otherImplicit).has(mainNote.id) && !ids(otherImplicit).has(linkedNote.id) && !ids(otherImplicit).has(plainANote.id))
+
+  const otherProject = await read({ scope: 'project' }, other)
+  assert.equal(otherProject.scopeResolution, 'project')
+  assert.ok(ids(otherProject).has(otherNote.id))
+  assert.ok(!ids(otherProject).has(mainNote.id) && !ids(otherProject).has(linkedNote.id))
+  const mainProject = await read({ scope: 'project' }, main)
+  assert.equal(mainProject.scopeResolution, 'project')
+  assert.ok(ids(mainProject).has(mainNote.id) && ids(mainProject).has(linkedNote.id))
+  assert.ok(!ids(mainProject).has(otherNote.id))
+  const otherGlobal = await read({ scope: 'global' }, other)
+  assert.equal(otherGlobal.scopeResolution, 'global')
+  assert.ok(otherGlobal.memories.every(m => m.scope === 'global'))
+
+  const plainAImplicit = await read({}, plainExecA)
+  assert.equal(plainAImplicit.scopeResolution, 'project')
+  assert.ok(ids(plainAImplicit).has(globalNote.id) && ids(plainAImplicit).has(plainANote.id))
+  assert.ok(!ids(plainAImplicit).has(plainBNote.id) && !ids(plainAImplicit).has(mainNote.id))
+  const plainBImplicit = await read({}, plainExecB)
+  assert.equal(plainBImplicit.scopeResolution, 'project')
+  assert.ok(ids(plainBImplicit).has(globalNote.id) && ids(plainBImplicit).has(plainBNote.id))
+  assert.ok(!ids(plainBImplicit).has(plainANote.id) && !ids(plainBImplicit).has(mainNote.id))
+
+  const noneImplicit = await read({}, none)
+  assert.equal(noneImplicit.scopeResolution, 'unavailable')
+  assert.ok(ids(noneImplicit).has(globalNote.id))
+  assert.ok(noneImplicit.memories.every(m => m.scope === 'global'))
+  await assert.rejects(read({ scope: 'project' }, none), /current project/)
+
+  assert.equal(embeddingCalls, seededCalls)
+  assert.equal(countRows(), seededRows)
+  await assert.rejects(call('update', { id: mainNote.id, content: 'hijack', trigger: 'explicit' }, other), /not found/)
+  assert.equal(countRows(), seededRows)
+})
+
+test('embedding profiles separate query/document formatting, normalize MRL output and guard stored identity', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-profile-'))
+  t.after(() => rmSync(dir, {recursive:true, force:true}))
+  const databasePath = join(dir, 'profile.sqlite3')
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    calls.push(JSON.parse(init.body))
+    return Response.json({data:[{embedding:[3,4,12]}]})
+  })
+  const base = {provider:'openai-compatible', baseUrl:'http://embedding.invalid/v1',
+    model:'fixture', revision:'1', dimensions:3}
+  const profile = {...base, outputDimensions:2, queryPrefix:'query: ', documentPrefix:'doc: ', normalize:true}
+  function host(embedding) {
+    const tools = {}, disposers = []
+    apply({
+      tools:{register(tool) { tools[tool.name] = tool }},
+      systemPrompt:{section() {}},
+      effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+      on() {},
+      inject() {},
+    }, {databasePath, embedding})
+    return {tools, close() { for (const dispose of disposers.reverse()) dispose() }}
+  }
+  const selected = p => ({...base, activeProfile:'selected', profiles:{selected:p}})
+  const exec = {agent:{session:{id:'profile', header:{cwd:dir}}}}
+  let h = host(selected(profile))
+  try {
+    const saved = await h.tools.memory_save.execute({content:'工程约定', scope:'global', trigger:'explicit'}, exec)
+    const result = await h.tools.memory_search.execute({query:'Engineering rules', mode:'semantic', scope:'global'}, exec)
+    assert.equal(result.memories[0].id, saved.id)
+    assert.deepEqual(calls.map(c=>c.input), ['doc: 工程约定', 'query: Engineering rules'])
+    const db = new DatabaseSync(databasePath,{readOnly:true})
+    try {
+      const {dimensions,revision} = db.prepare('SELECT * FROM dsh_memory_model').get()
+      assert.equal(dimensions,2)
+      assert.match(revision,/^profile-v1:[a-f0-9]{64}$/)
+      const {embedding} = db.prepare('SELECT embedding FROM dsh_memories').get()
+      const vector = new Float32Array(Uint8Array.from(embedding).buffer)
+      assert.ok(Math.abs(vector[0]-0.6)<1e-6 && Math.abs(vector[1]-0.8)<1e-6)
+    } finally { db.close() }
+  } finally { h.close() }
+  h = host(selected({...profile, queryPrefix:'find: '}))
+  try {
+    const result = await h.tools.memory_search.execute({query:'rules', mode:'semantic', scope:'global'}, exec)
+    assert.equal(result.memories.length,1)
+    assert.equal(calls.at(-1).input,'find: rules')
+  } finally { h.close() }
+  h = host(selected({...profile, documentPrefix:'changed: '}))
+  try {
+    await assert.rejects(h.tools.memory_save.execute({content:'different', scope:'global', trigger:'explicit'}, exec),
+      /Stored embedding model, revision or dimensions differ/)
+  } finally { h.close() }
+  assert.throws(()=>host({...base,activeProfile:'missing',profiles:{}}),/activeProfile/)
+  assert.throws(()=>host(selected({...profile,outputDimensions:4})),/outputDimensions/)
+  assert.throws(()=>host(selected({...profile,normalize:false})),/normalization/)
 })
