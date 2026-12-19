@@ -50,6 +50,10 @@ PLAN-SYNC-03 · 19 December 2026 · Local main through `1dfab46`, Node v26.5.0. 
 
 On Node v26.15.1, `verify.mjs memory` and `node scripts/release-matrix.mjs memory` each passed 123/123 with zero skips. The platform contract suite passed 77/77. A fresh independent reviewer reproduced a P1 where retrieval errors bypassed reauthorization and exposed raw exception data. After correction the reviewer reran 22 focused cases and accepted the change with no remaining P0/P1. The final suite additionally covers deterministic semantic and hybrid parity and a Context allowance expiring during search. Live Desktop, real provider inference and second-host acceptance remain open.
 
+### MEM-RECALL-02 offline rejection calibration
+
+20 December 2026 · Base `746df1b` · Node v26.5.0. The [calibration report](../../dsh-memory/eval/mem-recall-02.md) records the deterministic protocol and the installed Ollama replay over the verified development and held-out fixtures. The pinned model digest matched during preparation and per-profile evaluation. All three profiles fell back to ordinary Q0 after development calibration. Held-out false returns remained 52/60 for qwen3-legacy and qwen3, and 57/60 for qwen3-256. The decision is HOLD. Production defaults and live acceptance are unchanged.
+
 ### MEM-RECALL-01 offline policy comparison
 
 20 December 2026 · Node v26.5.0 · Base `6657a21`. The [offline report](../../dsh-memory/eval/mem-recall-01.md) recomputes paired scores from the verified MEM-EVAL-01 archive and frozen held-out labels. It compares Q0–Q4 in each profile over 180 queries, with Q5 evaluated on 20 explicit decisions and also with Q0 fallback over the full set.
