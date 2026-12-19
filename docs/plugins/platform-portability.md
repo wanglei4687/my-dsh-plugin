@@ -68,3 +68,164 @@ Start with an internal search operation. The adapter resolves trusted scope sepa
 | Packaging and rollback | Install the affected bundle without siblings. Disable or remove the adapter, verify disposal and repeat baseline DSH reads. Any schema migration requires its own backup, rollback and admission plan. |
 
 Apply the relevant rows per package. Follow [verification](../development.md#choose-the-checks) and [fresh independent review](../development.md#delegate-and-review). Record source, isolated bundle, installed SDK, transport and second-host evidence separately in the [implementation register](implementation.md#detailed-evidence). Compare latency, memory and call counts on identical fixtures before claiming an improvement. Leave native compute, automatic writes, live profiles and production routing defaults unchanged.
+
+## PORT-00 dependency audit · 19 December 2026
+
+Read-only source and contract audit across the six bundles and the shared UI kit at the reviewed base `48f97911421b34c703e9ae36b1b49a9c8d262e51` (clean detached worktree). Three independent routed investigators covered Memory/Context, Routing/Provider/Airtable, and Observability/UI with disjoint source responsibilities, plus a fresh independent architecture review. No production code, configuration, credential, live profile, Desktop process, storage migration, native addon, new service or second-host support claim was introduced. Findings classify each operation by the [extension surfaces](../development.md#establish-the-runtime-and-source-baseline): public in-process Host contracts (`ctx.*`), out-of-process SDK protocols, and internal implementation helpers.
+
+### Dependency inventory
+
+Class: **domain** (platform-independent pure logic) · **host** (Cordis `ctx.*`/client-slot contract) · **storage** (plugin-owned SQLite/sqlite-vec) · **runtime** (Node/Electron/native specifics) · **compute-candidate** (separable bounded operation) · **unavailable** (blocked/missing contract). Coverage names existing test source, not a rerun (read-only audit).
+
+| Capability | Source (symbol) | Class | Current dependency | Proposed boundary | Coverage / gap |
+| --- | --- | --- | --- | --- | --- |
+| Memory project identity | `dsh-memory/index.js:resolveProjectInfo:482-509` | runtime | session cwd + `git rev-parse --git-common-dir --show-toplevel` | host adapter supplies trusted principal→project binding; paths are not authority | `test-memory-policy.mjs:2451-2918`; transient-Git failure can silently rekey to a directory; no owner-mapping evidence |
+| Memory durable store | `dsh-memory/storage-sqlite.js:openStore:148-240,createSearch:34-92` | storage | private SQLite v5, FTS5 + triggers, vector BLOBs, WAL, checkpoints | Memory-owned repository/storage adapter; never a shared transcript | `test-memory-policy.mjs:14-197`; sqlite-vec loads even for keyword-only, so extension failure blocks open; migration/cutover unproven |
+| Memory search + recall budget | `dsh-memory/index.js:memory_search.execute:1720-1837,recallLimits:511-537` | host | project/global scope, limit 1–20, optional Context `recallWindow`/`recallBudget`/meter | explicit project-search operation with trusted scope, bounded query/limit and cancellation | `test-memory-policy.mjs:1463-1607`; no late-revocation or cross-host denial/cursor evidence |
+| Memory hybrid merge | `dsh-memory/storage-sqlite.js:createSearch:93-112` | compute-candidate | pure JS RRF `1/(61+i)` merge, strict best-vector 0.03 cutoff | bounded `{id,scope,score,channelRank}` snapshot → ranked IDs; join content locally | `test-memory-policy.mjs:2243-2432`, `test/async-search.test.mjs:165-253`; SQL candidate production still storage-coupled; no offload parity evidence |
+| Memory embeddings | `dsh-memory/index.js:embedText:429-462`; `embedding-profiles.js` | compute-candidate | Ollama/OpenAI HTTP, prefixed text, revision/dimension binding | explicit bounded embedding op; endpoint/key/revision stay adapter-local | `test-memory-policy.mjs:2920-2975`, eval benchmark tests; remote egress of content/query text requires owner policy |
+| Memory prompt injection | `dsh-memory/index.js:apply:2441-2479` | host | required `systemPrompt.section`, optional `.context` + `system-prompt/assemble` | optional prompt capability; without injection expose explicit search only | `test-memory-policy.mjs:1373-1774`; no `agent.inject()`; model delivery/use open |
+| Context measurement | `dsh-context/index.js:measure:183-196`,`agent/pre-step:226-289` | host | required `ctx.tokenMeter` + `ctx.llm.resolveModelInfo` | host measurement adapter returns a normalized estimate | `test/context.test.js:44-110`; absent meter/LLM prevents normal mounting |
+| Context single planner | `dsh-context/planner.js:plan:51-75` | host | host `eventAt`/`isOwnSeq`/`surface`, `toolResultPruner`, meter | bounded authorized event snapshot in; publication/writing stays Host-owned | `test/planner.test.js:70-311`; bounded but not host-independent today |
+| Context native exact/surface reads | `dsh-context/engine/catalog.js:readEventExact:534-558,readSurfaceRecoverableIds:565-612` | host | optional `ctx.sessionQuery.readEvent`/`readSurface`; ownership checked before I/O | minimal exact-read/surface adapter; native sessionId is a selector, not authority | `test/engine-search.test.js:863-1097`, `session-query-e2e-sdk.mjs`, `session-query-parity-sdk.mjs`; whole-log materialization; `readSurface` has no signal |
+| Context literal search/recovery | `dsh-context/engine/search.js:search:236-452` | host | custom bounded `eventAt`/`isOwnSeq` traversal; native FTS not semantics-equivalent | keep scoped literal search local; exporting the transcript creates egress | `test/engine-search.test.js:326-861`; stale/foreign/redacted fail closed |
+| Context scoring/excerpts | `dsh-context/engine/search.js:scoreText:40-66,boundedExcerpt:78-103` | compute-candidate | pure bounded JS literal scoring | optional bounded text→match/excerpt op, local by default | `test/engine-search.test.js:287-324`; no demonstrated offload need |
+| Context scope + lineage | `dsh-context/engine/catalog.js:sessionScope:55-107,validateReplacement:164-257` | host | full id/version/cwd/origin/parent scope, replacement markers, conflict denial | adapter supplies authorized session/events; checks stay in Context | `test/engine-search.test.js:287-861`; nonempty cwd mandatory, cwd-less recovery denied |
+| Context selective writer | `dsh-context/index.js:52-54,260-275` | unavailable | no scoped pre-commit/writer contract | do not add a writer until ownership/plan/cancellation/replay contracts exist | `test/context.test.js:138-162`; HS-01/02/03 blockers remain |
+| Routing configured policy | `dsh-model-routing/cordis.patch.yml`; `policy.js:validateConfig:143-229` | domain | YAML routes, aliases, task/edit bindings, tiers, capability priors, prices | validated plain `RoutePolicy` DTO; YAML/Cordis loading in an adapter | `test/shipped-config.test.js`; installed effective composition unverified |
+| Routing runtime metadata | `dsh-model-routing/auxiliary.js:resolvePool:8-39`; `intelligent-routing.js` | host | `ctx.llm.resolveModelInfo` window/effort/modality/capability | async `ModelMetadataPort` returning an immutable snapshot | `test/routing.test.js`, `test/intelligent-routing.test.js`; real adapters lack acceptance |
+| Routing authorization + disabled | `dsh-model-routing/index.js:apply:507-518` | host | configured ∩ `subagentModelSelection.allowedRoutes()`; disabled rejected first | `RouteAuthorityPort` + deny-first pure intersection | `test/multi-model.test.js`, `test/routing.test.js`; second-host/denied-dispatch unverified |
+| Routing locality + inheritance | `dsh-model-routing/index.js:delegationContext:35-57` | host+storage | persisted recommendation marker + matching parent; `local:true` routes only | `DelegationIdentityPort` + saved locality snapshot | `test/routing.test.js`; restart/nested-child evidence absent; fails closed local |
+| Routing eligibility | `dsh-model-routing/auxiliary.js:resolvePool:8-39` | host | enabled/auth/local/context-window/budget/tools/images/effort | pure eligibility predicate over bounded snapshots | `test/explicit-model-routing.test.js`, `test/multi-model.test.js`; real effort/image/cancellation unverified |
+| Routing scoring/bindings/strict | `dsh-model-routing/intelligent-routing.js:scorePool/selectV2:185-328`; `policy.js:pickRoute:364-387` | domain (+ compute for Jev) | tier/quality/rework/cooldown/budget; strict exact-or-null; preferred soft | pure selector over `{candidates,request,profile,facts,settings,now}` | `test/intelligent-routing.test.js`, `test/explicit-model-routing.test.js`; no output-quality or live Jev/semantic acceptance |
+| Routing selector vs dispatch | `dsh-model-routing/index.js:apply:457-766` | host+storage; child binding unavailable off-host | native tool returns advisory pair + IDs; bundle never creates/binds a child | `SelectorAdapter` → pure policy + `RecommendationStore`; Host-owned `ChildDispatcher` | `test/explicit-model-routing.test.js`, `test/multi-model.test.js`; no second-host binding contract |
+| Routing evidence lifecycle | `dsh-model-routing/index.js:apply:244-264`; `routing-store.js:63-189` | host+storage | descriptor + assistant `message.source` + owner verdict | native event/web adapters → owned evidence store + pure projections | `test/routing-store.test.js`, `test/routing.test.js`; no real child/Desktop verdict |
+| Routing SQLite + replay | `dsh-model-routing/routing-store.js:openRoutingStore:369-470`; `replay.js` | storage+runtime | `node:sqlite` WAL, filesystem, legacy import | `RoutingStore`/`ReplayReader` ports; versioned DTOs independent of Cordis | `test/routing-store.test.js`, `test/reliability-r3.test.js`; no non-Node storage or live migration/backup |
+| Provider credential abstraction | `dsh-model-provider/provider-http.js:providerGet:5-13` | host | per-invocation `credentialRef` + `resolveCredentialRef` (`@deepseek-ai/dsh-credentials`) | `CredentialResolverPort`; secrets never enter DTOs/URLs/logs/store | `index.test.js`; native credential-store resolution unverified; missing protected secret throws before fetch |
+| Provider HTTP contracts | `dsh-model-provider/provider-http.js:providerGet:5-53` | runtime (+ domain DTO mapping) | fixed official HTTPS GETs, 30 s timeout, cancellation, no redirects, whitelisted fields | injectable `HttpTransport` + pure provider parsers/projections | `index.test.js`; live schemas, timeout/429/invalid-JSON, Kimi `data_not_ready` incomplete |
+| Provider tool lifecycle | `dsh-model-provider/index.js:apply:14-23`; `tools.js:441-457` | host | `ctx.tools.register` installs 12 read-only tools via effects/disposers | registry adapter around pure tool definitions | `index.test.js`; disposer invocation and live registry unverified |
+| Airtable MCP registration | `dsh-airtable/index.js:apply:72-200` | host | one `airtable` MCP owner, PAT/OAuth credentials, `mcpAccounts`, `ctx.effect` disposal | `McpManagerPort` + optional `McpAccountsPort` + prompt adapter | `index.test.js`; live PAT/OAuth, namespace coexistence, prompt-state, disposal unverified |
+| Airtable result projection | `dsh-airtable/index.js:projectAirtableStructuredResult:93-121` | host (+ domain core) | `tools/post-execute`, downstream `next`, narrow structured-result patch | pure presentation-decision function after downstream acceptance | `index.test.js`; no installed version-matrix acceptance |
+| Observability capture lifecycle | `dsh-observability/index.js:apply:166-250` | host | global `ctx.on` listeners, `sessions`, writer close via `ctx.effect` | DSH event adapter → bounded DTOs; explicit teardown | `test/observability.test.js:104-171`; actual listener removal/post-dispose emission not proven |
+| Observability attempt identity/settlement | `dsh-observability/model-attempt.js:22-74`; `capture-trace.js:667-745` | domain | pure precedence + identity (profile+sessionId+version+owned seq) | reuse unchanged; turn/step are presentation, not identity | `test/observability.test.js:1138-1453`, `test/trace.test.js`; historical matched-Desktop reconciliation open |
+| Observability usage/cost policy | `dsh-observability/capture.js:usageOf:79-150,chargeOf:111-127`; `database.js:estimate` | domain | normalized usage DTO; explicit charge + dated prices; currency/source buckets | shared usage/cost DTO; exact-money representation if billing reconciliation admitted | `test/observability.test.js:173-425`, `test/execution.test.js:204-330`; reasoning not in derived total/price; cross-view reconciliation missing |
+| Observability trace wire validation | `dsh-observability/capture-trace.js:validateTraceEvent:121-283` | runtime | schema v1/v2 allowlists, recursive denylist, `Buffer.byteLength`, `os.homedir` | pure validator with injected UTF-8 sizer/home root | `test/trace.test.js:293-332`, `test/trace-regression.test.js:162-241`; live producer/privacy-canary matrix open |
+| Observability trace correlation + ingest | `dsh-observability/capture-trace.js:createTraceCapture:316-924,ingest:926-1059` | host / compute-candidate | native turn/tool/model events, `{agent,frame}` streams, subagent start/end; 64-entry pending buffer | host lifecycle adapter + pure correlation resolver over bounded snapshot | `test/trace.test.js`, `test/trace-p1/p2.test.js`; acceptance is not durability; producer non-interference needs cross-plugin evidence |
+| Observability storage + worker | `dsh-observability/database.js:openDatabase:30-435`; `writer.js`; `writer-worker.js` | storage | plugin-owned `node:sqlite` WAL (user-version 3), worker thread, queues | storage port owned by Observability; Node worker/SQLite adapter replaceable | `test/observability.test.js`, `test/trace-p2.test.js`; crash/backup/rollback and non-Node storage open |
+| Shared UI kit + slots/locale | `scripts/ui/shared-ui-kit.js:8-405`; `dsh-*/client.js` | host | React `h`/hooks, `ResizeObserver`, `--dsw-alias-*` tokens, `ctx.slots.inject/register`, `locale/change` | host-neutral presentational kit; thin per-host registration adapters; omit unsupported slots | `scripts/ui/shared-ui-kit.test.js:163-599`, `test/client.test.js`; real theme/layout/Desktop and cross-tab denial parity open |
+| Raw capture/export | `dsh-observability/index.js:traceSettings:33-64`; `capture-trace.js:DENY:66-71` | unavailable | export rejected unless false; no raw prompt/response/argument wire path | keep unavailable; separate versioned privacy contract before any proposal | `test/trace.test.js:293-332`; no supported fallback except rejection |
+
+### Interface independence assessment
+
+The six bundles already separate their **domain policy** from their **Host integration** more than a naive reading suggests, but extraction remains uneven:
+
+- **Strongest domain cores.** `dsh-model-routing/policy.js` (validation/alias/edit-scope/tier), `intelligent-routing.js` (`providerProfile`, `classify`, `rank`, `selectV2`), `feedback.js` (decay/Wilson/readiness), `dsh-observability/model-attempt.js` (settlement precedence), `dsh-observability/capture.js` usage/charge reducers, `dsh-memory/index.js` normalization/rendering helpers, and `dsh-context/engine/search.js` `scoreText`/`boundedExcerpt` are pure over plain values. They are immediately reusable across hosts once clock/meter/estimator inputs are injected.
+- **Host seam is the registration boundary.** Every bundle injects tools, prompt sections, agent/subagent/session/event hooks, web routes, slots and locale through Cordis `ctx.*`; these belong in a per-host adapter. The domain services receive bounded, already-authorized inputs, never a Cordis object.
+- **Storage stays plugin-private.** Memory (SQLite v5 + FTS5 + sqlite-vec + checkpoints), Routing (`routing.sqlite3`), and Observability (WAL user-version 3 + worker) each own their schema and migration lifecycle. Context owns only ephemeral derived metadata. No shared database or generic storage service is justified.
+- **Runtime specifics are thin but real.** `node:sqlite`, the sqlite-vec addon, `node:crypto`, `child_process` (`git`), `fetch`, `AbortSignal`, `Buffer`, `os.homedir`, and the Observability worker thread are the concrete Node/Electron dependencies. Each is a replaceable adapter, not domain logic.
+- **Three surfaces, three statuses.** Public in-process Host contracts (`ctx.tools`, `ctx.sessionQuery`, `ctx.tokenMeter`, `ctx.systemPrompt`, `ctx.subagents`, `ctx.subagentModelSelection`, `ctx.sessions`, `ctx.llm`, `ctx.slots`, `ctx.locale`, `ctx.mcpManager`, `ctx.credentials`, `ctx.provide`, `ctx.on`) are the supported surface. Out-of-process SDK protocol methods do not automatically expose these services, so parity must be proven per operation. Internal helpers (planner's host-event traversal, Context's catalog cursors, Observability's capture internals) are design evidence only, not extension contracts.
+
+### Proposed adapter boundaries
+
+For each domain, the host adapter owns registration, credentials, event translation, lifecycle and disposal; the domain service owns policy and storage; the operation contract defines bounded inputs/outputs. Named ports are proposals to be admitted per package, not implementation.
+
+| Domain | Host adapter responsibilities | Domain service responsibilities | Proposed ports / contracts |
+| --- | --- | --- | --- |
+| Memory | trusted scope resolution (Git/dir/principal), prompt sections, tools, agent hooks, web routes, embedding endpoint/key resolution, lifecycle | search/rank/store, pins, checkpoints, scope policy, embedding identity | `ProjectResolverPort`, `StoragePort` (SQLite/sqlite-vec), optional `EmbeddingPort`, optional `PromptPort` |
+| Context | tokenMeter + modelInfo measurement, sessionQuery read/surface calls, agent hooks, tools, status route, cancellation | single planner, literal search, scope/lineage/recovery policy, derived metadata | `MeasurementPort`, `ExactReadPort` (readEvent/readSurface), `PrunerPort`; writer stays unavailable |
+| Routing | allowedRoutes intersection, metadata resolution, marker/locality lookup, credentials, event/web adapters, prompt | eligibility, scoring, strict/preferred, replay/feedback math, evidence store | `RouteAuthorityPort`, `ModelMetadataPort`, `DelegationIdentityPort`, `RecommendationStore`, `ChildDispatcher` (Host-owned) |
+| Model Provider | credential resolution, tool registry, HTTP transport | provider request/response DTO mapping, redaction/whitelists | `CredentialResolverPort`, `HttpTransport`, pure provider parsers |
+| Airtable | MCP manager/accounts registration, post-execute hook, prompt section, disposal | namespace-owner decision, structured-result projection | `McpManagerPort`, `McpAccountsPort` |
+| Observability | native event/stream/subagent/tool hooks, owner web routes, worker, optional sibling services | capture, attempt identity/settlement, usage/cost policy, trace validation, projections | `EventSourcePort`, `StoragePort`, `TraceIngestPort`, `ViewDataPort` |
+| Shared UI | slot/locale/theme registration per host, rendering host | presentational kit, denial/refresh policy, bilingual strings | per-host `RendererPort`; keep the four embedded copies synchronized |
+
+### Platform capability and authorization matrix
+
+Authorization is checked independently of capability discovery; a denial always wins. Missing authority produces an empty/denied result before scoring, retrieval or dispatch — never a neutral-score fallback or a widened scope.
+
+| Capability | Authorization requirement | Supported | Missing / denied fallback |
+| --- | --- | --- | --- |
+| Memory project search | trusted principal→project binding; scope revalidated after await | source: yes | unresolved scope → deny without widening to global/other project; no alternate store read |
+| Memory automatic prompt injection | `systemPrompt` + configured enable | host-only | without injection expose explicit search only |
+| Memory embeddings | configured endpoint/key/profile | source: yes (opt-in) | missing endpoint → keyword fallback only for automatic hybrid; explicit/semantic/strict throw; text egress needs owner policy |
+| Context estimate/measure | `ctx.tokenMeter` + `ctx.llm` | host-only | absent → no estimate; decision path intact |
+| Context exact read/recovery | ownership + lineage + sessionQuery | host-only | absent service → legacy fallback; present service error/abort/mismatch → fail closed |
+| Context selective write | unavailable pre-commit/plan contracts | unavailable | `mutation:none`; no writer |
+| Routing selection | configured routes ∩ host allowlist ∩ locality | source: yes | denial/disabling → null route; stop dispatch; strict is exact-or-null |
+| Routing child dispatch | Host `subagentModelSelection`/native child | host-only | unavailable off-host → advisory recommendation only, labeled not-executed |
+| Provider catalog | none (anonymous public) | source: yes | protected reads need credentials; missing secret stops before HTTP |
+| Provider balance/billing | per-provider management/API/admin credential | host-only | missing secret → before-fetch error; unsupported balance → unknown |
+| Airtable MCP | configured MCP owner + PAT/OAuth | host-only | existing configured owner → do not claim; waiting credentials → guidance only |
+| Observability capture | native event services; optional | host-only | missing telemetry → incomplete/unknown; must never change functional results |
+| Observability trace ingest | owner + trace identity match | host-only | foreign claim → `trace-session-mismatch`; unmatched → bounded orphan coverage |
+| Observability owner reads | owner principal + GET | host-only | non-owner 403; writer failure 503; missing sibling → null/empty |
+| Raw export / raw capture | unavailable by design | unavailable | rejected; separate versioned privacy contract required |
+
+### Compute independence assessment
+
+The [compute architecture](compute-engine-proposal.md#independent-compute-interface) already satisfies the PORT-00 independence requirements. This audit confirms the boundary without introducing a backend:
+
+- **Independent platform adapters and domain services.** Host adapter (trusted scope, lifecycle) and compute adapter (optional backend) are two independent choices; the domain service owns authorization, snapshot construction, result validation and publication. A new host runs the default JS path with no compute SDK.
+- **Versioned operation contracts.** Each admitted operation declares an algorithm revision; unsupported revisions are rejected before payloads are sent.
+- **Optional compute adapters and JS default.** JS is the reference implementation; native/worker/remote execution is opt-in, shadow-first and never authoritative by itself.
+- **Future Rust packaging.** The Rust core stays Node/DSH-independent (CMP-02), with a TypeScript adapter and isolated `packages/compute-sdk/` (CMP-03); no sibling plugin or shared service is mandatory.
+- **Bounded authorized snapshots.** The kernel computes solely from the authorized snapshot: no Host SDK, domain store, filesystem lookup, network, model invocation, live-session callback, credentials, database handles, raw session history or live domain state.
+- **Backend selection independent of platform selection.** Platform capability checks are separate from backend compatibility checks; a backend swap cannot reset the deadline or trigger a second attempt after denial/cancellation/timeout.
+
+**Candidate operations** (design boundaries, not delivered capability): Memory hybrid merge/ranking (bounded `{id,scope,score,channelRank}` snapshot → ordered IDs), Memory embedding/distance (requires explicit egress authorization), Context `scoreText`/`boundedExcerpt`, Routing V2 scoring over the persisted replay snapshot (Jev/`refine` remain non-pure), Observability bounded aggregation/trace reconstruction. SQL candidate production, scope checks, raw content, paths, stored vectors and credentials stay local in every candidate. **PORT-00 gate outcome:** candidate call sites and forbidden dependencies are identified; no prototype or new dependency is introduced.
+
+### Memory read-only pilot scope
+
+The first cross-host contract is the explicit project-scoped Memory search, matching [the first contract](#first-contract-and-acceptance). Pilot boundary for the next admitted package (PORT-02, still proposed):
+
+- **Input (trusted, host-resolved):** principal + project binding (never a caller path), bounded query, result limit 1–20, optional scope-bound cursor, cancellation signal.
+- **Operation:** resolve scope → query store (keyword/hybrid/semantic with existing limits, filters, ranking and embedding identity) → merge/rank → return authorized hits within the disclosure policy.
+- **Output:** hit IDs + bounded previews + scope resolution + explicit outcome, distinguishing empty success from unavailable/cancelled/stale/denied.
+- **Forbidden in the kernel path:** raw paths, credentials, prompts, stored vectors, private content, live session history, database handles.
+- **Fallback:** no compute package, worker or native addon required; synchronous SQLite/sqlite-vec search is authoritative. Keyword-only must not require sqlite-vec (open gap).
+- **Acceptance:** DSH tool parity on a disposable project corpus with deterministic embeddings; a Cordis-free host-free fixture asserting zero save/pin/checkpoint/prompt/provider call/durable mutation; denial before retrieval and revocation while pending.
+
+### Parallel development and conflict matrix
+
+Statuses below are **proposed/conditional only**; this audit does not admit them. Shared contract and documentation files require serialized integration.
+
+| Package | Priority/status | Hard deps | Conflicts with | Recommended worktree | Integration order |
+| --- | --- | --- | --- | --- | --- |
+| PORT-01 identity/scope spec | P0 proposed | PORT-00 | (foundation) | `PORT-01` | 1 (blocking all) |
+| PORT-02 Memory search separation | P1 proposed | PORT-01 | PORT-07 (both own `dsh-memory/`) | `PORT-02` | 2a |
+| PORT-03 Routing policy separation | P1 proposed | PORT-01 | none at bundle level (own `dsh-model-routing/`) | `PORT-03` | 2a (parallel with 02/04) |
+| PORT-04 Provider HTTP/credential isolation | P1 proposed | PORT-01 | none (own `dsh-model-provider/`) | `PORT-04` | 2a (parallel with 02/03) |
+| PORT-05 session reads + measurement | P2 proposed | PORT-01, CTX-QUERY-01, CTX-PLAN-01 | none (own `dsh-context/`) | `PORT-05` | 2b (parallel with 07) |
+| PORT-06 differing-event adaptation | P2 conditional | PORT-01 + demonstrated event mismatch | **OBS-MODEL-01** (both own `dsh-observability/capture.js`) | `PORT-06` | 3 (after OBS-MODEL-01) |
+| PORT-07 MCP search tool | P2 conditional | PORT-02 + trusted MCP client identity | PORT-02 (sequential dependency + shared files) | `PORT-07` | 2b (after 02) |
+| PORT-08 second-host run | P2 conditional | PORT-07 + named target host/version | none (evidence only) | `PORT-08` | 4 (after 07) |
+| PORT-09 UI view separation | P3 conditional | PORT-08 + supported UI surface | any `dsh-*/client.js` + `scripts/ui/shared-ui-kit.js` work | `PORT-09` | 5 (after 08) |
+
+**Assessed groupings:**
+
+- **PORT-02 + PORT-03 + PORT-04** are parallel-compatible *after* PORT-01: they touch disjoint bundles (Memory / Routing / Provider) and share only the PORT-01 identity/scope contract, which must be frozen first. They may run in three separate worktrees concurrently.
+- **PORT-05 + PORT-07** are parallel-compatible: PORT-05 owns `dsh-context/`, PORT-07 owns `dsh-memory/`; PORT-07 is blocked on PORT-02, not on PORT-05. No shared source files.
+- **OBS-MODEL-01 + OBS-PREVENT-01** (active-batch items) are independent of the PORT stream, but OBS-MODEL-01 owns `dsh-observability/capture.js`, `reliability.js`, `database.js`, `client.js` — the same files PORT-06 would touch, so **PORT-06 is deferred until OBS-MODEL-01 integrates**. OBS-PREVENT-01 owns `docs/plugins/operations.md` + `docs/plugins/implementation.md`; both PORT-00 and OBS-PREVENT-01 write `implementation.md`, so their evidence entries integrate serially.
+- **Serialized integration files:** `docs/plugins/platform-portability.md` (identity/scope + per-package contracts), `docs/plugins/implementation.md` (evidence entries), `docs/roadmap.md` (status), `scripts/ui/shared-ui-kit.js` and the four embedded `client.js` copies (PORT-09 + any UI slice). No proposed package is silently promoted.
+
+### Proposed next-stage implementation file ownership
+
+Exclusive ownership is per-package for the duration of the item; only PORT-00 is active.
+
+| Package | Exclusive files | Shared/contract files (serialized) |
+| --- | --- | --- |
+| PORT-01 | new identity/scope contract doc + pure scope predicate + tests | `docs/plugins/platform-portability.md` |
+| PORT-02 | `dsh-memory/` search module, host-free fixture, tests | `docs/plugins/platform-portability.md` |
+| PORT-03 | `dsh-model-routing/policy.js`, `intelligent-routing.js`, dispatch seam, tests | identity contract |
+| PORT-04 | `dsh-model-provider/provider-http.js`, `tools.js`, `direct-tools.js`, transport seam, tests | identity contract |
+| PORT-05 | `dsh-context/engine/*`, `planner.js`, `index.js` read/measure seam, tests | identity contract |
+| PORT-06 | `dsh-observability/capture.js`, `capture-trace.js`, `model-attempt.js`, tests | identity contract |
+| PORT-07 | `dsh-memory/` MCP registration + disposable fixture, tests | identity contract + PORT-02 files |
+| PORT-08 | adapter + evidence under a named target host/version | identity contract + PORT-07 files |
+| PORT-09 | `dsh-*/client.js` + `scripts/ui/shared-ui-kit.js` | identity contract + shared kit |
+
+### Acceptance and rollback requirements
+
+- **Acceptance gate for any admitted package:** frozen identity/scope contract; DSH parity on identical disposable fixtures; a Cordis-free host-free fixture proving zero writes and zero provider calls; denial before retrieval and revocation while pending; existing regression suites + `plan` green; fresh independent review with no P0/P1.
+- **Rollback strategy:** optional producers and new read paths roll back first. Disable/remove the adapter, verify disposal (tools, listeners, slots, routes, worker, MCP owner), and rerun the baseline DSH reads. Any schema migration requires its own backup, upgrade/reopen, rollback and admission plan; disabling a plugin cannot undo committed Host compaction or provider calls. Backend selection and platform selection stay independently reversible.
+- **Out of scope / blocked:** Rust core, native bindings, new services, storage migrations, production compute adapters, automatic writes, live profiles/Desktop processes, private provider data, publishing, and any second-host support claim. These remain gated by their named evidence.
