@@ -230,3 +230,13 @@ Exclusive ownership is per-package for the duration of the item; PORT-00 is deli
 - **Acceptance gate for any admitted package:** frozen identity/scope contract; DSH parity on identical disposable fixtures; a Cordis-free host-free fixture proving zero writes and zero provider calls; denial before retrieval and revocation while pending; existing regression suites + `plan` green; fresh independent review with no P0/P1.
 - **Rollback strategy:** optional producers and new read paths roll back first. Disable/remove the adapter, verify disposal (tools, listeners, slots, routes, worker, MCP owner), and rerun the baseline DSH reads. Any schema migration requires its own backup, upgrade/reopen, rollback and admission plan; disabling a plugin cannot undo committed Host compaction or provider calls. Backend selection and platform selection stay independently reversible.
 - **Out of scope / blocked:** Rust core, native bindings, new services, storage migrations, production compute adapters, automatic writes, live profiles/Desktop processes, private provider data, publishing, and any second-host support claim. These remain gated by their named evidence.
+
+## PORT-02 delivery note · 19 December 2026
+
+The DSH adapter sends explicit project recall to the [Memory search service](../../dsh-memory/search-service.mjs). Each plugin instance owns a local, single-owner store binding. Its ephemeral instance ID expires on reload. The session guard checks the session object, ID, header version, working directory and cancellation across asynchronous work. Git must supply canonical repository paths or explicitly report a non-repository directory. A failed lookup stops the project request.
+
+The service pins the store principal and project origin. It derives the retrieval key from the authorized ticket and enforces the 1–20 limit. After retrieval, including on failure, it checks refreshed authorization before returning rows or sanitized diagnostics. The adapter checks the remaining Context allowance again for automatic searches. Ranking, embedding identity and storage remain local to Memory. The [parity fixture](../../dsh-memory/test/project-search.test.js) compares DSH and host-free results on disposable SQLite data for keyword, semantic and hybrid search.
+
+**Keyword-only dependency.** The [service tests](../../dsh-memory/test/search-service.test.mjs) verify that the store registers sqlite-vec and that a simulated extension load failure prevents opening even a keyword-only store. Removing this dependency requires a separate storage change.
+
+**Rollback.** Restore the previous Memory package and reload the plugin. The search service requires no schema migration. Repeat the baseline project and global reads on a disposable fixture.

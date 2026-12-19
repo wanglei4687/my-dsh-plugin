@@ -23,6 +23,12 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 ## Detailed evidence
 
 
+### PORT-02 project-scoped Memory search · 19 December 2026
+
+**Source and isolated package verified.** Resumed the detached PORT-02 worktree at `450be7f1581a8980e495dd0ba8df2f7afe64967f`. The [adapter and service](platform-portability.md#port-02-delivery-note--19-december-2026) bind explicit project recall to the trusted store owner, project and session. Disposable fixtures cover caller key substitution, foreign owners and origins, Git failure, stale sessions, cancellation, late revocation, depleted Context allowance, bounded result ordering, empty results and the sqlite-vec load dependency.
+
+On Node v26.15.1, `verify.mjs memory` and `node scripts/release-matrix.mjs memory` each passed 123/123 with zero skips. The platform contract suite passed 77/77. A fresh independent reviewer reproduced a P1 where retrieval errors bypassed reauthorization and exposed raw exception data. After correction the reviewer reran 22 focused cases and accepted the change with no remaining P0/P1. The final suite additionally covers deterministic semantic and hybrid parity and a Context allowance expiring during search. Live Desktop, real provider inference and second-host acceptance remain open.
+
 ### PORT-01 platform identity and capability contracts · 19 December 2026
 
 **Authorized source implementation accepted; independent review ACCEPT (no P0/P1).** Base `c4ff748`, detached worktree at `.worktrees/PORT-01`. New standalone `platform-contracts/` directory — README contract v1, `src/scope.mjs`, `src/dsh-compat.mjs`, five frozen fixtures, five tests (13 files) — with no `package.json`, `apply`, registration, storage, runtime entry point, or import from the six bundles.

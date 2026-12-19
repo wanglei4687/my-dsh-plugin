@@ -1,6 +1,7 @@
 import { checkpointTool, registerCheckpointStatus } from './checkpoints.js'
 import { openStore } from './storage-sqlite.js'
 import { createAsyncSearch } from './async-search.js'
+import { createSearchService } from './search-service.mjs'
 import chineseLocale from './locale/zh.json' with { type: 'json' }
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -485,25 +486,31 @@ function normalizeReal(p) {
 
 // Returns { key, path } — key is the stable project_key hash, path is the
 // human-readable repository root (or the cwd itself outside git).
-async function resolveProjectInfo(exec) {
+async function resolveProjectInfo(exec, { strict = false } = {}) {
   const cwd = exec?.agent?.session?.header?.cwd
   if (typeof cwd !== 'string' || cwd.trim() === '') return null
   try {
     const { stdout } = await execFileAsync(
       'git',
       ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'],
-      { cwd, timeout: 5000 },
+      { cwd, timeout: 5000, env: { ...process.env, LC_ALL: 'C' } },
     )
-    const lines = stdout.split('\n').map(s => s.trim()).filter(Boolean)
+    const lines = strict ? stdout.replace(/\n$/, '').split('\n') : stdout.split('\n').map(s => s.trim()).filter(Boolean)
     const commonDir = lines[0]
+    if (strict && (lines.length !== 2 || !lines.every(isAbsolute))) return null
     if (!commonDir) throw new Error('git: no common dir')
+    const canonicalize = strict ? realpathSync : normalizeReal
     return {
-      key: createHash('sha256').update(`git:${normalizeReal(commonDir)}`).digest('hex'),
-      path: lines[1] ? normalizeReal(lines[1]) : normalizeReal(cwd),
+      key: createHash('sha256').update(`git:${canonicalize(commonDir)}`).digest('hex'),
+      path: lines[1] ? canonicalize(lines[1]) : normalizeReal(cwd),
       source: 'git',
     }
-  } catch {
-    const dir = normalizeReal(cwd)
+  } catch (error) {
+    // Only Git's explicit non-repository result establishes a directory binding.
+    if (strict && (error.code !== 128 || error.killed ||
+        !/^fatal: not a git repository \(or any of the parent directories\): \.git$/.test(error.stderr?.trim()))) return null
+    let dir
+    try { dir = strict ? realpathSync(cwd) : normalizeReal(cwd) } catch { return null }
     return { key: createHash('sha256').update(`dir:${dir}`).digest('hex'), path: dir, source: 'directory' }
   }
 }
@@ -1079,6 +1086,75 @@ export function apply(ctx, rawConfig) {
     if (closed) throw new Error('Memory plugin unloaded')
     if (!store) store = openStore(cfg.databasePath)
     return store
+  }
+
+  // ---- PORT-02: project search service boundary --------------------------
+  // The Host Adapter resolves a trusted, project-scoped identity and delegates
+  // retrieval/ranking to the plugin-local search service, which authorizes,
+  // retrieves, then re-validates authority after retrieval and before
+  // disclosure. Storage/ranking stay in storage-sqlite.js.
+  // Tickets belong to this plugin lifetime. Matching database paths on
+  // another host or after reload do not establish identity.
+  const originInstanceId = randomUUID()
+  const searchPrincipal = { issuer: 'dsh', subjectId: 'owner', profileId: originInstanceId }
+  const searchService = createSearchService({
+    principal: searchPrincipal,
+    originInstanceId,
+    retriever: options => ensureReady().search(options),
+  })
+
+  // DSH tool invocations belong to the local profile. Bind the request to
+  // the original session across Git resolution, embedding and retrieval.
+  function projectGuard(exec) {
+    const session = exec?.agent?.session
+    const id = session?.id
+    const cwd = session?.header?.cwd
+    const version = session?.header?.version
+    return () => {
+      if (closed || exec?.signal?.aborted) throw new Error('Memory project search cancelled')
+      if (exec?.agent?.session !== session || session?.id !== id ||
+          session?.header?.cwd !== cwd || session?.header?.version !== version) {
+        throw new Error('Memory project search stale')
+      }
+    }
+  }
+
+  // Build the trusted scope for an explicit project-scoped search. `projectKey`
+  // is always adapter-resolved (never caller input). `refresh` re-reads the
+  // project binding and lifecycle so a change between begin and disclose yields
+  // zero hits instead of a stale disclosure.
+  function buildTrustedSearchScope(exec, projectKey, checkSession) {
+    const operation = { name: 'memory.search', sessionRequired: false }
+    const binding = {
+      bindingId: 'dsh-local:' + originInstanceId,
+      revision: 1,
+      platform: { name: 'dsh', instanceId: originInstanceId, generation: 1 },
+      principal: searchPrincipal,
+      project: projectKey == null ? null : { originInstanceId, key: projectKey },
+      workspace: { id: originInstanceId },
+      session: null,
+    }
+    const hostCapability = { platformInstanceId: originInstanceId, operation, status: 'supported' }
+    const authorization = { bindingId: binding.bindingId, operation, decision: 'allow', revision: 1 }
+    const lifecycle = () => ({ cancelled: closed || !!exec?.signal?.aborted, disposed: closed })
+    return {
+      operation,
+      binding,
+      hostCapability,
+      authorization,
+      lifecycle: lifecycle(),
+      refresh: async () => {
+        const proj = await resolveProjectInfo(exec, { strict: true })
+        checkSession()
+        const freshKey = proj === null ? null : proj.key
+        return {
+          binding: { ...binding, project: freshKey == null ? null : { originInstanceId, key: freshKey } },
+          hostCapability,
+          authorization,
+          lifecycle: lifecycle(),
+        }
+      },
+    }
   }
 
   // ---- opt-in async shadow search (sync result is always returned) ----
@@ -1776,12 +1852,15 @@ export function apply(ctx, rawConfig) {
         }
         if (args.asOf !== undefined && args.archived === true) throw new Error('asOf and archived are mutually exclusive')
         const { query, limit, minScore, scope } = normalizeSearch(args)
+        const checkSession = scope === 'project' ? projectGuard(exec) : null
+        checkSession?.()
         let projectKey = null
         let scopeResolution
         if (scope === 'global') {
           scopeResolution = 'global'
         } else {
-          const proj = await resolveProjectInfo(exec)
+          const proj = await resolveProjectInfo(exec, { strict: scope === 'project' })
+          checkSession?.()
           projectKey = proj === null ? null : proj.key
           if (scope === 'project') {
             if (projectKey === null) throw new Error('cannot determine the current project')
@@ -1816,21 +1895,45 @@ export function apply(ctx, rawConfig) {
             fallback = true
           }
         }
-        if (adaptive && (vector || fallback)) {
+        checkSession?.()
+        const refreshLimits = () => {
           const fresh = recallLimits(ctx, session)
           limits.budget = Math.min(limits.budget, fresh.budget)
-          if (!limits.budget) return { ...buildSearchResult([], undefined, false, scopeResolution), truncated:true, mode, fallback, scopeResolution }
           if (fresh.estimate && (limits.tokens == null || fresh.tokens < limits.tokens)) {
             // Keep the initial claim bound to the original step across awaits.
             limits.claim ??= fresh.claim
-            Object.assign(limits, {tokens:fresh.tokens, estimate:fresh.estimate})
+            Object.assign(limits, { tokens: fresh.tokens, estimate: fresh.estimate })
           }
+        }
+        if (adaptive && (vector || fallback)) {
+          refreshLimits()
+          if (!limits.budget) return { ...buildSearchResult([], undefined, false, scopeResolution), truncated:true, mode, fallback, scopeResolution }
         }
         const searchOptions = {
           query, scope, key: projectKey, mode, limit, minScore, strictHybrid:args.strictHybrid, vector, archived: args.archived ?? false,
           asOf, kind, entity,
         }
-        const syncRows = ensureReady().search(searchOptions)
+        // Explicit project scope crosses the search-service boundary: the
+        // adapter supplies a trusted scope, and the service authorizes,
+        // retrieves and re-validates authority after retrieval before
+        // disclosure. Global and visible (auto) scopes keep their existing
+        // single-owner direct path.
+        let syncRows
+        if (scope === 'project') {
+          const trustedScope = buildTrustedSearchScope(exec, projectKey, checkSession)
+          const result = await searchService.recall(trustedScope, searchOptions)
+          checkSession()
+          if (result.outcome !== 'ok' && result.outcome !== 'empty') {
+            throw new Error('Memory project search ' + result.outcome)
+          }
+          syncRows = result.hits
+          if (adaptive) {
+            refreshLimits()
+            if (!limits.budget) return { ...buildSearchResult([], undefined, false, scopeResolution), truncated:true, mode, fallback, scopeResolution }
+          }
+        } else {
+          syncRows = ensureReady().search(searchOptions)
+        }
         // Shadow sample only: the sync rows above are always what is returned.
         if (cfg.searchAsync.enabled) queueSearchShadow(searchOptions, syncRows)
         return { ...buildSearchResult(syncRows, limits, fallback, scopeResolution), mode, fallback, scopeResolution }
