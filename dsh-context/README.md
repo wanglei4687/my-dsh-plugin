@@ -70,7 +70,7 @@ The visible pairs and accumulated reads cover different windows. Keep them separ
 
 ```sh
 node --test dsh-context/test/*.test.js
-node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs all
+node .agents/skills/dsh-plugin-dev/scripts/verify.mjs all
 ELECTRON_RUN_AS_NODE=1 "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" dsh-context/test/sdk.mjs
 ELECTRON_RUN_AS_NODE=1 "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" dsh-context/test/persistence.mjs
 ```

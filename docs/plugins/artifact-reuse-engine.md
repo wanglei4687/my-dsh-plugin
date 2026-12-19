@@ -250,7 +250,7 @@ Artifact emits only bounded, metadata-only outcome evidence through the existing
 
 The [Cost Ledger contract](ai-cost-governance-development-plan.md#identities-and-accounting-semantics) governs attribution, actual provider usage and cost. Artifact never keeps a competing ledger or writes another plugin's DB. Dedicated producer usage is attributed once where supported; hydration/avoidance estimates are not additional provider input. Report measured usage, local work, counterfactual estimates and confidence/coverage separately, including negative and unknown values.
 
-The existing [Observability UI](operations.md#observability), `usage_summary`, and [dsh-usage-advisor](../../.dsh/skills/dsh-usage-advisor/SKILL.md) are the reporting surfaces to extend. R1 needs no dedicated Artifact dashboard. Later ART-11 extends the existing owner surface and confirmation/access rules; it must not create duplicate analytics. Owner diagnostics may expose schema version, coverage, validation/invalidation reasons, health/lag/drops, quota/WAL/GC state, and safe record inspection without private snippets.
+The existing [Observability UI](operations.md#observability), `usage_summary`, and [dsh-usage-advisor](../../.agents/skills/dsh-usage-advisor/SKILL.md) are the reporting surfaces to extend. R1 needs no dedicated Artifact dashboard. Later ART-11 extends the existing owner surface and confirmation/access rules; it must not create duplicate analytics. Owner diagnostics may expose schema version, coverage, validation/invalidation reasons, health/lag/drops, quota/WAL/GC state, and safe record inspection without private snippets.
 
 ## Net reuse benefit
 

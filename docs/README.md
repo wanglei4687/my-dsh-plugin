@@ -1,6 +1,6 @@
 # DSH plugin handbook
 
-Navigation for the six local plugins. Start with [repository instructions](../AGENTS.md) and the [development skill](../.dsh/skills/dsh-plugin-dev/SKILL.md). Follow only the links needed for the task, not every guide below.
+Navigation for the six local plugins. Start with [repository instructions](../AGENTS.md) and the [development skill](../.agents/skills/dsh-plugin-dev/SKILL.md). Follow only the links needed for the task, not every guide below.
 
 ## Authoritative documents
 
@@ -57,8 +57,8 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | AI cost governance | [Cost governance reading guide](plugins/ai-cost-governance-development-plan.md#reading-guide) for proposed ledger, reconciliation and diagnosis |
 | Cross-conversation Artifact reuse | [Artifact reading guide](plugins/artifact-reuse-engine.md#reading-guide) for proposed producers, validation, registry and acceptance |
 | Memory vector retrieval and quantization | [Recall-quality protocol](plugins/compute-engine-proposal.md#recall-quality-protocol-for-int8-quantization) and [dated quantization evidence](evidence/compute-memory.md#memory-int8-quantization-recall-evaluation) |
-| Harness release upgrade | [Harness upgrade skill](../.dsh/skills/dsh-harness-upgrade/SKILL.md) compares release contracts, aligns version pins and verifies affected plugins. |
-| Usage advice | [DSH usage advisor](../.dsh/skills/dsh-usage-advisor/SKILL.md) reviews scoped Memory, Routing, Context and Observability evidence. Run `/dsh-usage-advisor` for the last seven days. |
+| Harness release upgrade | [Harness upgrade skill](../.agents/skills/dsh-harness-upgrade/SKILL.md) compares release contracts, aligns version pins and verifies affected plugins. |
+| Usage advice | [DSH usage advisor](../.agents/skills/dsh-usage-advisor/SKILL.md) reviews scoped Memory, Routing, Context and Observability evidence. Run `/dsh-usage-advisor` for the last seven days. |
 | Tool and model failures | [Weekly reliability follow-up](plugins/operations.md#weekly-follow-up) for the 8–15 December sample and design constraints, and the [roadmap](roadmap.md#next-development-batch) for its work packages |
 | Desktop checks | [Desktop and UI acceptance procedure](development.md#desktop-and-ui-acceptance) and [implementation baseline](plugins/implementation.md#current-baseline) |
 

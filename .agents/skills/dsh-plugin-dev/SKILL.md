@@ -39,7 +39,7 @@ Use the [workflow signals](../../../docs/plugins/operations.md#inspect-a-run) at
 
 ## Verify and integrate each task
 
-Run [applicable checks](../../../docs/development.md#choose-the-checks) from the repository root, including package gates. For skill changes run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs docs` and exercise affected workflows. For helper changes also run `node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs`.
+Run [applicable checks](../../../docs/development.md#choose-the-checks) from the repository root, including package gates. For skill changes run `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs docs` and exercise affected workflows. For helper changes also run `node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs`.
 
 For authorized development, [commit and merge into local `main`](../../../docs/development.md#integrate-completed-tasks) once the task passes its required checks and reviews. Apply the repository's standing authorization without asking again. Respect requests to stop before committing or merging. Read-only work ends with findings.
 

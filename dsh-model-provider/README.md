@@ -42,4 +42,4 @@ Earlier plugin builds registered an OpenRouter OAuth account. This bundle now re
 | `deepseek` | `true` | Enable the DeepSeek tools |
 | `kimiAdmin` | `true` | Enable the Kimi Admin tools |
 
-Run `node .dsh/skills/dsh-plugin-dev/scripts/verify.mjs model-provider` from the repository root. Tests use synthetic requests and credential values.
+Run `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs model-provider` from the repository root. Tests use synthetic requests and credential values.

@@ -1,6 +1,6 @@
 # Development and verification
 
-Start at the repository root with [AGENTS.md](../AGENTS.md) and the [project skill](../.dsh/skills/dsh-plugin-dev/SKILL.md). Use the skill to classify the task and select the relevant sections below.
+Start at the repository root with [AGENTS.md](../AGENTS.md) and the [project skill](../.agents/skills/dsh-plugin-dev/SKILL.md). Use the skill to classify the task and select the relevant sections below.
 
 ## Documentation ownership
 
@@ -69,7 +69,7 @@ Runtime Inspect establishes mounted public contracts. Source establishes behavio
 
 Use the local Harness checkout for the specific integration question and record its revision and version separately from the installed Desktop and SDK package versions. Classify the capability as a supported public contract verified in the target runtime, public but runtime-unverified, internal, experimental, or unavailable. Use supported public contracts for implementation. Keep the Harness session event log authoritative and check the [session lifecycle](../deepseek-harness/docs/subsystems/session.md) and [session query surface](../deepseek-harness/docs/subsystems/session-query.md) before adding recovery or history infrastructure.
 
-- **Skill discovery and loading.** The [filesystem skill provider](../deepseek-harness/docs/subsystems/skills.md) searches `.dsh/skills/<name>/SKILL.md` under the nearest Git root before other local roots. It also supports flat Markdown entries. The model-facing catalog exposes the name and description for invocable skills. `skill({ name })` loads the entry for the calling agent's cwd and host. The [skill tool](../deepseek-harness/packages/skill/tool-skill/src/index.ts) also handles a user message beginning with `/<name>` when the skill is user-invocable and available on that host. Follow references explicitly as needed from the documented resource base. If skill invocation is unavailable, open the entry directly.
+- **Skill discovery and loading.** Keep project skills in `.agents/skills/<name>/SKILL.md` at the nearest Git root, with `name` and a short `description` in YAML frontmatter. Keep scripts and references alongside their entry and link to them by relative path. The [filesystem skill provider](../deepseek-harness/docs/subsystems/skills.md#local-discovery-priority) discovers this root without extra configuration when mounted. Do not keep duplicate entries in `.dsh/skills`: the provider gives that root priority. The model-facing catalog shows only the name and description; `skill({ name })` loads the selected body for the calling agent's cwd and host. Load linked resources only when needed. The [skill tool](../deepseek-harness/packages/skill/tool-skill/src/index.ts) also accepts `/<name>` for user-invocable skills. If invocation is unavailable, open the entry directly.
 - **Instruction precedence.** The [workspace instruction loader](../deepseek-harness/packages/context/agent-instructions/src/index.ts) and its [renderer](../deepseek-harness/packages/context/agent-instructions/src/render.ts) apply path-scoped instructions, with narrower applicable guidance taking precedence subject to the instruction hierarchy. Check [instruction discovery](../deepseek-harness/packages/context/agent-instructions/src/files.ts) for cwd or host questions. Read narrower files before editing their paths even when the host only surfaced the root instructions.
 - **Delegation and lifecycle.** The [native child tool](../deepseek-harness/packages/subagent/tool-subagent/README.md) documents a fresh child's separate conversation and a fork's exclusion of the in-flight turn. Tool exposure and model selection depend on the provider, preset, and host settings. The native tool performs live route authorization and owns child startup and outcome delivery. Check actual tool availability and child execution evidence in the target host. A fork without explicit model fields cannot carry a selected endpoint.
 
@@ -119,7 +119,7 @@ Consult Observability workflow signals at phase boundaries when available. Inspe
 ## Choose the checks
 
 ```sh
-verify=.dsh/skills/dsh-plugin-dev/scripts/verify.mjs
+verify=.agents/skills/dsh-plugin-dev/scripts/verify.mjs
 node "$verify" context
 node "$verify" airtable
 node "$verify" model-provider
@@ -132,7 +132,7 @@ node "$verify" plan
 node "$verify" all
 node "$verify" sdk
 node "$verify" release
-node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs
+node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 ```
 
 | Scope | Coverage | Additional requirement |

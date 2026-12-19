@@ -72,7 +72,7 @@ function collectDocuments(root, failures) {
     'dsh-model-routing/README.md',
     'dsh-observability/README.md',
   )
-  const skills = join('.dsh', 'skills')
+  const skills = join('.agents', 'skills')
   const entries = new Set(['dsh-plugin-dev/SKILL.md', 'dsh-usage-advisor/SKILL.md', 'dsh-harness-upgrade/SKILL.md'])
   if (existsSync(join(root, skills))) {
     for (const entry of readdirSync(join(root, skills), { withFileTypes: true })) {
