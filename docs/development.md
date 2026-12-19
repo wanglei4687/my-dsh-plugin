@@ -141,7 +141,7 @@ node --test .dsh/skills/dsh-plugin-dev/scripts/*.test.mjs
 | `docs` | Local links, anchors, JSON examples, fences, and whitespace | Review commands, external references, and diagrams manually |
 | `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, review requirements, and evidence manually |
 | `ui` | Shared kit and client behavior | Exercise the actual Desktop panel when UI behavior changes |
-| `all` | Six source suites, shared UI, and E1 when present | Inspect skips and untracked dependencies |
+| `all` | Six source suites, shared UI, deterministic platform contracts and Memory evaluations, and E1 when present | Inspect skips and untracked dependencies |
 | `sdk` | Installed validators, checkout modules, synthetic services | Run after tool schema, registration, or endpoint changes; live activation remains separate |
 | `release` | `all`, `plan`, six isolated packages, and `sdk` | Record every skip, exclusion, and remaining live check |
 
@@ -161,6 +161,8 @@ node --test experiments/e1/test/*.test.mjs
 ```
 
 The release matrix checks each copied plugin without siblings and validates pack metadata. The Context V2 sibling envelope case is excluded in isolation and the Observability lifecycle case skips there; both must pass in the repository. Memory evaluations use deterministic embeddings unless an explicit local Ollama run is requested. Label simulated and real provider evidence separately and do not infer live quality from them.
+
+The `all` and `release` scopes run the pure `platform-contracts/test/*.test.mjs` suites and every deterministic `dsh-memory/eval/*.test.mjs` suite (loopback vectors are mocked). Live Ollama runs (`--ollama`, `chinese-recall.mjs`, `benchmark-profiles.mjs`, `compare-recall.mjs --ollama`) and live provider testing remain separate and are never part of the default deterministic suite. Use the focused evaluation commands above when changing their scripts or fixtures.
 
 ## Compute profiling
 

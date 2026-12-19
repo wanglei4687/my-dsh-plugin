@@ -138,6 +138,10 @@ function main() {
   }
   if (full || mode === 'ui') suites.push('scripts/ui/shared-ui-kit.test.js')
   if (full) {
+    // Pure, network-free platform contracts and deterministic Memory eval
+    // regressions. Live Ollama/provider evaluations stay outside verify.mjs.
+    tests('platform-contracts/test', /\.test\.mjs$/)
+    tests('dsh-memory/eval', /\.test\.mjs$/)
     if (existsSync('experiments/e1/test')) tests('experiments/e1/test', /\.test\.mjs$/)
     else {
       console.warn('SKIP E1: experiments/e1/test absent')
