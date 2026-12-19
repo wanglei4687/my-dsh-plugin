@@ -1,12 +1,14 @@
 # MEM-EVAL-01 real embedding evaluation — decision summary
 
 - **Evaluation:** MEM-EVAL-01 (real embedding evaluation), worktree `.worktrees/MEM-EVAL-01`, base `450be7f1581a8980e495dd0ba8df2f7afe64967f`.
-- **Frozen manifest:** [manifest.json](manifest.json), SHA-256 `ee267d3836ef5a8a29d2e157638f0a6f2d0018995a02cd43577047dbb439c352`.
+- **Frozen manifest:** [archived manifest](manifest-archived.json), SHA-256 `ee267d3836ef5a8a29d2e157638f0a6f2d0018995a02cd43577047dbb439c352`.
 - **Held-out corpus:** [corpus.heldout.json](corpus.heldout.json), SHA-256 `e2f889eb92aef94c7f53634c2af49e2977dc25414c43ff6915da861b30cf60ec`.
 - **Development corpus:** [corpus.development.json](corpus.development.json), SHA-256 `4f3955b1ebfb7066b3c64bfb3ab262169ddc5ef75caa3e49700443f4b3ed9715`.
 - **Real report identity:** [mem-eval-01-real-report-v1.json](mem-eval-01-real-report-v1.json) SHA-256 `b0f49923dcad448d0955c1379541d2e76ce224a172725bb51599e3670bf5b800`; [mem-eval-01-real-report-v1.md](mem-eval-01-real-report-v1.md) SHA-256 `73304aafc6b69d7974e512e23a6ca53fbe8c6e73c039670eececada1370ec790`; generated `2026-12-19T08:41:28.230Z`; schema `mem-query-01-report-v1`.
 - **Compact evidence:** [evidence.json](evidence.json) records hashes, real report identity, provider vectors/timings, and the frozen-gate failures.
 - **Scope:** no production source, live profile, production database, model pull, remote provider, or exact-fact/rule lookup path changed.
+
+The [current manifest](manifest.json) pins the updated runner and backend for future runs. The archived report used the original harness at commit `d49c27d`.
 
 ## Decision: HOLD — real provider evidence completed; frozen gate failed
 

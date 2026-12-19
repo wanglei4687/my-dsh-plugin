@@ -316,7 +316,8 @@ async function strictFetch(fetchImpl, url, init = {}) {
   return res
 }
 
-export async function fetchOllamaDigest(fetchImpl, model) {
+export async function fetchOllamaDigest(fetchImpl, model, identity) {
+  if (identity && model !== identity.model) throw new Error('Ollama model does not match the evaluation manifest')
   const res = await strictFetch(fetchImpl, OLLAMA_TAGS_URL, { signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error('Ollama inventory HTTP ' + res.status)
   const body = await res.json()
@@ -324,13 +325,14 @@ export async function fetchOllamaDigest(fetchImpl, model) {
     ? body.models.find(candidate => candidate?.name === model || candidate?.model === model)
     : null
   if (!entry?.digest) throw new Error('Ollama model unavailable or missing digest: ' + model)
+  if (identity && entry.digest !== identity.expectedDigest) fail('digest-change', 'Ollama digest does not match the evaluation manifest')
   return entry.digest
 }
 
-export async function warmUpOllamaProfile({ profileId, fetchImpl = globalThis.fetch }) {
+export async function warmUpOllamaProfile({ profileId, identity, fetchImpl = globalThis.fetch }) {
   const catalog = getEmbeddingProfile(profileId)
   if (catalog.provider !== 'ollama') throw new Error('Warm-up requires an Ollama embedding profile')
-  const digestBefore = await fetchOllamaDigest(fetchImpl, catalog.model)
+  const digestBefore = await fetchOllamaDigest(fetchImpl, catalog.model, identity)
   const started = performance.now()
   const res = await strictFetch(fetchImpl, catalog.baseUrl + '/embeddings', {
     method: 'POST',
@@ -343,7 +345,7 @@ export async function warmUpOllamaProfile({ profileId, fetchImpl = globalThis.fe
   const body = await res.json()
   validateEmbeddingVector(body?.data?.[0]?.embedding, catalog.dimensions, `Warm-up ${profileId}`)
   const ms = performance.now() - started
-  const digestAfter = await fetchOllamaDigest(fetchImpl, catalog.model)
+  const digestAfter = await fetchOllamaDigest(fetchImpl, catalog.model, identity)
   if (digestAfter !== digestBefore) throw new Error('Ollama model digest changed during warm-up')
   return { profileId, model: catalog.model, digest: digestBefore, ms }
 }
@@ -361,13 +363,14 @@ export async function prepareReplayCache({
   profiles = Object.keys(embeddingProfiles),
   variants = queryInstructionVariantIds.map(id => queryInstructionVariants[id]),
   corpora = [],
+  identity,
   fetchImpl = globalThis.fetch,
   batchSize = 4,
 } = {}) {
   const catalogs = new Map(profiles.map(profileId => [profileId, getEmbeddingProfile(profileId)]))
   const models = [...new Set([...catalogs.values()].map(catalog => catalog.model))]
   const digests = {}
-  for (const model of models) digests[model] = await fetchOllamaDigest(fetchImpl, model)
+  for (const model of models) digests[model] = await fetchOllamaDigest(fetchImpl, model, identity)
 
   const inputsByProfile = new Map()
   for (const profileId of profiles) {
@@ -432,7 +435,7 @@ export async function prepareReplayCache({
   }
 
   const digestsAfter = {}
-  for (const model of models) digestsAfter[model] = await fetchOllamaDigest(fetchImpl, model)
+  for (const model of models) digestsAfter[model] = await fetchOllamaDigest(fetchImpl, model, identity)
   const changed = models.filter(model => digests[model] !== digestsAfter[model])
   if (changed.length) throw new Error('Ollama model digest changed during replay preparation: ' + changed.join(', '))
 
@@ -619,6 +622,7 @@ export async function runFixtureEvaluation({
   queries = corpus?.queries ?? [],
   fetchImpl = globalThis.fetch,
   replay = null,
+  identity,
   includeDiagnostics = true,
   includeStrict = corpus?.split === 'development',
   strictFloors = STRICT_FLOORS,
@@ -671,11 +675,11 @@ export async function runFixtureEvaluation({
     } else if (backend === 'ollama-replay') {
       const expected = replay?.digests?.[embedding.model]
       if (!expected) fail('missing-fixture', 'replay cache has no digest for the profile model')
-      const current = await fetchOllamaDigest(fetchImpl, embedding.model)
+      const current = await fetchOllamaDigest(fetchImpl, embedding.model, identity)
       if (current !== expected) fail('digest-change', 'Ollama model digest differs from the prepared replay digest')
       digestBefore = current
     } else {
-      digestBefore = await fetchOllamaDigest(fetchImpl, embedding.model)
+      digestBefore = await fetchOllamaDigest(fetchImpl, embedding.model, identity)
     }
 
     runtime = createRuntime({ root, backend, embedding, digest: digestBefore, replay, fetchImpl })
@@ -824,7 +828,7 @@ export async function runFixtureEvaluation({
     if (backend === 'deterministic') {
       digestAfter = digestBefore
     } else {
-      digestAfter = await fetchOllamaDigest(fetchImpl, embedding.model)
+      digestAfter = await fetchOllamaDigest(fetchImpl, embedding.model, identity)
       if (digestAfter !== digestBefore) {
         fail('digest-change', 'Ollama model digest changed during the run')
       }

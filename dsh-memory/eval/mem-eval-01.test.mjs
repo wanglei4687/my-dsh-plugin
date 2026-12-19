@@ -255,6 +255,52 @@ test('model identity and digest preflight is read-only and distinguishes verifie
   assert.match(failedRead.reason, /unexpected fetch/)
 })
 
+test('MEM-EVAL-01 requires a complete model pin', () => {
+  for (const realEvaluation of [undefined, {}, { ...manifest.realEvaluation, expectedDigest: 'short' }]) {
+    const result = verifyManifest({ ...manifest, realEvaluation }, REPO_ROOT)
+    assert.equal(result.ok, false)
+    assert.match(result.errors.join(' '), /expectedDigest/)
+  }
+})
+
+test('live evaluation rechecks the manifest after a successful warm-up', async () => {
+  let reads = 0
+  let embeddings = 0
+  const { report } = await runQueryInstructionEvaluation({
+    backend: 'ollama-live', profiles: ['qwen3-legacy'], variantIds: ['Q0'], splits: ['heldout'],
+    manifestPath: 'dsh-memory/eval/mem-eval-01/manifest.json', write: false,
+    fetchImpl: async url => {
+      if (String(url).endsWith('/api/tags')) {
+        const digest = ++reads <= 2 ? MEM_EVAL_01_MODEL_DIGEST : '0'.repeat(64)
+        return Response.json({ models: [{ name: MEM_EVAL_01_MODEL, digest }] })
+      }
+      embeddings++
+      return Response.json({ data: [{ embedding: Array(1024).fill(1) }] })
+    },
+  })
+  assert.equal(embeddings, 1)
+  assert.equal(reads, 3)
+  assert.equal(report.validity.providerDigest.ok, false)
+  assert.equal(report.validity.overall, false)
+  assert.equal(report.decision, 'hold')
+})
+
+for (const backend of ['ollama-replay', 'ollama-live']) {
+  test(backend + ' rejects a stable replacement model before embedding', async () => {
+    const calls = []
+    await assert.rejects(runQueryInstructionEvaluation({
+      backend, profiles: ['qwen3-legacy'], variantIds: ['Q0'], splits: ['heldout'],
+      manifestPath: 'dsh-memory/eval/mem-eval-01/manifest.json', write: false,
+      fetchImpl: async url => {
+        calls.push(String(url))
+        assert.equal(String(url), 'http://127.0.0.1:11434/api/tags')
+        return Response.json({ models: [{ name: MEM_EVAL_01_MODEL, digest: '0'.repeat(64) }] })
+      },
+    }), /digest does not match/)
+    assert.equal(calls.length, 1)
+  })
+}
+
 test('alternate frozen manifest runs deterministically, meets held-out minimums and still holds', async () => {
   const result = await runQueryInstructionEvaluation({
     backend: 'deterministic',
@@ -308,6 +354,7 @@ test('archived real replay matches frozen model, query sets, scores and promotio
   const { json, markdown } = evidence.realEvaluation.report
   for (const file of [json, markdown, evidence.identity.manifest]) {
     const bytes = readFileSync(join(REPO_ROOT, file.path))
+    if (file !== evidence.identity.manifest) assert.equal(bytes.length, file.bytes, file.path)
     assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256, file.path)
   }
   const report = readJson(join(REPO_ROOT, json.path))

@@ -153,6 +153,13 @@ export function verifyManifest(manifest, repoRoot = DEFAULT_REPO_ROOT) {
     errors.push(`manifest.schemaVersion must be ${MANIFEST_SCHEMA_VERSION}`)
   }
   if (manifest.suite !== 'MEM-QUERY-01') errors.push('manifest.suite must be MEM-QUERY-01')
+  if (manifest.evaluationSuite === 'MEM-EVAL-01' || Object.hasOwn(manifest, 'realEvaluation')) {
+    const pin = manifest.realEvaluation
+    if (typeof pin?.model !== 'string' || !pin.model.trim() ||
+        typeof pin.expectedDigest !== 'string' || !/^[a-f0-9]{64}$/.test(pin.expectedDigest)) {
+      errors.push('realEvaluation requires a model and a SHA-256 expectedDigest')
+    }
+  }
   if (!manifest.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)) {
     errors.push('manifest.files must be an object')
   } else {
@@ -599,10 +606,12 @@ export async function runQueryInstructionEvaluation({
   const manifestHashes = verifyManifest(manifest, repoRoot)
   const hashes = computeReportHashes(manifest, repoRoot, paths.manifestRelative)
 
+  const identity = manifest.realEvaluation
   let replay = null
   const warmUp = []
   if (backend === 'ollama-replay') {
     replay = await prepareReplayCache({
+      identity,
       profiles,
       variants: variantIds.map(id => queryInstructionVariants[id]),
       corpora: splits.map(split => corpora[split]),
@@ -611,7 +620,7 @@ export async function runQueryInstructionEvaluation({
     })
   } else if (backend === 'ollama-live') {
     for (const profileId of profiles) {
-      warmUp.push(await warmUpOllamaProfile({ profileId, fetchImpl }))
+      warmUp.push(await warmUpOllamaProfile({ profileId, fetchImpl, identity }))
     }
   }
 
@@ -627,6 +636,7 @@ export async function runQueryInstructionEvaluation({
             return variantApplies
           })
           const result = await runFixtureEvaluation({
+            identity,
             corpus,
             backend,
             profileId,
@@ -749,7 +759,7 @@ export async function runQueryInstructionEvaluation({
     },
     unresolvedTradeoffs: buildUnresolvedTradeoffs({ backend, corporaCounts: corpusCounts, manifest }),
     memRecall01Requirements: [...MEM_RECALL_01_REQUIREMENTS],
-    decision: decision.decision,
+    decision: overall ? decision.decision : 'hold',
     reasons,
   }
 

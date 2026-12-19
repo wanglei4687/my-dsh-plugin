@@ -246,7 +246,7 @@
     },
     "backendModule": {
       "path": "dsh-memory/eval/query-instruction-backend.mjs",
-      "sha256": "821be11a96b40c034d5405e11160fec87cc096a280cce51a43b30e1eea1cb8ae"
+      "sha256": "7e8ebf85ad6c7a46e7935770ab1e956c11f8171ef7a2dda95a0b7d78518fb4e9"
     },
     "reportModule": {
       "path": "dsh-memory/eval/query-instruction-report.mjs",
@@ -258,7 +258,7 @@
     },
     "runnerModule": {
       "path": "dsh-memory/eval/query-instruction-run.mjs",
-      "sha256": "5aa4f9cab8bc6db0eb03fbfe39340925bce83c2e5803bab18948ea5927e1e2b5"
+      "sha256": "2246c93ce81b82eb9eb1bb7129d5d28f94879602c85dc43adf3b2fee6ad34bc6"
     },
     "legacyChineseCorpus": {
       "path": "dsh-memory/eval/chinese-recall-corpus.mjs",

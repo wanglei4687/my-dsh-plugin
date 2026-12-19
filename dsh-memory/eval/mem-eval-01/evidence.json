@@ -11,7 +11,7 @@
   },
   "identity": {
     "manifest": {
-      "path": "dsh-memory/eval/mem-eval-01/manifest.json",
+      "path": "dsh-memory/eval/mem-eval-01/manifest-archived.json",
       "sha256": "ee267d3836ef5a8a29d2e157638f0a6f2d0018995a02cd43577047dbb439c352",
       "schemaVersion": "mem-query-01-manifest-v1",
       "harnessSuite": "MEM-QUERY-01",
@@ -185,7 +185,7 @@
       "markdown": {
         "path": "dsh-memory/eval/mem-eval-01/mem-eval-01-real-report-v1.md",
         "sha256": "73304aafc6b69d7974e512e23a6ca53fbe8c6e73c039670eececada1370ec790",
-        "bytes": 42171
+        "bytes": 42170
       },
       "schemaVersion": "mem-query-01-report-v1",
       "suite": "MEM-QUERY-01",
