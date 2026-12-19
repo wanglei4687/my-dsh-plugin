@@ -38,6 +38,14 @@ PLAN-SYNC-03 · 19 December 2026 · Local main through `1dfab46`, Node v26.5.0. 
 
 On Node v26.15.1, `verify.mjs memory` and `node scripts/release-matrix.mjs memory` each passed 123/123 with zero skips. The platform contract suite passed 77/77. A fresh independent reviewer reproduced a P1 where retrieval errors bypassed reauthorization and exposed raw exception data. After correction the reviewer reran 22 focused cases and accepted the change with no remaining P0/P1. The final suite additionally covers deterministic semantic and hybrid parity and a Context allowance expiring during search. Live Desktop, real provider inference and second-host acceptance remain open.
 
+### MEM-RECALL-01 offline policy comparison
+
+20 December 2026 · Node v26.5.0 · Base `6657a21`. The [offline report](../../dsh-memory/eval/mem-recall-01.md) recomputes paired scores from the verified MEM-EVAL-01 archive and frozen held-out labels. It compares Q0–Q4 in each profile over 180 queries, with Q5 evaluated on 20 explicit decisions and also with Q0 fallback over the full set.
+
+On qwen3-256, Q4 returned hits for 48/60 absent queries versus 57/60 for Q0. All nine gains in correct rejection came from unrelated queries. The missing-attribute and topical-no-answer groups each still returned hits on 20/20 queries. Q4 gained four and lost three Top-1 hits overall and lost one hit in each same-language direction. Bounded Q5 with Q0 fallback left the reported aggregate hit and rejection counts unchanged across all three profiles. The decision remains HOLD.
+
+`node --test dsh-memory/eval/*.test.mjs` passed 37/37, including deterministic report reproduction, explicit decision fallback, paired counting and invalid archive inputs. This slice used archived rankings only. Live quality, threshold calibration and production changes remain outside its acceptance.
+
 ### PORT-01 platform identity and capability contracts · 19 December 2026
 
 **Authorized source implementation accepted; independent review ACCEPT (no P0/P1).** Base `c4ff748`, detached worktree at `.worktrees/PORT-01`. New standalone `platform-contracts/` directory — README contract v1, `src/scope.mjs`, `src/dsh-compat.mjs`, five frozen fixtures, five tests (13 files) — with no `package.json`, `apply`, registration, storage, runtime entry point, or import from the six bundles.
