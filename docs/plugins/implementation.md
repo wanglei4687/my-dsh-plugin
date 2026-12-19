@@ -29,6 +29,12 @@ Base `6657a21fb1a4f6ff35ac1a45f4a68118185f4f32` with the three project bundles m
 **Installed packages, isolated probe.** DSH `0.3.0-rc.4`, Electron Node `v24.22.3`: the packaged provider, registry and skill tool discovered all three as `project-agents` from a nested worktree cwd. The model catalog contained names and descriptions only; three explicit loads returned the expected bodies and resource bases, and the `/dsh-usage-advisor` gesture resolved the relocated entry. The linked SQL file resolved relative to the returned bundle directory. The probe used empty temporary home roots and no live profile or Desktop UI. This result is scoped to the tested runner and layout, not other agent hosts.
 
 
+### RC4 release reverification · 20 December 2026
+
+PLAN-SYNC-04 verified local main at `cd48a01` with Node v26.5.0. `DSH_EXPECTED_VERSION=0.3.0-rc.4 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs release` passed. The repository suite passed 837/837. Plan and documentation checks passed. All six isolated packages and the installed RC4 SDK probes passed. Isolated Observability skipped the cross-plugin lifecycle case. Isolated Context excluded its sibling-envelope case. Live Desktop acceptance and native E01–E18 remain open under their existing gates.
+
+The review confirmed that OBS-MODEL-01 is delivered at source scope and that OBS-PREVENT-01 still depends on the unverified external `compress` contract. ACC-CORE-01 retains its separate Desktop acceptance requirements. CMP-01 still needs an owner-admitted operation and independent performance evidence.
+
 ### Phase 2 delivery and verification
 
 PLAN-SYNC-03 · 19 December 2026 · Local main through `1dfab46`, Node v26.5.0. [Roadmap items 14–17](../roadmap.md#next-development-batch) are integrated. The following results separate implementation from live acceptance.
