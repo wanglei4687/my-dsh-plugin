@@ -5,9 +5,9 @@ import { join, relative } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { apply } from '../index.js'
 import { openRoutingStore } from '../routing-store.js'
-import { resolvePool } from '../auxiliary.js'
+import { pickRoute, resolvePool } from '../auxiliary.js'
 import { DatabaseSync } from 'node:sqlite'
-import { estimateRequestTokens, pickRoute, shadowRequirements, validateConfig } from '../policy.js'
+import { estimateRequestTokens, shadowRequirements, validateConfig } from '../policy.js'
 
 const small = { provider: 'local', model: 'a', tier: 'cheap', local: true, contextWindow: 16000 }
 const strong = { provider: 'cloud', model: 'b', tier: 'frontier', tools: true, contextWindow: 32000 }

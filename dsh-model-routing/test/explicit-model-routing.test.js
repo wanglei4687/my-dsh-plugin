@@ -1289,6 +1289,61 @@ test('v2-active strict retains the ambiguous semantic refinement and returns the
   }
 })
 
+test('unresolved and denied targets never send a discarded classifier request', async t => {
+  const dispatches = stubOpenRouter(t)
+  for (const engineVersion of ['v1', 'v2-shadow', 'v2-active']) {
+    const f = await fixture(t, { engineVersion, jev: true, v2: { semantic: true }, respectHostAuthorization: true })
+    const unresolved = await f.execute({ strictModel: 'unknown-alias' })
+    assert.equal(unresolved.route, null)
+    f.authorize([pro])
+    const denied = await f.execute({ task: 'unknown', summary: 'Miscellaneous ambiguous request', strictModel: flashPair })
+    assert.equal(denied.route, null)
+    f.authorize([])
+    const empty = await f.execute({ task: 'unknown', summary: 'Miscellaneous ambiguous request' })
+    assert.equal(empty.route, null)
+  }
+  assert.equal(dispatches.length, 0)
+})
+
+test('revoking authorization while resolution or credential lookup is pending stops dispatch', async t => {
+  const dispatches = stubOpenRouter(t)
+  const f = await fixture(t, { engineVersion: 'v1', jev: true, respectHostAuthorization: true })
+  const originalResolve = f.ctx.llm.resolveModelInfo
+  const lookups = []
+  f.ctx.llm.resolveModelInfo = async (provider, model) => {
+    lookups.push(model)
+    f.authorize([])
+    return {}
+  }
+  await assert.rejects(f.execute(), /authorization changed/)
+  assert.deepEqual(lookups, [pro.model])
+  assert.equal(dispatches.length, 0)
+  assert.equal(f.traceEvents.length, 0)
+
+  f.authorize([pro, flash])
+  f.ctx.llm.resolveModelInfo = originalResolve
+  const get = f.ctx.get
+  f.ctx.get = name => name === 'credentials' ? { resolve: async () => {
+    f.authorize([])
+    return { value: 'fixture' }
+  } } : get(name)
+  await assert.rejects(f.execute(), /authorization changed/)
+  assert.equal(dispatches.length, 0)
+  assert.equal(f.traceEvents.length, 0)
+})
+
+test('authorization loss after selection prevents issuing and saving a recommendation', async t => {
+  const f = await fixture(t, { engineVersion: 'v1', respectHostAuthorization: true })
+  const get = f.ctx.get
+  f.ctx.get = name => name === 'workflowExecution' ? { inspect: async () => {
+    f.authorize([])
+    return null
+  } } : get(name)
+  await assert.rejects(f.execute(), /authorization changed/)
+  assert.equal(f.traceEvents.length, 0)
+  assert.equal((await f.records()).length, 0)
+})
+
 test('unqualified semantic classification still dispatches and routes', async t => {
   const dispatches = stubOpenRouter(t)
   const control = await fixture(t, { engineVersion: 'v2-active', routes: [pro, flash], v2: { semantic: true } })

@@ -294,94 +294,80 @@ export function shadowRequirements(options, localOnly, estimateInput) {
     images, localOnly, tools: Boolean(options.tools?.length) }
 }
 
-async function tierRule(pool, args, useJev, getKey, signal, send, record) {
-  const rule = choose(pool, args.task)
-  if (!rule) return { reason: 'no-eligible-route', route: null }
-  const candidates = pool.filter(r => r.tier === rule.tier)
-  if (!useJev || args.localOnly || candidates.length < 2) return { reason: 'tier-rule', route: rule }
-  const note = async fields => { try { await record?.(fields) } catch { /* diagnostics never block routing */ } }
-  try {
-    const key = await getKey()
-    if (!key) return { reason: 'jev-key-unavailable', route: rule }
-    const criteria = Object.fromEntries(candidates.map((r, i) =>
-      ['candidate_' + i, r.description || r.provider + '/' + r.model]))
-    const timeout = AbortSignal.timeout(5000)
-    const response = await send('https://openrouter.ai/api/alpha/decisions', {
-      method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'typesafe/jev-1.14', state: args.summary, questions: {
-        route: { type: 'choice', instructions: 'Choose the model best suited to completing this task.', criteria },
-      } }),
-    })
-    if (!response.ok) throw Error('decision unavailable')
-    const body = await response.json()
-    const answer = body.answers?.route
-    const selected = candidates.find((_, i) => answer?.choice === 'candidate_' + i)
-    signal?.throwIfAborted()
-    const confident = selected && answer.type === 'choice' && Number.isFinite(answer.confidence)
-      && answer.confidence >= 0.7 && answer.confidence <= 1
-    const result = { reason: confident ? 'jev' : 'jev-uncertain', route: confident ? selected : rule,
-      decisionCostUsd: body.usage?.cost ?? null }
-    // The remote classifier is one auxiliary dispatch: record it separately from
-    // the model attempt it informs, so a shadow proposal never looks like a call.
-    await note({ attempt: 1, dispatched: { provider: 'openrouter', model: 'typesafe/jev-1.14' },
-      outcome: result.reason })
-    return result
-  } catch {
-    signal?.throwIfAborted()
-    await note({ attempt: 1, dispatched: { provider: 'openrouter', model: 'typesafe/jev-1.14' },
-      outcome: 'jev-unavailable' })
-    return { reason: 'jev-unavailable', route: rule }
+// The exact-endpoint requirement shared by all engines: an explicit strict target
+// must be the selected endpoint or the decision is null. V2 already applies the same
+// rule via the 'strict-model' ranking reason; this boundary covers V1's pin/tier/Jev
+// selection and reports the first terminal rejection reason for the strict target.
+export function sameEndpoint(a, b) {
+  return !!a && !!b && a.provider === b.provider && a.model === b.model
+}
+export function enforceStrict(strict, decision, pool, rejected, unresolvedReason, binding) {
+  if (unresolvedReason) return { route: null, reason: unresolvedReason }
+  if (!strict) return decision
+  const eligible = pool.find(r => sameEndpoint(r, strict))
+  // A closed strategy binding (fallback 'none') must not be widened by an explicit
+  // strict target outside its candidate set, even when that target is otherwise eligible.
+  if (eligible && binding?.kind === 'strategy' && binding.fallback === 'none' &&
+      !binding.candidates.some(c => sameEndpoint(c, strict))) {
+    return { route: null, reason: 'no-eligible-route' }
   }
+  if (eligible) return { route: { provider: eligible.provider, model: eligible.model }, reason: 'task-rule' }
+  const reason = rejected.find(r => sameEndpoint(r, strict))?.reason ?? 'unknown-model'
+  return { route: null, reason }
 }
 
-// Select the first candidate (in configured order) that survives the pool's hard
-// constraints, then compute fallback only once all candidates are exhausted. Both
-// priority and ranked behave identically in V1 (list order). Returns a `selection`
-// descriptor so the caller can persist a stable audit trail.
-async function strategyRoute(pool, args, binding, useJev, getKey, signal, send, record) {
-  const { candidates, strategy, fallback } = binding
-  const base = { source: 'strategy', candidates: candidates.map(c => ({ ...c })),
-    configuredStrategy: strategy, configuredFallback: fallback }
-  for (const candidate of candidates) {
-    const route = pool.find(r => r.provider === candidate.provider && r.model === candidate.model)
-    // V1 always walks the candidate list in configured order regardless of the
-    // declared strategy, so the actual selection strategy is `priority` — even
-    // when the binding was configured as `ranked`.
-    if (route) return { reason: 'task-rule', route,
-      selection: { ...base, actualStrategy: 'priority', fallbackUsed: false } }
-  }
-  // `none` is a fallback enum, not a selection strategy: report the strategy that
-  // was actually attempted (list order in V1) rather than the fallback setting.
-  if (fallback === 'none') return { reason: 'no-eligible-route', route: null,
-    selection: { ...base, actualStrategy: 'priority', fallbackUsed: false } }
-  const keys = new Set(candidates.map(c => c.provider + '/' + c.model))
-  const rest = pool.filter(r => !keys.has(r.provider + '/' + r.model))
-  const decision = await tierRule(rest, args, useJev, getKey, signal, send, record)
-  return { ...decision, selection: { ...base, actualStrategy: 'tier', fallbackUsed: true } }
+// Plan V1 using only an already eligible pool. The adapter executes optional
+// refinement and attaches the binding descriptor to the resulting decision.
+function tierPlan(pool, args, useJev, selection) {
+  const route = choose(pool, args.task)
+  const decision = route ? { reason: 'tier-rule', route } : { reason: 'no-eligible-route', route: null }
+  const candidates = route && useJev && !args.localOnly ? pool.filter(r => r.tier === route.tier) : []
+  return { decision, refinement: candidates.length >= 2 ? candidates : null, selection }
 }
 
-export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch, record) {
-  signal?.throwIfAborted()
-  // A resolved strict target is exact-or-null: the caller's enforceStrict boundary
-  // discards any tier/Jev result, so a Jev dispatch here could never affect the final
-  // decision. Skip it up front instead of issuing a discarded auxiliary model call.
-  const jev = useJev && !args.strictModel
-  // A resolved caller preference selects its eligible endpoint before any
-  // configured task binding or tier/Jev decision. It is a preference, never a
-  // hard binding: when the target is absent from the eligible pool, ordinary
-  // selection continues unchanged.
+export function planRoute(pool, args, useJev) {
   const preferred = parseTaskTarget(args.preferredModel)
-  if (preferred) {
-    const route = pool.find(r => r.provider === preferred.provider && r.model === preferred.model)
-    if (route) return { reason: 'preferred-model', route,
-      selection: { source: 'preferred', candidates: [{ provider: route.provider, model: route.model }],
-        configuredStrategy: null, configuredFallback: 'eligible', actualStrategy: 'priority', fallbackUsed: false } }
-  }
+  const preferredRoute = preferred && pool.find(r => sameEndpoint(r, preferred))
+  if (preferredRoute) return { decision: { reason: 'preferred-model', route: preferredRoute }, refinement: null,
+    selection: { source: 'preferred', candidates: [{ provider: preferredRoute.provider, model: preferredRoute.model }],
+      configuredStrategy: null, configuredFallback: 'eligible', actualStrategy: 'priority', fallbackUsed: false } }
+
   const binding = parseTaskBinding(args.taskModel?.[args.task])
-  if (binding?.kind === 'strategy') return strategyRoute(pool, args, binding, jev, getKey, signal, send, record)
-  const pinned = binding?.kind === 'pin'
-    ? pool.find(r => r.provider === binding.provider && r.model === binding.model) : undefined
-  if (pinned) return { reason: 'task-rule', route: pinned }
-  return tierRule(pool, args, jev, getKey, signal, send, record)
+  const refine = useJev && !args.strictModel
+  if (binding?.kind === 'strategy') {
+    const { candidates, strategy, fallback } = binding
+    const base = { source: 'strategy', candidates: candidates.map(c => ({ ...c })),
+      configuredStrategy: strategy, configuredFallback: fallback }
+    const route = candidates.map(c => pool.find(r => sameEndpoint(r, c))).find(Boolean)
+    if (route || fallback === 'none') return {
+      decision: route ? { reason: 'task-rule', route } : { reason: 'no-eligible-route', route: null },
+      refinement: null, selection: { ...base, actualStrategy: 'priority', fallbackUsed: false },
+    }
+    const keys = new Set(candidates.map(c => c.provider + '/' + c.model))
+    const rest = pool.filter(r => !keys.has(r.provider + '/' + r.model))
+    return tierPlan(rest, args, refine, { ...base, actualStrategy: 'tier', fallbackUsed: true })
+  }
+  const pinned = binding?.kind === 'pin' && pool.find(r => sameEndpoint(r, binding))
+  if (pinned) return { decision: { reason: 'task-rule', route: pinned }, refinement: null }
+  return tierPlan(pool, args, refine)
+}
+
+export function preflightRoute(route, req, authorized) {
+  if (route.enabled === false) return 'model-disabled'
+  if (!authorized.some(candidate => sameEndpoint(route, candidate))) return 'unauthorized'
+  if (req.localOnly && route.local !== true) return 'not-local'
+  return null
+}
+
+export function checkResolvedRoute(route, req, info, effort) {
+  const contextWindow = Math.min(route.contextWindow ?? Infinity, info.context?.contextWindow ?? Infinity)
+  if (!Number.isFinite(contextWindow)) return { reason: 'context-unknown' }
+  if (effort && !info.reasoning?.efforts?.some(e => e.id === effort)) return { reason: 'effort-unsupported' }
+  const images = info.inputModalities?.includes('image') ?? route.images
+  const candidate = { ...route, contextWindow, images: route.images !== false && images,
+    ...(req.tokens === null ? { contextVerified: false } : {}) }
+  if (req.tools && candidate.tools !== true) return { reason: 'tools-required' }
+  if (req.images && candidate.images !== true) return { reason: 'images-required' }
+  if (Number.isSafeInteger(req.tokens) && req.tokens > 0 && contextWindow < req.tokens) return { reason: 'context-too-small' }
+  return { candidate }
 }

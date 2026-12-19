@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { apply } from '../index.js'
 import { openRoutingStore } from '../routing-store.js'
-import { resolvePool } from '../auxiliary.js'
-import { parseTaskBinding, parseTaskTarget, pickRoute, validateConfig } from '../policy.js'
+import { pickRoute, resolvePool } from '../auxiliary.js'
+import { parseTaskBinding, parseTaskTarget, validateConfig } from '../policy.js'
 import { classify, selectV2 } from '../intelligent-routing.js'
 
 const stop = { type: 'finish', reason: { kind: 'stop' } }

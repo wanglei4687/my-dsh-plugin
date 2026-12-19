@@ -1,18 +1,18 @@
 import { providerProfile } from './intelligent-routing.js'
 import { randomUUID } from 'node:crypto'
-import { estimateRequestTokens, shadowRequirements, tiers } from './policy.js'
+import { checkResolvedRoute, estimateRequestTokens, planRoute, preflightRoute, shadowRequirements, tiers } from './policy.js'
 
 // Resolve only routes already permitted to receive this request. When a
 // `rejected` array is supplied, each skipped candidate records the first
 // failure reason so the caller can surface why no route was eligible.
-export async function resolvePool(ctx, routes, req, authorized, signal, effort, rejected) {
+export async function resolvePool(ctx, routes, req, authorized, signal, effort, rejected, checkAuthorization) {
   const pool = []
   for (const r of routes) {
     signal?.throwIfAborted()
     const skip = reason => rejected?.push({ provider: r.provider, model: r.model, reason })
-    if (r.enabled === false) { skip('model-disabled'); continue }
-    if (!authorized.some(a => a.provider === r.provider && a.model === r.model)) { skip('unauthorized'); continue }
-    if (req.localOnly && r.local !== true) { skip('not-local'); continue }
+    const preflight = preflightRoute(r, req, authorized)
+    if (preflight) { skip(preflight); continue }
+    checkAuthorization?.()
     let info
     try {
       info = await ctx.llm.resolveModelInfo(r.provider, r.model, signal)
@@ -21,21 +21,59 @@ export async function resolvePool(ctx, routes, req, authorized, signal, effort, 
       skip('metadata-unavailable')
       continue
     }
-    const contextWindow = Math.min(r.contextWindow ?? Infinity, info.context?.contextWindow ?? Infinity)
-    if (!Number.isFinite(contextWindow)) { skip('context-unknown'); continue }
-    if (effort && !info.reasoning?.efforts?.some(e => e.id === effort)) { skip('effort-unsupported'); continue }
-    const images = info.inputModalities?.includes('image') ?? r.images
-    const candidate = { ...r, contextWindow, images: r.images !== false && images,
-      ...(req.tokens === null ? { contextVerified: false } : {}) }
-    if (req.withProfile) {
-      candidate.runtimeProfile = providerProfile(info)
-    }
-    if (req.tools && candidate.tools !== true) { skip('tools-required'); continue }
-    if (req.images && candidate.images !== true) { skip('images-required'); continue }
-    if (Number.isSafeInteger(req.tokens) && req.tokens > 0 && candidate.contextWindow < req.tokens) { skip('context-too-small'); continue }
+    const { candidate, reason } = checkResolvedRoute(r, req, info, effort)
+    if (reason) { skip(reason); continue }
+    if (req.withProfile) candidate.runtimeProfile = providerProfile(info)
     pool.push(candidate)
   }
   return pool
+}
+
+// This adapter owns credential lookup, network I/O and auxiliary evidence.
+async function refineTier(rule, candidates, args, getKey, signal, send, record) {
+  const note = async fields => { try { await record?.(fields) } catch { /* diagnostics never block routing */ } }
+  try {
+    const key = await getKey()
+    if (!key) return { reason: 'jev-key-unavailable', route: rule }
+    const criteria = Object.fromEntries(candidates.map((r, i) =>
+      ['candidate_' + i, r.description || r.provider + '/' + r.model]))
+    const timeout = AbortSignal.timeout(5000)
+    const response = await send('https://openrouter.ai/api/alpha/decisions', {
+      method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'typesafe/jev-1.14', state: args.summary, questions: {
+        route: { type: 'choice', instructions: 'Choose the model best suited to completing this task.', criteria },
+      } }),
+    })
+    if (!response.ok) throw Error('decision unavailable')
+    const body = await response.json()
+    const answer = body.answers?.route
+    const selected = candidates.find((_, i) => answer?.choice === 'candidate_' + i)
+    signal?.throwIfAborted()
+    const confident = selected && answer.type === 'choice' && Number.isFinite(answer.confidence)
+      && answer.confidence >= 0.7 && answer.confidence <= 1
+    const result = { reason: confident ? 'jev' : 'jev-uncertain', route: confident ? selected : rule,
+      decisionCostUsd: body.usage?.cost ?? null }
+    // The remote classifier is one auxiliary dispatch: record it separately from
+    // the model attempt it informs, so a shadow proposal never looks like a call.
+    await note({ attempt: 1, dispatched: { provider: 'openrouter', model: 'typesafe/jev-1.14' },
+      outcome: result.reason })
+    return result
+  } catch {
+    signal?.throwIfAborted()
+    await note({ attempt: 1, dispatched: { provider: 'openrouter', model: 'typesafe/jev-1.14' },
+      outcome: 'jev-unavailable' })
+    return { reason: 'jev-unavailable', route: rule }
+  }
+}
+
+export async function pickRoute(pool, args, useJev, getKey, signal, send = fetch, record) {
+  signal?.throwIfAborted()
+  const plan = planRoute(pool, args, useJev)
+  const decision = plan.refinement
+    ? await refineTier(plan.decision.route, plan.refinement, args, getKey, signal, send, record)
+    : plan.decision
+  return plan.selection ? { ...decision, selection: plan.selection } : decision
 }
 
 function routingFailure() {

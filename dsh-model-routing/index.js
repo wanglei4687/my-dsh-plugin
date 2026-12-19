@@ -1,8 +1,8 @@
 import { classify, refine, roles, selectV2, tasks, validateV2 } from './intelligent-routing.js'
 import { randomUUID, createHash } from 'node:crypto'
 import { homedir } from 'node:os'
-import { buildAliasIndex, defaultAuxiliaryTiers, editScope, formatTaskBinding, hasImageContent, parseTaskBinding, parseTaskTarget, pickRoute, resolveModelIdentity, taskTiers, tiers, validateConfig } from './policy.js'
-import { auxiliary, resolvePool, streamPool } from './auxiliary.js'
+import { buildAliasIndex, defaultAuxiliaryTiers, editScope, formatTaskBinding, hasImageContent, parseTaskBinding, parseTaskTarget, enforceStrict, preflightRoute, sameEndpoint, resolveModelIdentity, taskTiers, tiers, validateConfig } from './policy.js'
+import { auxiliary, pickRoute, resolvePool, streamPool } from './auxiliary.js'
 import { openRoutingStore, routingStoragePaths } from './routing-store.js'
 
 export const name = 'model-routing'
@@ -122,28 +122,6 @@ function childBudget(args) {
   return { requested: args.tokens, componentTotal: total, required: Math.max(args.tokens,total), output: parts.output }
 }
 
-// The exact-endpoint requirement shared by all engines: an explicit strict target
-// must be the selected endpoint or the decision is null. V2 already applies the same
-// rule via the 'strict-model' ranking reason; this boundary covers V1's pin/tier/Jev
-// selection and reports the first terminal rejection reason for the strict target.
-function sameEndpoint(a, b) {
-  return !!a && !!b && a.provider === b.provider && a.model === b.model
-}
-function enforceStrict(strict, decision, pool, rejected, unresolvedReason, binding) {
-  if (unresolvedReason) return { route: null, reason: unresolvedReason }
-  if (!strict) return decision
-  const eligible = pool.find(r => sameEndpoint(r, strict))
-  // A closed strategy binding (fallback 'none') must not be widened by an explicit
-  // strict target outside its candidate set, even when that target is otherwise eligible.
-  if (eligible && binding?.kind === 'strategy' && binding.fallback === 'none' &&
-      !binding.candidates.some(c => sameEndpoint(c, strict))) {
-    return { route: null, reason: 'no-eligible-route' }
-  }
-  if (eligible) return { route: { provider: eligible.provider, model: eligible.model }, reason: 'task-rule' }
-  const reason = rejected.find(r => sameEndpoint(r, strict))?.reason ?? 'unknown-model'
-  return { route: null, reason }
-}
-
 export function apply(ctx, raw = {}) {
   const config = { routes: [], ...raw }
   validateConfig(config)
@@ -169,8 +147,9 @@ export function apply(ctx, raw = {}) {
     disposed = true
     return opening?.then(db => db.close(), () => {})
   })
-  async function persist(data) {
+  async function persist(data, beforeInsert) {
     const db = await store()
+    beforeInsert?.()
     const id = data.id ?? randomUUID()
     db.insert({ time: new Date().toISOString(), policyId, ...data, id })
     return id
@@ -507,15 +486,32 @@ export function apply(ctx, raw = {}) {
       // respectHostAuthorization:false selects single-point mode: the configured
       // routes are the authorization list and the host subagent-model selection
       // setting is not consulted, so models are maintained in one place (here).
-      let authorized
-      if (config.respectHostAuthorization === false) {
-        authorized = config.routes.map(r => ({ provider: r.provider, model: r.model }))
-      } else {
-        authorized = []
-        try { authorized = ctx.get('subagentModelSelection')?.allowedRoutes() ?? [] } catch { authorized = [] }
+      const readAuthorization = () => {
+        if (config.respectHostAuthorization === false) return config.routes.map(pair)
+        try {
+          const routes = ctx.get('subagentModelSelection')?.allowedRoutes()
+          return Array.isArray(routes) ? routes.map(pair) : []
+        } catch { return [] }
+      }
+      const authorized = readAuthorization()
+      const initiallyAllowed = config.routes.filter(route => !preflightRoute(route, req, authorized))
+      let authorizationChanged = false
+      const checkAuthorization = () => {
+        exec.signal?.throwIfAborted()
+        if (config.respectHostAuthorization === false || !initiallyAllowed.length) return
+        const current = readAuthorization()
+        authorizationChanged ||= initiallyAllowed.some(route => !current.some(candidate => sameEndpoint(route, candidate)))
+        if (authorizationChanged) throw Error('Routing authorization changed during selection')
+      }
+      let classifierDispatched = false
+      const sendAuthorized = (url, options) => {
+        checkAuthorization()
+        classifierDispatched = true
+        return fetch(url, options)
       }
       const rejected = []
-      const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal, undefined, rejected)
+      const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal, undefined, rejected, checkAuthorization)
+      checkAuthorization()
       const jevLogicalId = randomUUID()
       const getKey = async () => {
         const credentials = ctx.get('credentials')
@@ -523,7 +519,8 @@ export function apply(ctx, raw = {}) {
         return process.env.OPENROUTER_API_KEY
       }
       const taskBinding = parseTaskBinding(taskModel?.[args.task])
-      let decision = await pickRoute(pool, req, !active && config.jev === true, getKey, exec.signal, fetch, async dispatch => {
+      let decision = await pickRoute(pool, req, !active && !strictUnresolvedReason && config.jev === true, getKey, exec.signal, sendAuthorized, async dispatch => {
+        if (authorizationChanged && !classifierDispatched) return
         await persist({ kind: 'auxiliary', purpose: 'model-decision', logicalId: jevLogicalId,
           sessionId: exec.agent?.session?.id ?? null, ...dispatch })
       })
@@ -553,8 +550,10 @@ export function apply(ctx, raw = {}) {
           // refinement can move a mid-tier strict target from rejected (tier) to eligible.
           // Restore the refinement in active mode: V1 and shadow still skip it because
           // there the V2 comparison can never change the returned decision.
-          if (active) profile = await refine(profile, req, settings, getKey, exec.signal)
-          if (profile.semanticCall) {
+          const canRefine = strictModel ? pool.some(route => sameEndpoint(route, strictModel)) : pool.length > 0
+          classifierDispatched = false
+          if (active && canRefine) profile = await refine(profile, req, settings, getKey, exec.signal, sendAuthorized)
+          if (profile.semanticCall && classifierDispatched) {
             await record({ kind: 'auxiliary', purpose: 'task-classification', logicalId: randomUUID(), attempt: 1,
               sessionId: exec.agent?.session?.id ?? null, dispatched: { provider: 'openrouter', model: profile.semanticCall.model },
               outcome: profile.semanticStatus ?? 'classified', decisionCostUsd: profile.semanticCall.costUsd })
@@ -614,6 +613,7 @@ export function apply(ctx, raw = {}) {
         comparison = { mode: active ? 'active' : 'shadow', route: null, baseline: pair(decision.route),
           selection: v1Selection }
       }
+      checkAuthorization()
       // Diagnose the task→model pin relative to the configured routes and the
       // resolved pool so the delegation detail can explain any override.
       const requestedTask = active ? comparison?.profile?.task ?? args.task : args.task
@@ -752,6 +752,7 @@ export function apply(ctx, raw = {}) {
       }
       // The digest is capped at 120 characters here and in the persisted row;
       // the observability projection only keeps identifiers, never this text.
+      checkAuthorization()
       await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation',
         ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), rejected, requestedModel, requestMode,
         preferredModel: preferredModel ? pair(preferredModel) : null,
@@ -759,7 +760,8 @@ export function apply(ctx, raw = {}) {
           preferredModelStatus,
           ...(preferredModelError ? { preferredModelError } : {}),
         } : {}),
-        sessionId: exec.agent?.session?.id ?? null })
+        sessionId: exec.agent?.session?.id ?? null }, checkAuthorization)
+      checkAuthorization()
       publishRoutingDecision(ctx, { decisionEventId, recommendationId, requestedModel, route: decision.route,
         reason: decision.reason, mode: comparison?.mode, sessionId: exec.agent?.session?.id ?? null })
       return output
