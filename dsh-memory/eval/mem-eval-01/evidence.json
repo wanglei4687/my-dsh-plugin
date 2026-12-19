@@ -1,0 +1,4378 @@
+{
+  "schemaVersion": "mem-eval-01-evidence-v1",
+  "evaluationSuite": "MEM-EVAL-01",
+  "generatedAt": "2026-12-19T08:44:04.836Z",
+  "worktree": {
+    "path": "/Users/lei/my-dsh-plugin/.worktrees/MEM-EVAL-01",
+    "baseCommit": "450be7f1581a8980e495dd0ba8df2f7afe64967f",
+    "productionSourceChanged": false,
+    "staged": false,
+    "committed": false
+  },
+  "identity": {
+    "manifest": {
+      "path": "dsh-memory/eval/mem-eval-01/manifest.json",
+      "sha256": "ee267d3836ef5a8a29d2e157638f0a6f2d0018995a02cd43577047dbb439c352",
+      "schemaVersion": "mem-query-01-manifest-v1",
+      "harnessSuite": "MEM-QUERY-01",
+      "manifestVersion": "mem-eval-01-manifest-2026-12-19",
+      "corpusVersion": "mem-eval-01-corpus-2026-12-19"
+    },
+    "corpora": {
+      "development": {
+        "path": "dsh-memory/eval/mem-eval-01/corpus.development.json",
+        "sha256": "4f3955b1ebfb7066b3c64bfb3ab262169ddc5ef75caa3e49700443f4b3ed9715"
+      },
+      "heldout": {
+        "path": "dsh-memory/eval/mem-eval-01/corpus.heldout.json",
+        "sha256": "e2f889eb92aef94c7f53634c2af49e2977dc25414c43ff6915da861b30cf60ec"
+      }
+    },
+    "harnessFiles": {
+      "runnerModule": {
+        "path": "dsh-memory/eval/query-instruction-run.mjs",
+        "sha256": "5aa4f9cab8bc6db0eb03fbfe39340925bce83c2e5803bab18948ea5927e1e2b5"
+      },
+      "backendModule": {
+        "path": "dsh-memory/eval/query-instruction-backend.mjs",
+        "sha256": "821be11a96b40c034d5405e11160fec87cc096a280cce51a43b30e1eea1cb8ae"
+      },
+      "metricsModule": {
+        "path": "dsh-memory/eval/query-instruction-metrics.mjs",
+        "sha256": "e62c9371bcf784b2d0ad4f8c41ced5a11073ba2f1b5d9a617360184b16768946"
+      },
+      "reportModule": {
+        "path": "dsh-memory/eval/query-instruction-report.mjs",
+        "sha256": "d86e380745d122f787590119cce8c1f0454ca7703f4d4bb041e8b8bdca4ad029"
+      },
+      "reportSchema": {
+        "path": "dsh-memory/eval/query-instruction-report.schema.json",
+        "sha256": "c0bd86e260173b6096f4229827378174831c1ae8479c584b6f1dd985f8a84894"
+      },
+      "variantsModule": {
+        "path": "dsh-memory/eval/query-instruction-variants.mjs",
+        "sha256": "61770d9559e0a499bb36d3581a533356db09e339f40ce0531a04145da105f601"
+      },
+      "modelPreflightModule": {
+        "path": "dsh-memory/eval/mem-eval-01/model-preflight.mjs",
+        "sha256": "6fcaba48191ec6378093db77ef4fbfd3264a726be56b593954c81a7b5d549918"
+      }
+    },
+    "frozenVariantsVersion": "mem-query-01-variants-2026-12-19",
+    "frozenCriteria": {
+      "evidenceBackends": [
+        "ollama-replay",
+        "ollama-live"
+      ],
+      "deterministicEvidenceClass": "synthetic-regression-only; semantic quality unmeasured",
+      "proposedMinimumHeldout": {
+        "positivesPerDirection": 30,
+        "absentPerDirection": 15
+      },
+      "proposedMinimumDevelopment": {
+        "positivesPerDirection": 24,
+        "absentPerDirection": 12
+      },
+      "nonInferiorityMargin": 0,
+      "requireNoDirectionRegression": true,
+      "requireNoProtectedTypeRegression": true,
+      "requireAbsentRejectionImprovement": true,
+      "candidateVariantIds": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "boundedVariantIds": [
+        "Q5-decision-v1"
+      ],
+      "holdWhenHeldoutBelowProposedMinimum": true,
+      "requireGatewayTop1QueryIds": [
+        "en-to-en::ho-gateway-rule::en",
+        "en-to-zh::ho-gateway-rule::en",
+        "zh-to-en::ho-gateway-rule::zh",
+        "zh-to-zh::ho-gateway-rule::zh"
+      ],
+      "promotionGateText": [
+        "No decrease in validation Top-1 or Recall@5 for any language direction or protected memory type against the same-profile Q0 baseline.",
+        "Improve or preserve absent-query rejection; do not trade positive recall for rejection.",
+        "Resolve the reproduced gateway regression (all required gateway queries rank the answer first).",
+        "Require real-provider held-out evidence that meets the proposed per-direction minimum and has zero scope leakage, no new writes and unchanged exact paths.",
+        "Do not promote automatically; candidates require separate review and an explicit default-change decision."
+      ],
+      "notes": [
+        "Strict-hybrid floors 0.3/0.4/0.5/0.6 are development-only calibration diagnostics, not acceptance thresholds.",
+        "Q5-decision-v1 is permitted only on fixtures with explicitPurpose project_decision and is not a broad-recall candidate.",
+        "The 24-case Chinese-directed suite remains separate and is not merged into these denominators."
+      ]
+    }
+  },
+  "realModelVerification": {
+    "provider": "ollama",
+    "endpoint": "http://127.0.0.1:11434",
+    "model": "qwen3-embedding:0.6b",
+    "expectedDigest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+    "preflight": {
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434",
+      "inventoryUrl": "http://127.0.0.1:11434/api/tags",
+      "model": "qwen3-embedding:0.6b",
+      "expectedDigest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "pulled": false,
+      "remoteFallback": false,
+      "status": "verified",
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d"
+    },
+    "result": "verified",
+    "verifiedDigest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d"
+  },
+  "realEvaluation": {
+    "status": "completed",
+    "ran": true,
+    "backend": "ollama-replay",
+    "provider": "ollama",
+    "endpoint": "http://127.0.0.1:11434",
+    "model": "qwen3-embedding:0.6b",
+    "modelDigest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+    "modelAvailable": true,
+    "vectorsEmbedded": 582,
+    "inputsRequested": 1746,
+    "uniqueInputs": 582,
+    "cachedVectors": 582,
+    "providerBatches": 146,
+    "providerBatchMillisecondsSum": 16288.739169999993,
+    "providerBatchTimingNote": "Real batched provider vector time including the report run; this is batch timing, not live sequential inference latency.",
+    "profiles": [
+      {
+        "profileId": "qwen3-legacy",
+        "nominalModel": "qwen3-embedding:0.6b",
+        "backendModel": "qwen3-embedding:0.6b",
+        "modelDigest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+        "rawDimensions": 1024,
+        "outputDimensions": 1024
+      },
+      {
+        "profileId": "qwen3",
+        "nominalModel": "qwen3-embedding:0.6b",
+        "backendModel": "qwen3-embedding:0.6b",
+        "modelDigest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+        "rawDimensions": 1024,
+        "outputDimensions": 1024
+      },
+      {
+        "profileId": "qwen3-256",
+        "nominalModel": "qwen3-embedding:0.6b",
+        "backendModel": "qwen3-embedding:0.6b",
+        "modelDigest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+        "rawDimensions": 1024,
+        "outputDimensions": 256
+      }
+    ],
+    "variants": [
+      "Q0",
+      "Q1",
+      "Q2",
+      "Q3",
+      "Q4",
+      "Q5-decision-v1"
+    ],
+    "report": {
+      "json": {
+        "path": "dsh-memory/eval/mem-eval-01/mem-eval-01-real-report-v1.json",
+        "sha256": "b0f49923dcad448d0955c1379541d2e76ce224a172725bb51599e3670bf5b800",
+        "bytes": 5373399
+      },
+      "markdown": {
+        "path": "dsh-memory/eval/mem-eval-01/mem-eval-01-real-report-v1.md",
+        "sha256": "73304aafc6b69d7974e512e23a6ca53fbe8c6e73c039670eececada1370ec790",
+        "bytes": 42171
+      },
+      "schemaVersion": "mem-query-01-report-v1",
+      "suite": "MEM-QUERY-01",
+      "reportVersion": "mem-query-01-report-v1",
+      "generatedAt": "2026-12-19T08:41:28.230Z",
+      "manifestSha256": "ee267d3836ef5a8a29d2e157638f0a6f2d0018995a02cd43577047dbb439c352",
+      "backend": "ollama-replay",
+      "evidenceClass": "real-model-batched-vector-replay (rankings real; replay latency is not inference latency)",
+      "runCount": 18,
+      "validRunCount": 18,
+      "validityOverall": true,
+      "decision": "hold"
+    },
+    "executedCommand": "node dsh-memory/eval/query-instruction-run.mjs --backend=ollama-replay --profiles=qwen3-legacy,qwen3,qwen3-256 --variants=Q0,Q1,Q2,Q3,Q4,Q5-decision-v1 --splits=heldout --manifest=dsh-memory/eval/mem-eval-01/manifest.json --report-basename=mem-eval-01-real-report-v1",
+    "decision": "hold",
+    "qualityAcceptance": "evaluated-hold",
+    "replayRankingLatency": {
+      "note": "Replay search latency only; not provider inference latency. Ranges are across the 18 profile/variant held-out runs.",
+      "primaryEndToEndMsP50Range": [
+        3.6755839999968885,
+        8.905167000000802
+      ],
+      "primaryEndToEndMsP95Range": [
+        4.477582999999868,
+        22.180249999997613
+      ],
+      "replayRankingLatencyMeasured": true,
+      "liveInferenceLatencyMeasured": false
+    },
+    "metricsSummary": {
+      "heldoutMinimum": {
+        "positivesPerDirection": 30,
+        "absentPerDirection": 15,
+        "met": true
+      },
+      "bestTop1": {
+        "profileId": "qwen3-256",
+        "variantId": "Q4",
+        "numerator": 92,
+        "denominator": 120
+      },
+      "recall5": {
+        "min": 0.9916666666666667,
+        "max": 1,
+        "note": "Recall@5 is ~100% for every profile/variant run."
+      },
+      "answerPrecision5": {
+        "min": 0.19833333333333333,
+        "max": 0.2,
+        "note": "Five answer slots per positive query."
+      },
+      "absentRejection": {
+        "note": "Default floor; candidate rejection improved, but positive Top-1 regressions still fail the frozen gate.",
+        "qwen3Legacy": "Q0 8/60 (13.3%); Q1-Q4 11-12/60 (18.3-20.0%)",
+        "qwen3": "Q0 8/60 (13.3%); Q1-Q4 11-12/60 (18.3-20.0%)",
+        "qwen3256": "Q0 3/60 (5.0%); Q1-Q4 11-12/60 (18.3-20.0%)"
+      },
+      "overallByProfileVariant": [
+        {
+          "profileId": "qwen3-legacy",
+          "variantId": "Q0",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7333333333333333,
+              "numerator": 88,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8631944444444445,
+              "numerator": 103.58333333333334,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.13333333333333333,
+              "numerator": 8,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": null,
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.076542000002519,
+            "p95": 5.7942909999983385,
+            "min": 3.3854170000013255,
+            "max": 11.515834000001632,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-legacy",
+          "variantId": "Q1",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7416666666666667,
+              "numerator": 89,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.867361111111111,
+              "numerator": 104.08333333333333,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.18333333333333332,
+              "numerator": 11,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7333333333333333,
+                "numerator": 88,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.7416666666666667,
+                "numerator": 89,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333415,
+              "gained": 3,
+              "lost": 2,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::ho-pnpm-preference::en",
+                "zh-to-zh::ho-webhook-decision::zh"
+              ],
+              "lostQueryIds": [
+                "zh-to-en::me-design-contract::zh",
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.13333333333333333,
+                "numerator": 8,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.18333333333333332,
+                "numerator": 11,
+                "denominator": 60
+              },
+              "delta": 0.04999999999999999,
+              "gained": 3,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.013208000000304,
+            "p95": 4.998082999998587,
+            "min": 3.389291999999841,
+            "max": 5.577792000000045,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-legacy",
+          "variantId": "Q2",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.75,
+              "numerator": 90,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8729166666666667,
+              "numerator": 104.75,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.2,
+              "numerator": 12,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7333333333333333,
+                "numerator": 88,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.75,
+                "numerator": 90,
+                "denominator": 120
+              },
+              "delta": 0.01666666666666672,
+              "gained": 3,
+              "lost": 1,
+              "gainedQueryIds": [
+                "en-to-en::ho-release-notes::en",
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::me-design-contract::en"
+              ],
+              "lostQueryIds": [
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.13333333333333333,
+                "numerator": 8,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.2,
+                "numerator": 12,
+                "denominator": 60
+              },
+              "delta": 0.06666666666666668,
+              "gained": 4,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::me-absent-fiddle-leaf::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 8.905167000000802,
+            "p95": 22.180249999997613,
+            "min": 4.082041999998182,
+            "max": 36.62904100000014,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-legacy",
+          "variantId": "Q3",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.75,
+              "numerator": 90,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8715277777777778,
+              "numerator": 104.58333333333333,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.2,
+              "numerator": 12,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7333333333333333,
+                "numerator": 88,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.75,
+                "numerator": 90,
+                "denominator": 120
+              },
+              "delta": 0.01666666666666672,
+              "gained": 3,
+              "lost": 1,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::me-design-contract::en",
+                "zh-to-zh::ho-webhook-decision::zh"
+              ],
+              "lostQueryIds": [
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.13333333333333333,
+                "numerator": 8,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.2,
+                "numerator": 12,
+                "denominator": 60
+              },
+              "delta": 0.06666666666666668,
+              "gained": 4,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::me-absent-fiddle-leaf::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.355458000001818,
+            "p95": 6.471666999997979,
+            "min": 3.4322920000013255,
+            "max": 22.05316699999821,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-legacy",
+          "variantId": "Q4",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7416666666666667,
+              "numerator": 89,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.86875,
+              "numerator": 104.25,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.18333333333333332,
+              "numerator": 11,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7333333333333333,
+                "numerator": 88,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.7416666666666667,
+                "numerator": 89,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333415,
+              "gained": 3,
+              "lost": 2,
+              "gainedQueryIds": [
+                "en-to-en::ho-release-notes::en",
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::me-design-contract::en"
+              ],
+              "lostQueryIds": [
+                "en-to-zh::ho-sqlite-vec-upgrade::en",
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.13333333333333333,
+                "numerator": 8,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.18333333333333332,
+                "numerator": 11,
+                "denominator": 60
+              },
+              "delta": 0.04999999999999999,
+              "gained": 3,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.8217920000024606,
+            "p95": 9.85437500000262,
+            "min": 3.577832999999373,
+            "max": 15.559291999998095,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-legacy",
+          "variantId": "Q5-decision-v1",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.95,
+              "numerator": 19,
+              "denominator": 20
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "mrr5": {
+              "value": 0.975,
+              "numerator": 19.5,
+              "denominator": 20
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 20,
+              "denominator": 100
+            },
+            "absentRejection": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 20,
+            "top1": {
+              "baseline": {
+                "value": 0.95,
+                "numerator": 19,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 0.95,
+                "numerator": 19,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": null,
+                "numerator": 0,
+                "denominator": 0
+              },
+              "candidate": {
+                "value": null,
+                "numerator": 0,
+                "denominator": 0
+              },
+              "delta": null,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 20,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 20,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 40,
+            "totalEmbeddingCalls": 162
+          },
+          "replayRankingLatencyMs": {
+            "count": 20,
+            "p50": 3.938625000002503,
+            "p95": 4.962500000001455,
+            "min": 3.4814580000020214,
+            "max": 5.533792000001995,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3",
+          "variantId": "Q0",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7333333333333333,
+              "numerator": 88,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8631944444444445,
+              "numerator": 103.58333333333334,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.13333333333333333,
+              "numerator": 8,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": null,
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.3926250000004075,
+            "p95": 5.8723749999990105,
+            "min": 3.3980000000010477,
+            "max": 23.12445800000569,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3",
+          "variantId": "Q1",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7416666666666667,
+              "numerator": 89,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.867361111111111,
+              "numerator": 104.08333333333333,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.18333333333333332,
+              "numerator": 11,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7333333333333333,
+                "numerator": 88,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.7416666666666667,
+                "numerator": 89,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333415,
+              "gained": 3,
+              "lost": 2,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::ho-pnpm-preference::en",
+                "zh-to-zh::ho-webhook-decision::zh"
+              ],
+              "lostQueryIds": [
+                "zh-to-en::me-design-contract::zh",
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.13333333333333333,
+                "numerator": 8,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.18333333333333332,
+                "numerator": 11,
+                "denominator": 60
+              },
+              "delta": 0.04999999999999999,
+              "gained": 3,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 3.8112919999985024,
+            "p95": 5.183667000004789,
+            "min": 3.3432919999977457,
+            "max": 6.341375000003609,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3",
+          "variantId": "Q2",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.75,
+              "numerator": 90,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8729166666666667,
+              "numerator": 104.75,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.2,
+              "numerator": 12,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7333333333333333,
+                "numerator": 88,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.75,
+                "numerator": 90,
+                "denominator": 120
+              },
+              "delta": 0.01666666666666672,
+              "gained": 3,
+              "lost": 1,
+              "gainedQueryIds": [
+                "en-to-en::ho-release-notes::en",
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::me-design-contract::en"
+              ],
+              "lostQueryIds": [
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.13333333333333333,
+                "numerator": 8,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.2,
+                "numerator": 12,
+                "denominator": 60
+              },
+              "delta": 0.06666666666666668,
+              "gained": 4,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::me-absent-fiddle-leaf::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 3.9024590000044554,
+            "p95": 5.272125000003143,
+            "min": 3.3828750000029686,
+            "max": 7.537041000003228,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3",
+          "variantId": "Q3",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.75,
+              "numerator": 90,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8715277777777778,
+              "numerator": 104.58333333333333,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.2,
+              "numerator": 12,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7333333333333333,
+                "numerator": 88,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.75,
+                "numerator": 90,
+                "denominator": 120
+              },
+              "delta": 0.01666666666666672,
+              "gained": 3,
+              "lost": 1,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::me-design-contract::en",
+                "zh-to-zh::ho-webhook-decision::zh"
+              ],
+              "lostQueryIds": [
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.13333333333333333,
+                "numerator": 8,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.2,
+                "numerator": 12,
+                "denominator": 60
+              },
+              "delta": 0.06666666666666668,
+              "gained": 4,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::me-absent-fiddle-leaf::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.0558339999988675,
+            "p95": 6.268959000000905,
+            "min": 3.375,
+            "max": 19.39808400000038,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3",
+          "variantId": "Q4",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7416666666666667,
+              "numerator": 89,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.86875,
+              "numerator": 104.25,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.18333333333333332,
+              "numerator": 11,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7333333333333333,
+                "numerator": 88,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.7416666666666667,
+                "numerator": 89,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333415,
+              "gained": 3,
+              "lost": 2,
+              "gainedQueryIds": [
+                "en-to-en::ho-release-notes::en",
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::me-design-contract::en"
+              ],
+              "lostQueryIds": [
+                "en-to-zh::ho-sqlite-vec-upgrade::en",
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.13333333333333333,
+                "numerator": 8,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.18333333333333332,
+                "numerator": 11,
+                "denominator": 60
+              },
+              "delta": 0.04999999999999999,
+              "gained": 3,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 3.8825829999987036,
+            "p95": 4.828125,
+            "min": 3.3502080000034766,
+            "max": 5.650333999998111,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3",
+          "variantId": "Q5-decision-v1",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.95,
+              "numerator": 19,
+              "denominator": 20
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "mrr5": {
+              "value": 0.975,
+              "numerator": 19.5,
+              "denominator": 20
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 20,
+              "denominator": 100
+            },
+            "absentRejection": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 20,
+            "top1": {
+              "baseline": {
+                "value": 0.95,
+                "numerator": 19,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 0.95,
+                "numerator": 19,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": null,
+                "numerator": 0,
+                "denominator": 0
+              },
+              "candidate": {
+                "value": null,
+                "numerator": 0,
+                "denominator": 0
+              },
+              "delta": null,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 20,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 20,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 40,
+            "totalEmbeddingCalls": 162
+          },
+          "replayRankingLatencyMs": {
+            "count": 20,
+            "p50": 3.6755839999968885,
+            "p95": 4.828250000005937,
+            "min": 3.483458000002429,
+            "max": 4.995791000001191,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-256",
+          "variantId": "Q0",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7583333333333333,
+              "numerator": 91,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 0.9916666666666667,
+              "numerator": 119,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8729166666666667,
+              "numerator": 104.75,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 0.9916666666666667,
+              "numerator": 119,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.19833333333333333,
+              "numerator": 119,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.05,
+              "numerator": 3,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": null,
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 3.7955000000001746,
+            "p95": 4.821374999999534,
+            "min": 3.387625000003027,
+            "max": 6.009915999995428,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-256",
+          "variantId": "Q1",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7583333333333333,
+              "numerator": 91,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8777777777777778,
+              "numerator": 105.33333333333333,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.2,
+              "numerator": 12,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7583333333333333,
+                "numerator": 91,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.7583333333333333,
+                "numerator": 91,
+                "denominator": 120
+              },
+              "delta": 0,
+              "gained": 6,
+              "lost": 6,
+              "gainedQueryIds": [
+                "en-to-en::me-ci-cache::en",
+                "en-to-zh::ho-cache-stampede::en",
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::ho-plugin-refresh::en",
+                "zh-to-en::ho-cache-stampede::zh",
+                "zh-to-zh::ho-webhook-decision::zh"
+              ],
+              "lostQueryIds": [
+                "en-to-en::me-export-bucket::en",
+                "en-to-zh::me-design-contract::en",
+                "en-to-zh::me-pricing-launch::en",
+                "zh-to-en::ho-analytics-replica::zh",
+                "zh-to-en::ho-ticket-retention::zh",
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 0.9916666666666667,
+                "numerator": 119,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333304,
+              "gained": 1,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en"
+              ],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 0.9916666666666667,
+                "numerator": 119,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333304,
+              "gained": 1,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en"
+              ],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.05,
+                "numerator": 3,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.2,
+                "numerator": 12,
+                "denominator": 60
+              },
+              "delta": 0.15000000000000002,
+              "gained": 9,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::ho-absent-puppy::en",
+                "en-to-zh::me-absent-fiddle-leaf::en",
+                "en-to-zh::me-absent-marathon-shoes::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-en::ho-absent-avocado::zh",
+                "zh-to-en::ho-absent-puppy::zh",
+                "zh-to-en::me-absent-fiddle-leaf::zh",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.127583000001323,
+            "p95": 6.397708000004059,
+            "min": 3.509042000005138,
+            "max": 28.31483400000434,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-256",
+          "variantId": "Q2",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.75,
+              "numerator": 90,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.875,
+              "numerator": 105,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.18333333333333332,
+              "numerator": 11,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7583333333333333,
+                "numerator": 91,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.75,
+                "numerator": 90,
+                "denominator": 120
+              },
+              "delta": -0.008333333333333304,
+              "gained": 4,
+              "lost": 5,
+              "gainedQueryIds": [
+                "en-to-zh::ho-cache-stampede::en",
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::ho-plugin-refresh::en",
+                "zh-to-en::ho-release-notes::zh"
+              ],
+              "lostQueryIds": [
+                "en-to-en::me-export-bucket::en",
+                "en-to-zh::me-api-deprecation::en",
+                "en-to-zh::me-pricing-launch::en",
+                "zh-to-en::ho-ticket-retention::zh",
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 0.9916666666666667,
+                "numerator": 119,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333304,
+              "gained": 1,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en"
+              ],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 0.9916666666666667,
+                "numerator": 119,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333304,
+              "gained": 1,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en"
+              ],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.05,
+                "numerator": 3,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.18333333333333332,
+                "numerator": 11,
+                "denominator": 60
+              },
+              "delta": 0.1333333333333333,
+              "gained": 8,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::ho-absent-puppy::en",
+                "en-to-zh::me-absent-fiddle-leaf::en",
+                "en-to-zh::me-absent-marathon-shoes::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-en::ho-absent-avocado::zh",
+                "zh-to-en::ho-absent-puppy::zh",
+                "zh-to-en::me-absent-fiddle-leaf::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.004500000002736,
+            "p95": 4.742083999997703,
+            "min": 3.464083999999275,
+            "max": 11.06437499999447,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-256",
+          "variantId": "Q3",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7416666666666667,
+              "numerator": 89,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8694444444444444,
+              "numerator": 104.33333333333333,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.2,
+              "numerator": 12,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7583333333333333,
+                "numerator": 91,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.7416666666666667,
+                "numerator": 89,
+                "denominator": 120
+              },
+              "delta": -0.016666666666666607,
+              "gained": 3,
+              "lost": 5,
+              "gainedQueryIds": [
+                "en-to-zh::ho-cache-stampede::en",
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::ho-plugin-refresh::en"
+              ],
+              "lostQueryIds": [
+                "en-to-en::me-export-bucket::en",
+                "en-to-zh::me-api-deprecation::en",
+                "en-to-zh::me-pricing-launch::en",
+                "zh-to-en::ho-ticket-retention::zh",
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 0.9916666666666667,
+                "numerator": 119,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333304,
+              "gained": 1,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en"
+              ],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 0.9916666666666667,
+                "numerator": 119,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333304,
+              "gained": 1,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en"
+              ],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.05,
+                "numerator": 3,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.2,
+                "numerator": 12,
+                "denominator": 60
+              },
+              "delta": 0.15000000000000002,
+              "gained": 9,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::ho-absent-puppy::en",
+                "en-to-zh::me-absent-fiddle-leaf::en",
+                "en-to-zh::me-absent-marathon-shoes::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-en::ho-absent-avocado::zh",
+                "zh-to-en::ho-absent-puppy::zh",
+                "zh-to-en::me-absent-fiddle-leaf::zh",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.070291000003635,
+            "p95": 5.129708000000392,
+            "min": 3.405292000003101,
+            "max": 5.595542000002752,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-256",
+          "variantId": "Q4",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.7666666666666667,
+              "numerator": 92,
+              "denominator": 120
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "mrr5": {
+              "value": 0.8833333333333333,
+              "numerator": 106,
+              "denominator": 120
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 120,
+              "denominator": 120
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 120,
+              "denominator": 600
+            },
+            "absentRejection": {
+              "value": 0.2,
+              "numerator": 12,
+              "denominator": 60
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 180,
+            "top1": {
+              "baseline": {
+                "value": 0.7583333333333333,
+                "numerator": 91,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 0.7666666666666667,
+                "numerator": 92,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333415,
+              "gained": 4,
+              "lost": 3,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en",
+                "en-to-zh::ho-plugin-refresh::en",
+                "zh-to-en::ho-cache-stampede::zh",
+                "zh-to-en::ho-release-notes::zh"
+              ],
+              "lostQueryIds": [
+                "en-to-en::me-export-bucket::en",
+                "zh-to-en::ho-ticket-retention::zh",
+                "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+              ]
+            },
+            "recall5": {
+              "baseline": {
+                "value": 0.9916666666666667,
+                "numerator": 119,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333304,
+              "gained": 1,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en"
+              ],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 0.9916666666666667,
+                "numerator": 119,
+                "denominator": 120
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 120,
+                "denominator": 120
+              },
+              "delta": 0.008333333333333304,
+              "gained": 1,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-zh::ho-gateway-rule::en"
+              ],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": 0.05,
+                "numerator": 3,
+                "denominator": 60
+              },
+              "candidate": {
+                "value": 0.2,
+                "numerator": 12,
+                "denominator": 60
+              },
+              "delta": 0.15000000000000002,
+              "gained": 9,
+              "lost": 0,
+              "gainedQueryIds": [
+                "en-to-en::me-absent-ocean-tides::en",
+                "en-to-zh::ho-absent-puppy::en",
+                "en-to-zh::me-absent-fiddle-leaf::en",
+                "en-to-zh::me-absent-marathon-shoes::en",
+                "en-to-zh::me-absent-ocean-tides::en",
+                "zh-to-en::ho-absent-avocado::zh",
+                "zh-to-en::ho-absent-puppy::zh",
+                "zh-to-en::me-absent-fiddle-leaf::zh",
+                "zh-to-zh::ho-absent-puppy::zh"
+              ],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 180,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 180,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 360,
+            "totalEmbeddingCalls": 482
+          },
+          "replayRankingLatencyMs": {
+            "count": 180,
+            "p50": 4.20274999999674,
+            "p95": 5.551416000002064,
+            "min": 3.4336249999978463,
+            "max": 9.20354199999565,
+            "nearestRank": true
+          }
+        },
+        {
+          "profileId": "qwen3-256",
+          "variantId": "Q5-decision-v1",
+          "valid": true,
+          "overall": {
+            "top1": {
+              "value": 0.95,
+              "numerator": 19,
+              "denominator": 20
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "mrr5": {
+              "value": 0.975,
+              "numerator": 19.5,
+              "denominator": 20
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "answerPrecision5": {
+              "value": 0.2,
+              "numerator": 20,
+              "denominator": 100
+            },
+            "absentRejection": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            }
+          },
+          "pairedVsQ0": {
+            "commonQueryCount": 20,
+            "top1": {
+              "baseline": {
+                "value": 0.95,
+                "numerator": 19,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 0.95,
+                "numerator": 19,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "recall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "answerRecall5": {
+              "baseline": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "candidate": {
+                "value": 1,
+                "numerator": 20,
+                "denominator": 20
+              },
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            },
+            "absentRejection": {
+              "baseline": {
+                "value": null,
+                "numerator": 0,
+                "denominator": 0
+              },
+              "candidate": {
+                "value": null,
+                "numerator": 0,
+                "denominator": 0
+              },
+              "delta": null,
+              "gained": 0,
+              "lost": 0,
+              "gainedQueryIds": [],
+              "lostQueryIds": []
+            }
+          },
+          "calls": {
+            "documentEmbeddingCalls": 122,
+            "primaryQueryEmbeddings": 20,
+            "keywordQueryEmbeddings": 0,
+            "semanticQueryEmbeddings": 20,
+            "strictQueryEmbeddings": 0,
+            "totalQueryEmbeddings": 40,
+            "totalEmbeddingCalls": 162
+          },
+          "replayRankingLatencyMs": {
+            "count": 20,
+            "p50": 3.8994999999995343,
+            "p95": 4.477582999999868,
+            "min": 3.409249999996973,
+            "max": 4.606374999995751,
+            "nearestRank": true
+          }
+        }
+      ],
+      "gateFailures": [
+        "Q1 on qwen3 does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type troubleshooting: top1 -5.0 pp",
+        "Q2 on qwen3 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -5.0 pp",
+        "Q3 on qwen3 does not meet the frozen gate: type troubleshooting: top1 -5.0 pp",
+        "Q4 on qwen3 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -10.0 pp",
+        "Q1 on qwen3-256 does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+        "Q2 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; en-to-en: top1 -3.3 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+        "Q3 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; zh-to-en: top1 -3.3 pp; en-to-en: top1 -3.3 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+        "Q4 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; en-to-en: top1 -3.3 pp",
+        "Q1 on qwen3-legacy does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type troubleshooting: top1 -5.0 pp",
+        "Q2 on qwen3-legacy does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -5.0 pp",
+        "Q3 on qwen3-legacy does not meet the frozen gate: type troubleshooting: top1 -5.0 pp",
+        "Q4 on qwen3-legacy does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -10.0 pp",
+        "No candidate variant met the frozen promotion gate."
+      ]
+    },
+    "decisionReasons": [
+      "Q1 on qwen3 does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type troubleshooting: top1 -5.0 pp",
+      "Q2 on qwen3 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -5.0 pp",
+      "Q3 on qwen3 does not meet the frozen gate: type troubleshooting: top1 -5.0 pp",
+      "Q4 on qwen3 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -10.0 pp",
+      "Q1 on qwen3-256 does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+      "Q2 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; en-to-en: top1 -3.3 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+      "Q3 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; zh-to-en: top1 -3.3 pp; en-to-en: top1 -3.3 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+      "Q4 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; en-to-en: top1 -3.3 pp",
+      "Q1 on qwen3-legacy does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type troubleshooting: top1 -5.0 pp",
+      "Q2 on qwen3-legacy does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -5.0 pp",
+      "Q3 on qwen3-legacy does not meet the frozen gate: type troubleshooting: top1 -5.0 pp",
+      "Q4 on qwen3-legacy does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -10.0 pp",
+      "No candidate variant met the frozen promotion gate."
+    ]
+  },
+  "heldoutCoverage": {
+    "perDirection": {
+      "zh-to-zh": {
+        "positives": 30,
+        "absent": 15,
+        "absentByKind": {
+          "missing-attribute": 5,
+          "topical-no-answer": 5,
+          "unrelated": 5
+        },
+        "positiveMemoryTypes": {
+          "fact": 5,
+          "preference": 5,
+          "constraint": 6,
+          "decision": 5,
+          "troubleshooting": 5,
+          "task_context": 4
+        }
+      },
+      "zh-to-en": {
+        "positives": 30,
+        "absent": 15,
+        "absentByKind": {
+          "missing-attribute": 5,
+          "topical-no-answer": 5,
+          "unrelated": 5
+        },
+        "positiveMemoryTypes": {
+          "fact": 5,
+          "preference": 5,
+          "constraint": 6,
+          "decision": 5,
+          "troubleshooting": 5,
+          "task_context": 4
+        }
+      },
+      "en-to-zh": {
+        "positives": 30,
+        "absent": 15,
+        "absentByKind": {
+          "missing-attribute": 5,
+          "topical-no-answer": 5,
+          "unrelated": 5
+        },
+        "positiveMemoryTypes": {
+          "fact": 5,
+          "preference": 5,
+          "constraint": 6,
+          "decision": 5,
+          "troubleshooting": 5,
+          "task_context": 4
+        }
+      },
+      "en-to-en": {
+        "positives": 30,
+        "absent": 15,
+        "absentByKind": {
+          "missing-attribute": 5,
+          "topical-no-answer": 5,
+          "unrelated": 5
+        },
+        "positiveMemoryTypes": {
+          "fact": 5,
+          "preference": 5,
+          "constraint": 6,
+          "decision": 5,
+          "troubleshooting": 5,
+          "task_context": 4
+        }
+      }
+    },
+    "scenarios": 45,
+    "records": 122,
+    "queries": 180,
+    "distractors": 56,
+    "nearDuplicates": 54,
+    "supportRecords": 6,
+    "minimumMet": true,
+    "minimum": {
+      "positivesPerDirection": 30,
+      "absentPerDirection": 15
+    }
+  },
+  "splitHygiene": {
+    "corpusVersionBumpOnlyForDevelopment": true,
+    "developmentFixtureDataUnchanged": true,
+    "splitIdOverlap": 0,
+    "queryTextExactOverlapAcrossSplits": 0,
+    "recordTextMaxFourGramJaccardAcrossSplits": 0.17757009345794392,
+    "recordTextMaxFourGramContainmentAcrossSplits": 0.3220338983050847,
+    "policy": "Paraphrases/translations of a scenario stay in the same split; near-duplicate distractors are intra-split only.",
+    "originalMemQuery01HeldoutQueriesPreserved": 76,
+    "originalMemQuery01DevelopmentQueriesPreserved": 48,
+    "note": "MEM-QUERY-01 manifest runnerModule hash was refreshed for the backward-compatible manifest-override extension; MEM-QUERY-01 corpora and report files were not modified."
+  },
+  "promotion": {
+    "decision": "hold",
+    "criteriaRelaxed": false,
+    "heldoutMinimumMet": true,
+    "realEvidenceCompleted": true,
+    "reasons": [
+      "Q1 on qwen3 does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type troubleshooting: top1 -5.0 pp",
+      "Q2 on qwen3 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -5.0 pp",
+      "Q3 on qwen3 does not meet the frozen gate: type troubleshooting: top1 -5.0 pp",
+      "Q4 on qwen3 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -10.0 pp",
+      "Q1 on qwen3-256 does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+      "Q2 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; en-to-en: top1 -3.3 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+      "Q3 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; zh-to-en: top1 -3.3 pp; en-to-en: top1 -3.3 pp; type constraint: top1 -4.2 pp; type task_context: top1 -6.3 pp",
+      "Q4 on qwen3-256 does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; en-to-en: top1 -3.3 pp",
+      "Q1 on qwen3-legacy does not meet the frozen gate: zh-to-en: top1 -3.3 pp; type fact: top1 -5.0 pp; type troubleshooting: top1 -5.0 pp",
+      "Q2 on qwen3-legacy does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -5.0 pp",
+      "Q3 on qwen3-legacy does not meet the frozen gate: type troubleshooting: top1 -5.0 pp",
+      "Q4 on qwen3-legacy does not meet the frozen gate: zh-to-zh: top1 -3.3 pp; type troubleshooting: top1 -10.0 pp",
+      "No candidate variant met the frozen promotion gate."
+    ],
+    "automaticPromotion": false,
+    "productionDefaultsChanged": false
+  },
+  "deterministicFixtureEvidence": {
+    "purpose": "Harness/fixture regression mechanics only. Not real embedding quality evidence.",
+    "backend": "deterministic",
+    "evidenceClass": "synthetic-regression-only (semantic quality unmeasured)",
+    "caveat": "Synthetic mirrored-hash vectors. The 0/60 absent-query rejection and ranking values reflect fixture mechanics, not Qwen3-Embedding quality or any production threshold.",
+    "command": "node dsh-memory/eval/query-instruction-run.mjs --backend=deterministic --profiles=qwen3-legacy --variants=Q0,Q1,Q2,Q3,Q4,Q5-decision-v1 --splits=heldout --manifest=dsh-memory/eval/mem-eval-01/manifest.json --report-basename=mem-eval-01-report-v1 --out-dir=/tmp/mem-eval-01-evidence",
+    "reportIdentity": {
+      "schemaVersion": "mem-query-01-report-v1",
+      "suite": "MEM-QUERY-01",
+      "manifestSha256": "ee267d3836ef5a8a29d2e157638f0a6f2d0018995a02cd43577047dbb439c352",
+      "detailedReportSha256": "1da683316ebfe8e416184dd52beb480942319ed30945cee267e56630139d227d",
+      "rankingDigestSha256": "b591bdc45f37f38ed9c18863b69f01263bd07c8d169c26216532fb09b4aa71e0",
+      "reproducibilityPasses": 2,
+      "validityOverall": true,
+      "decision": "hold",
+      "reportCommitted": false,
+      "note": "Detailed report (about 1.8 MB, generatedAt-dependent) is regenerated deterministically by the command above; the ranking digest is timestamp-independent."
+    },
+    "instructionOverhead": [
+      {
+        "id": "Q0",
+        "utf16Length": 0,
+        "codePointLength": 0,
+        "estimatedTokens": 0,
+        "estimateMethod": "ceil(utf16 code units / 4); rough estimate, not a tokenizer",
+        "codePointMethod": "Unicode code points via string iteration",
+        "prefixSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "id": "Q1",
+        "utf16Length": 78,
+        "codePointLength": 78,
+        "estimatedTokens": 20,
+        "estimateMethod": "ceil(utf16 code units / 4); rough estimate, not a tokenizer",
+        "codePointMethod": "Unicode code points via string iteration",
+        "prefixSha256": "2fc1bbd55a6435e145d1130d7eaf7da6c07baea70209735792ad43cc8a039444"
+      },
+      {
+        "id": "Q2",
+        "utf16Length": 75,
+        "codePointLength": 75,
+        "estimatedTokens": 19,
+        "estimateMethod": "ceil(utf16 code units / 4); rough estimate, not a tokenizer",
+        "codePointMethod": "Unicode code points via string iteration",
+        "prefixSha256": "78edb1ce6e929b8aa8d3b0b85677d449424051803b9fa47422724442d2a0fda9"
+      },
+      {
+        "id": "Q3",
+        "utf16Length": 163,
+        "codePointLength": 163,
+        "estimatedTokens": 41,
+        "estimateMethod": "ceil(utf16 code units / 4); rough estimate, not a tokenizer",
+        "codePointMethod": "Unicode code points via string iteration",
+        "prefixSha256": "41475513bce08b880723829bf5dee17ee3b62c2c5487e66a5530c62d46ed0cde"
+      },
+      {
+        "id": "Q4",
+        "utf16Length": 51,
+        "codePointLength": 51,
+        "estimatedTokens": 13,
+        "estimateMethod": "ceil(utf16 code units / 4); rough estimate, not a tokenizer",
+        "codePointMethod": "Unicode code points via string iteration",
+        "prefixSha256": "b9bcaf09523e8822b9e85fb250e5194faf73cc1f4feb89bec6df8f94d013ceba"
+      },
+      {
+        "id": "Q5-decision-v1",
+        "utf16Length": 106,
+        "codePointLength": 106,
+        "estimatedTokens": 27,
+        "estimateMethod": "ceil(utf16 code units / 4); rough estimate, not a tokenizer",
+        "codePointMethod": "Unicode code points via string iteration",
+        "prefixSha256": "6a4dc85a5034c2d3a1278a94162f3b77afa068eff8c71c0bf36d84ff5016c33e"
+      }
+    ],
+    "runs": [
+      {
+        "variantId": "Q0",
+        "profileId": "qwen3-legacy",
+        "valid": true,
+        "overall": {
+          "top1": {
+            "value": 0.5083333333333333,
+            "numerator": 61,
+            "denominator": 120
+          },
+          "recall5": {
+            "value": 0.7166666666666667,
+            "numerator": 86,
+            "denominator": 120
+          },
+          "mrr5": {
+            "value": 0.6072222222222223,
+            "numerator": 72.86666666666667,
+            "denominator": 120
+          },
+          "answerRecall5": {
+            "value": 0.7166666666666667,
+            "numerator": 86,
+            "denominator": 120
+          },
+          "answerPrecision5": {
+            "value": 0.14333333333333334,
+            "numerator": 86,
+            "denominator": 600
+          },
+          "absentRejection": {
+            "value": 0,
+            "numerator": 0,
+            "denominator": 60
+          }
+        },
+        "byDirection": {
+          "zh-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.7,
+              "numerator": 21,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.9666666666666667,
+              "numerator": 29,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.9666666666666667,
+              "numerator": 29,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "zh-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.3333333333333333,
+              "numerator": 10,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.4666666666666667,
+              "numerator": 14,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.4666666666666667,
+              "numerator": 14,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.3333333333333333,
+              "numerator": 10,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.43333333333333335,
+              "numerator": 13,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.43333333333333335,
+              "numerator": 13,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.6666666666666666,
+              "numerator": 20,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 30,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 30,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          }
+        },
+        "pairedVsQ0": null,
+        "calls": {
+          "documentEmbeddingCalls": 122,
+          "primaryQueryEmbeddings": 180,
+          "keywordQueryEmbeddings": 0,
+          "semanticQueryEmbeddings": 180,
+          "strictQueryEmbeddings": 0,
+          "totalQueryEmbeddings": 360,
+          "totalEmbeddingCalls": 482
+        },
+        "deterministicReplayTimingMs": {
+          "note": "deterministic synthetic replay timing; not provider inference latency",
+          "primaryEndToEndP50": 3.735249999999951,
+          "primaryEndToEndP95": 4.619957999999997,
+          "primaryOutsideEmbeddingP50": 3.7090840000000753
+        }
+      },
+      {
+        "variantId": "Q1",
+        "profileId": "qwen3-legacy",
+        "valid": true,
+        "overall": {
+          "top1": {
+            "value": 0.4,
+            "numerator": 48,
+            "denominator": 120
+          },
+          "recall5": {
+            "value": 0.675,
+            "numerator": 81,
+            "denominator": 120
+          },
+          "mrr5": {
+            "value": 0.5220833333333333,
+            "numerator": 62.65,
+            "denominator": 120
+          },
+          "answerRecall5": {
+            "value": 0.675,
+            "numerator": 81,
+            "denominator": 120
+          },
+          "answerPrecision5": {
+            "value": 0.135,
+            "numerator": 81,
+            "denominator": 600
+          },
+          "absentRejection": {
+            "value": 0,
+            "numerator": 0,
+            "denominator": 60
+          }
+        },
+        "byDirection": {
+          "zh-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.4,
+              "numerator": 12,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.8666666666666667,
+              "numerator": 26,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.8666666666666667,
+              "numerator": 26,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "zh-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.23333333333333334,
+              "numerator": 7,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.43333333333333335,
+              "numerator": 13,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.43333333333333335,
+              "numerator": 13,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.26666666666666666,
+              "numerator": 8,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.43333333333333335,
+              "numerator": 13,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.43333333333333335,
+              "numerator": 13,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.7,
+              "numerator": 21,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.9666666666666667,
+              "numerator": 29,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.9666666666666667,
+              "numerator": 29,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          }
+        },
+        "pairedVsQ0": {
+          "commonQueryCount": 180,
+          "top1": {
+            "baseline": {
+              "value": 0.5083333333333333,
+              "numerator": 61,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.4,
+              "numerator": 48,
+              "denominator": 120
+            },
+            "delta": -0.10833333333333328,
+            "gained": 6,
+            "lost": 19,
+            "gainedQueryIds": [
+              "en-to-en::ho-plugin-refresh::en",
+              "en-to-en::me-meeting-notes::en",
+              "en-to-en::me-migration-deadlock::en",
+              "zh-to-en::me-migration-deadlock::zh",
+              "zh-to-zh::ho-gateway-rule::zh",
+              "zh-to-zh::ho-release-notes::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-release-notes::en",
+              "en-to-en::ho-ticket-retention::en",
+              "en-to-zh::me-email-bounce::en",
+              "en-to-zh::me-migration-deadlock::en",
+              "zh-to-en::ho-sqlite-vec-upgrade::zh",
+              "zh-to-en::me-admin-passkeys::zh",
+              "zh-to-en::me-api-deprecation::zh",
+              "zh-to-en::me-bug-report-style::zh",
+              "zh-to-zh::ho-analytics-replica::zh",
+              "zh-to-zh::ho-cache-stampede::zh",
+              "zh-to-zh::ho-log-cleanup-rollback::zh",
+              "zh-to-zh::ho-ticket-retention::zh",
+              "zh-to-zh::me-email-bounce::zh",
+              "zh-to-zh::me-migration-deadlock::zh",
+              "zh-to-zh::me-nightly-backup::zh",
+              "zh-to-zh::me-pricing-launch::zh",
+              "zh-to-zh::me-sdk-beta::zh",
+              "zh-to-zh::me-staging-search::zh",
+              "zh-to-zh::me-token-rotation::zh"
+            ]
+          },
+          "recall5": {
+            "baseline": {
+              "value": 0.7166666666666667,
+              "numerator": 86,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.675,
+              "numerator": 81,
+              "denominator": 120
+            },
+            "delta": -0.04166666666666663,
+            "gained": 0,
+            "lost": 5,
+            "gainedQueryIds": [],
+            "lostQueryIds": [
+              "en-to-en::ho-cache-stampede::en",
+              "zh-to-en::ho-pnpm-preference::zh",
+              "zh-to-zh::ho-pnpm-preference::zh",
+              "zh-to-zh::me-pricing-launch::zh",
+              "zh-to-zh::me-staging-search::zh"
+            ]
+          },
+          "answerRecall5": {
+            "baseline": {
+              "value": 0.7166666666666667,
+              "numerator": 86,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.675,
+              "numerator": 81,
+              "denominator": 120
+            },
+            "delta": -0.04166666666666663,
+            "gained": 0,
+            "lost": 5,
+            "gainedQueryIds": [],
+            "lostQueryIds": [
+              "en-to-en::ho-cache-stampede::en",
+              "zh-to-en::ho-pnpm-preference::zh",
+              "zh-to-zh::ho-pnpm-preference::zh",
+              "zh-to-zh::me-pricing-launch::zh",
+              "zh-to-zh::me-staging-search::zh"
+            ]
+          },
+          "absentRejection": {
+            "baseline": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 60
+            },
+            "candidate": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 60
+            },
+            "delta": 0,
+            "gained": 0,
+            "lost": 0,
+            "gainedQueryIds": [],
+            "lostQueryIds": []
+          }
+        },
+        "calls": {
+          "documentEmbeddingCalls": 122,
+          "primaryQueryEmbeddings": 180,
+          "keywordQueryEmbeddings": 0,
+          "semanticQueryEmbeddings": 180,
+          "strictQueryEmbeddings": 0,
+          "totalQueryEmbeddings": 360,
+          "totalEmbeddingCalls": 482
+        },
+        "deterministicReplayTimingMs": {
+          "note": "deterministic synthetic replay timing; not provider inference latency",
+          "primaryEndToEndP50": 3.7073749999999563,
+          "primaryEndToEndP95": 4.692291999999725,
+          "primaryOutsideEmbeddingP50": 3.6784170000000813
+        }
+      },
+      {
+        "variantId": "Q2",
+        "profileId": "qwen3-legacy",
+        "valid": true,
+        "overall": {
+          "top1": {
+            "value": 0.43333333333333335,
+            "numerator": 52,
+            "denominator": 120
+          },
+          "recall5": {
+            "value": 0.675,
+            "numerator": 81,
+            "denominator": 120
+          },
+          "mrr5": {
+            "value": 0.5394444444444445,
+            "numerator": 64.73333333333333,
+            "denominator": 120
+          },
+          "answerRecall5": {
+            "value": 0.675,
+            "numerator": 81,
+            "denominator": 120
+          },
+          "answerPrecision5": {
+            "value": 0.135,
+            "numerator": 81,
+            "denominator": 600
+          },
+          "absentRejection": {
+            "value": 0,
+            "numerator": 0,
+            "denominator": 60
+          }
+        },
+        "byDirection": {
+          "zh-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.5,
+              "numerator": 15,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.8666666666666667,
+              "numerator": 26,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.8666666666666667,
+              "numerator": 26,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "zh-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.3,
+              "numerator": 9,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.5,
+              "numerator": 15,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.5,
+              "numerator": 15,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.26666666666666666,
+              "numerator": 8,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.4,
+              "numerator": 12,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.4,
+              "numerator": 12,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.6666666666666666,
+              "numerator": 20,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.9333333333333333,
+              "numerator": 28,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.9333333333333333,
+              "numerator": 28,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          }
+        },
+        "pairedVsQ0": {
+          "commonQueryCount": 180,
+          "top1": {
+            "baseline": {
+              "value": 0.5083333333333333,
+              "numerator": 61,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.43333333333333335,
+              "numerator": 52,
+              "denominator": 120
+            },
+            "delta": -0.07499999999999996,
+            "gained": 12,
+            "lost": 21,
+            "gainedQueryIds": [
+              "en-to-en::ho-plugin-refresh::en",
+              "en-to-en::ho-sqlite-vec-upgrade::en",
+              "en-to-en::me-meeting-notes::en",
+              "en-to-en::me-migration-deadlock::en",
+              "en-to-zh::me-admin-passkeys::en",
+              "zh-to-en::me-migration-deadlock::zh",
+              "zh-to-en::me-pr-title-style::zh",
+              "zh-to-zh::ho-plugin-refresh::zh",
+              "zh-to-zh::ho-pnpm-preference::zh",
+              "zh-to-zh::ho-release-notes::zh",
+              "zh-to-zh::ho-sqlite-vec-upgrade::zh",
+              "zh-to-zh::me-ci-cache::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-ticket-retention::en",
+              "en-to-en::me-admin-passkeys::en",
+              "en-to-en::me-design-contract::en",
+              "en-to-en::me-token-rotation::en",
+              "en-to-zh::me-email-bounce::en",
+              "en-to-zh::me-migration-deadlock::en",
+              "en-to-zh::me-sdk-beta::en",
+              "zh-to-en::me-admin-passkeys::zh",
+              "zh-to-en::me-api-deprecation::zh",
+              "zh-to-en::me-bug-report-style::zh",
+              "zh-to-zh::ho-analytics-replica::zh",
+              "zh-to-zh::ho-cache-stampede::zh",
+              "zh-to-zh::ho-log-cleanup-rollback::zh",
+              "zh-to-zh::ho-ticket-retention::zh",
+              "zh-to-zh::ho-webhook-decision::zh",
+              "zh-to-zh::me-design-contract::zh",
+              "zh-to-zh::me-email-bounce::zh",
+              "zh-to-zh::me-migration-deadlock::zh",
+              "zh-to-zh::me-pricing-launch::zh",
+              "zh-to-zh::me-sdk-beta::zh",
+              "zh-to-zh::me-staging-search::zh"
+            ]
+          },
+          "recall5": {
+            "baseline": {
+              "value": 0.7166666666666667,
+              "numerator": 86,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.675,
+              "numerator": 81,
+              "denominator": 120
+            },
+            "delta": -0.04166666666666663,
+            "gained": 2,
+            "lost": 7,
+            "gainedQueryIds": [
+              "zh-to-en::ho-analytics-replica::zh",
+              "zh-to-en::me-ci-cache::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-pnpm-preference::en",
+              "en-to-en::ho-secrets-logging::en",
+              "en-to-zh::me-api-deprecation::en",
+              "zh-to-en::ho-pnpm-preference::zh",
+              "zh-to-zh::me-email-bounce::zh",
+              "zh-to-zh::me-pricing-launch::zh",
+              "zh-to-zh::me-staging-search::zh"
+            ]
+          },
+          "answerRecall5": {
+            "baseline": {
+              "value": 0.7166666666666667,
+              "numerator": 86,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.675,
+              "numerator": 81,
+              "denominator": 120
+            },
+            "delta": -0.04166666666666663,
+            "gained": 2,
+            "lost": 7,
+            "gainedQueryIds": [
+              "zh-to-en::ho-analytics-replica::zh",
+              "zh-to-en::me-ci-cache::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-pnpm-preference::en",
+              "en-to-en::ho-secrets-logging::en",
+              "en-to-zh::me-api-deprecation::en",
+              "zh-to-en::ho-pnpm-preference::zh",
+              "zh-to-zh::me-email-bounce::zh",
+              "zh-to-zh::me-pricing-launch::zh",
+              "zh-to-zh::me-staging-search::zh"
+            ]
+          },
+          "absentRejection": {
+            "baseline": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 60
+            },
+            "candidate": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 60
+            },
+            "delta": 0,
+            "gained": 0,
+            "lost": 0,
+            "gainedQueryIds": [],
+            "lostQueryIds": []
+          }
+        },
+        "calls": {
+          "documentEmbeddingCalls": 122,
+          "primaryQueryEmbeddings": 180,
+          "keywordQueryEmbeddings": 0,
+          "semanticQueryEmbeddings": 180,
+          "strictQueryEmbeddings": 0,
+          "totalQueryEmbeddings": 360,
+          "totalEmbeddingCalls": 482
+        },
+        "deterministicReplayTimingMs": {
+          "note": "deterministic synthetic replay timing; not provider inference latency",
+          "primaryEndToEndP50": 3.796291999999994,
+          "primaryEndToEndP95": 4.503000000000611,
+          "primaryOutsideEmbeddingP50": 3.7717920000004597
+        }
+      },
+      {
+        "variantId": "Q3",
+        "profileId": "qwen3-legacy",
+        "valid": true,
+        "overall": {
+          "top1": {
+            "value": 0.35,
+            "numerator": 42,
+            "denominator": 120
+          },
+          "recall5": {
+            "value": 0.6333333333333333,
+            "numerator": 76,
+            "denominator": 120
+          },
+          "mrr5": {
+            "value": 0.4648611111111112,
+            "numerator": 55.783333333333346,
+            "denominator": 120
+          },
+          "answerRecall5": {
+            "value": 0.6333333333333333,
+            "numerator": 76,
+            "denominator": 120
+          },
+          "answerPrecision5": {
+            "value": 0.12666666666666668,
+            "numerator": 76,
+            "denominator": 600
+          },
+          "absentRejection": {
+            "value": 0,
+            "numerator": 0,
+            "denominator": 60
+          }
+        },
+        "byDirection": {
+          "zh-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.3,
+              "numerator": 9,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.7333333333333333,
+              "numerator": 22,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.7333333333333333,
+              "numerator": 22,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "zh-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.3,
+              "numerator": 9,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.4666666666666667,
+              "numerator": 14,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.4666666666666667,
+              "numerator": 14,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.23333333333333334,
+              "numerator": 7,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.43333333333333335,
+              "numerator": 13,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.43333333333333335,
+              "numerator": 13,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.5666666666666667,
+              "numerator": 17,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.9,
+              "numerator": 27,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.9,
+              "numerator": 27,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          }
+        },
+        "pairedVsQ0": {
+          "commonQueryCount": 180,
+          "top1": {
+            "baseline": {
+              "value": 0.5083333333333333,
+              "numerator": 61,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.35,
+              "numerator": 42,
+              "denominator": 120
+            },
+            "delta": -0.15833333333333333,
+            "gained": 10,
+            "lost": 29,
+            "gainedQueryIds": [
+              "en-to-en::ho-plugin-refresh::en",
+              "en-to-en::ho-pnpm-preference::en",
+              "en-to-en::ho-sqlite-vec-upgrade::en",
+              "en-to-en::me-meeting-notes::en",
+              "en-to-en::me-migration-deadlock::en",
+              "en-to-zh::ho-sqlite-vec-upgrade::en",
+              "zh-to-en::me-ci-cache::zh",
+              "zh-to-en::me-migration-deadlock::zh",
+              "zh-to-en::me-pr-title-style::zh",
+              "zh-to-zh::ho-sqlite-vec-upgrade::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-ticket-retention::en",
+              "en-to-en::me-admin-passkeys::en",
+              "en-to-en::me-design-contract::en",
+              "en-to-en::me-monorepo-cache::en",
+              "en-to-en::me-nightly-backup::en",
+              "en-to-en::me-pricing-launch::en",
+              "en-to-en::me-sdk-beta::en",
+              "en-to-en::me-token-rotation::en",
+              "en-to-zh::ho-webhook-decision::en",
+              "en-to-zh::me-email-bounce::en",
+              "en-to-zh::me-migration-deadlock::en",
+              "en-to-zh::me-sdk-beta::en",
+              "zh-to-en::ho-webhook-decision::zh",
+              "zh-to-en::me-admin-passkeys::zh",
+              "zh-to-en::me-bug-report-style::zh",
+              "zh-to-en::me-email-bounce::zh",
+              "zh-to-zh::ho-cache-stampede::zh",
+              "zh-to-zh::ho-log-cleanup-rollback::zh",
+              "zh-to-zh::ho-ticket-retention::zh",
+              "zh-to-zh::ho-webhook-decision::zh",
+              "zh-to-zh::me-api-deprecation::zh",
+              "zh-to-zh::me-bug-report-style::zh",
+              "zh-to-zh::me-design-contract::zh",
+              "zh-to-zh::me-email-bounce::zh",
+              "zh-to-zh::me-migration-deadlock::zh",
+              "zh-to-zh::me-nightly-backup::zh",
+              "zh-to-zh::me-pricing-launch::zh",
+              "zh-to-zh::me-sdk-beta::zh",
+              "zh-to-zh::me-token-rotation::zh"
+            ]
+          },
+          "recall5": {
+            "baseline": {
+              "value": 0.7166666666666667,
+              "numerator": 86,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.6333333333333333,
+              "numerator": 76,
+              "denominator": 120
+            },
+            "delta": -0.08333333333333337,
+            "gained": 1,
+            "lost": 11,
+            "gainedQueryIds": [
+              "zh-to-en::me-ci-cache::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-cache-stampede::en",
+              "en-to-en::me-export-bucket::en",
+              "en-to-en::me-token-rotation::en",
+              "zh-to-en::ho-pnpm-preference::zh",
+              "zh-to-zh::ho-gateway-rule::zh",
+              "zh-to-zh::ho-release-notes::zh",
+              "zh-to-zh::me-api-deprecation::zh",
+              "zh-to-zh::me-bug-report-style::zh",
+              "zh-to-zh::me-email-bounce::zh",
+              "zh-to-zh::me-export-bucket::zh",
+              "zh-to-zh::me-pricing-launch::zh"
+            ]
+          },
+          "answerRecall5": {
+            "baseline": {
+              "value": 0.7166666666666667,
+              "numerator": 86,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.6333333333333333,
+              "numerator": 76,
+              "denominator": 120
+            },
+            "delta": -0.08333333333333337,
+            "gained": 1,
+            "lost": 11,
+            "gainedQueryIds": [
+              "zh-to-en::me-ci-cache::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-cache-stampede::en",
+              "en-to-en::me-export-bucket::en",
+              "en-to-en::me-token-rotation::en",
+              "zh-to-en::ho-pnpm-preference::zh",
+              "zh-to-zh::ho-gateway-rule::zh",
+              "zh-to-zh::ho-release-notes::zh",
+              "zh-to-zh::me-api-deprecation::zh",
+              "zh-to-zh::me-bug-report-style::zh",
+              "zh-to-zh::me-email-bounce::zh",
+              "zh-to-zh::me-export-bucket::zh",
+              "zh-to-zh::me-pricing-launch::zh"
+            ]
+          },
+          "absentRejection": {
+            "baseline": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 60
+            },
+            "candidate": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 60
+            },
+            "delta": 0,
+            "gained": 0,
+            "lost": 0,
+            "gainedQueryIds": [],
+            "lostQueryIds": []
+          }
+        },
+        "calls": {
+          "documentEmbeddingCalls": 122,
+          "primaryQueryEmbeddings": 180,
+          "keywordQueryEmbeddings": 0,
+          "semanticQueryEmbeddings": 180,
+          "strictQueryEmbeddings": 0,
+          "totalQueryEmbeddings": 360,
+          "totalEmbeddingCalls": 482
+        },
+        "deterministicReplayTimingMs": {
+          "note": "deterministic synthetic replay timing; not provider inference latency",
+          "primaryEndToEndP50": 3.744416999999885,
+          "primaryEndToEndP95": 4.644957999998951,
+          "primaryOutsideEmbeddingP50": 3.710624999999709
+        }
+      },
+      {
+        "variantId": "Q4",
+        "profileId": "qwen3-legacy",
+        "valid": true,
+        "overall": {
+          "top1": {
+            "value": 0.38333333333333336,
+            "numerator": 46,
+            "denominator": 120
+          },
+          "recall5": {
+            "value": 0.6916666666666667,
+            "numerator": 83,
+            "denominator": 120
+          },
+          "mrr5": {
+            "value": 0.5172222222222222,
+            "numerator": 62.06666666666667,
+            "denominator": 120
+          },
+          "answerRecall5": {
+            "value": 0.6916666666666667,
+            "numerator": 83,
+            "denominator": 120
+          },
+          "answerPrecision5": {
+            "value": 0.13833333333333334,
+            "numerator": 83,
+            "denominator": 600
+          },
+          "absentRejection": {
+            "value": 0,
+            "numerator": 0,
+            "denominator": 60
+          }
+        },
+        "byDirection": {
+          "zh-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.5,
+              "numerator": 15,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.9,
+              "numerator": 27,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.9,
+              "numerator": 27,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "zh-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.23333333333333334,
+              "numerator": 7,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.5,
+              "numerator": 15,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.5,
+              "numerator": 15,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-zh": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.23333333333333334,
+              "numerator": 7,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.4,
+              "numerator": 12,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.4,
+              "numerator": 12,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          },
+          "en-to-en": {
+            "counts": {
+              "queries": 45,
+              "positives": 30,
+              "absent": 15,
+              "absentByKind": {
+                "missing-attribute": 5,
+                "topical-no-answer": 5,
+                "unrelated": 5
+              }
+            },
+            "top1": {
+              "value": 0.5666666666666667,
+              "numerator": 17,
+              "denominator": 30
+            },
+            "recall5": {
+              "value": 0.9666666666666667,
+              "numerator": 29,
+              "denominator": 30
+            },
+            "answerRecall5": {
+              "value": 0.9666666666666667,
+              "numerator": 29,
+              "denominator": 30
+            },
+            "absentRejection": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 15
+            }
+          }
+        },
+        "pairedVsQ0": {
+          "commonQueryCount": 180,
+          "top1": {
+            "baseline": {
+              "value": 0.5083333333333333,
+              "numerator": 61,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.38333333333333336,
+              "numerator": 46,
+              "denominator": 120
+            },
+            "delta": -0.12499999999999994,
+            "gained": 5,
+            "lost": 20,
+            "gainedQueryIds": [
+              "en-to-en::ho-plugin-refresh::en",
+              "en-to-en::me-migration-deadlock::en",
+              "zh-to-en::me-migration-deadlock::zh",
+              "zh-to-zh::ho-plugin-refresh::zh",
+              "zh-to-zh::ho-release-notes::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-release-notes::en",
+              "en-to-en::ho-ticket-retention::en",
+              "en-to-en::me-design-contract::en",
+              "en-to-en::me-sdk-beta::en",
+              "en-to-en::me-staging-search::en",
+              "en-to-zh::me-email-bounce::en",
+              "en-to-zh::me-migration-deadlock::en",
+              "en-to-zh::me-sdk-beta::en",
+              "zh-to-en::me-admin-passkeys::zh",
+              "zh-to-en::me-api-deprecation::zh",
+              "zh-to-en::me-email-bounce::zh",
+              "zh-to-en::me-job-queue-choice::zh",
+              "zh-to-zh::ho-ticket-retention::zh",
+              "zh-to-zh::me-bug-report-style::zh",
+              "zh-to-zh::me-design-contract::zh",
+              "zh-to-zh::me-email-bounce::zh",
+              "zh-to-zh::me-migration-deadlock::zh",
+              "zh-to-zh::me-nightly-backup::zh",
+              "zh-to-zh::me-pricing-launch::zh",
+              "zh-to-zh::me-sdk-beta::zh"
+            ]
+          },
+          "recall5": {
+            "baseline": {
+              "value": 0.7166666666666667,
+              "numerator": 86,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.6916666666666667,
+              "numerator": 83,
+              "denominator": 120
+            },
+            "delta": -0.025000000000000022,
+            "gained": 2,
+            "lost": 5,
+            "gainedQueryIds": [
+              "zh-to-en::ho-gateway-rule::zh",
+              "zh-to-en::ho-release-notes::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-cache-stampede::en",
+              "en-to-zh::me-api-deprecation::en",
+              "zh-to-en::ho-pnpm-preference::zh",
+              "zh-to-zh::ho-ticket-retention::zh",
+              "zh-to-zh::me-bug-report-style::zh"
+            ]
+          },
+          "answerRecall5": {
+            "baseline": {
+              "value": 0.7166666666666667,
+              "numerator": 86,
+              "denominator": 120
+            },
+            "candidate": {
+              "value": 0.6916666666666667,
+              "numerator": 83,
+              "denominator": 120
+            },
+            "delta": -0.025000000000000022,
+            "gained": 2,
+            "lost": 5,
+            "gainedQueryIds": [
+              "zh-to-en::ho-gateway-rule::zh",
+              "zh-to-en::ho-release-notes::zh"
+            ],
+            "lostQueryIds": [
+              "en-to-en::ho-cache-stampede::en",
+              "en-to-zh::me-api-deprecation::en",
+              "zh-to-en::ho-pnpm-preference::zh",
+              "zh-to-zh::ho-ticket-retention::zh",
+              "zh-to-zh::me-bug-report-style::zh"
+            ]
+          },
+          "absentRejection": {
+            "baseline": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 60
+            },
+            "candidate": {
+              "value": 0,
+              "numerator": 0,
+              "denominator": 60
+            },
+            "delta": 0,
+            "gained": 0,
+            "lost": 0,
+            "gainedQueryIds": [],
+            "lostQueryIds": []
+          }
+        },
+        "calls": {
+          "documentEmbeddingCalls": 122,
+          "primaryQueryEmbeddings": 180,
+          "keywordQueryEmbeddings": 0,
+          "semanticQueryEmbeddings": 180,
+          "strictQueryEmbeddings": 0,
+          "totalQueryEmbeddings": 360,
+          "totalEmbeddingCalls": 482
+        },
+        "deterministicReplayTimingMs": {
+          "note": "deterministic synthetic replay timing; not provider inference latency",
+          "primaryEndToEndP50": 3.7277909999993426,
+          "primaryEndToEndP95": 4.676958000000013,
+          "primaryOutsideEmbeddingP50": 3.701375000000553
+        }
+      },
+      {
+        "variantId": "Q5-decision-v1",
+        "profileId": "qwen3-legacy",
+        "valid": true,
+        "overall": {
+          "top1": {
+            "value": 0.8,
+            "numerator": 16,
+            "denominator": 20
+          },
+          "recall5": {
+            "value": 1,
+            "numerator": 20,
+            "denominator": 20
+          },
+          "mrr5": {
+            "value": 0.8724999999999999,
+            "numerator": 17.45,
+            "denominator": 20
+          },
+          "answerRecall5": {
+            "value": 1,
+            "numerator": 20,
+            "denominator": 20
+          },
+          "answerPrecision5": {
+            "value": 0.2,
+            "numerator": 20,
+            "denominator": 100
+          },
+          "absentRejection": {
+            "value": null,
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "byDirection": {
+          "zh-to-zh": {
+            "counts": {
+              "queries": 5,
+              "positives": 5,
+              "absent": 0,
+              "absentByKind": {
+                "missing-attribute": 0,
+                "topical-no-answer": 0,
+                "unrelated": 0
+              }
+            },
+            "top1": {
+              "value": 0.8,
+              "numerator": 4,
+              "denominator": 5
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "absentRejection": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            }
+          },
+          "zh-to-en": {
+            "counts": {
+              "queries": 5,
+              "positives": 5,
+              "absent": 0,
+              "absentByKind": {
+                "missing-attribute": 0,
+                "topical-no-answer": 0,
+                "unrelated": 0
+              }
+            },
+            "top1": {
+              "value": 0.8,
+              "numerator": 4,
+              "denominator": 5
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "absentRejection": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            }
+          },
+          "en-to-zh": {
+            "counts": {
+              "queries": 5,
+              "positives": 5,
+              "absent": 0,
+              "absentByKind": {
+                "missing-attribute": 0,
+                "topical-no-answer": 0,
+                "unrelated": 0
+              }
+            },
+            "top1": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "absentRejection": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            }
+          },
+          "en-to-en": {
+            "counts": {
+              "queries": 5,
+              "positives": 5,
+              "absent": 0,
+              "absentByKind": {
+                "missing-attribute": 0,
+                "topical-no-answer": 0,
+                "unrelated": 0
+              }
+            },
+            "top1": {
+              "value": 0.6,
+              "numerator": 3,
+              "denominator": 5
+            },
+            "recall5": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "answerRecall5": {
+              "value": 1,
+              "numerator": 5,
+              "denominator": 5
+            },
+            "absentRejection": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            }
+          }
+        },
+        "pairedVsQ0": {
+          "commonQueryCount": 20,
+          "top1": {
+            "baseline": {
+              "value": 0.9,
+              "numerator": 18,
+              "denominator": 20
+            },
+            "candidate": {
+              "value": 0.8,
+              "numerator": 16,
+              "denominator": 20
+            },
+            "delta": -0.09999999999999998,
+            "gained": 1,
+            "lost": 3,
+            "gainedQueryIds": [
+              "en-to-zh::me-admin-passkeys::en"
+            ],
+            "lostQueryIds": [
+              "en-to-en::me-admin-passkeys::en",
+              "zh-to-en::me-admin-passkeys::zh",
+              "zh-to-zh::ho-webhook-decision::zh"
+            ]
+          },
+          "recall5": {
+            "baseline": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "candidate": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "delta": 0,
+            "gained": 0,
+            "lost": 0,
+            "gainedQueryIds": [],
+            "lostQueryIds": []
+          },
+          "answerRecall5": {
+            "baseline": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "candidate": {
+              "value": 1,
+              "numerator": 20,
+              "denominator": 20
+            },
+            "delta": 0,
+            "gained": 0,
+            "lost": 0,
+            "gainedQueryIds": [],
+            "lostQueryIds": []
+          },
+          "absentRejection": {
+            "baseline": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            },
+            "candidate": {
+              "value": null,
+              "numerator": 0,
+              "denominator": 0
+            },
+            "delta": null,
+            "gained": 0,
+            "lost": 0,
+            "gainedQueryIds": [],
+            "lostQueryIds": []
+          }
+        },
+        "calls": {
+          "documentEmbeddingCalls": 122,
+          "primaryQueryEmbeddings": 20,
+          "keywordQueryEmbeddings": 0,
+          "semanticQueryEmbeddings": 20,
+          "strictQueryEmbeddings": 0,
+          "totalQueryEmbeddings": 40,
+          "totalEmbeddingCalls": 162
+        },
+        "deterministicReplayTimingMs": {
+          "note": "deterministic synthetic replay timing; not provider inference latency",
+          "primaryEndToEndP50": 3.6685419999994338,
+          "primaryEndToEndP95": 4.351584000000003,
+          "primaryOutsideEmbeddingP50": 3.6400009999997565
+        }
+      }
+    ]
+  },
+  "scopeGuarantees": {
+    "productionFilesChanged": false,
+    "liveProfileModified": false,
+    "productionDatabaseModified": false,
+    "modelPullPerformed": false,
+    "remoteFallbackUsed": false,
+    "exactFactAndRuleLookupTouched": false,
+    "historicalEvidenceDeleted": false,
+    "realReplayExecutedWithLoopbackOnly": true,
+    "providerDigestVerifiedBeforeAndAfter": true,
+    "providerBatchTimingsKeptSeparateFromReplayLatency": true
+  }
+}

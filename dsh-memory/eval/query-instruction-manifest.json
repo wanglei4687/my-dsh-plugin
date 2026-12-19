@@ -229,7 +229,7 @@
     },
     "runnerModule": {
       "path": "dsh-memory/eval/query-instruction-run.mjs",
-      "sha256": "00279707a99d2c5685675d36c9423215c5917b20b4a3aabefe3c0f8fe456b795"
+      "sha256": "5aa4f9cab8bc6db0eb03fbfe39340925bce83c2e5803bab18948ea5927e1e2b5"
     },
     "legacyChineseCorpus": {
       "path": "dsh-memory/eval/chinese-recall-corpus.mjs",

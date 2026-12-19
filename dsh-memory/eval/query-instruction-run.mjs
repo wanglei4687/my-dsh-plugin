@@ -7,7 +7,7 @@
 // Variants are evaluated sequentially; deterministic runs are executed twice
 // and rankings are compared for reproducibility.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -80,6 +80,8 @@ export function parseArgs(argv = process.argv.slice(2)) {
     splits: [...SPLITS],
     batchSize: 4,
     outDir: null,
+    manifestPath: null,
+    reportBasename: null,
     write: true,
     help: false,
   }
@@ -104,6 +106,10 @@ export function parseArgs(argv = process.argv.slice(2)) {
       options.batchSize = parsed
     } else if (name === 'out-dir') {
       options.outDir = value
+    } else if (name === 'manifest') {
+      options.manifestPath = value
+    } else if (name === 'report-basename') {
+      options.reportBasename = value
     } else if (name === 'no-write') {
       if (value !== 'true' && value !== '1') throw new Error('--no-write uses --no-write=true')
       options.write = false
@@ -124,6 +130,10 @@ export function parseArgs(argv = process.argv.slice(2)) {
   if (options.splits.length === 0) throw new Error('At least one split is required')
   for (const split of options.splits) {
     if (!SPLITS.includes(split)) throw new Error('Unknown split: ' + split)
+  }
+  if (options.manifestPath !== null && !options.manifestPath) throw new Error('--manifest requires a non-empty path')
+  if (options.reportBasename !== null && !/^[A-Za-z0-9._-]+$/.test(options.reportBasename)) {
+    throw new Error('--report-basename must be a safe file basename')
   }
   options.profiles = [...new Set(options.profiles)]
   options.variantIds = [...new Set(options.variantIds)]
@@ -201,14 +211,33 @@ export function verifyManifest(manifest, repoRoot = DEFAULT_REPO_ROOT) {
   return { ok: errors.length === 0, errors }
 }
 
-function loadInputs(repoRoot = DEFAULT_REPO_ROOT) {
-  const paths = corpusPaths(repoRoot)
-  const manifest = JSON.parse(readFileSync(paths.manifest, 'utf8'))
+function manifestPaths(repoRoot, manifestPath) {
+  const absolute = manifestPath
+    ? (isAbsolute(manifestPath) ? manifestPath : repoPath(repoRoot, manifestPath))
+    : repoPath(repoRoot, MANIFEST_RELATIVE)
+  const rel = relative(repoRoot, absolute)
+  return {
+    absolute,
+    relative: rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : absolute,
+  }
+}
+
+function loadInputs(repoRoot = DEFAULT_REPO_ROOT, manifestPath = null) {
+  const manifestFile = manifestPaths(repoRoot, manifestPath)
+  const manifest = JSON.parse(readFileSync(manifestFile.absolute, 'utf8'))
   const verification = verifyManifest(manifest, repoRoot)
   if (!verification.ok) throw new Error('MEM-QUERY-01 manifest verification failed:\n- ' + verification.errors.join('\n- '))
+  const developmentPath = repoPath(repoRoot, manifest.files.developmentCorpus.path)
+  const heldoutPath = repoPath(repoRoot, manifest.files.heldoutCorpus.path)
+  const paths = {
+    development: developmentPath,
+    heldout: heldoutPath,
+    manifest: manifestFile.absolute,
+    manifestRelative: manifestFile.relative,
+  }
   const corpora = {
-    development: JSON.parse(readFileSync(paths.development, 'utf8')),
-    heldout: JSON.parse(readFileSync(paths.heldout, 'utf8')),
+    development: JSON.parse(readFileSync(developmentPath, 'utf8')),
+    heldout: JSON.parse(readFileSync(heldoutPath, 'utf8')),
   }
   return { manifest, corpora, paths }
 }
@@ -276,16 +305,18 @@ function gitRevision(repoRoot) {
   return { commit, workingTreeDirty }
 }
 
-function computeReportHashes(manifest, repoRoot) {
+function computeReportHashes(manifest, repoRoot, manifestRelative = MANIFEST_RELATIVE) {
   const hashes = {}
   for (const [key, entry] of Object.entries(manifest.files)) {
     const absolute = repoPath(repoRoot, entry.path)
     if (!existsSync(absolute)) throw new Error('Missing manifest file while building report hashes: ' + entry.path)
     hashes[key] = { file: entry.path, sha256: sha256File(absolute) }
   }
-  const manifestPath = repoPath(repoRoot, MANIFEST_RELATIVE)
+  const manifestPath = isAbsolute(manifestRelative)
+    ? manifestRelative
+    : repoPath(repoRoot, manifestRelative)
   hashes.manifest = {
-    file: MANIFEST_RELATIVE,
+    file: manifestRelative,
     sha256: sha256File(manifestPath),
   }
   return hashes
@@ -442,6 +473,8 @@ function buildUnresolvedTradeoffs({ backend, corporaCounts, manifest }) {
     positivesPerDirection: 30,
     absentPerDirection: 15,
   }
+  const belowMinimum = positives.some(count => count < minimum.positivesPerDirection) ||
+    absent.some(count => count < minimum.absentPerDirection)
   const tradeoffs = [
     'Deterministic evidence uses synthetic mirrored hashing vectors; it measures regression mechanics and does not measure Qwen3-Embedding-0.6B semantic quality.',
   ]
@@ -454,7 +487,9 @@ function buildUnresolvedTradeoffs({ backend, corporaCounts, manifest }) {
     'Q5-decision-v1 is restricted to explicit project_decision fixtures; its smaller paired denominators must not be treated as broad-recall evidence.',
     'The existing 24-case Chinese-directed suite remains a separate unchanged diagnostic and is not merged into these denominators.',
     'The qwen3-legacy and qwen3 catalog profiles share the same stored document representation; overriding the catalog query prefix with a variant makes those two profiles equivalent under Q×profile runs, so their duplicate rows are not independent evidence.',
-    `Held-out per-direction positives range ${Math.min(...positives)}–${Math.max(...positives)} and absent queries range ${Math.min(...absent)}–${Math.max(...absent)}; the proposed minimum is ${minimum.positivesPerDirection}/${minimum.absentPerDirection}, so prospective validation is incomplete.`,
+    belowMinimum
+      ? `Held-out per-direction positives range ${Math.min(...positives)}–${Math.max(...positives)} and absent queries range ${Math.min(...absent)}–${Math.max(...absent)}; the proposed minimum is ${minimum.positivesPerDirection}/${minimum.absentPerDirection}, so prospective validation is incomplete.`
+      : `Held-out per-direction positives range ${Math.min(...positives)}–${Math.max(...positives)} and absent queries range ${Math.min(...absent)}–${Math.max(...absent)}, meeting the proposed minimum of ${minimum.positivesPerDirection}/${minimum.absentPerDirection}; real-provider evidence and independent review are still required before promotion.`,
     'Answer-bearing precision@5 uses five slots per positive query; fewer than five returned results are counted in the five-slot denominator.',
     'A future policy must calibrate rejection and latency per profile and purpose; the harness does not establish a production threshold.',
   )
@@ -528,15 +563,20 @@ export async function runQueryInstructionEvaluation({
   batchSize = 4,
   write = true,
   outDir = null,
+  manifestPath = null,
+  reportBasename = null,
   repoRoot = DEFAULT_REPO_ROOT,
   generatedAt = new Date().toISOString(),
 } = {}) {
   if (!BACKENDS.includes(backend)) throw new Error('Unknown backend: ' + backend)
-  const { manifest, corpora, paths } = loadInputs(repoRoot)
+  if (reportBasename !== null && !/^[A-Za-z0-9._-]+$/.test(reportBasename)) {
+    throw new Error('reportBasename must be a safe file basename')
+  }
+  const { manifest, corpora, paths } = loadInputs(repoRoot, manifestPath)
   const outputDir = outDir ?? dirname(paths.manifest)
   const files = {
-    json: join(outputDir, REPORT_BASENAME + '.json'),
-    markdown: join(outputDir, REPORT_BASENAME + '.md'),
+    json: join(outputDir, (reportBasename ?? REPORT_BASENAME) + '.json'),
+    markdown: join(outputDir, (reportBasename ?? REPORT_BASENAME) + '.md'),
   }
 
   const corpusCounts = {
@@ -557,7 +597,7 @@ export async function runQueryInstructionEvaluation({
   }
   const disjointness = splitDisjointness(corpora.development, corpora.heldout)
   const manifestHashes = verifyManifest(manifest, repoRoot)
-  const hashes = computeReportHashes(manifest, repoRoot)
+  const hashes = computeReportHashes(manifest, repoRoot, paths.manifestRelative)
 
   let replay = null
   const warmUp = []
@@ -683,7 +723,7 @@ export async function runQueryInstructionEvaluation({
     splitSelection: splits,
     gitRevision: gitRevision(repoRoot),
     manifest: {
-      file: MANIFEST_RELATIVE,
+      file: paths.manifestRelative,
       sha256: hashes.manifest.sha256,
       schemaVersion: manifest.schemaVersion,
     },
@@ -737,6 +777,8 @@ function helpText() {
     '  --splits=development,heldout                       Frozen splits (default both)',
     '  --batch-size=N                                     Ollama replay batch size (default 4)',
     '  --out-dir=DIR                                      Report output directory',
+    '  --manifest=PATH                                    Alternate frozen manifest path (default MEM-QUERY-01 manifest)',
+    '  --report-basename=NAME                             Output report basename without extension',
     '  --no-write=true                                    Build and validate without writing reports',
     '  --help                                             Show this help',
     '',
@@ -767,6 +809,8 @@ export async function main(argv = process.argv.slice(2)) {
       batchSize: options.batchSize,
       write: options.write,
       outDir: options.outDir,
+      manifestPath: options.manifestPath,
+      reportBasename: options.reportBasename,
     })
     console.log(summarizeForConsole(result.report, result.files))
     if (!result.report.validity.overall) {
