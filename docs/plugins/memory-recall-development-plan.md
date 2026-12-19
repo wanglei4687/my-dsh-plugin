@@ -4,6 +4,8 @@
 
 The [roadmap](../roadmap.md#proposed-memory-recall-direction) owns admission and execution. This document records requested future work. No production configuration, schema, model, routing policy, or memory record is changed by this proposal. Retain Qwen3-Embedding-0.6B, the existing 1,024-dimensional legacy default, all three current profiles, and the current ranking thresholds until comparative evidence supports a separate decision.
 
+The **MEM-EVAL-01** real-embedding evaluation continuation of MEM-QUERY-01 is admitted separately ([roadmap item 15](../roadmap.md#next-development-batch)) and reuses the MEM-QUERY-01 harness without recreating it; MEM-RECALL-01 and MEM-LAYER-01 below remain proposed and not admitted.
+
 ## Evidence and diagnosis
 
 The [Chinese-directed screening](implementation.md#chinese-directed-embedding-screening--19-december-2026) used the same 18 relevant and six absent queries for each profile, six memories per target-language project. The [raw report](../evidence/embedding-chinese-recall-v1-2026-12-19.json) provides individual ranks.

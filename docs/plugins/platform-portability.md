@@ -176,7 +176,7 @@ The [compute architecture](compute-engine-proposal.md#independent-compute-interf
 
 ### Memory read-only pilot scope
 
-The first cross-host contract is the explicit project-scoped Memory search, matching [the first contract](#first-contract-and-acceptance). Pilot boundary for the next admitted package (PORT-02, still proposed):
+The first cross-host contract is the explicit project-scoped Memory search, matching [the first contract](#first-contract-and-acceptance). Pilot boundary for the next admitted package (PORT-02, now admitted):
 
 - **Input (trusted, host-resolved):** principal + project binding (never a caller path), bounded query, result limit 1–20, optional scope-bound cursor, cancellation signal.
 - **Operation:** resolve scope → query store (keyword/hybrid/semantic with existing limits, filters, ranking and embedding identity) → merge/rank → return authorized hits within the disclosure policy.
@@ -187,12 +187,12 @@ The first cross-host contract is the explicit project-scoped Memory search, matc
 
 ### Parallel development and conflict matrix
 
-Statuses below were **proposed/conditional only** at the time of the audit. **PORT-01 is now admitted** ([roadmap item 12](../roadmap.md#next-development-batch)); the remaining rows stay proposed/conditional. Shared contract and documentation files require serialized integration.
+Statuses below were **proposed/conditional only** at the time of the audit. **PORT-01 is now admitted** ([roadmap item 12](../roadmap.md#next-development-batch)) and **PORT-02 is now admitted** ([item 14](../roadmap.md#next-development-batch)); the remaining rows stay proposed/conditional. Shared contract and documentation files require serialized integration.
 
 | Package | Priority/status | Hard deps | Conflicts with | Recommended worktree | Integration order |
 | --- | --- | --- | --- | --- | --- |
 | PORT-01 identity/scope spec | P0 active | PORT-00 (delivered) | (foundation) | `PORT-01` | 1 (blocking all) |
-| PORT-02 Memory search separation | P1 proposed | PORT-01 | PORT-07 (both own `dsh-memory/`) | `PORT-02` | 2a |
+| PORT-02 Memory search separation | P0 active | PORT-01 | PORT-07 (both own `dsh-memory/`) | `PORT-02` | 2a |
 | PORT-03 Routing policy separation | P1 proposed | PORT-01 | none at bundle level (own `dsh-model-routing/`) | `PORT-03` | 2a (parallel with 02/04) |
 | PORT-04 Provider HTTP/credential isolation | P1 proposed | PORT-01 | none (own `dsh-model-provider/`) | `PORT-04` | 2a (parallel with 02/03) |
 | PORT-05 session reads + measurement | P2 proposed | PORT-01, CTX-QUERY-01, CTX-PLAN-01 | none (own `dsh-context/`) | `PORT-05` | 2b (parallel with 07) |
