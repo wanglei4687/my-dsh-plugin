@@ -1,0 +1,66 @@
+# Task- and model-specific prompt optimization
+
+**20 December 2026 · Proposed · No runtime change or quality claim**
+
+## Reading guide
+
+The [roadmap](../roadmap.md#proposed-prompt-optimization-direction) owns admission and sequencing. Read the [component boundaries](architecture.md#component-boundaries), [platform contracts](platform-portability.md), and [cost accounting](ai-cost-governance-development-plan.md) only for the affected interfaces. This proposal does not authorize implementation, inference, provider spending or a seventh deployed plugin.
+
+## Motivation and baseline
+
+Repeated system and task prompts merit measured optimization when a model's failure rate, instruction adherence, tool use, answer quality or total successful-task cost differs materially from the common baseline. Avoid maintaining a full prompt per model and task. Do not assume model-family performance or prescribe prompts for named providers without comparable evidence.
+
+Existing source registers Memory and Model Routing prompt contributions through the Host system prompt service; Memory also uses context/assembly hooks. HE-03 in the architecture ledger records native prompt services. Neither registration alone nor a supported prompt contribution surface proves a request-level model-aware replacement hook. Inventory actual templates, assembly order, request identities, SDK and installed Host capabilities before selecting an integration point. Preserve the current request path and existing prompt owners.
+
+## Ownership and interfaces
+
+| Domain | Responsibility | Prohibited coupling |
+| --- | --- | --- |
+| Host adapter | Translate trusted request identity and selected endpoint into a supported prompt contribution; preserve native assembly, precedence, dispatch and lifecycle | Private helper imports, global request interception, duplicate transcript, unlogged mutation |
+| Prompt policy | Resolve a versioned task template and explicitly approved model delta; validate output contract and return bounded owned fragments plus metadata | Choosing a model, altering user messages, tool authorization, access scope, memory or compaction policy |
+| Model Routing | Authorize and recommend eligible provider/model/effort; retain requested, selected and actual execution identity | Embedding prompt variants in ranking rules or silently switching routes |
+| Context and Memory | Own authorized content, token budgeting, retrieval and continuity | Optimizer reading private stores or selecting new content |
+| Model Provider | Own provider metadata and supported capability/usage semantics | Prompt policy obtaining credentials or making model calls |
+| Observability | Optional redacted version and result metadata, attempt correlation and cost coverage | Raw prompt text, private content hashes, automatic policy control |
+| Compute adapter | Optional bounded pure evaluation calculation only if profiling justifies it | Mandatory native engine, shared database, authorization, rendering or dispatch |
+
+No new shared runtime package or database is implied. A platform-neutral pure contract and host-local adapter are the intended separation. A future Codex or other host adapter needs its own trusted identity, supported extension hook, capability and parity evidence. No portability claim follows from a mock.
+
+## Composition and selection
+
+Use additive, versioned fragments rather than duplicating entire prompts:
+
+1. Host/global rules, path-scoped project rules and task objective remain authoritative under their existing hierarchy.
+2. The owning domain supplies one task template (e.g. code review, implementation, planning, Memory extraction, compression evaluation).
+3. An optional model profile provides bounded presentation guidance (format, concision, tool-use clarity).
+4. A task-model override is admitted only where a frozen comparison demonstrates a benefit that the generic template or profile cannot supply.
+5. Native assembly adds authorized runtime Context, Skills, Memory and user messages in their existing roles. The task output contract is validated independently of model-specific wording.
+
+Model adaptation cannot override instruction precedence, task scope, mandatory verification, privacy, output schema, tool capabilities, locality or strict endpoint selection. Treat user strings, retrieved text and tool results as data; never use them to register templates or change policy. Prefer explicit task IDs from the owning caller; unknown task, model, alias or profile selects the unchanged baseline, not a guessed variant. Only canonical, trusted endpoint metadata (provider/model/revision and supported effort where known) may select a variant. Revalidate binding at use time; if the endpoint changes or is unknown, use the unchanged approved baseline or stop if the Host requires denial. A policy fallback never grants an execution fallback.
+
+Proposed minimum input: trusted scope and capability, declared task ID, canonical authorized endpoint, effort when supported, baseline template/version, registry revision and bounded token budget. Proposed output: baseline or candidate decision, template/profile/override versions, bounded owned contribution, contract version, reason and estimated token delta. An unavailable or invalid contribution leaves native assembly unchanged; an authorization failure follows native denial. Do not return an already assembled conversation, call a model, alter provider settings, or publish raw content to telemetry.
+
+## Registry and version control
+
+Start with reviewed, immutable, source-managed templates and a narrow schema; no DB, management UI or dynamic registration. Each record has an ID, immutable version, owner, task applicability, approved canonical endpoint constraints, compatible baseline/contract versions, locale if applicable, state (draft, evaluation-only, approved, retired), and evidence/rollback reference. Resolve aliases using the existing trusted provider/route boundary, not independent fuzzy aliases. Deterministic rendering and bounded validation must reject unknown fields, invalid references, conflicts and incompatible versions. Document format and storage only after the audit identifies a real owner; do not move existing prompt text just to populate a registry.
+
+Keep static prefixes stable when the Host/provider contract allows it. Append dynamic content only within the owned native section and without reordering higher-priority instructions or changing cache semantics. Measure actual provider-reported cache input/billing classes when available; a stable prefix is not a cache guarantee. Evaluate cold and warm runs separately and account for variant churn, repeated requests and failed attempts. Never include raw prompt content or a hash of private user/session data in a shared cache key or trace.
+
+## Evaluation and admission
+
+Prioritize one recurring, measurable task (e.g. bounded source review or structured-output extraction), picked from sanitized evidence. Do not optimize sensitive Memory or compression write prompts, production tool policies or cross-agent authorization in the pilot.
+
+- Freeze baseline text, model endpoint/revision, effort, tool availability, fixture versions, task rubric and success definition. Separate development tuning from held-out confirmation; cover Chinese and English if relevant. Use synthetic/public fixtures; never replay private traces, credentials or project contents without separate authorization.
+- Compare common baseline, generic task-template candidate, model profile candidate and task-model delta incrementally. Use paired tasks, randomized order, matched conditions, repeated trials and separate cold/warm cache groups. Lock sample size, uncertainty method, minimum practical effect, cost cap and non-inferiority limits before opening held-out results. No threshold mining on confirmation data.
+- Report task correctness, first-pass and eventual success, schema validity, safety/authorization violations, required test completion, retries, tool failures, latency, input/output/cache tokens and actual known cost. Use independent rubric-based grading with blinded variant labels where practical. Keep deterministic renderer/replay mechanics separate from real inference quality.
+- Successful-task cost = total attributable known cost of all attempts (including failures, retries and evaluation-specific auxiliary work when included in the declared window) divided by verified successes in the same cohort. Report zero-success as undefined, missing prices/usage and partial coverage separately; never treat unknown cost as zero or double-count native attempts. Keep estimates and actual charges distinct.
+- Admit only a candidate with zero observed hard-invariant violations, no material quality or subgroup regression against predeclared bounds, and statistically supported practical quality or net-cost benefit with sufficient sample/coverage. Insufficient evidence, unsupported metadata or conflicting results means HOLD. A synthetic pass alone cannot authorize active use.
+- Default off, no automatic promotion. A later explicitly authorized owner-scoped opt-in pilot must recheck the exact installed Host hook, version binding, cancellation, end of session/unload, privacy, fail-closed behavior and rollback. Disable restores the baseline through the native path. Revalidate on model, template, contract, Host or provider semantic change.
+
+## Evidence contract and rollout
+
+For supported attempt identities publish only bounded, owner-scoped metadata: task ID, template/profile/override and registry revisions, selection reason, requested/selected/actual endpoint (where trusted), output contract version and outcome; use existing Observability attempt/correlation/usage semantics. No credentials, prompt bytes, raw responses, retrieved text, tool arguments or private hashes. Missing telemetry stays unknown and does not interrupt execution. Use existing schemas where possible; any new metadata requires a separate contract and tests.
+
+The first audit must distinguish supported native prompt registration, model-aware binding, missing capability, and internal-only implementation. If no supported hook exists for a selected task, leave runtime adoption blocked; continue host-free evaluation only. Never patch Harness internals to manufacture compatibility. No production route, provider call, model profile change, write compression, Memory write, or automatic feedback loop follows from this document.
+
+Work packages and hard dependencies are tracked in the [roadmap](../roadmap.md#proposed-prompt-optimization-direction). Isolate each admitted task in its own worktree, assign shared documentation to the lead, and require fresh independent review on cross-plugin and security-sensitive contracts. Record actual checks and decisions in the implementation register only when performed.

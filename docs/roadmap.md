@@ -132,6 +132,21 @@ The [cost governance plan](plugins/ai-cost-governance-development-plan.md#readin
 
 See the [proposed component boundaries](plugins/architecture.md#proposed-cost-and-artifact-boundaries) for ownership and the domain specifications above for safety and accounting contracts. This direction does not authorize new production defaults, Rust, a deployed service or automatic policies.
 
+## Proposed prompt optimization direction
+
+The [task- and model-specific prompt plan](plugins/prompt-optimization-development-plan.md) records the owner-requested development direction. Keep native Host prompt assembly, task/authorization boundaries, Routing selection, Context/Memory budgets, and optional Observability independent. No new runtime work is admitted by this planning update. Preserve existing active commitments and cost/Artifact and Memory HOLD decisions; promote only one bounded package after explicit admission.
+
+| ID | Priority and status | Hard dependencies / prospective worktree scope | Deliverable and exit gate |
+| --- | --- | --- | --- |
+| PROMPT-00 | P1 · Proposed | None; audit evidence and prompt plan only, worktree PROMPT-00 | Inventory actual task prompts, native Host contribution and model-aware binding contracts, platform and provider constraints, existing telemetry/cost coverage; choose one measurable task and frozen baseline. Independent review; no runtime edits, inference or spending. |
+| PROMPT-01 | P1 · Conditional | Accepted PROMPT-00; isolated host-free registry/rendering fixtures and tests, scope pinned on admission | Versioned task templates, model profiles and sparse task-model overrides; deterministic validation, precedence, canonical binding, unchanged fallback, output contract and deny cases. No production wiring or DB. |
+| PROMPT-02 | P1 · Conditional | Accepted PROMPT-00 baseline and PROMPT-01 contract; isolated evaluation fixtures and scripts | Paired development/held-out benchmark, cold/warm cache, task success, retries, latency, known cost per success and subgroup quality; deterministic mechanics first, real inference separately authorized. HOLD without sufficient evidence. |
+| PROMPT-03 | P1 · Conditional | PROMPT-00 and PROMPT-01 accepted; separate Observability-owned metadata contract and tests, no shared task files with PROMPT-02 | Reuse existing attempt and cost identities, test duplicate/missing coverage, bounded owner scope, no raw content; independent review. No CG-01 or new ledger required. |
+| PROMPT-04 | P2 · Conditional | PROMPT-02 verified real-quality GO, PROMPT-03 accepted, supported installed Host hook and explicit rollout authorization; owner-specific adapter files | Default-off, owner-scoped one-task opt-in pilot. Prove authorized endpoint binding, precedence, cancellation, native assembly equivalence, safe fallback, exact rollback and source/SDK/live distinctions. No new route, provider, write path or mandatory plugin. |
+| PROMPT-05 | P3 · Conditional | PROMPT-04 sustained measured benefit, representative feedback coverage and separate admission | Offline candidate suggestions and controlled version comparison; no automatic production adoption or model switching. Reassess rather than build a generic optimizer without demonstrated demand. |
+
+PROMPT-02 and PROMPT-03 may proceed in parallel after the common contract is frozen, in separate worktrees with disjoint implementation scope; shared plan/architecture/implementation register edits remain serialized by the lead. PROMPT-00 may be considered independently of CG-01, ART-01, later PORT items or Compute Engine; no blocked capability may be bypassed.
+
 ## Compute engine delivery order
 
 The owner-authorized compute batch has its own selection order and disjoint development files; it neither closes nor weakens the earlier acceptance and correctness items. Select only the first open compute row whose dependencies and evidence gates are satisfied. CMP-04 and later computation migration remain proposals until profiling demonstrates benefit and their domain gates are admitted here. See the [compute architecture and limits](plugins/compute-engine-proposal.md).

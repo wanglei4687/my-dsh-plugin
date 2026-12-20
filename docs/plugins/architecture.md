@@ -52,6 +52,10 @@ The [compute boundary](compute-engine-proposal.md#independent-compute-interface)
 
 The [Memory recall requirements](memory-recall-development-plan.md) keep the current Memory schema and document embedding identity. The completed prefix, real replay and rejection evaluations remain HOLD. The [MEM-ANSWER-01 synthetic pilot](../../dsh-memory/eval/mem-answer-01-report.md) tested structured reads against ordinary retrieval, separating topical relevance from answer support without changing the HOLD. Host session history/Context read-only recovery, scoped workflow checkpoints, and durable typed records retain their existing ownership. Exact and working-context reads can bypass embeddings. No new production recall policy, database, automatic durable writes or competing transcript is admitted.
 
+### Proposed prompt optimization boundary
+
+The [prompt optimization design](prompt-optimization-development-plan.md) proposes a versioned, host-independent task template/model profile resolver with sparse evaluated overrides. Native Host prompt composition and dispatch remain authoritative; Routing owns model eligibility and selection, Context/Memory own authorized runtime inputs, and Observability optionally records bounded prompt-version and attempt metadata without raw content. Adaptation is subordinate to existing instruction hierarchy, task/output contracts, locality and authorization. No shared storage, duplicate prompt pipeline, mandatory Compute Engine or production model-aware hook is assumed. Audit native capabilities before choosing an adapter; preserve baseline behavior when unsupported. [Roadmap admission](../roadmap.md#proposed-prompt-optimization-direction) and measured quality/net-cost evidence precede any default-off runtime pilot.
+
 ### Proposed cost and Artifact boundaries
 
 The [cost governance plan](ai-cost-governance-development-plan.md) and [Artifact Reuse Engine design](artifact-reuse-engine.md) describe proposed, default-off runtime components. [CG-00 + ART-00](../evidence/cg-art-00.md) reconciled evidence and ownership with CG-01 on HOLD and Artifact NO-GO. No implementation, shared database or mandatory sibling is admitted:
