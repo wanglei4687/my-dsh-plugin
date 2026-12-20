@@ -32,7 +32,7 @@ test('tiny fixture runs end-to-end without writes or leakage', async () => {
   assert.equal(dk['en-to-en|summary']?.evidenceSupport, 2)
   assert.equal(dk['en-to-en|summary']?.evidenceTotal, 2)
   assert.equal(dk['en-to-en|checkpoint']?.checkpointMatch, 1)
-  assert.equal(dk['en-to-en|directive']?.staleRuleEmissions, 1)
+  assert.equal(dk['en-to-en|directive']?.staleRuleEmissions ?? 0, 0)
   // unrelated: one clean empty rejection plus one realistic false return
   assert.equal(result.metrics.negativeClasses.unrelated?.total, 2)
   assert.equal(result.metrics.negativeClasses.unrelated?.rejected, 1)

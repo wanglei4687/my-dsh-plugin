@@ -117,6 +117,8 @@ To inspect the effective rule, call `memory_search` with the following arguments
 
 Ordinary search and `intent: "rules"` results include `scopeResolution`. `global` means the request explicitly selected global. `project` means a project identity was resolved for an explicit project scope or for the omitted default; returned rows can still be global defaults. `unavailable` means an implicit request had no project identity, so it read global rows only. An explicit `scope: "project"` without a project identity still fails and never falls back to global. The field describes resolution, not ownership of each row: rows keep their own `scope`. Fact and evidence results omit it. Search and rules rendering states the same resolution and exposes no project path or key.
 
+A keyed or listed rule must currently apply. Undated directives always apply. A dated directive (one or more `dsh_memory_intervals` rows) applies only when some half-open interval covers the current instant: `from <= now` and (`to` is null or `now < to`). Precedence is resolved over the full archive/TTL-visible set first — project over global, pinned over unpinned within a scope, ties to the newest ID — and then only the selected winner's current interval is tested. An inapplicable winner suppresses the key entirely: no global, older or lower-precedence rule is substituted. Archived and TTL-expired records stay excluded by the same visibility rule; historical `asOf` lookup is unchanged. Automatic pinned-rules projection applies the same test, so an expired pinned rule is never injected.
+
 #### Look up a known fact
 
 Save a confirmed attribute as a keyed fact. For example, the following `memory_save` call stores a retention period.
@@ -158,7 +160,7 @@ For a past incident, ask “What did we learn about Desktop route registration?�
 
 Use up to 512 characters of normalized content and eight tags of up to 32 characters each. For an intentional change of decision, save a new record with `supersedesId` in the same scope. For a correction to the same item use `memory_update`. Set `pinned` separately from content or effective dates. Confirm the returned action and ID. An explicit pin mismatch or a different record type returns a conflict on duplicate save. Use an explicit pin update or a confirmed replacement. Only a replacement directive can inherit a pin. A pinned predecessor requires an explicit trigger and current user message even if the pin field is omitted or false. The tool rechecks provenance under the write lock. This protection also applies to edits, archival, deletion and rollback involving a pinned record. Owner detail shows the record type, key and directive pin state.
 
-RC2 assembles context before the first pre-step. The plugin resolves project identity in the assembly waterfall when its existing slot is empty, then reuses the matching session object, version and directory. Suppressed slots stay absent. The pre-step listener remains a fallback for older hosts. It resolves each key before filtering pins. An unpinned project override therefore suppresses a pinned global default with the same key. The block contains at most eight whole rules and 1,024 Unicode code points including its header. The current request takes precedence. Verify the generated result separately from rule lookup.
+RC2 assembles context before the first pre-step. The plugin resolves project identity in the assembly waterfall when its existing slot is empty, then reuses the matching session object, version and directory. Suppressed slots stay absent. The pre-step listener remains a fallback for older hosts. It resolves each key before filtering pins. An unpinned project override therefore suppresses a pinned global default with the same key, and an inapplicable winner (for example, an expired effective interval) also suppresses its key rather than substituting a global or older rule. The block contains at most eight whole rules and 1,024 Unicode code points including its header. The current request takes precedence. Verify the generated result separately from rule lookup.
 
 A session with no working directory has no project identity. Its prepared automatic pinned-rules context can still deliver valid global pins only; project pins are never included. The same suppression, enabled and automatic-recall gates, session/version/directory invalidation and eight-rule/1,024-code-point bound apply. An explicit project lookup in that session still fails.
 
@@ -172,7 +174,7 @@ A session with no working directory has no project identity. Its prepared automa
 | `memory_fts` | FTS5 index of content and tag tokens, maintained by insert, update and delete triggers |
 | `dsh_memory_occurrences` | Source identity and occurrence metadata |
 | `dsh_memory_evidence` | One-hop links between derived records and sources |
-| `dsh_memory_intervals` | Effective time ranges for historical lookup |
+| `dsh_memory_intervals` | Effective time ranges for current applicability and historical lookup |
 | `dsh_memory_entities` | Entity keys for filtering |
 | `workflow_checkpoints` | Separate, lazily created project progress table |
 

@@ -20,6 +20,13 @@ const fields = `CAST(m.id AS TEXT) AS id, CASE WHEN project_key IS NULL THEN 'gl
   source_message_id AS sourceMessageId, CAST(supersedes_id AS TEXT) AS supersedesId,
   kind, record_key AS recordKey, record_value AS recordValue, pinned`
 const timestamp = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+// Current effective applicability, reused from the exact-fact predicate: undated
+// rows (no intervals) remain applicable; dated rows need some half-open interval
+// covering the current instant (from <= now AND (to IS NULL OR now < to)).
+// Evaluated as a 0/1 boolean so the caller can filter winners after precedence.
+const currentlyApplicable = `(NOT EXISTS (SELECT 1 FROM dsh_memory_intervals i WHERE i.memory_id=m.id)
+  OR EXISTS (SELECT 1 FROM dsh_memory_intervals i WHERE i.memory_id=m.id
+    AND i.from_ts<=? AND (i.to_ts IS NULL OR i.to_ts>?)))`
 
 function truncateContent(s, max = 80) {
   const chars = [...String(s ?? '')]
@@ -595,11 +602,17 @@ export function openStore(path) {
     rules({ key = null, scope = 'global', projectKey = null, limit = 20 }) {
       const now = new Date().toISOString()
       const baseWhere = scope === 'global' ? 'project_key IS NULL' : '(project_key=? OR project_key IS NULL)'
-      const args = scope === 'project' ? [projectKey] : []
-      const rows = db.prepare(`SELECT ${fields} FROM dsh_memories m
+      // Positional bind order follows the SQL text: the two `now` values for
+      // `currentlyApplicable` (SELECT list) come first, then baseWhere's project
+      // key, then `active`'s now, then the optional key.
+      const args = [now, now]
+      if (scope === 'project') args.push(projectKey)
+      args.push(now)
+      if (key !== null) args.push(key)
+      const rows = db.prepare(`SELECT ${fields}, ${currentlyApplicable} AS applicable FROM dsh_memories m
         WHERE kind='directive' AND record_key IS NOT NULL AND ${baseWhere} AND ${active}
         ${key !== null ? 'AND record_key=?' : ''}
-        ORDER BY m.id`).all(...args, now, ...(key !== null ? [key] : []))
+        ORDER BY m.id`).all(...args)
       const byKey = new Map()
       for (const r of rows) {
         const cur = byKey.get(r.recordKey)
@@ -609,8 +622,13 @@ export function openStore(path) {
         if (curProj && !rProj) continue
         if (r.pinned >= cur.pinned) byKey.set(r.recordKey, r)
       }
+      // Precedence resolved over the FULL archive/TTL-visible set first; only the
+      // selected winner's current effective applicability is then tested. An
+      // inapplicable winner suppresses the key entirely (no fallback), so an
+      // expired project rule must never leak a global rule for the same key.
       return [...byKey.values()]
-        .map(r => ({ ...r, tags: JSON.parse(r.tags), pinned: r.pinned === 1 }))
+        .filter(r => r.applicable)
+        .map(r => { const { applicable, ...row } = r; return { ...row, tags: JSON.parse(row.tags), pinned: row.pinned === 1 } })
         .sort((a, b) => (a.recordKey ?? '').localeCompare(b.recordKey ?? '') || a.id.localeCompare(b.id))
         .slice(0, limit)
     },
@@ -625,9 +643,10 @@ export function openStore(path) {
     // reports the omitted count.
     pinnedRules(projectKey) {
       const now = new Date().toISOString()
-      const rows = db.prepare(`SELECT ${fields} FROM dsh_memories m
+      // Bind order: currentlyApplicable(now, now), project_key(projectKey), active(now).
+      const rows = db.prepare(`SELECT ${fields}, ${currentlyApplicable} AS applicable FROM dsh_memories m
         WHERE kind='directive' AND record_key IS NOT NULL AND (project_key=? OR project_key IS NULL) AND ${active}
-        ORDER BY m.id`).all(projectKey, now)
+        ORDER BY m.id`).all(now, now, projectKey, now)
       const byKey = new Map()
       for (const r of rows) {
         const cur = byKey.get(r.recordKey)
@@ -638,8 +657,8 @@ export function openStore(path) {
         if (r.pinned >= cur.pinned) byKey.set(r.recordKey, r)
       }
       return [...byKey.values()]
-        .filter(r => r.pinned === 1)
-        .map(r => ({ ...r, tags: JSON.parse(r.tags), pinned: true }))
+        .filter(r => r.pinned === 1 && r.applicable)
+        .map(r => { const { applicable, ...row } = r; return { ...row, tags: JSON.parse(row.tags), pinned: true } })
         .sort((a, b) => {
           const ap = a.scope === 'project' ? 0 : 1
           const bp = b.scope === 'project' ? 0 : 1
