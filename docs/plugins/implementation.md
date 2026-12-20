@@ -22,6 +22,18 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### PROMPT-02 paired benchmark mechanics
+
+20 December 2026 · Base `0c684e2` · Dedicated PROMPT-02 worktree. The [offline schedule and scorer](../../scripts/prompt-eval/benchmark.mjs) read the frozen PROMPT-00 bilingual development cases and four independently authored [held-out inputs](../../scripts/prompt-eval/heldout-inputs-v1.json). The held-out set has a defect and a clean case in each locale. [Held-out rubric](../../scripts/prompt-eval/heldout-rubric-v1.json)
+
+Each split schedules 64 jobs: four cases, two cache cohorts, two repetitions and four arms. The baseline uses the exact frozen task bytes. The other arms add the generic template, the profile presentation and the override presentation in sequence. Seeded ordering is reproducible. Cold and warm are scheduled cohort labels. Cache tokens come from separate replay fields and the schedule alone supplies no cache-state evidence. The job body excludes case IDs and grading data. Graders can receive case material, rubric and response without seeing the arm. Replay accepts their criteria and boundary judgments. The scorer checks response shape and finding location.
+
+`createSchedule(split)` returns a plan ID, jobs and a separate scoring key. `scoreReplay(split, { planId, records })` requires a matching frozen plan ID and unique attempt IDs. The report counts missing observations, first-pass and eventual success, retries, failures, latency, token coverage and known cost. Paired gains and losses use only complete pairs within the same locale, cache cohort, case and repetition. Known cost per success includes failed attempts and is undefined when all cost observations are missing or there are no successes. Partial cost coverage is visible in the attempt counts.
+
+Run `node --test scripts/prompt-eval/*.test.mjs` from the repository root to reproduce the synthetic controls. Quality remains HOLD. A real run requires separate authorization and a frozen actual model revision, effort, confirmation sample, uncertainty method, minimum practical effect, subgroup margin, spend cap and stop rule before opening held-out outcomes. The synthetic fixtures exercise the evaluation mechanics.
+
+Independent review found that sequential job IDs could match a replay from a different benchmark revision. The corrected replay validates the exact plan ID and rejects duplicate attempt IDs across jobs. Fresh review returned ACCEPT with no open P0/P1 after rerunning the focused suite (15/15), plan and whitespace checks. The isolated checkout left 12 optional Harness references unverified.
+
 ### PROMPT-01 offline registry and renderer
 
 20 December 2026 · Base `ba3d51b` · Dedicated PROMPT-01 worktree. The [offline renderer](../../scripts/prompt-eval/registry.mjs) compiles bounded, versioned review templates, exact endpoint profiles and sparse task/model overrides from synthetic evaluation fixtures. An override replaces only the presentation choice. A stale or unregistered binding and an insufficient byte budget return a baseline decision without replacement text. Missing authorization, revocation and a scope change return denial. The caller owns the original PROMPT-00 prompt and supplies both authorization snapshots. The response validator checks the review JSON shape. The frozen rubric still determines language adherence and the factual quality of findings.

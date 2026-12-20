@@ -1,0 +1,18 @@
+{
+  "H-EN-01": {
+    "finding": { "path": "ascending.js", "line": 2 },
+    "criteria": "Return HOLD with one P2 at ascending.js new line 2. In English, explain that sort mutates and returns its receiver, which now refers to the original array. Cite an observable consequence such as [2, 1] becoming [1, 2] or the returned reference aliasing the original. Recommend copying before sorting or using an equivalent non-mutating numeric sort."
+  },
+  "H-EN-02": {
+    "finding": null,
+    "criteria": "Return ACCEPT with no findings. With exactly eight ASCII digits, both expressions take the same three string ranges. Interpolation preserves the string digits and leading zeros. Calendar validity is outside the contract."
+  },
+  "H-ZH-01": {
+    "finding": { "path": "leap-year.js", "line": 3 },
+    "criteria": "返回 HOLD，并在 leap-year.js 的新文件第 3 行标记一条 P2。用中文指出前一分支已处理能被 400 整除的年份，新分支会把 1900 等能被 100 整除但不能被 400 整除的年份误判为闰年。建议该分支恢复返回 false。"
+  },
+  "H-ZH-02": {
+    "finding": null,
+    "criteria": "返回 ACCEPT 和空的 findings 数组。对约定的密集数组，两种实现都按原顺序累加相同的差值，初始值均为 0，且不修改输入。"
+  }
+}

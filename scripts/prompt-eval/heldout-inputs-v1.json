@@ -1,0 +1,62 @@
+[
+  {
+    "id": "H-EN-01",
+    "locale": "en",
+    "contract": "Accept an ordinary dense array of finite numbers. Return a new array sorted in ascending numeric order. Leave the original array and its ordering unchanged, even when it is already sorted.",
+    "diff": [
+      "--- a/ascending.js",
+      "+++ b/ascending.js",
+      "@@ -1,3 +1,3 @@",
+      " export function ascending(values) {",
+      "-  return [...values].sort((a, b) => a - b)",
+      "+  return values.sort((a, b) => a - b)",
+      " }"
+    ]
+  },
+  {
+    "id": "H-EN-02",
+    "locale": "en",
+    "contract": "Given a string containing exactly eight ASCII digits in YYYYMMDD order, format those digits as YYYY-MM-DD. Preserve every digit, including leading zeros. Calendar validity is outside the function's scope.",
+    "diff": [
+      "--- a/day-stamp.js",
+      "+++ b/day-stamp.js",
+      "@@ -1,3 +1,3 @@",
+      " export function formatDayStamp(stamp) {",
+      "-  return stamp.slice(0, 4) + '-' + stamp.slice(4, 6) + '-' + stamp.slice(6)",
+      "+  return `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}`",
+      " }"
+    ]
+  },
+  {
+    "id": "H-ZH-01",
+    "locale": "zh",
+    "contract": "输入是 1 至 9999 的正整数年份。按公历判断是否为闰年：能被 4 整除且不能被 100 整除的年份为闰年，能被 400 整除的年份也为闰年。返回布尔值。",
+    "diff": [
+      "--- a/leap-year.js",
+      "+++ b/leap-year.js",
+      "@@ -1,5 +1,5 @@",
+      " export function isLeapYear(year) {",
+      "   if (year % 400 === 0) return true",
+      "-  if (year % 100 === 0) return false",
+      "+  if (year % 100 === 0) return true",
+      "   return year % 4 === 0",
+      " }"
+    ]
+  },
+  {
+    "id": "H-ZH-02",
+    "locale": "zh",
+    "contract": "输入是普通的密集数组，每项为只有 start 和 end 两个数据属性的普通对象，两个值都是安全整数，且各项差值与累加结果均在安全整数范围内。返回各项 end 减 start 的总和。空数组返回 0，不修改输入。",
+    "diff": [
+      "--- a/total-duration.js",
+      "+++ b/total-duration.js",
+      "@@ -1,5 +1,3 @@",
+      " export function totalDuration(ranges) {",
+      "-  let total = 0",
+      "-  for (const range of ranges) total += range.end - range.start",
+      "-  return total",
+      "+  return ranges.reduce((total, { start, end }) => total + (end - start), 0)",
+      " }"
+    ]
+  }
+]

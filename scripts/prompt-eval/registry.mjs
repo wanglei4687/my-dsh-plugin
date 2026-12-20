@@ -65,7 +65,7 @@ export function compileRegistry(input) {
       profileIndex.get(endpointKey(row.endpoint))?.version === row.profile && id(row.profile), overrideKey)
 
   return function render(request) {
-    const { admitted, current, maxBytes } = request ?? {}
+    const { admitted, current, maxBytes, layer = 'override' } = request ?? {}
     if (admitted?.authorized !== true || current?.authorized !== true) {
       return { decision: 'deny', reason: 'authorization' }
     }
@@ -82,15 +82,20 @@ export function compileRegistry(input) {
     const template = templateIndex.get(taskKey(a))
     const profile = profileIndex.get(endpointKey(a.endpoint))
     if (!template || !profile) return { decision: 'baseline', reason: 'unregistered' }
-    const override = overrideIndex.get(overrideKey({ ...a, template: template.version, profile: profile.version }))
-    const contribution = [template.guidance, presentations[a.locale][override?.presentation ?? profile.presentation]].join('\n')
+    if (layer !== 'template' && layer !== 'profile' && layer !== 'override') {
+      return { decision: 'baseline', reason: 'layer' }
+    }
+    const override = layer === 'override' &&
+      overrideIndex.get(overrideKey({ ...a, template: template.version, profile: profile.version }))
+    const contribution = layer === 'template' ? template.guidance :
+      [template.guidance, presentations[a.locale][override?.presentation ?? profile.presentation]].join('\n')
     const bytes = Buffer.byteLength(contribution, 'utf8')
     if (!Number.isSafeInteger(maxBytes) || maxBytes < bytes || maxBytes > 4096) {
       return { decision: 'baseline', reason: 'budget' }
     }
     return {
-      decision: 'candidate', reason: override ? 'override' : 'profile', contribution, bytes,
-      registry: revision, template: template.version, profile: profile.version,
+      decision: 'candidate', reason: override ? 'override' : layer === 'template' ? 'template' : 'profile', contribution, bytes,
+      registry: revision, template: template.version, profile: layer === 'template' ? null : profile.version,
       override: override?.version ?? null, contract: template.contract,
     }
   }
