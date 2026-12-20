@@ -102,7 +102,7 @@ function checkSchedule(tables, failures) {
       // get their single status in the Native engine delivery order table.
       if (section === 'Next development batch' && workPackageId(title)) continue
       const id = title.trim().split(/\s+/)[0].replace(/^[`*_]+|[`*_]+$/g, '')
-      if (!/^[A-Z]+(?:-[A-Z]+)*-\d{2}[A-Z]?$/.test(id)) {
+      if (!/^[A-Z]+(?:-[A-Z]+)*-\d{2}[A-Z]?(?:-PRE)?$/.test(id)) {
         failures.push('Roadmap ' + section + ' row has no project work-package ID: ' + title)
         continue
       }

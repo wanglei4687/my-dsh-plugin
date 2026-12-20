@@ -116,6 +116,17 @@ test('a malformed queue ID cannot bypass duplicate checking', t => {
   assert.match(checkPlan({ root: fixture.root }).failures.join('\n'), /Compute engine delivery order row has no project work-package ID/)
 })
 
+test('pre-contract queue IDs are valid and remain distinct across both queues', t => {
+  const roadmap = DEFAULT_ROADMAP
+    .replace('**ACC-CORE-01**', '**CG-01-PRE**')
+    .replace('**CMP-00A**', '**PORT-07-PRE**')
+  const fixture = createFixture({ roadmap })
+  t.after(fixture.cleanup)
+  const result = checkPlan({ root: fixture.root })
+  assert.equal(result.ok, true, result.failures.join('\n'))
+  assert.equal(result.counts.scheduledPackages, 2)
+})
+
 test('duplicate rows cannot silently share a native acceptance ID', t => {
   const fixture = createFixture({ spec: DEFAULT_SPEC.replace('| E18 | Four | Pass |', '| E18 | Four | Pass |\n| E18 | Five | Pass |') })
   t.after(fixture.cleanup)
