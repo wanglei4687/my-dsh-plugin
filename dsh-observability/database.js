@@ -48,6 +48,13 @@ const HISTORY_COLUMNS = {
   events: ['profile', 'sid', 'version', 'source', 'seq', 'span'],
   links: ['span', 'relation', 'evidence'],
 }
+const HISTORY_PRIMARY_KEYS = {
+  sessions: ['profile', 'sid', 'version'],
+  spans: ['pk'],
+  events: ['profile', 'sid', 'version', 'source', 'seq'],
+  links: ['span', 'relation'],
+}
+const SPAN_UNIQUE_KEY = ['id', 'kind', 'profile', 'sid', 'version']
 // Supported history indexes: the table each must be attached to and its ordered
 // key columns. A null entry marks the single expression position (spans_status's
 // json_extract). A same-named index on the wrong table or with the wrong ordered
@@ -78,6 +85,11 @@ const TRACE_PROFILE_COLUMNS = {
   traces: ['profile', 'trace_id', 'session_id', 'root_span_id', 'root_kind', 'started_ms', 'ended_ms', 'status', 'coverage_json', 'updated_ms'],
   trace_spans: ['profile', 'trace_id', 'span_id', 'parent_span_id', 'task_id', 'agent_id', 'kind', 'routine', 'attempt', 'status', 'started_ms', 'ended_ms', 'attributes_json'],
 }
+const TRACE_V1_PRIMARY_KEYS = {
+  trace_events: ['event_id'],
+  traces: ['trace_id'],
+  trace_spans: ['trace_id', 'span_id'],
+}
 const TRACE_INDEX_TABLES = {
   idx_trace_events_trace: 'trace_events', idx_traces_session: 'traces',
   idx_traces_recent: 'traces', idx_spans_parent: 'trace_spans', idx_spans_task: 'trace_spans',
@@ -103,13 +115,13 @@ const TRACE_INDEXES = Object.keys(TRACE_INDEX_TABLES)
 
 function schemaObjects(db) {
   return db.prepare(
-    `SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name`).all()
+    `SELECT type, name FROM sqlite_master WHERE lower(substr(name,1,7))<>'sqlite_' ORDER BY type, name`).all()
 }
-function tableColumns(db, table) {
-  return db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name)
+function tableInfo(db, table) {
+  return db.prepare('SELECT name, type, pk FROM pragma_table_info(?) ORDER BY cid').all(table)
 }
 function indexColumns(db, index) {
-  return db.prepare(`PRAGMA index_info(${index})`).all().map(c => c.name)
+  return db.prepare('SELECT name FROM pragma_index_info(?) ORDER BY seqno').all(index).map(c => c.name)
 }
 function indexTable(db, index) {
   return db.prepare('SELECT tbl_name FROM sqlite_master WHERE type=? AND name=?').get('index', index)?.tbl_name
@@ -122,15 +134,46 @@ function sameColumns(actual, expected) {
     expected.every((name, i) => name === null ? actual[i] === null : actual[i] === name)
 }
 
+function binaryKeyColumns(db, index) {
+  const terms = db.prepare('SELECT name, coll FROM pragma_index_xinfo(?) WHERE key=1 ORDER BY seqno').all(index)
+  return terms.map(term => term.coll?.toUpperCase() === 'BINARY' ? term.name : null)
+}
+
+function validateTableKeys(db, table, columns, expected, label) {
+  const key = columns.filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name)
+  const indexes = db.prepare('SELECT name, origin, partial FROM pragma_index_list(?) WHERE "unique"=1').all(table)
+  const primary = indexes.find(index => index.origin === 'pk')
+  if (!sameColumns(key, expected) || (primary && !sameColumns(binaryKeyColumns(db, primary.name), expected))) {
+    throw new Error(`unsupported observability database: ${label} has an unexpected primary key`)
+  }
+  const unique = indexes.filter(index => index.origin !== 'pk')
+  if (table !== 'spans') {
+    if (unique.length !== 0) {
+      throw new Error(`unsupported observability database: ${label} has an unexpected unique key`)
+    }
+    return
+  }
+  // Span inserts omit pk and use its generated rowid in events and links.
+  if (columns[0].type.toUpperCase() !== 'INTEGER' || primary) {
+    throw new Error("unsupported observability database: history table 'spans' lacks an integer rowid primary key")
+  }
+  // A second uniqueness constraint can change which span the upsert updates.
+  if (unique.length !== 1 || unique[0].partial ||
+      !sameColumns(binaryKeyColumns(db, unique[0].name).sort(), SPAN_UNIQUE_KEY)) {
+    throw new Error("unsupported observability database: history table 'spans' has an unexpected unique key")
+  }
+}
+
 // Validate every present history table and history index. Absence is never an
 // error here: the opener creates missing history tables/indexes below.
 function validateHistoryShape(db) {
   for (const table of HISTORY_TABLES) {
-    const columns = tableColumns(db, table)
+    const columns = tableInfo(db, table)
     if (columns.length === 0) continue  // absent, created below
-    if (!sameColumns(columns, HISTORY_COLUMNS[table])) {
+    if (!sameColumns(columns.map(column => column.name), HISTORY_COLUMNS[table])) {
       throw new Error(`unsupported observability database: history table '${table}' has an unexpected column shape`)
     }
+    validateTableKeys(db, table, columns, HISTORY_PRIMARY_KEYS[table], `history table '${table}'`)
   }
   for (const index of HISTORY_INDEXES) {
     const columns = indexColumns(db, index)
@@ -163,9 +206,8 @@ function validateHistoryShape(db) {
 //     history tables/indexes are created by the opener below, so absence alone
 //     is never rejected.
 //
-// Bounded: column names/order are checked, not column constraints (types, NOT
-// NULL, PRIMARY KEY/UNIQUE/FOREIGN KEY); index attached table and ordered key
-// column names are checked, not the full DDL (expression text or ASC/DESC).
+// Column order, primary keys and the span upsert key are checked before DDL.
+// This is a shape check, not a comparison of all constraints or full index DDL.
 function validateSchemaState(db) {
   const version = db.prepare('PRAGMA user_version').get()?.user_version ?? 0
   if (version < 0 || version > CURRENT_SCHEMA_VERSION) {
@@ -193,13 +235,15 @@ function validateSchemaState(db) {
   validateHistoryShape(db)
   const traceColumns = version === 1 ? TRACE_V1_COLUMNS : TRACE_PROFILE_COLUMNS
   for (const table of TRACE_TABLES) {
-    const columns = tableColumns(db, table)
+    const columns = tableInfo(db, table)
     if (columns.length === 0) {
       throw new Error(`unsupported observability database: required trace table '${table}' is missing`)
     }
-    if (!sameColumns(columns, traceColumns[table])) {
+    if (!sameColumns(columns.map(column => column.name), traceColumns[table])) {
       throw new Error(`unsupported observability database: trace table '${table}' has an unexpected column shape for a v${version} schema`)
     }
+    const key = TRACE_V1_PRIMARY_KEYS[table]
+    validateTableKeys(db, table, columns, version === 1 ? key : ['profile', ...key], `trace table '${table}'`)
   }
   const traceIndexColumns = version === 1 ? TRACE_V1_INDEX_COLUMNS : TRACE_PROFILE_INDEX_COLUMNS
   for (const index of TRACE_INDEXES) {

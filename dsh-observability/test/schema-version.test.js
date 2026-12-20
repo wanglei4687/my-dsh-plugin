@@ -18,7 +18,7 @@ function readVersion(path) {
 function readTables(path) {
   const db = new DatabaseSync(path)
   try { return db.prepare(
-    `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).all().map(r => r.name) }
+    `SELECT name FROM sqlite_master WHERE type='table' AND lower(substr(name,1,7))<>'sqlite_' ORDER BY name`).all().map(r => r.name) }
   finally { db.close() }
 }
 function countRows(path, table) {
@@ -523,6 +523,85 @@ test('v0 history table with reordered (same-set) columns is refused', async t =>
     PRIMARY KEY(profile,sid,version)); PRAGMA user_version=0`)
   raw.close()
   await assertRejectedUntouched(path, /history table 'sessions' has an unexpected column shape/)
+})
+
+const SESSIONS_COLUMNS = `profile TEXT NOT NULL, sid TEXT NOT NULL, version INTEGER NOT NULL,
+  first_ms INTEGER NOT NULL,last_ms INTEGER NOT NULL,parent TEXT,child INTEGER,depth INTEGER`
+const SPANS_COLUMNS = `pk INTEGER PRIMARY KEY,profile TEXT NOT NULL,
+  sid TEXT NOT NULL,version INTEGER NOT NULL,kind TEXT NOT NULL,id TEXT NOT NULL,turn INTEGER,
+  step INTEGER,first_ms INTEGER NOT NULL,last_ms INTEGER NOT NULL,writer TEXT NOT NULL,data TEXT NOT NULL`
+
+test('partial legacy v0 with a valid session key keeps its rows on migration', async t => {
+  const path = await dirFixture(t, 'partial-legacy')
+  const raw = new DatabaseSync(path)
+  raw.exec(`CREATE TABLE sessions(${SESSIONS_COLUMNS}, PRIMARY KEY(profile,sid,version));
+    INSERT INTO sessions VALUES('test','s0',1,100,200,NULL,0,0)`)
+  raw.close()
+
+  openDatabase(cfg(path), 'run').close()
+  assert.equal(readVersion(path), 3)
+  assert.equal(countRows(path, 'sessions'), 1)
+})
+
+test('same-column history tables without required keys are refused before writes', async t => {
+  const malformedSession = `CREATE TABLE sessions(${SESSIONS_COLUMNS});
+    INSERT INTO sessions VALUES('test','s0',1,100,200,NULL,0,0)`
+  const missingSpanUnique = `CREATE TABLE spans(${SPANS_COLUMNS})`
+  for (const [table, ddl, error] of [
+    ['sessions', malformedSession, /history table 'sessions' has an unexpected primary key/],
+    ['spans', missingSpanUnique, /history table 'spans' has an unexpected unique key/],
+  ]) {
+    const path = await dirFixture(t, `missing-key-${table}`)
+    const raw = new DatabaseSync(path)
+    raw.exec(ddl)
+    raw.close()
+    await assertRejectedUntouched(path, error)
+    assert.equal(readVersion(path), 0)
+  }
+
+  const walPath = await dirFixture(t, 'missing-key-wal')
+  createWalOnlyFixture(walPath, malformedSession)
+  await assertWalRejectedPreserved(walPath, /history table 'sessions' has an unexpected primary key/)
+})
+
+test('keys that can merge case-distinct identities are refused before writes', async t => {
+  const insensitiveSpanKey = 'UNIQUE(profile,sid,version,kind,id COLLATE NOCASE)'
+  const insensitiveTraceKey = V2_TRACE_DDL.replace('PRIMARY KEY(profile, trace_id)',
+    'PRIMARY KEY(profile, trace_id COLLATE NOCASE)')
+  for (const [label, ddl, error] of [
+    ['session', `CREATE TABLE sessions(${SESSIONS_COLUMNS}, PRIMARY KEY(profile,sid COLLATE NOCASE,version))`,
+      /history table 'sessions' has an unexpected primary key/],
+    ['span', `CREATE TABLE spans(${SPANS_COLUMNS}, ${insensitiveSpanKey})`,
+      /history table 'spans' has an unexpected unique key/],
+    ['extra-span', `CREATE TABLE spans(${SPANS_COLUMNS}, UNIQUE(profile,sid,version,kind,id), ${insensitiveSpanKey})`,
+      /history table 'spans' has an unexpected unique key/],
+    ['trace', `${insensitiveTraceKey} PRAGMA user_version=2`,
+      /trace table 'traces' has an unexpected primary key/],
+  ]) {
+    const path = await dirFixture(t, `key-collation-${label}`)
+    const raw = new DatabaseSync(path)
+    raw.exec(ddl)
+    raw.close()
+    await assertRejectedUntouched(path, error)
+  }
+})
+
+test('same-column v2 trace table without its profile-scoped key is refused', async t => {
+  const path = await dirFixture(t, 'missing-trace-key')
+  const raw = new DatabaseSync(path)
+  raw.exec(`${V2_TRACE_DDL.replace(',\n    PRIMARY KEY(profile, event_id)', '')} PRAGMA user_version=2`)
+  raw.close()
+  await assertRejectedUntouched(path, /trace table 'trace_events' has an unexpected primary key/)
+  assert.equal(readVersion(path), 2)
+})
+
+test('a user table with a name resembling the SQLite reserved prefix is refused', async t => {
+  const path = await dirFixture(t, 'foreign-sqlite-prefix')
+  const raw = new DatabaseSync(path)
+  raw.exec(`CREATE TABLE sqliteaudit(data TEXT); INSERT INTO sqliteaudit VALUES('fixture')`)
+  raw.close()
+  await assertRejectedUntouched(path, /unrecognized nonempty user_version=0 schema/)
+  assert.equal(readVersion(path), 0)
 })
 
 test('trace tables with the wrong version contract are refused before any write', async t => {
