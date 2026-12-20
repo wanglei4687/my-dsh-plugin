@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### PROMPT-01 offline registry and renderer
+
+20 December 2026 · Base `ba3d51b` · Dedicated PROMPT-01 worktree. The [offline renderer](../../scripts/prompt-eval/registry.mjs) compiles bounded, versioned review templates, exact endpoint profiles and sparse task/model overrides from synthetic evaluation fixtures. An override replaces only the presentation choice. A stale or unregistered binding and an insufficient byte budget return a baseline decision without replacement text. Missing authorization, revocation and a scope change return denial. The caller owns the original PROMPT-00 prompt and supplies both authorization snapshots. The response validator checks the review JSON shape. The frozen rubric still determines language adherence and the factual quality of findings.
+
+The [focused fixtures](../../scripts/prompt-eval/registry.test.mjs) cover English and Chinese rendering, exact provider/model/revision/effort, compatible versions, duplicate records, immutable compiled behavior, fallback, denial, UTF-8 budget and response validation. The synthetic scope and endpoint snapshots establish deterministic behavior only. The trusted Host request binding, held-out evaluation and runtime rollout remain gated. ACC-CORE-01 acceptance stays open while independent development proceeds.
+
+The focused Node suite passed 8/8. Plan and whitespace checks passed. The isolated checkout could not resolve 12 optional Harness source links. A fresh independent reviewer identified a mismatch with the frozen PROMPT-00 identifiers. The corrected control verifies both locales against the frozen task and baseline IDs and confirms that a changed endpoint revision returns only the baseline decision. The reviewer reran the focused tests and plan check and returned ACCEPT with no open P0/P1.
+
 ### PROMPT-00 prompt audit and read-only review baseline
 
 20 December 2026 · Base `24f521fa9bf1885d6155ebea304516e9a71420aa` · dedicated `PROMPT-00` worktree. The [audit and frozen baseline](../evidence/prompt-00.md) inventory Host, plugin and review-caller prompt ownership, reconcile the tagged RC4 contracts with the installed SDK, and define a bilingual, synthetic read-only diff review with four development controls and an explicit rubric.

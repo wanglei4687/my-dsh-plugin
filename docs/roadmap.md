@@ -18,7 +18,7 @@ Current source evidence and remaining acceptance are summarized in the [implemen
 
 ## Current work and prerequisites
 
-There is no open implementation package ready to start. Resume the acceptance work below when its prerequisites are available. The two acceptance tracks are independent.
+PROMPT-01 is delivered at isolated evaluation scope. ACC-CORE-01 may remain open while independent development continues, per the owner decision. Resume each acceptance track when its prerequisites are available.
 
 | Open work | Status | What allows work to resume |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ There is no open implementation package ready to start. Resume the acceptance wo
 | **OBS-TOOL-01** | Source accepted · External acceptance blocked | Identify the active external `compress` owner and its public result contract, then exercise it on a safe disposable surface. The accepted source scope is recorded in item 3. |
 | **OBS-PREVENT-01** | Blocked | Once OBS-TOOL-01 passes external `compress` acceptance, validate the caller recovery guidance in item 6. |
 
-For the next implementation admission, the [PROMPT-01 proposal](#proposed-prompt-optimization-direction) has its PROMPT-00 baseline and is a candidate for host-free registry work. It requires explicit admission with bounded files and checks. Trusted task-to-request binding still gates runtime adoption. The [Memory evaluations](#proposed-memory-recall-direction), [Cost Ledger and Artifact work](#proposed-cost-governance-and-artifact-reuse-direction), [portability work](#platform-portability), and [compute work](#compute-engine-delivery-order) retain their own gates.
+PROMPT-02 and PROMPT-03 are the next [prompt proposals](#proposed-prompt-optimization-direction) eligible for separate admission. Trusted task-to-request binding still gates runtime adoption.
 
 ## Next development batch
 
@@ -199,7 +199,7 @@ The [task- and model-specific prompt plan](plugins/prompt-optimization-developme
 | ID | Priority and status | Hard dependencies / prospective worktree scope | Deliverable and exit gate |
 | --- | --- | --- | --- |
 | PROMPT-00 | P1 · Delivered (audit and baseline) | [Primary work package](#next-development-batch) | Existing prompt owners, installed RC4 contribution scope, and a frozen bilingual review baseline are recorded in the [audit evidence](evidence/prompt-00.md). |
-| PROMPT-01 | P1 · Conditional | Accepted PROMPT-00; isolated host-free registry/rendering fixtures and tests, scope pinned on admission | Versioned task templates, model profiles and sparse task-model overrides; deterministic validation, precedence, canonical binding, unchanged fallback, output contract and deny cases. No production wiring or DB. |
+| PROMPT-01 | P1 · Delivered (offline contract) | Accepted PROMPT-00. Dedicated PROMPT-01 worktree. Files under `scripts/prompt-eval/`, this roadmap and the implementation register. | [Registry, renderer and review evidence](plugins/implementation.md#prompt-01-offline-registry-and-renderer). Eight focused tests, plan checks and independent contract review passed. Host integration and inference require separate admission. |
 | PROMPT-02 | P1 · Conditional | Accepted PROMPT-00 baseline and PROMPT-01 contract; isolated evaluation fixtures and scripts | Paired development/held-out benchmark, cold/warm cache, task success, retries, latency, known cost per success and subgroup quality; deterministic mechanics first, real inference separately authorized. HOLD without sufficient evidence. |
 | PROMPT-03 | P1 · Conditional | PROMPT-00 and PROMPT-01 accepted; separate Observability-owned metadata contract and tests, no shared task files with PROMPT-02 | Reuse existing attempt and cost identities, test duplicate/missing coverage, bounded owner scope, no raw content; independent review. No CG-01 or new ledger required. |
 | PROMPT-04 | P2 · Conditional | PROMPT-02 verified real-quality GO, PROMPT-03 accepted, supported installed Host hook and explicit rollout authorization; owner-specific adapter files | Default-off, owner-scoped one-task opt-in pilot. Prove authorized endpoint binding, precedence, cancellation, native assembly equivalence, safe fallback, exact rollback and source/SDK/live distinctions. No new route, provider, write path or mandatory plugin. |
