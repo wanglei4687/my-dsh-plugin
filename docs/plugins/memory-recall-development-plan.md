@@ -4,7 +4,7 @@
 
 The [roadmap](../roadmap.md#proposed-memory-recall-direction) owns admission and execution. This document records requested future work. No production configuration, schema, model, routing policy, or memory record is changed by this proposal. Retain Qwen3-Embedding-0.6B, the existing 1,024-dimensional legacy default, all three current profiles, and the current ranking thresholds until comparative evidence supports a separate decision.
 
-MEM-QUERY-01 delivered the evaluation harness. MEM-EVAL-01 (including MEM-EVAL-FIX) reused it for local replay; [MEM-RECALL-01](implementation.md#mem-recall-01-offline-policy-comparison) and [MEM-RECALL-02](implementation.md#mem-recall-02-offline-rejection-calibration) delivered the offline prefix comparison and rejection calibration. All decisions remain HOLD. Only [MEM-ANSWER-01](../roadmap.md#mem-answer-01--offline-answerability) is newly admitted, offline only. Production recall and MEM-LAYER-01 are not admitted.
+MEM-QUERY-01 delivered the evaluation harness. MEM-EVAL-01 (including MEM-EVAL-FIX) reused it for local replay; [MEM-RECALL-01](implementation.md#mem-recall-01-offline-policy-comparison) and [MEM-RECALL-02](implementation.md#mem-recall-02-offline-rejection-calibration) delivered the offline prefix comparison and rejection calibration. All decisions remain HOLD. [MEM-ANSWER-01](../../dsh-memory/eval/mem-answer-01-report.md) added a frozen 57-query synthetic pilot at the same HOLD, with no runtime change. Production recall and MEM-LAYER-01 are not admitted.
 
 ## Evidence and diagnosis
 
@@ -20,7 +20,7 @@ The current instruction, `Retrieve relevant project memories and engineering dec
 
 All three profiles still return misleading candidates for some questions asking about an absent attribute (for example, an encryption algorithm when only retention is recorded). A related topic or high cosine score is insufficient proof that a record answers a question. The observed failures support testing prompt wording, relative ranking and answerability separately. They do not establish that the current instruction, the number of dimensions, or the similarity floor alone caused all regressions.
 
-In MEM-RECALL-01, the measured rejection gains came from unrelated negatives, not missing-attribute or topical-no-answer queries. MEM-RECALL-02 selected ordinary Q0 in all profiles. Do not retune those prefix or floor experiments, or use their inspected holdout as prospective validation. The next evaluation freezes a fresh corpus and compares the structured capabilities already present with Q0, preserving broad candidate discovery for ambiguous intent and separately measuring whether a result supports the requested answer.
+In MEM-RECALL-01, the measured rejection gains came from unrelated negatives, not missing-attribute or topical-no-answer queries. MEM-RECALL-02 selected ordinary Q0 in all profiles. Do not retune those prefix or floor experiments, or use their inspected holdout as prospective validation. MEM-ANSWER-01 compared existing structured capabilities with broad Q0 on fresh synthetic fixtures. Explicit keys supported exact lookup in the bounded pilot, but candidate relevance did not establish support for missing attributes; keyed rule lookup did not establish effective-interval applicability. Any follow-up needs a separately frozen, adequately covered validation set; the scored pilot is no longer unseen evidence.
 
 ## Current architecture and gaps
 
@@ -67,7 +67,7 @@ If a later implementation supports per-request instructions, use an allowlisted,
 
 ## MEM-RECALL-01 — Intent-aware multi-type retrieval
 
-The bounded P1 offline comparison is delivered (HOLD). The following design targets are not additional MEM-RECALL-01 work or authority to change production. MEM-ANSWER-01 tests existing supported operations, without the proposed query-policy or ranking changes below.
+The bounded P1 offline comparison is delivered (HOLD). The following design targets are not additional MEM-RECALL-01 work or authority to change production. MEM-ANSWER-01 tested existing supported operations, without the proposed query-policy or ranking changes below.
 
 | Intent / available evidence | Proposed path | Safety and fallback |
 | --- | --- | --- |

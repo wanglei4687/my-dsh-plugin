@@ -194,8 +194,8 @@ The Phase 3 snapshot below distinguishes integrated delivery from implementation
 | PORT-01 identity/scope spec | P0 delivered | PORT-00 (delivered) | Shared contract frozen | `PORT-01` | Integrated foundation |
 | PORT-02 Memory search separation | P0 delivered, including PORT-02-FIX | PORT-01 | PORT-07 uses the delivered search boundary | `PORT-02` | Integrated |
 | PORT-03 Routing policy separation | P1 delivered | PORT-01 | None in Phase 3 | `PORT-03` | Integrated |
-| PORT-04 Provider HTTP/credential isolation | [P1 active](../roadmap.md#port-04--provider-interface-independence) | PLAN-SYNC-05, PORT-01, ACC-CONN-01 isolated | CG-ART-00 closing recheck; no shared edits | `PORT-04` | Phase 3; before CG-ART-00 close |
-| PORT-05 session reads + measurement | [P2 active](../roadmap.md#port-05--context-interface-independence) | PLAN-SYNC-05, PORT-01, CTX-QUERY-01, CTX-PLAN-01 | None in Phase 3 | `PORT-05` | Phase 3 independent |
+| PORT-04 Provider HTTP/credential isolation | [P1 delivered](implementation.md#phase-3-delivery-and-verification) | PLAN-SYNC-05, PORT-01, ACC-CONN-01 isolated | CG-ART-00 closing recheck completed | `PORT-04` | Integrated |
+| PORT-05 session reads + measurement | [P2 delivered](implementation.md#phase-3-delivery-and-verification) | PLAN-SYNC-05, PORT-01, CTX-QUERY-01, CTX-PLAN-01 | None in Phase 3 | `PORT-05` | Integrated |
 | PORT-06 differing-event adaptation | P2 conditional | PORT-01 + demonstrated event mismatch | **OBS-MODEL-01** (both own `dsh-observability/capture.js`) | `PORT-06` | 3 (after OBS-MODEL-01) |
 | PORT-07 MCP search tool | P2 conditional | PORT-02 + trusted MCP client identity | PORT-02 (sequential dependency + shared files) | `PORT-07` | 2b (after 02) |
 | PORT-08 second-host run | P2 conditional | PORT-07 + named target host/version | none (evidence only) | `PORT-08` | 4 (after 07) |
@@ -203,13 +203,13 @@ The Phase 3 snapshot below distinguishes integrated delivery from implementation
 
 **Assessed groupings:**
 
-- **Phase 3:** PORT-04, PORT-05, MEM-ANSWER-01 and CG-ART-00 have disjoint write scopes after admission. CG-ART-00 may begin the audit independently but must recheck affected Provider facts after PORT-04 integrates.
+- **Phase 3:** PORT-04, PORT-05, MEM-ANSWER-01 and CG-ART-00 used disjoint write scopes after admission. CG-ART-00 audited independently, then checked affected Provider facts against integrated PORT-04 before closing.
 - **Unchanged gates:** PORT-06 needs a demonstrated event mismatch even though OBS-MODEL-01 is delivered. PORT-07 still requires trusted MCP client identity. OBS-PREVENT-01 still needs OBS-TOOL-01's external `compress` acceptance.
 - **Serialized integration files:** `docs/plugins/platform-portability.md` (identity/scope + per-package contracts), `docs/plugins/implementation.md` (evidence entries), `docs/roadmap.md` (status), `scripts/ui/shared-ui-kit.js` and the four embedded `client.js` copies (PORT-09 + any UI slice). No proposed package is silently promoted.
 
 ### Proposed next-stage implementation file ownership
 
-Exclusive ownership is per-package for the duration of the item. The [Phase 3 contracts](../roadmap.md#phase-3-package-contracts) bound the active files; later rows are proposed scopes only.
+Exclusive ownership is per-package for the duration of the item. The [Phase 3 contracts](../roadmap.md#phase-3-package-contracts) record the completed batch's boundaries; later rows are proposed scopes only.
 
 | Package | Exclusive files | Shared/contract files (serialized) |
 | --- | --- | --- |
