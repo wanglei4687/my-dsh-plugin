@@ -1,0 +1,586 @@
+{
+  "schema": "mem-rule-time-01-boundaries/v1",
+  "description": "Deterministic data-driven vectors for MEM-RULE-TIME-01 current effective-rule applicability. Fixed UTC instants cover dates around the current clock; $NOW is resolved once per vector to the harness clock instant. rawInterval rows bypass the guarded write path only where no public write accepts the state: future-only intervals and multiple active same-key legacy rows used to exercise precedence suppression.",
+  "nowToken": "$NOW",
+  "vectors": [
+    {
+      "id": "half-open-boundaries",
+      "description": "A from boundary equal to now is included; a to boundary equal to now is excluded. Checked through rules() and pinnedRules().",
+      "steps": [
+        {
+          "op": "save",
+          "as": "fromNow",
+          "scope": "project",
+          "project": "P",
+          "key": "boundary.from_now",
+          "value": "from-inclusive",
+          "effective": { "from": "$NOW", "to": null }
+        },
+        {
+          "op": "save",
+          "as": "fromNowPin",
+          "scope": "project",
+          "project": "P",
+          "key": "boundary.from_now_pin",
+          "value": "from-inclusive-pin",
+          "pinned": true,
+          "effective": { "from": "$NOW", "to": null }
+        },
+        {
+          "op": "save",
+          "as": "toNow",
+          "scope": "project",
+          "project": "P",
+          "key": "boundary.to_now",
+          "value": "to-exclusive",
+          "effective": { "from": "2000-01-01T00:00:00.000Z", "to": "$NOW" }
+        },
+        {
+          "op": "save",
+          "as": "toNowPin",
+          "scope": "project",
+          "project": "P",
+          "key": "boundary.to_now_pin",
+          "value": "to-exclusive-pin",
+          "pinned": true,
+          "effective": { "from": "2000-01-01T00:00:00.000Z", "to": "$NOW" }
+        }
+      ],
+      "checks": [
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "expect": [
+            "project:boundary.from_now=from-inclusive",
+            "project:boundary.from_now_pin=from-inclusive-pin:pin"
+          ]
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "boundary.from_now_pin",
+          "expect": ["project:boundary.from_now_pin=from-inclusive-pin:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "boundary.to_now",
+          "expect": []
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "P",
+          "expect": ["project:boundary.from_now_pin=from-inclusive-pin:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "global",
+          "expect": []
+        }
+      ]
+    },
+    {
+      "id": "interval-shapes",
+      "description": "Future-only intervals are inapplicable, closed past intervals are inapplicable, open past and undated rows remain applicable, and undated globals still resolve for a project.",
+      "steps": [
+        {
+          "op": "rawInterval",
+          "as": "futureOpen",
+          "scope": "project",
+          "project": "P",
+          "key": "shape.future.open",
+          "value": "future-open",
+          "pinned": false,
+          "effective": { "from": "2999-01-01T00:00:00.000Z", "to": null }
+        },
+        {
+          "op": "rawInterval",
+          "as": "futureClosed",
+          "scope": "project",
+          "project": "P",
+          "key": "shape.future.closed",
+          "value": "future-closed",
+          "pinned": false,
+          "effective": { "from": "2999-01-01T00:00:00.000Z", "to": "3000-01-01T00:00:00.000Z" }
+        },
+        {
+          "op": "save",
+          "as": "closedPast",
+          "scope": "project",
+          "project": "P",
+          "key": "shape.closed.past",
+          "value": "closed-past",
+          "effective": { "from": "2000-01-01T00:00:00.000Z", "to": "2001-01-01T00:00:00.000Z" }
+        },
+        {
+          "op": "save",
+          "as": "openPast",
+          "scope": "project",
+          "project": "P",
+          "key": "shape.open.past",
+          "value": "open-past",
+          "effective": { "from": "2000-01-01T00:00:00.000Z", "to": null }
+        },
+        {
+          "op": "save",
+          "as": "undated",
+          "scope": "project",
+          "project": "P",
+          "key": "shape.undated",
+          "value": "undated"
+        },
+        {
+          "op": "save",
+          "as": "globalPin",
+          "scope": "global",
+          "key": "shape.global.pin",
+          "value": "global-pin",
+          "pinned": true
+        }
+      ],
+      "checks": [
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "expect": [
+            "global:shape.global.pin=global-pin:pin",
+            "project:shape.open.past=open-past",
+            "project:shape.undated=undated"
+          ]
+        },
+        {
+          "query": "rules",
+          "scope": "global",
+          "expect": ["global:shape.global.pin=global-pin:pin"]
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "P",
+          "expect": ["global:shape.global.pin=global-pin:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "shape.future.open",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "shape.future.closed",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "shape.closed.past",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "shape.undated",
+          "expect": ["project:shape.undated=undated"]
+        }
+      ]
+    },
+    {
+      "id": "multiple-intervals",
+      "description": "updateEffective produces multiple intervals on one stable ID: a trailing open interval covers now while a fully closed sequence does not. Pinned wins are checked too.",
+      "steps": [
+        {
+          "op": "save",
+          "as": "multiOpen",
+          "scope": "project",
+          "project": "P",
+          "key": "multi.open",
+          "value": "open",
+          "pinned": true,
+          "effective": { "from": "2024-01-01T00:00:00.000Z", "to": null }
+        },
+        {
+          "op": "updateEffective",
+          "target": "multiOpen",
+          "expectedFrom": "2024-01-01T00:00:00.000Z",
+          "from": "2024-06-01T00:00:00.000Z",
+          "to": null
+        },
+        {
+          "op": "save",
+          "as": "multiClosed",
+          "scope": "project",
+          "project": "P",
+          "key": "multi.closed",
+          "value": "closed",
+          "pinned": true,
+          "effective": { "from": "2024-01-01T00:00:00.000Z", "to": null }
+        },
+        {
+          "op": "updateEffective",
+          "target": "multiClosed",
+          "expectedFrom": "2024-01-01T00:00:00.000Z",
+          "from": "2024-06-01T00:00:00.000Z",
+          "to": "2024-09-01T00:00:00.000Z"
+        }
+      ],
+      "checks": [
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "expect": ["project:multi.open=open:pin"]
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "P",
+          "expect": ["project:multi.open=open:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "multi.open",
+          "expect": ["project:multi.open=open:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "multi.closed",
+          "expect": []
+        }
+      ]
+    },
+    {
+      "id": "archive-and-ttl-visibility",
+      "description": "Archived and TTL-expired rows stay excluded by the existing visibility predicate even when their effective interval is currently open; a visible open control remains.",
+      "steps": [
+        {
+          "op": "save",
+          "as": "archivedOpen",
+          "scope": "project",
+          "project": "P",
+          "key": "vis.archived",
+          "value": "archived",
+          "pinned": true,
+          "effective": { "from": "2000-01-01T00:00:00.000Z", "to": null }
+        },
+        {
+          "op": "archive",
+          "target": "archivedOpen"
+        },
+        {
+          "op": "save",
+          "as": "ttlOpen",
+          "scope": "project",
+          "project": "P",
+          "key": "vis.ttl",
+          "value": "ttl",
+          "pinned": true,
+          "expiresAt": "2001-01-01T00:00:00.000Z",
+          "effective": { "from": "2000-01-01T00:00:00.000Z", "to": null }
+        },
+        {
+          "op": "save",
+          "as": "activeOpen",
+          "scope": "project",
+          "project": "P",
+          "key": "vis.active",
+          "value": "active",
+          "pinned": true,
+          "effective": { "from": "2000-01-01T00:00:00.000Z", "to": null }
+        }
+      ],
+      "checks": [
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "expect": ["project:vis.active=active:pin"]
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "P",
+          "expect": ["project:vis.active=active:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "vis.archived",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "vis.ttl",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "global",
+          "expect": []
+        }
+      ]
+    },
+    {
+      "id": "expired-project-suppresses-current-global",
+      "description": "An archive/TTL-visible project winner whose effective interval is closed suppresses the key even when a current pinned global exists; other projects and global scope are unaffected. pinnedRules() also never leaks the global pin.",
+      "steps": [
+        {
+          "op": "save",
+          "as": "globalCurrent",
+          "scope": "global",
+          "key": "scope.shared",
+          "value": "global-current",
+          "pinned": true
+        },
+        {
+          "op": "save",
+          "as": "projectExpired",
+          "scope": "project",
+          "project": "P",
+          "key": "scope.shared",
+          "value": "project-expired",
+          "effective": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2001-01-01T00:00:00.000Z"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "scope.shared",
+          "expect": []
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "P",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "Q",
+          "expect": ["global:scope.shared=global-current:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "global",
+          "expect": ["global:scope.shared=global-current:pin"]
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "Q",
+          "expect": ["global:scope.shared=global-current:pin"]
+        }
+      ]
+    },
+    {
+      "id": "no-older-or-lower-pin-fallback",
+      "description": "Within one scope, a newer pinned expired winner suppresses an older applicable unpinned row, a newer unpinned expired winner suppresses an older applicable row, and a newer pinned expired winner suppresses an older applicable pinned row. A current control still returns.",
+      "steps": [
+        {
+          "op": "rawInterval",
+          "as": "pinOlder",
+          "scope": "project",
+          "project": "P",
+          "key": "fallback.pin",
+          "value": "older-applicable",
+          "pinned": false
+        },
+        {
+          "op": "rawInterval",
+          "as": "pinNewer",
+          "scope": "project",
+          "project": "P",
+          "key": "fallback.pin",
+          "value": "newer-pinned-expired",
+          "pinned": true,
+          "effective": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2001-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "op": "rawInterval",
+          "as": "newestOlder",
+          "scope": "project",
+          "project": "P",
+          "key": "fallback.newest",
+          "value": "older-applicable",
+          "pinned": false
+        },
+        {
+          "op": "rawInterval",
+          "as": "newestNewer",
+          "scope": "project",
+          "project": "P",
+          "key": "fallback.newest",
+          "value": "newer-expired",
+          "pinned": false,
+          "effective": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2001-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "op": "rawInterval",
+          "as": "bothPinnedOlder",
+          "scope": "project",
+          "project": "P",
+          "key": "fallback.pin.newest",
+          "value": "older-pinned-applicable",
+          "pinned": true
+        },
+        {
+          "op": "rawInterval",
+          "as": "bothPinnedNewer",
+          "scope": "project",
+          "project": "P",
+          "key": "fallback.pin.newest",
+          "value": "newer-pinned-expired",
+          "pinned": true,
+          "effective": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2001-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "op": "save",
+          "as": "control",
+          "scope": "project",
+          "project": "P",
+          "key": "fallback.current",
+          "value": "current",
+          "pinned": true
+        }
+      ],
+      "checks": [
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "expect": ["project:fallback.current=current:pin"]
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "P",
+          "expect": ["project:fallback.current=current:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "fallback.pin",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "fallback.newest",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "fallback.pin.newest",
+          "expect": []
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "key": "fallback.current",
+          "expect": ["project:fallback.current=current:pin"]
+        }
+      ]
+    },
+    {
+      "id": "archived-or-ttl-project-does-not-shadow-global",
+      "description": "An archived or TTL-expired project row is outside the archive/TTL-visible candidate set, so a current pinned global for the same key remains available. This preserves the existing visibility boundary distinct from effective inapplicability.",
+      "steps": [
+        {
+          "op": "save",
+          "as": "globalCurrent",
+          "scope": "global",
+          "key": "shadow.key",
+          "value": "global-current",
+          "pinned": true
+        },
+        {
+          "op": "save",
+          "as": "projectArchived",
+          "scope": "project",
+          "project": "P",
+          "key": "shadow.key",
+          "value": "project-archived",
+          "pinned": true
+        },
+        {
+          "op": "archive",
+          "target": "projectArchived"
+        },
+        {
+          "op": "save",
+          "as": "projectTtl",
+          "scope": "project",
+          "project": "Q",
+          "key": "shadow.key",
+          "value": "project-ttl",
+          "pinned": true,
+          "expiresAt": "2001-01-01T00:00:00.000Z"
+        }
+      ],
+      "checks": [
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "P",
+          "expect": ["global:shadow.key=global-current:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "project",
+          "projectKey": "Q",
+          "expect": ["global:shadow.key=global-current:pin"]
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "P",
+          "expect": ["global:shadow.key=global-current:pin"]
+        },
+        {
+          "query": "pinnedRules",
+          "projectKey": "Q",
+          "expect": ["global:shadow.key=global-current:pin"]
+        },
+        {
+          "query": "rules",
+          "scope": "global",
+          "expect": ["global:shadow.key=global-current:pin"]
+        }
+      ]
+    }
+  ]
+}

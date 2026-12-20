@@ -1928,6 +1928,252 @@ test('M5: restore rollback closes the successor interval and reopens the restore
   assert.ok(!histIds.includes(B.id), histIds.join(','))
 })
 
+// ---------- MEM-RULE-TIME-01 · effective rule correctness ----------
+// rules()/pinnedRules() resolve the archive/TTL-visible full-directive precedence
+// first (project over global, pinned within scope, newest ID ties), then test only
+// the selected winner's current effective interval. An inapplicable winner
+// suppresses the key entirely — never a global/older/lower-precedence fallback.
+
+test('MEM-RULE-TIME-01: rules() suppresses the four known expired-interval directives', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-cases-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const ins = (project, key, value) => store.save('content ' + key, [], emb, project, null, null, {
+    record: normalizeRecord({ kind: 'directive', key, value,
+      effective: { from: '2023-01-01T00:00:00.000Z', to: '2024-01-01T00:00:00.000Z' } }) })
+  ins({ key: 'alpha', path: '/a' }, 'pottery.firing_day', '每周五晚烧窑')
+  ins(null, 'kite.paint_day', '每周六下午补漆')
+  ins(null, 'seedlib.sorting_day', 'every Tuesday morning')
+  ins({ key: 'beta', path: '/b' }, 'bikebrake.parts_order', 'every first Monday')
+  assert.deepEqual(store.rules({ scope: 'project', projectKey: 'alpha' }).map(r => r.recordKey), [])
+  assert.deepEqual(store.rules({ scope: 'global' }).map(r => r.recordKey), [])
+  assert.deepEqual(store.rules({ scope: 'project', projectKey: 'beta' }).map(r => r.recordKey), [])
+  // keyed read is empty for each expired key (adapter never emits a value).
+  assert.equal(store.rules({ key: 'pottery.firing_day', scope: 'project', projectKey: 'alpha' }).length, 0)
+  assert.equal(store.rules({ key: 'kite.paint_day', scope: 'global' }).length, 0)
+  assert.equal(store.rules({ key: 'seedlib.sorting_day', scope: 'global' }).length, 0)
+  assert.equal(store.rules({ key: 'bikebrake.parts_order', scope: 'project', projectKey: 'beta' }).length, 0)
+})
+
+test('MEM-RULE-TIME-01: future-only, closed, open and undated interval applicability', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-interval-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const ins = (key, value, effective) => store.save('content ' + key, [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'directive', key, value, ...(effective !== undefined ? { effective } : {}) }) })
+  const future = new Date(Date.now() + 86400000).toISOString()   // +1 day, open
+  const past = new Date(Date.now() - 86400000).toISOString()     // -1 day
+  const past2 = new Date(Date.now() - 3600000).toISOString()     // -1 hour
+  ins('closed.past', 'x', { from: past, to: past2 })            // closed in past → inapplicable
+  ins('open.past', 'x', { from: past })                         // open from past → applicable
+  ins('undated', 'x')                                           // no intervals → applicable
+  // A future-only interval is rejected by the guarded write path (from-in-future),
+  // so insert it directly to exercise the READ path's inapplicability.
+  const now = new Date().toISOString()
+  const fid = store.db.prepare(
+    `INSERT INTO dsh_memories (content, tags, embedding, words, tag_words, project_key, kind, record_key, record_value, pinned, created_at, updated_at)
+     VALUES (?, '[]', ?, '', '', 'P', 'directive', ?, ?, 0, ?, ?) RETURNING id`)
+    .get('content future.only', new Uint8Array([1, 1]), 'future.only', 'x', now, now).id
+  store.db.prepare('INSERT INTO dsh_memory_intervals(memory_id, from_ts, to_ts) VALUES(?,?,NULL)').run(fid, future)
+  const keys = store.rules({ scope: 'project', projectKey: 'P' }).map(r => r.recordKey).sort()
+  assert.deepEqual(keys, ['open.past', 'undated'])
+})
+
+test('MEM-RULE-TIME-01: exact half-open from/to boundaries', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-boundary-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const now = new Date().toISOString()
+  const past = '2000-01-01T00:00:00.000Z'
+  const ins = (key, effective) => store.save('content ' + key, [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'directive', key, value: 'x', effective }) })
+  ins('from.now', { from: now })      // from == now is inclusive → applicable
+  ins('to.now', { from: past, to: now }) // to == now is exclusive → inapplicable
+  const keys = store.rules({ scope: 'project', projectKey: 'P' }).map(r => r.recordKey)
+  assert.ok(keys.includes('from.now'), keys.join(','))
+  assert.ok(!keys.includes('to.now'), keys.join(','))
+})
+
+test('MEM-RULE-TIME-01: multiple intervals and updateEffective applicability', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-multi-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const t1 = '2024-01-01T00:00:00.000Z', t2 = '2024-06-01T00:00:00.000Z', t3 = '2024-09-01T00:00:00.000Z'
+  // A→B→A: [t1,t2),[t2,t3),[t3,null) — the open [t3,null) covers now → applicable.
+  const open = store.save('multi open', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'directive', key: 'multi.open', value: 'x', effective: { from: t1 } }) })
+  store.updateEffective(open.id, 'P', { expectedFrom: t1, from: t2 })
+  store.updateEffective(open.id, 'P', { expectedFrom: t2, from: t3 })
+  assert.ok(store.rules({ scope: 'project', projectKey: 'P' }).some(r => r.recordKey === 'multi.open'))
+  // all-closed: [t1,t2),[t2,t3) — none covers now → suppressed.
+  const closed = store.save('multi closed', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'directive', key: 'multi.closed', value: 'x', effective: { from: t1 } }) })
+  store.updateEffective(closed.id, 'P', { expectedFrom: t1, from: t2, to: t3 })
+  assert.ok(!store.rules({ scope: 'project', projectKey: 'P' }).some(r => r.recordKey === 'multi.closed'))
+})
+
+test('MEM-RULE-TIME-01: archived and TTL expiry stay distinct from effective applicability', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-visibility-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const past = '2000-01-01T00:00:00.000Z'
+  const openEff = { from: past } // effective-open (currently applicable)
+  const archived = store.save('archived open', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'directive', key: 'archived.open', value: 'x', effective: openEff }) })
+  store.archive(archived.id, 'P')
+  store.save('ttl expired', [], emb, P, null, '2001-01-01T00:00:00.000Z', {
+    record: normalizeRecord({ kind: 'directive', key: 'ttl.expired', value: 'x', effective: openEff }) })
+  const keys = store.rules({ scope: 'project', projectKey: 'P' }).map(r => r.recordKey)
+  assert.ok(!keys.includes('archived.open'), keys.join(','))
+  assert.ok(!keys.includes('ttl.expired'), keys.join(','))
+})
+
+test('MEM-RULE-TIME-01: expired project rule suppresses a current global rule (no fallback)', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-scope-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  // current (undated) global rule, then an expired project rule for the SAME key.
+  store.save('global current', [], emb, null, null, null, {
+    record: normalizeRecord({ kind: 'directive', key: 'shared.key', value: 'global-current' }) })
+  store.save('project expired', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'directive', key: 'shared.key', value: 'project-expired',
+      effective: { from: '2000-01-01T00:00:00.000Z', to: '2001-01-01T00:00:00.000Z' } }) })
+  // The expired project winner suppresses the key; the current global must NOT leak.
+  assert.deepEqual(store.rules({ scope: 'project', projectKey: 'P' }).map(r => r.recordKey), [])
+  // A project with no candidate still receives the current global rule.
+  assert.deepEqual(store.rules({ scope: 'project', projectKey: 'Q' }).map(r => [r.recordKey, r.recordValue]),
+    [['shared.key', 'global-current']])
+  // Global scope is unaffected.
+  assert.deepEqual(store.rules({ scope: 'global' }).map(r => r.recordValue), ['global-current'])
+})
+
+test('MEM-RULE-TIME-01: inapplicable winner suppresses lower-precedence rows (pin and newest)', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-precedence-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const now = new Date().toISOString()
+  const past = '2000-01-01T00:00:00.000Z', past2 = '2001-01-01T00:00:00.000Z'
+  const insRow = (key, value, pinned, from, to) => {
+    const id = store.db.prepare(
+      `INSERT INTO dsh_memories (content, tags, embedding, words, tag_words, project_key, kind, record_key, record_value, pinned, created_at, updated_at)
+       VALUES (?, '[]', ?, '', '', 'P', 'directive', ?, ?, ?, ?, ?) RETURNING id`)
+      .get('content ' + key + ' ' + value, new Uint8Array([1, 1]), key, value, pinned ? 1 : 0, now, now).id
+    if (from != null) store.db.prepare('INSERT INTO dsh_memory_intervals(memory_id, from_ts, to_ts) VALUES(?,?,?)').run(id, from, to ?? null)
+  }
+  // pin precedence: unpinned applicable (older) vs pinned inapplicable (newer) → pinned wins, then suppressed.
+  insRow('pin.key', 'current-unpinned', false, past, null)
+  insRow('pin.key', 'expired-pinned', true, past, past2)
+  // newest-id tie: applicable older vs inapplicable newer (both unpinned) → newer wins, then suppressed.
+  insRow('newest.key', 'older-applicable', false, past, null)
+  insRow('newest.key', 'newer-inapplicable', false, past, past2)
+  assert.deepEqual(store.rules({ scope: 'project', projectKey: 'P' }).map(r => r.recordKey), [])
+})
+
+test('MEM-RULE-TIME-01: supersession and restore/rollback keep applicability fail-closed', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-supersede-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const t1 = '2024-01-01T00:00:00.000Z', t2 = '2024-06-01T00:00:00.000Z', t3 = '2024-09-01T00:00:00.000Z'
+  // A open; B supersedes with a closed (expired) interval → key suppressed, no fallback to archived A.
+  const A = store.save('A open', [], emb, P, null, null, {
+    record: normalizeRecord({ kind: 'directive', key: 'super.key', value: 'A', effective: { from: t1 } }) })
+  store.save('B expired', [], emb, P, null, null, {
+    supersedesId: A.id,
+    record: normalizeRecord({ kind: 'directive', key: 'super.key', value: 'B', effective: { from: t2, to: t3 } }) })
+  assert.ok(!store.rules({ scope: 'project', projectKey: 'P' }).some(r => r.recordKey === 'super.key'))
+  // restore rollback reopens A from now → applicable again.
+  store.restore(A.id, 'P', null, { rollback: true })
+  assert.ok(store.rules({ scope: 'project', projectKey: 'P' }).some(r => r.recordKey === 'super.key'))
+})
+
+test('MEM-RULE-TIME-01: pinnedRules() suppresses expired-interval pinned directives', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-pinned-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(join(dir, 'test.sqlite3'))
+  t.after(() => store.db.close())
+  const emb = Buffer.from(Float32Array.from([1, 1]).buffer)
+  const P = { key: 'P', path: '/p' }
+  const ins = (project, key, value, effective) => store.save('content ' + key, [], emb, project, null, null, {
+    record: normalizeRecord({ kind: 'directive', key, value, pinned: true,
+      ...(effective !== undefined ? { effective } : {}) }) })
+  ins(P, 'expired.pin', 'x', { from: '2023-01-01T00:00:00.000Z', to: '2024-01-01T00:00:00.000Z' })
+  ins(P, 'open.pin', 'y', { from: '2020-01-01T00:00:00.000Z' })
+  ins(null, 'global.pin', 'g')
+  const keys = store.pinnedRules('P').map(r => `${r.scope}:${r.recordKey}`)
+  assert.deepEqual(keys, ['project:open.pin', 'global:global.pin'], keys.join(','))
+  assert.ok(!keys.some(k => k.endsWith('expired.pin')))
+})
+
+test('MEM-RULE-TIME-01: explicit keyed adapter reads and automatic pinned projection omit expired rules', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-rt-adapter-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const databasePath = join(dir, 'test.sqlite3')
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
+  const tools = {}, contexts = {}, events = {}, disposers = []
+  const ctx = {
+    provide() {},
+    tools: { register(tool) { tools[tool.name] = tool } },
+    systemPrompt: { section() {}, context(reg) { contexts[reg.name] = reg } },
+    effect(fn) { const d = fn(); if (d) disposers.push(d) },
+    on(name, cb) { events[name] = cb },
+    inject(keys, fn) { fn({ webServer: { register() {}, getOrigin: () => 'http://localhost' } }) },
+  }
+  apply(ctx, { databasePath, embedding, enabled: true, autoRecall: true, adaptiveRecall: true })
+  t.after(() => { for (const fn of disposers.reverse()) fn() })
+  const p = join(dir, 'repo'); mkdirSync(p)
+  const agent = { session: { id: 'sess', header: { cwd: p } } }
+  const reg = {}
+  agent.ctx = { on(name, fn) { reg[name] = fn; return () => { delete reg[name] } } }
+  events['agent/created']({ agent })
+  reg['agent/inbox/claimed']({ agent, message: { id: 'm1', source: { kind: 'user' } } })
+  const call = (tool, args) => tools['memory_' + tool].execute(args, { agent })
+  const render = () => contexts['memory:pinned-rules'].text({ session: agent.session })
+  await call('save', { content: 'expired pin', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'expired.pin', value: 'x', pinned: true,
+      effective: { from: '2023-01-01T00:00:00.000Z', to: '2024-01-01T00:00:00.000Z' } } })
+  await call('save', { content: 'open pin', scope: 'project', trigger: 'explicit',
+    record: { kind: 'directive', key: 'open.pin', value: 'y', pinned: true,
+      effective: { from: '2020-01-01T00:00:00.000Z' } } })
+  // explicit keyed adapter read: the expired key emits no rule.
+  const keyed = await call('search', { intent: 'rules', key: 'expired.pin', scope: 'project', trigger: 'explicit' })
+  assert.equal(keyed.count, 0)
+  assert.deepEqual(keyed.rules, [])
+  const openKeyed = await call('search', { intent: 'rules', key: 'open.pin', scope: 'project', trigger: 'explicit' })
+  assert.equal(openKeyed.count, 1)
+  assert.equal(openKeyed.rules[0].recordValue, 'y')
+  // automatic pinned prompt projection: the expired pin is not injected.
+  const decision = { kind: 'enter', messages: [{ role: 'user', content: 'x' }], startsRequestSeries: true }
+  await reg['agent/pre-step']({ agent }, async () => decision)
+  const text = render()
+  assert.ok(text.includes('open.pin = y (#'), text)
+  assert.ok(!text.includes('expired.pin'), text)
+  // zero embedding calls on the keyed/read path (no provider work).
+  assert.equal(globalThis.fetch.mock.callCount(), 2) // two saves only
+})
+
 test('M5: occurrence provenance is host-correlated and reuse never multiplies', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'memory-m5occurrence-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
