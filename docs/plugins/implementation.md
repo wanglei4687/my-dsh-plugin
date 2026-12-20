@@ -22,6 +22,18 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### PROMPT-03 owner-scoped metadata contract
+
+20 December 2026 · Base `4affcaa` · Dedicated PROMPT-03 worktree. The [test-local projection](../../dsh-observability/test/helpers/prompt-metadata.js) requires matching admission and current owner grants for one profile, session and session version. It joins only explicit, owned Session event sequences with the existing `modelAttemptKey` identity. A synthetic adapter supplies the grants, exact sequence binding and approved catalog. A future adapter needs trusted sources for all three. The installed Host equivalent remains unverified.
+
+The contract emits approved task and template, profile, override and contract versions, a bounded selection reason, and separate requested, selected and reported endpoint pairs. Lifecycle status comes from the canonical Session attempt. Review quality remains separate. Unapproved endpoint or metadata values cannot enter the projection. Output includes coverage counts and owned sequence positions. Source bodies, arguments, credentials and arbitrary content are excluded by construction.
+
+Each input collection is limited to 256 records. Duplicate eligible attempts count once. Conflicting attempt evidence withholds the affected values and its cost coverage. Invalid, missing and unlinked metadata are counted separately. Provider costs stay with their canonical attempt. An explicit zero in any valid currency counts as priced and an absent charge counts as unpriced. The contract returns price coverage only. Routing decision costs keep their separate decision-event identity and remain outside this projection.
+
+The [focused tests](../../dsh-observability/test/prompt-metadata.test.js) include a disposable Session capture replay with an aborted attempt, a priced completion, duplicate delivery and an inherited sequence. Additional controls cover revocation before disclosure, owner/profile/session/version mismatch, unknown endpoint and version, conflicting records, bounded input and content canaries. Scope is synthetic contract evidence. Runtime telemetry and rollout remain gated.
+
+Focused tests passed 6/6. The first Observability run lacked the installed `sqlite-vec` dependency for the existing cross-plugin V10 case in the task worktree. After copying the existing local dependency into the isolated worktree, the suite passed 237/237 with zero skips. Plan and whitespace passed. The isolated worktree could not resolve 12 optional Harness references. Independent review returned ACCEPT with no P0/P1. The follow-up sparse catalog rejection passed the focused and Observability checks.
+
 ### PROMPT-02 paired benchmark mechanics
 
 20 December 2026 · Base `0c684e2` · Dedicated PROMPT-02 worktree. The [offline schedule and scorer](../../scripts/prompt-eval/benchmark.mjs) read the frozen PROMPT-00 bilingual development cases and four independently authored [held-out inputs](../../scripts/prompt-eval/heldout-inputs-v1.json). The held-out set has a defect and a clean case in each locale. [Held-out rubric](../../scripts/prompt-eval/heldout-rubric-v1.json)
