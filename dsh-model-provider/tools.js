@@ -1,5 +1,6 @@
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { providerGet, requestTimeout as REQUEST_TIMEOUT_MS } from './provider-http.js'
+import { createCredentialResolver } from './provider-host.js'
 
 const API_BASE = 'https://openrouter.ai/api/v1'
 const MODEL_ENDPOINT_PREVIEW_CAP = 20
@@ -39,10 +40,6 @@ function splitModelId(raw) {
 
 const managementCredential = 'OPENROUTER_MANAGEMENT_KEY'
 const inferenceCredential = 'OPENROUTER_API_KEY'
-function openrouterGet(ctx, exec, path, query, credential) {
-  return providerGet(ctx, exec, { provider:'OpenRouter', url:API_BASE+path, credential,
-    scope:credential === managementCredential ? 'management access' : undefined }, query)
-}
 
 function amount(value) {
   if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null
@@ -66,7 +63,7 @@ function endpointRows(body) {
   return Array.isArray(data) ? data : data.endpoints
 }
 
-function checkCreditsTool(ctx) {
+function checkCreditsTool(get) {
   return defineTool({
     name: 'openrouter_check_credits',
     description:
@@ -92,7 +89,7 @@ function checkCreditsTool(ctx) {
     timeoutMs: REQUEST_TIMEOUT_MS,
     isConcurrencySafe: () => true,
     async execute(_args, exec) {
-      const body = await openrouterGet(ctx, exec, '/credits', undefined, managementCredential)
+      const body = await get(exec, '/credits', undefined, managementCredential)
       const data = requiredData(body)
       const totalCredits = amount(data.total_credits), totalUsage = amount(data.total_usage)
       if (totalCredits === null || totalUsage === null) throw Error('OpenRouter response is missing credit amounts.')
@@ -119,7 +116,7 @@ function keyDetails(data) {
   }
 }
 
-function checkKeyTool(ctx) {
+  function checkKeyTool(get) {
   return defineTool({
     name:'openrouter_check_key',
     description:'Inspect the credential sent to OpenRouter. Defaults to the management key. Select inference to inspect the configured inference key.',
@@ -133,14 +130,14 @@ function checkKeyTool(ctx) {
     async execute({keyType='management'},exec) {
       if (keyType !== 'management' && keyType !== 'inference') throw new ToolArgsError(['Invalid key type.'])
       const credential = keyType === 'management' ? managementCredential : inferenceCredential
-      const data = requiredData(await openrouterGet(ctx,exec,'/key',undefined,credential))
+      const data = requiredData(await get(exec,'/key',undefined,credential))
       if (Array.isArray(data)) throw Error('OpenRouter returned invalid key details.')
       return { keyType, ...keyDetails(data) }
     },
   })
 }
 
-function listKeysTool(ctx) {
+  function listKeysTool(get) {
   return defineTool({
     name:'openrouter_list_keys',
     description:'List OpenRouter API key metadata and spend limits in a workspace using the management key. Returns up to 50 entries without secret key values.',
@@ -165,7 +162,7 @@ function listKeysTool(ctx) {
         throw new ToolArgsError(['Invalid key offset.'])
       if (workspaceId !== undefined && !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(workspaceId))
         throw new ToolArgsError(['workspaceId must be a UUID.'])
-      const body = await openrouterGet(ctx,exec,'/keys',{
+      const body = await get(exec,'/keys',{
         offset,include_disabled:includeDisabled,workspace_id:workspaceId,
       },managementCredential)
       if (!Array.isArray(body.data) || body.data.some(row=>!row || typeof row!=='object' || Array.isArray(row)))
@@ -179,7 +176,7 @@ function listKeysTool(ctx) {
   })
 }
 
-function listModelsTool(ctx, config) {
+function listModelsTool(get, config) {
   const cap = config.modelsCap
   return defineTool({
     name: 'openrouter_list_models',
@@ -234,7 +231,7 @@ function listModelsTool(ctx, config) {
     timeoutMs: REQUEST_TIMEOUT_MS,
     isConcurrencySafe: () => true,
     async execute(args, exec) {
-      const body = await openrouterGet(ctx, exec, '/models', {
+      const body = await get(exec, '/models', {
         providers: args.endpoint,
         supported_parameters: args.supportedParameters,
       })
@@ -277,7 +274,7 @@ function mapEndpoint(endpoint) {
   }
 }
 
-function getModelTool(ctx) {
+function getModelTool(get) {
   return defineTool({
     name: 'openrouter_get_model',
     description:
@@ -342,8 +339,8 @@ function getModelTool(ctx) {
       const { author, slug } = splitModelId(args.id)
       const modelPath = `${encodeURIComponent(author)}/${encodeURIComponent(slug)}`
       const [modelBody, endpointBody] = await Promise.all([
-        openrouterGet(ctx, exec, `/model/${modelPath}`),
-        openrouterGet(ctx, exec, `/models/${modelPath}/endpoints`),
+        get(exec, `/model/${modelPath}`),
+        get(exec, `/models/${modelPath}/endpoints`),
       ])
       const data = requiredData(modelBody)
       if (typeof data.id !== 'string') throw Error('OpenRouter returned no model identifier.')
@@ -366,7 +363,7 @@ function getModelTool(ctx) {
   })
 }
 
-function getModelEndpointsTool(ctx) {
+function getModelEndpointsTool(get) {
   return defineTool({
     name: 'openrouter_get_model_endpoints',
     description:
@@ -421,8 +418,7 @@ function getModelEndpointsTool(ctx) {
     isConcurrencySafe: () => true,
     async execute(args, exec) {
       const { author, slug } = splitModelId(args.id)
-      const body = await openrouterGet(
-        ctx,
+      const body = await get(
         exec,
         `/models/${encodeURIComponent(author)}/${encodeURIComponent(slug)}/endpoints`,
       )
@@ -440,15 +436,30 @@ function getModelEndpointsTool(ctx) {
 
 export function registerResourceTools(ctx, config) {
   ctx.effect(() => {
+    // One lifetime per registration. Disposal revokes every old tool closure
+    // (public and protected reads) and aborts in-flight requests before the
+    // registered tools are removed.
+    const controller = new AbortController()
+    const state = { disposed: false }
+    const resolve = createCredentialResolver(ctx)
+    const deps = { resolve, signal: controller.signal, disposed: () => state.disposed }
+    const get = (exec, path, query, credential) => providerGet(ctx, exec, {
+      provider: 'OpenRouter',
+      url: API_BASE + path,
+      credential,
+      scope: credential === managementCredential ? 'management access' : undefined,
+    }, query, deps)
     const disposers = [
-      ctx.tools.register(checkCreditsTool(ctx)),
-      ctx.tools.register(checkKeyTool(ctx)),
-      ctx.tools.register(listKeysTool(ctx)),
-      ctx.tools.register(listModelsTool(ctx, config)),
-      ctx.tools.register(getModelTool(ctx)),
-      ctx.tools.register(getModelEndpointsTool(ctx)),
+      ctx.tools.register(checkCreditsTool(get)),
+      ctx.tools.register(checkKeyTool(get)),
+      ctx.tools.register(listKeysTool(get)),
+      ctx.tools.register(listModelsTool(get, config)),
+      ctx.tools.register(getModelTool(get)),
+      ctx.tools.register(getModelEndpointsTool(get)),
     ]
     return () => {
+      state.disposed = true
+      controller.abort()
       for (const dispose of disposers) {
         if (typeof dispose === 'function') dispose()
       }
