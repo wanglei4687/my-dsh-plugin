@@ -1,0 +1,791 @@
+{
+  "schema": "cg-01-vector.v1",
+  "name": "cg01.retention-owner-delete.v1",
+  "observations": [
+    {
+      "contract": "cg-01-usage-observation.v1",
+      "source": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "1",
+        "part": {
+          "kind": "top"
+        }
+      },
+      "attempt": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "1"
+      },
+      "attemptEvidence": {
+        "event": {
+          "profile": "fixture-retention-alpha",
+          "sessionId": "fixture-session-retention-alpha",
+          "sessionVersion": 1,
+          "source": "session",
+          "sequence": "1"
+        },
+        "kind": "self"
+      },
+      "observedAtMs": 1699236000000,
+      "provider": "fixture-inclusive",
+      "model": "fixture-model",
+      "route": null,
+      "mapping": {
+        "version": "fixture-inclusive.tokens.v1",
+        "provider": "fixture-inclusive",
+        "nativeFields": {
+          "input": "inputTokens",
+          "output": "outputTokens",
+          "total": "totalTokens",
+          "cacheRead": "cacheReadTokens",
+          "cacheWrite": "cacheWriteTokens",
+          "reasoning": "reasoningTokens"
+        },
+        "relations": {
+          "cacheRead": "included_in_input",
+          "cacheWrite": "disjoint_from_input",
+          "reasoning": "included_in_output"
+        },
+        "total": {
+          "kind": "sum",
+          "dimensions": [
+            "input",
+            "output",
+            "cacheWrite"
+          ]
+        }
+      },
+      "usage": {
+        "input": 10,
+        "output": 1,
+        "total": null,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "reasoning": 0
+      },
+      "links": {
+        "providerRequest": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "retryPredecessor": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "execution": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "task": {
+          "state": "unknown",
+          "reason": "not_observed"
+        }
+      },
+      "supersedes": null
+    },
+    {
+      "contract": "cg-01-usage-observation.v1",
+      "source": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "2",
+        "part": {
+          "kind": "top"
+        }
+      },
+      "attempt": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "2"
+      },
+      "attemptEvidence": {
+        "event": {
+          "profile": "fixture-retention-alpha",
+          "sessionId": "fixture-session-retention-alpha",
+          "sessionVersion": 1,
+          "source": "session",
+          "sequence": "2"
+        },
+        "kind": "self"
+      },
+      "observedAtMs": 1698804000000,
+      "provider": "fixture-inclusive",
+      "model": "fixture-model",
+      "route": null,
+      "mapping": {
+        "version": "fixture-inclusive.tokens.v1",
+        "provider": "fixture-inclusive",
+        "nativeFields": {
+          "input": "inputTokens",
+          "output": "outputTokens",
+          "total": "totalTokens",
+          "cacheRead": "cacheReadTokens",
+          "cacheWrite": "cacheWriteTokens",
+          "reasoning": "reasoningTokens"
+        },
+        "relations": {
+          "cacheRead": "included_in_input",
+          "cacheWrite": "disjoint_from_input",
+          "reasoning": "included_in_output"
+        },
+        "total": {
+          "kind": "sum",
+          "dimensions": [
+            "input",
+            "output",
+            "cacheWrite"
+          ]
+        }
+      },
+      "usage": {
+        "input": 20,
+        "output": 2,
+        "total": null,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "reasoning": 0
+      },
+      "links": {
+        "providerRequest": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "retryPredecessor": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "execution": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "task": {
+          "state": "unknown",
+          "reason": "not_observed"
+        }
+      },
+      "supersedes": null
+    },
+    {
+      "contract": "cg-01-usage-observation.v1",
+      "source": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "3",
+        "part": {
+          "kind": "top"
+        }
+      },
+      "attempt": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "2"
+      },
+      "attemptEvidence": {
+        "event": {
+          "profile": "fixture-retention-alpha",
+          "sessionId": "fixture-session-retention-alpha",
+          "sessionVersion": 1,
+          "source": "session",
+          "sequence": "3"
+        },
+        "kind": "explicit_field"
+      },
+      "observedAtMs": 1699235999999,
+      "provider": "fixture-inclusive",
+      "model": "fixture-model",
+      "route": null,
+      "mapping": {
+        "version": "fixture-inclusive.tokens.v1",
+        "provider": "fixture-inclusive",
+        "nativeFields": {
+          "input": "inputTokens",
+          "output": "outputTokens",
+          "total": "totalTokens",
+          "cacheRead": "cacheReadTokens",
+          "cacheWrite": "cacheWriteTokens",
+          "reasoning": "reasoningTokens"
+        },
+        "relations": {
+          "cacheRead": "included_in_input",
+          "cacheWrite": "disjoint_from_input",
+          "reasoning": "included_in_output"
+        },
+        "total": {
+          "kind": "sum",
+          "dimensions": [
+            "input",
+            "output",
+            "cacheWrite"
+          ]
+        }
+      },
+      "usage": {
+        "input": 21,
+        "output": 2,
+        "total": null,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "reasoning": 0
+      },
+      "links": {
+        "providerRequest": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "retryPredecessor": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "execution": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "task": {
+          "state": "unknown",
+          "reason": "not_observed"
+        }
+      },
+      "supersedes": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "2",
+        "part": {
+          "kind": "top"
+        }
+      }
+    },
+    {
+      "contract": "cg-01-usage-observation.v1",
+      "source": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "4",
+        "part": {
+          "kind": "top"
+        }
+      },
+      "attempt": {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "4"
+      },
+      "attemptEvidence": {
+        "event": {
+          "profile": "fixture-retention-alpha",
+          "sessionId": "fixture-session-retention-alpha",
+          "sessionVersion": 1,
+          "source": "session",
+          "sequence": "4"
+        },
+        "kind": "self"
+      },
+      "observedAtMs": 1699063200000,
+      "provider": "fixture-inclusive",
+      "model": "fixture-model",
+      "route": null,
+      "mapping": {
+        "version": "fixture-inclusive.tokens.v1",
+        "provider": "fixture-inclusive",
+        "nativeFields": {
+          "input": "inputTokens",
+          "output": "outputTokens",
+          "total": "totalTokens",
+          "cacheRead": "cacheReadTokens",
+          "cacheWrite": "cacheWriteTokens",
+          "reasoning": "reasoningTokens"
+        },
+        "relations": {
+          "cacheRead": "included_in_input",
+          "cacheWrite": "disjoint_from_input",
+          "reasoning": "included_in_output"
+        },
+        "total": {
+          "kind": "sum",
+          "dimensions": [
+            "input",
+            "output",
+            "cacheWrite"
+          ]
+        }
+      },
+      "usage": {
+        "input": 30,
+        "output": 3,
+        "total": null,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "reasoning": 0
+      },
+      "links": {
+        "providerRequest": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "retryPredecessor": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "execution": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "task": {
+          "state": "unknown",
+          "reason": "not_observed"
+        }
+      },
+      "supersedes": null
+    },
+    {
+      "contract": "cg-01-usage-observation.v1",
+      "source": {
+        "profile": "fixture-retention-beta",
+        "sessionId": "fixture-session-retention-beta",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "1",
+        "part": {
+          "kind": "top"
+        }
+      },
+      "attempt": {
+        "profile": "fixture-retention-beta",
+        "sessionId": "fixture-session-retention-beta",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "1"
+      },
+      "attemptEvidence": {
+        "event": {
+          "profile": "fixture-retention-beta",
+          "sessionId": "fixture-session-retention-beta",
+          "sessionVersion": 1,
+          "source": "session",
+          "sequence": "1"
+        },
+        "kind": "self"
+      },
+      "observedAtMs": 1700099999000,
+      "provider": "fixture-inclusive",
+      "model": "fixture-model",
+      "route": null,
+      "mapping": {
+        "version": "fixture-inclusive.tokens.v1",
+        "provider": "fixture-inclusive",
+        "nativeFields": {
+          "input": "inputTokens",
+          "output": "outputTokens",
+          "total": "totalTokens",
+          "cacheRead": "cacheReadTokens",
+          "cacheWrite": "cacheWriteTokens",
+          "reasoning": "reasoningTokens"
+        },
+        "relations": {
+          "cacheRead": "included_in_input",
+          "cacheWrite": "disjoint_from_input",
+          "reasoning": "included_in_output"
+        },
+        "total": {
+          "kind": "sum",
+          "dimensions": [
+            "input",
+            "output",
+            "cacheWrite"
+          ]
+        }
+      },
+      "usage": {
+        "input": 40,
+        "output": 4,
+        "total": null,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "reasoning": 0
+      },
+      "links": {
+        "providerRequest": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "retryPredecessor": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "execution": {
+          "state": "unknown",
+          "reason": "not_observed"
+        },
+        "task": {
+          "state": "unknown",
+          "reason": "not_observed"
+        }
+      },
+      "supersedes": null
+    }
+  ],
+  "invalidObservations": [],
+  "steps": [
+    {
+      "op": "ingest",
+      "observation": 0,
+      "receivedAtMs": 1700099995000
+    },
+    {
+      "op": "ingest",
+      "observation": 1,
+      "receivedAtMs": 1700099996000
+    },
+    {
+      "op": "ingest",
+      "observation": 2,
+      "receivedAtMs": 1700099997000
+    },
+    {
+      "op": "ingest",
+      "observation": 4,
+      "receivedAtMs": 1700099998000
+    },
+    {
+      "op": "prune",
+      "nowMs": 1700100000000,
+      "retentionDays": 10
+    },
+    {
+      "op": "ingest",
+      "observation": 3,
+      "receivedAtMs": 1700099999000
+    },
+    {
+      "op": "prune",
+      "nowMs": 1700100000000,
+      "retentionDays": 10
+    },
+    {
+      "op": "purgeProfile",
+      "profile": "fixture-retention-beta"
+    }
+  ],
+  "manifest": {
+    "expectedSources": [
+      {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "1",
+        "part": {
+          "kind": "top"
+        }
+      },
+      {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "2",
+        "part": {
+          "kind": "top"
+        }
+      },
+      {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "3",
+        "part": {
+          "kind": "top"
+        }
+      },
+      {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "4",
+        "part": {
+          "kind": "top"
+        }
+      },
+      {
+        "profile": "fixture-retention-beta",
+        "sessionId": "fixture-session-retention-beta",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "1",
+        "part": {
+          "kind": "top"
+        }
+      }
+    ],
+    "expectedAttempts": [
+      {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "1"
+      },
+      {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "2"
+      },
+      {
+        "profile": "fixture-retention-alpha",
+        "sessionId": "fixture-session-retention-alpha",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "4"
+      },
+      {
+        "profile": "fixture-retention-beta",
+        "sessionId": "fixture-session-retention-beta",
+        "sessionVersion": 1,
+        "source": "session",
+        "sequence": "1"
+      }
+    ],
+    "expectedRetryAttempts": [],
+    "expectedTaskAttempts": []
+  },
+  "legacyCases": [],
+  "expect": {
+    "counts": {
+      "inserted": 5,
+      "exactDuplicates": 0,
+      "sourceConflicts": 0,
+      "invalid": 0,
+      "declaredDropped": 0
+    },
+    "storedObservations": 1,
+    "storedConflicts": 0,
+    "selected": [
+      {
+        "attemptFrom": 0,
+        "sourceFrom": 0,
+        "native": {
+          "input": 10,
+          "output": 1,
+          "total": null,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0
+        },
+        "effectiveTotal": 11,
+        "totalStatus": "derived"
+      }
+    ],
+    "unselectedAttemptFrom": [],
+    "conflictKinds": [],
+    "coverage": {
+      "sources": {
+        "numerator": 1,
+        "denominator": 5,
+        "ratio": null,
+        "status": "ok"
+      },
+      "attemptsObserved": {
+        "numerator": 1,
+        "denominator": 4,
+        "ratio": null,
+        "status": "ok"
+      },
+      "selected": {
+        "numerator": 1,
+        "denominator": 4,
+        "ratio": null,
+        "status": "ok"
+      },
+      "native": {
+        "selected": {
+          "input": {
+            "numerator": 1,
+            "denominator": 1,
+            "ratio": null,
+            "status": "ok"
+          },
+          "output": {
+            "numerator": 1,
+            "denominator": 1,
+            "ratio": null,
+            "status": "ok"
+          },
+          "total": {
+            "numerator": 0,
+            "denominator": 1,
+            "ratio": null,
+            "status": "ok"
+          },
+          "cacheRead": {
+            "numerator": 1,
+            "denominator": 1,
+            "ratio": null,
+            "status": "ok"
+          },
+          "cacheWrite": {
+            "numerator": 1,
+            "denominator": 1,
+            "ratio": null,
+            "status": "ok"
+          },
+          "reasoning": {
+            "numerator": 1,
+            "denominator": 1,
+            "ratio": null,
+            "status": "ok"
+          }
+        },
+        "expected": {
+          "input": {
+            "numerator": 1,
+            "denominator": 4,
+            "ratio": null,
+            "status": "ok"
+          },
+          "output": {
+            "numerator": 1,
+            "denominator": 4,
+            "ratio": null,
+            "status": "ok"
+          },
+          "total": {
+            "numerator": 0,
+            "denominator": 4,
+            "ratio": null,
+            "status": "ok"
+          },
+          "cacheRead": {
+            "numerator": 1,
+            "denominator": 4,
+            "ratio": null,
+            "status": "ok"
+          },
+          "cacheWrite": {
+            "numerator": 1,
+            "denominator": 4,
+            "ratio": null,
+            "status": "ok"
+          },
+          "reasoning": {
+            "numerator": 1,
+            "denominator": 4,
+            "ratio": null,
+            "status": "ok"
+          }
+        }
+      },
+      "effectiveTotal": {
+        "selected": {
+          "numerator": 1,
+          "denominator": 1,
+          "ratio": null,
+          "status": "ok"
+        },
+        "expected": {
+          "numerator": 1,
+          "denominator": 4,
+          "ratio": null,
+          "status": "ok"
+        }
+      },
+      "links": {
+        "providerRequest": {
+          "numerator": 0,
+          "denominator": 4,
+          "ratio": null,
+          "status": "ok"
+        },
+        "execution": {
+          "numerator": 0,
+          "denominator": 4,
+          "ratio": null,
+          "status": "ok"
+        },
+        "task": {
+          "numerator": 0,
+          "denominator": 0,
+          "ratio": null,
+          "status": "not_applicable"
+        },
+        "retry": {
+          "numerator": 0,
+          "denominator": 0,
+          "ratio": null,
+          "status": "not_applicable"
+        }
+      },
+      "cost": {
+        "exact": {
+          "numerator": 0,
+          "denominator": 4,
+          "ratio": null,
+          "status": "ok"
+        },
+        "unknown": 4
+      },
+      "sums": {
+        "native": {
+          "input": {
+            "sum": 10,
+            "count": 1
+          },
+          "output": {
+            "sum": 1,
+            "count": 1
+          },
+          "total": {
+            "sum": 0,
+            "count": 0
+          },
+          "cacheRead": {
+            "sum": 0,
+            "count": 1
+          },
+          "cacheWrite": {
+            "sum": 0,
+            "count": 1
+          },
+          "reasoning": {
+            "sum": 0,
+            "count": 1
+          }
+        },
+        "effectiveTotal": {
+          "sum": 11,
+          "count": 1
+        }
+      },
+      "lossMarks": {
+        "capture_dropped": 0,
+        "queue_dropped": 0,
+        "invalid": 0,
+        "retention_deleted": 2,
+        "owner_deleted": 1
+      }
+    },
+    "legacy": null,
+    "errors": []
+  }
+}

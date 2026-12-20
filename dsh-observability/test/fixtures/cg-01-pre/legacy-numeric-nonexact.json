@@ -1,0 +1,173 @@
+{
+  "schema": "cg-01-vector.v1",
+  "name": "cg01.legacy-numeric-nonexact.v1",
+  "observations": [],
+  "invalidObservations": [],
+  "steps": [],
+  "manifest": null,
+  "legacyCases": [
+    {
+      "id": "missing-cost",
+      "value": null
+    },
+    {
+      "id": "missing-amount",
+      "value": {
+        "currency": "USD",
+        "source": "provider"
+      }
+    },
+    {
+      "id": "zero-provider",
+      "value": {
+        "amount": 0,
+        "currency": "USD",
+        "source": "provider"
+      }
+    },
+    {
+      "id": "provider-0.1",
+      "value": {
+        "amount": 0.1,
+        "currency": "USD",
+        "source": "provider"
+      }
+    },
+    {
+      "id": "estimate-0.01",
+      "value": {
+        "amount": 0.01,
+        "currency": "USD",
+        "source": "estimate"
+      }
+    },
+    {
+      "id": "numeric-string-amount",
+      "value": {
+        "amount": "0.1",
+        "currency": "USD",
+        "source": "provider"
+      }
+    },
+    {
+      "id": "exponent-string",
+      "value": {
+        "amount": "1e3",
+        "currency": "USD",
+        "source": "estimate"
+      }
+    },
+    {
+      "id": "bare-string-lexeme",
+      "value": "0.25"
+    },
+    {
+      "id": "negative",
+      "value": {
+        "amount": -1,
+        "currency": "USD",
+        "source": "provider"
+      }
+    },
+    {
+      "id": "bad-currency",
+      "value": {
+        "amount": 1,
+        "currency": "usd",
+        "source": "provider"
+      }
+    },
+    {
+      "id": "bad-source",
+      "value": {
+        "amount": 1,
+        "currency": "USD",
+        "source": "fixture-unknown"
+      }
+    }
+  ],
+  "expect": {
+    "counts": {
+      "inserted": 0,
+      "exactDuplicates": 0,
+      "sourceConflicts": 0,
+      "invalid": 0,
+      "declaredDropped": 0
+    },
+    "storedObservations": 0,
+    "storedConflicts": 0,
+    "selected": [],
+    "unselectedAttemptFrom": [],
+    "conflictKinds": [],
+    "coverage": null,
+    "legacy": {
+      "missing-cost": {
+        "classification": "unknown",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "missing-amount": {
+        "classification": "unknown",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "zero-provider": {
+        "classification": "legacy_numeric_nonexact",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "provider-0.1": {
+        "classification": "legacy_numeric_nonexact",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "estimate-0.01": {
+        "classification": "legacy_numeric_nonexact",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "numeric-string-amount": {
+        "classification": "legacy_unvalidated_nonexact",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "exponent-string": {
+        "classification": "legacy_unvalidated_nonexact",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "bare-string-lexeme": {
+        "classification": "legacy_unvalidated_nonexact",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "negative": {
+        "classification": "invalid_legacy_cost",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "bad-currency": {
+        "classification": "invalid_legacy_cost",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      },
+      "bad-source": {
+        "classification": "invalid_legacy_cost",
+        "exact": false,
+        "amount": null,
+        "currency": null
+      }
+    },
+    "errors": []
+  }
+}
