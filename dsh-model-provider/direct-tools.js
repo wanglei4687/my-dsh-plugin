@@ -1,5 +1,6 @@
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { providerGet, requestTimeout } from './provider-http.js'
+import { createCredentialResolver } from './provider-host.js'
 
 const deepseek = { provider:'DeepSeek', credential:'DEEPSEEK_API_KEY' }
 const kimi = { provider:'Kimi Admin', credential:'MOONSHOT_ADMIN_KEY' }
@@ -52,8 +53,8 @@ function modelDetails(row) {
   return result
 }
 
-function deepseekTools(ctx, cap) {
-  const get = (exec,path) => providerGet(ctx,exec,{...deepseek,url:'https://api.deepseek.com'+path})
+function deepseekTools(ctx, deps, cap) {
+  const get = (exec,path) => providerGet(ctx,exec,{...deepseek,url:'https://api.deepseek.com'+path}, undefined, deps)
   return [
     readTool('deepseek_list_models','List official DeepSeek models and their published capabilities.',
       {query:{type:'string',description:'Optional substring of model ID or display name.'}},
@@ -115,10 +116,10 @@ function projectFields(row, fields, schema) {
   return value
 }
 
-function kimiTools(ctx) {
+function kimiTools(ctx, deps) {
   const get = (exec,path,scope,query) => providerGet(ctx,exec,{
     ...kimi, url:'https://api.moonshot.ai/v1/admin/organizations'+path, scope,
-  },query)
+  },query, deps)
   function resource(name,description,path,scope,fields,required) {
     const schema = object(fields,required)
     return readTool(name,description,{},schema,async (_args,exec)=>
@@ -165,11 +166,21 @@ function kimiTools(ctx) {
 
 export function registerDirectTools(ctx, config) {
   ctx.effect(() => {
+    // One lifetime per registration: disposal revokes every old tool closure
+    // and aborts in-flight requests before the registered tools are removed.
+    const controller = new AbortController()
+    const state = { disposed: false }
+    const resolve = createCredentialResolver(ctx)
+    const deps = { resolve, signal: controller.signal, disposed: () => state.disposed }
     const definitions = [
-      ...(config.deepseek ? deepseekTools(ctx,config.modelsCap) : []),
-      ...(config.kimiAdmin ? kimiTools(ctx) : []),
+      ...(config.deepseek ? deepseekTools(ctx, deps, config.modelsCap) : []),
+      ...(config.kimiAdmin ? kimiTools(ctx, deps) : []),
     ]
     const disposers = definitions.map(tool=>ctx.tools.register(tool))
-    return () => disposers.forEach(dispose=>dispose?.())
+    return () => {
+      state.disposed = true
+      controller.abort()
+      disposers.forEach(dispose=>dispose?.())
+    }
   },'model-provider: direct tools')
 }
