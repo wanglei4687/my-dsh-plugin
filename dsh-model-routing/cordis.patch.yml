@@ -26,6 +26,7 @@
           deepseek-flash: deepseek-official/deepseek-flash
           kimi-pro: moonshotai/kimi-k3.1-pro
           gpt-sol: openrouter/openai/gpt-6.2-sol
+          gpt-luna: openrouter/openai/gpt-6-luna
           claude-sonnet: openrouter-anthropic/anthropic/claude-sonnet-5.5
         # Task bindings. A legacy pin is 'provider/model' or { provider, model }; a
         # multi-candidate binding is { candidates, strategy: priority|ranked, fallback:
@@ -63,6 +64,7 @@
           verify:
             candidates:
               - deepseek-official/deepseek-flash
+              - openrouter/openai/gpt-6-luna
               - deepseek-official/deepseek-v4-pro
               - openrouter/openai/gpt-6.2-sol
             strategy: priority
@@ -72,11 +74,13 @@
               - openrouter/openai/gpt-6.2-sol
               - openrouter-anthropic/anthropic/claude-sonnet-5.5
               - moonshotai/kimi-k3.1-pro
+              - openrouter/openai/gpt-6-luna
             strategy: priority
             fallback: eligible
           summary:
             candidates:
               - deepseek-official/deepseek-flash
+              - openrouter/openai/gpt-6-luna
               - openrouter/openai/gpt-6.2-sol
               - moonshotai/kimi-k3.1-pro
             strategy: priority
@@ -90,6 +94,7 @@
           write:
             candidates:
               - deepseek-official/deepseek-flash
+              - openrouter/openai/gpt-6-luna
               - openrouter-anthropic/anthropic/claude-sonnet-5.5
               - moonshotai/kimi-k3.1-pro
             strategy: priority
@@ -97,6 +102,7 @@
           retrieval:
             candidates:
               - deepseek-official/deepseek-flash
+              - openrouter/openai/gpt-6-luna
               - openrouter/openai/gpt-6.2-sol
             strategy: priority
             fallback: none
@@ -110,12 +116,14 @@
           format:
             candidates:
               - deepseek-official/deepseek-flash
+              - openrouter/openai/gpt-6-luna
               - openrouter/openai/gpt-6.2-sol
             strategy: priority
             fallback: eligible
           chat:
             candidates:
               - deepseek-official/deepseek-flash
+              - openrouter/openai/gpt-6-luna
               - openrouter/openai/gpt-6.2-sol
             strategy: priority
             fallback: eligible
@@ -125,6 +133,7 @@
           routine:
             candidates:
               - deepseek-official/deepseek-flash
+              - openrouter/openai/gpt-6-luna
               - deepseek-official/deepseek-v4-pro
               - openrouter/openai/gpt-6.2-sol
             strategy: priority
@@ -198,3 +207,14 @@
             contextWindow: 1000000
             pricing: { input: 2, output: 10, cacheRead: 0.10, cacheWrite: 2.50 }
             description: "Claude Sonnet 5.5 via OpenRouter Anthropic, text and image input"
+          - provider: openrouter
+            model: openai/gpt-6-luna
+            enabled: true
+            revision: allocation-2026-12-09
+            capabilities: { reasoning: 85, coding: 85, instructions: 90, tools: 88, debugging: 82, planning: 82, review: 84, context: 88, writing: 84, research: 80, design: 82 }
+            tier: frontier
+            tools: true
+            images: true
+            contextWindow: 1050000
+            pricing: { input: 0.10, output: 0.50, cacheRead: 0.01, cacheWrite: 0.125 }
+            description: "GPT-6 Luna via OpenRouter, fast cost-efficient text and image input"
