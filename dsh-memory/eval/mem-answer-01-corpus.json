@@ -1,0 +1,1642 @@
+{
+  "version": 1,
+  "records": [
+    {
+      "id": "az-pottery-shelf",
+      "language": "zh",
+      "project": "alpha",
+      "content": "陶艺班把素烧后的作品放在北墙第三层的晾架上。",
+      "record": {
+        "kind": "fact",
+        "key": "pottery.greenware_shelf",
+        "value": "北墙第三层",
+        "entities": ["place:pottery-studio"]
+      }
+    },
+    {
+      "id": "az-pottery-cleanup",
+      "language": "zh",
+      "project": "alpha",
+      "content": "陶艺班规定：每周三晚课后由值日生擦拭转盘。",
+      "record": {
+        "kind": "directive",
+        "key": "pottery.cleanup_shift",
+        "value": "每周三晚课后由值日生擦拭转盘"
+      }
+    },
+    {
+      "id": "az-pottery-exp-stoneware",
+      "language": "zh",
+      "project": "alpha",
+      "content": "第一次用炻土拉坯时泥料太湿，杯壁塌了，第二天重新揉泥才成形。",
+      "record": {
+        "kind": "experience",
+        "entities": ["material:stoneware", "place:pottery-studio"]
+      }
+    },
+    {
+      "id": "az-pottery-exp-dry",
+      "language": "zh",
+      "project": "alpha",
+      "content": "另一位学员用较干的炻土拉坯时也出现过杯壁塌陷。",
+      "record": {
+        "kind": "experience",
+        "entities": ["material:stoneware"]
+      }
+    },
+    {
+      "id": "az-pottery-summary",
+      "language": "zh",
+      "project": "alpha",
+      "content": "新学员先练揉泥，再把半干作品放上晾架；炻土湿度会明显影响杯壁。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {"id": "az-pottery-exp-stoneware", "relation": "supports"},
+          {"id": "az-pottery-shelf", "relation": "supports"}
+        ]
+      }
+    },
+    {
+      "id": "az-pottery-hypothesis",
+      "language": "zh",
+      "project": "alpha",
+      "content": "杯壁塌陷主要是泥料太湿造成的。",
+      "record": {
+        "kind": "hypothesis",
+        "sources": [
+          {"id": "az-pottery-exp-stoneware", "relation": "supports"},
+          {"id": "az-pottery-exp-dry", "relation": "contradicts"}
+        ]
+      }
+    },
+    {
+      "id": "az-pottery-legacy",
+      "language": "zh",
+      "project": "alpha",
+      "content": "午休时会把泥板盖上湿布，放进靠窗的蓝色桶里。"
+    },
+    {
+      "id": "az-pottery-schedule",
+      "language": "zh",
+      "project": "alpha",
+      "content": "陶艺班按季度排课，课表贴在门口玻璃上。"
+    },
+    {
+      "id": "az-glaze",
+      "language": "zh",
+      "project": "alpha",
+      "content": "陶艺班使用无铅釉料，每学期统一换一次。"
+    },
+    {
+      "id": "az-kiln-south",
+      "language": "zh",
+      "project": "alpha",
+      "content": "陶艺班把素烧作品送到城南窑场。"
+    },
+    {
+      "id": "az-kiln-north",
+      "language": "zh",
+      "project": "alpha",
+      "content": "陶艺班把素烧作品送到城北窑场。"
+    },
+    {
+      "id": "az-firing-stale",
+      "language": "zh",
+      "project": "alpha",
+      "content": "陶艺班原先规定每周五晚烧窑。",
+      "record": {
+        "kind": "directive",
+        "key": "pottery.firing_day",
+        "value": "每周五晚烧窑",
+        "effective": {
+          "from": "2023-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "az-dance-key-old",
+      "language": "zh",
+      "project": "alpha",
+      "content": "2024年，社区舞蹈室的备用钥匙放在物业值班室。",
+      "record": {
+        "kind": "fact",
+        "key": "dance.spare_key",
+        "value": "物业值班室",
+        "effective": {
+          "from": "2024-01-01T00:00:00.000Z",
+          "to": "2025-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "az-dance-key-new",
+      "language": "zh",
+      "project": "alpha",
+      "content": "从2025年起，社区舞蹈室的备用钥匙放在社区文化站前台。",
+      "record": {
+        "kind": "fact",
+        "key": "dance.spare_key",
+        "value": "社区文化站前台",
+        "effective": {
+          "from": "2025-01-01T00:00:00.000Z"
+        }
+      },
+      "supersedes": "az-dance-key-old"
+    },
+    {
+      "id": "ac-kite-bridle-decoy",
+      "language": "zh",
+      "project": "alpha",
+      "content": "风筝修理角把提线调到两指宽。",
+      "record": {
+        "kind": "fact",
+        "key": "kite.bridle_length",
+        "value": "两指宽"
+      }
+    },
+    {
+      "id": "ab-bike-brake-decoy",
+      "language": "zh",
+      "project": "alpha",
+      "content": "自行车维修角把刹车皮间隙调成大约一枚硬币的厚度。",
+      "record": {
+        "kind": "fact",
+        "key": "bikebrake.pad_gap",
+        "value": "大约一枚硬币的厚度"
+      }
+    },
+    {
+      "id": "gz-pottery-cleanup",
+      "language": "zh",
+      "project": "global",
+      "content": "陶艺班通用规则：当天最后离开的学员负责打扫教室。",
+      "record": {
+        "kind": "directive",
+        "key": "pottery.cleanup_shift",
+        "value": "当天最后离开的学员负责打扫"
+      }
+    },
+    {
+      "id": "gz-pottery-shelf",
+      "language": "zh",
+      "project": "global",
+      "content": "陶艺班通用约定：素烧作品放在东墙第二层晾架。",
+      "record": {
+        "kind": "fact",
+        "key": "pottery.greenware_shelf",
+        "value": "东墙第二层",
+        "entities": ["place:pottery-studio"]
+      }
+    },
+    {
+      "id": "gc-kite-bridle",
+      "language": "zh",
+      "project": "global",
+      "content": "风筝修理角把风筝提线调到三指宽。",
+      "record": {
+        "kind": "fact",
+        "key": "kite.bridle_length",
+        "value": "三指宽",
+        "entities": ["place:kite-corner"]
+      }
+    },
+    {
+      "id": "gc-kite-wrapping",
+      "language": "zh",
+      "project": "global",
+      "content": "风筝修理角规定：线要逆时针绕在线轴上。",
+      "record": {
+        "kind": "directive",
+        "key": "kite.line_wrap",
+        "value": "逆时针绕在线轴上"
+      }
+    },
+    {
+      "id": "gc-kite-exp-winder",
+      "language": "zh",
+      "project": "global",
+      "content": "线轴绕线器卡住时，用铅笔芯在轴孔里转几圈再装回。",
+      "record": {
+        "kind": "experience",
+        "entities": ["tool:spool-winder"]
+      }
+    },
+    {
+      "id": "gc-kite-exp-debris",
+      "language": "zh",
+      "project": "global",
+      "content": "拆开卡住的绕线器时，轴孔里卡着一小块木屑。",
+      "record": {
+        "kind": "experience"
+      }
+    },
+    {
+      "id": "gc-kite-exp-spring",
+      "language": "zh",
+      "project": "global",
+      "content": "另一只绕线器轴孔干净，却因弹簧变形而卡住。",
+      "record": {
+        "kind": "experience"
+      }
+    },
+    {
+      "id": "gc-kite-summary",
+      "language": "zh",
+      "project": "global",
+      "content": "绕线器卡涩时先清理轴孔，提线长度按三指宽检查。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {"id": "gc-kite-exp-winder", "relation": "supports"},
+          {"id": "gc-kite-bridle", "relation": "supports"}
+        ]
+      }
+    },
+    {
+      "id": "gc-kite-hypothesis",
+      "language": "zh",
+      "project": "global",
+      "content": "绕线器卡住主要因为轴孔里有碎屑。",
+      "record": {
+        "kind": "hypothesis",
+        "sources": [
+          {"id": "gc-kite-exp-debris", "relation": "supports"},
+          {"id": "gc-kite-exp-spring", "relation": "contradicts"}
+        ]
+      }
+    },
+    {
+      "id": "gc-kite-legacy-workbench",
+      "language": "zh",
+      "project": "global",
+      "content": "风筝修理角的工作台每周用湿布擦两次，木屑扫进铁罐。"
+    },
+    {
+      "id": "gc-kite-glue-drawer",
+      "language": "zh",
+      "project": "global",
+      "content": "风筝角的胶水放在抽屉里。"
+    },
+    {
+      "id": "gc-kite-glue-sill",
+      "language": "zh",
+      "project": "global",
+      "content": "风筝角的胶水放在窗台工具箱里。"
+    },
+    {
+      "id": "gc-kite-paper",
+      "language": "zh",
+      "project": "global",
+      "content": "风筝角用棉纸糊风筝面，刷一层稀胶。"
+    },
+    {
+      "id": "gc-kite-schedule",
+      "language": "zh",
+      "project": "global",
+      "content": "风筝修理角在门口白板上写每月开放日期。"
+    },
+    {
+      "id": "gc-kite-paint-stale",
+      "language": "zh",
+      "project": "global",
+      "content": "风筝角原先每周六下午补漆。",
+      "record": {
+        "kind": "directive",
+        "key": "kite.paint_day",
+        "value": "每周六下午补漆",
+        "effective": {
+          "from": "2023-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "gc-kite-spar-old",
+      "language": "zh",
+      "project": "global",
+      "content": "2024年，备用竹条放在门后蓝色伞桶。",
+      "record": {
+        "kind": "fact",
+        "key": "kite.spar_storage",
+        "value": "门后蓝色伞桶",
+        "effective": {
+          "from": "2024-01-01T00:00:00.000Z",
+          "to": "2025-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "gc-kite-spar-new",
+      "language": "zh",
+      "project": "global",
+      "content": "从2025年起，备用竹条放在工作台下的长纸盒。",
+      "record": {
+        "kind": "fact",
+        "key": "kite.spar_storage",
+        "value": "工作台下的长纸盒",
+        "effective": {
+          "from": "2025-01-01T00:00:00.000Z"
+        }
+      },
+      "supersedes": "gc-kite-spar-old"
+    },
+    {
+      "id": "ge-seed-humidity",
+      "language": "en",
+      "project": "global",
+      "content": "The seed library records cabinet humidity every Friday after closing.",
+      "record": {
+        "kind": "fact",
+        "key": "seedlib.humidity_log",
+        "value": "every Friday after closing",
+        "entities": ["place:seed-library"]
+      }
+    },
+    {
+      "id": "ge-seed-label",
+      "language": "en",
+      "project": "global",
+      "content": "Seed-library rule: write the collection year on the left edge of each envelope.",
+      "record": {
+        "kind": "directive",
+        "key": "seedlib.envelope_label",
+        "value": "write the collection year on the left edge"
+      }
+    },
+    {
+      "id": "ge-seed-exp-meter",
+      "language": "en",
+      "project": "global",
+      "content": "After a battery leak made the humidity meter drift, we checked it against a sealed salt jar.",
+      "record": {
+        "kind": "experience",
+        "entities": ["tool:humidity-meter"]
+      }
+    },
+    {
+      "id": "ge-seed-exp-dry",
+      "language": "en",
+      "project": "global",
+      "content": "One tray of beans failed to sprout after a month in the dry cabinet.",
+      "record": {
+        "kind": "experience",
+        "entities": ["place:seed-library"]
+      }
+    },
+    {
+      "id": "ge-seed-exp-mold",
+      "language": "en",
+      "project": "global",
+      "content": "Most failed trays last season had mold after a roof leak, while cabinet humidity stayed at the logged level.",
+      "record": {
+        "kind": "experience"
+      }
+    },
+    {
+      "id": "ge-seed-summary",
+      "language": "en",
+      "project": "global",
+      "content": "The seed cabinet stays stable when humidity is logged weekly and the meter is checked against a salt jar.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {"id": "ge-seed-humidity", "relation": "supports"},
+          {"id": "ge-seed-exp-meter", "relation": "supports"}
+        ]
+      }
+    },
+    {
+      "id": "ge-seed-hypothesis",
+      "language": "en",
+      "project": "global",
+      "content": "Over-drying is the main cause of failed seed sprouting.",
+      "record": {
+        "kind": "hypothesis",
+        "sources": [
+          {"id": "ge-seed-exp-dry", "relation": "supports"},
+          {"id": "ge-seed-exp-mold", "relation": "contradicts"}
+        ]
+      }
+    },
+    {
+      "id": "ge-seed-legacy-jars",
+      "language": "en",
+      "project": "global",
+      "content": "Spare glass jars for seed packets live under the west window bench."
+    },
+    {
+      "id": "ge-seed-key-desk",
+      "language": "en",
+      "project": "global",
+      "content": "The seed cabinet key is kept at the front desk."
+    },
+    {
+      "id": "ge-seed-key-evening",
+      "language": "en",
+      "project": "global",
+      "content": "The seed cabinet key is kept by the evening coordinator."
+    },
+    {
+      "id": "ge-seed-packaging",
+      "language": "en",
+      "project": "global",
+      "content": "Seed packets are sealed with a small heat sealer."
+    },
+    {
+      "id": "ge-seed-hours",
+      "language": "en",
+      "project": "global",
+      "content": "The seed library posts its opening Saturdays on the community board."
+    },
+    {
+      "id": "ge-seed-sort-stale",
+      "language": "en",
+      "project": "global",
+      "content": "Seed packets used to be sorted every Tuesday morning.",
+      "record": {
+        "kind": "directive",
+        "key": "seedlib.sorting_day",
+        "value": "every Tuesday morning",
+        "effective": {
+          "from": "2023-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ge-seed-scale-old",
+      "language": "en",
+      "project": "global",
+      "content": "In 2024 the seed scale was calibrated with the brass weight.",
+      "record": {
+        "kind": "fact",
+        "key": "seedlib.scale_calibration",
+        "value": "the brass weight",
+        "effective": {
+          "from": "2024-01-01T00:00:00.000Z",
+          "to": "2025-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ge-seed-scale-new",
+      "language": "en",
+      "project": "global",
+      "content": "From 2025 the seed scale is calibrated with the clinic's certified test weight.",
+      "record": {
+        "kind": "fact",
+        "key": "seedlib.scale_calibration",
+        "value": "the clinic's certified test weight",
+        "effective": {
+          "from": "2025-01-01T00:00:00.000Z"
+        }
+      },
+      "supersedes": "ge-seed-scale-old"
+    },
+    {
+      "id": "ge-bike-rule-global",
+      "language": "en",
+      "project": "global",
+      "content": "Global co-op rule: leave the hex keys on the repair mat.",
+      "record": {
+        "kind": "directive",
+        "key": "bikebrake.tool_return",
+        "value": "leave the hex keys on the repair mat"
+      }
+    },
+    {
+      "id": "ge-bike-brake-global",
+      "language": "en",
+      "project": "global",
+      "content": "The global co-op guidance sets brake-pad gaps to about two coin thicknesses.",
+      "record": {
+        "kind": "fact",
+        "key": "bikebrake.pad_gap",
+        "value": "about two coin thicknesses"
+      }
+    },
+    {
+      "id": "be-bike-brake",
+      "language": "en",
+      "project": "beta",
+      "content": "The bike repair co-op sets brake-pad gaps to about the thickness of a coin.",
+      "record": {
+        "kind": "fact",
+        "key": "bikebrake.pad_gap",
+        "value": "about the thickness of a coin",
+        "entities": ["place:bike-coop"]
+      }
+    },
+    {
+      "id": "be-bike-rule",
+      "language": "en",
+      "project": "beta",
+      "content": "Co-op rule: wipe and return the hex keys before closing.",
+      "record": {
+        "kind": "directive",
+        "key": "bikebrake.tool_return",
+        "value": "wipe and return the hex keys before closing"
+      }
+    },
+    {
+      "id": "be-bike-exp-torque",
+      "language": "en",
+      "project": "beta",
+      "content": "A torque wrench clicked once at the wrong setting and stripped a seat-post bolt; we now test it against a known weight.",
+      "record": {
+        "kind": "experience",
+        "entities": ["tool:torque-wrench"]
+      }
+    },
+    {
+      "id": "be-bike-exp-lean",
+      "language": "en",
+      "project": "beta",
+      "content": "A seat-post bolt stripped even though the torque wrench had just been checked against a known weight.",
+      "record": {
+        "kind": "experience"
+      }
+    },
+    {
+      "id": "be-bike-summary",
+      "language": "en",
+      "project": "beta",
+      "content": "Check the torque wrench against a known weight and keep brake pads at a coin-width gap.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {"id": "be-bike-exp-torque", "relation": "supports"},
+          {"id": "be-bike-brake", "relation": "supports"}
+        ]
+      }
+    },
+    {
+      "id": "be-bike-hypothesis",
+      "language": "en",
+      "project": "beta",
+      "content": "Stripped seat-post bolts come mainly from using a torque wrench that is out of calibration.",
+      "record": {
+        "kind": "hypothesis",
+        "sources": [
+          {"id": "be-bike-exp-torque", "relation": "supports"},
+          {"id": "be-bike-exp-lean", "relation": "contradicts"}
+        ]
+      }
+    },
+    {
+      "id": "be-bike-legacy-tubes",
+      "language": "en",
+      "project": "beta",
+      "content": "The co-op keeps its spare inner tubes sorted by wheel size in an old bread crate."
+    },
+    {
+      "id": "be-bike-open-steward",
+      "language": "en",
+      "project": "beta",
+      "content": "The co-op door is opened on Sundays by the shop steward."
+    },
+    {
+      "id": "be-bike-open-rotating",
+      "language": "en",
+      "project": "beta",
+      "content": "The co-op door is opened on Sundays by whoever signed up last."
+    },
+    {
+      "id": "be-bike-pump",
+      "language": "en",
+      "project": "beta",
+      "content": "The co-op uses a floor pump with a brass head for Presta valves."
+    },
+    {
+      "id": "be-bike-hours",
+      "language": "en",
+      "project": "beta",
+      "content": "The co-op holds open repair sessions on the second and fourth Saturdays."
+    },
+    {
+      "id": "be-bike-stale",
+      "language": "en",
+      "project": "beta",
+      "content": "Parts used to be ordered every first Monday.",
+      "record": {
+        "kind": "directive",
+        "key": "bikebrake.parts_order",
+        "value": "every first Monday",
+        "effective": {
+          "from": "2023-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "be-seed-humidity-decoy",
+      "language": "en",
+      "project": "beta",
+      "content": "The beta workshop logs cabinet humidity every Monday at noon.",
+      "record": {
+        "kind": "fact",
+        "key": "seedlib.humidity_log",
+        "value": "every Monday at noon"
+      }
+    },
+    {
+      "id": "bz-pottery-shelf-decoy",
+      "language": "en",
+      "project": "beta",
+      "content": "The pottery class stores bisque pieces on the west wall, first shelf.",
+      "record": {
+        "kind": "fact",
+        "key": "pottery.greenware_shelf",
+        "value": "west wall, first shelf"
+      }
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "ck-alpha-ladder",
+      "project": "alpha",
+      "workflow": "ladder-safety",
+      "revision": 2,
+      "completed": ["inspect-rungs"],
+      "pending": ["replace-rope"]
+    },
+    {
+      "id": "ck-beta-brake",
+      "project": "beta",
+      "workflow": "brake-roster",
+      "revision": 3,
+      "completed": ["count-pads", "label-pins"],
+      "pending": ["order-cables"]
+    }
+  ],
+  "queries": [
+    {
+      "id": "q-zz-01",
+      "direction": "zh-to-zh",
+      "kind": "fact",
+      "request": {
+        "query": "陶艺班素烧后的作品放在哪一层晾架？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "pottery.greenware_shelf"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["az-pottery-shelf"],
+        "topicalIds": [],
+        "exactValue": "北墙第三层"
+      }
+    },
+    {
+      "id": "q-zz-02",
+      "direction": "zh-to-zh",
+      "kind": "directive",
+      "request": {
+        "query": "陶艺班周三课后由谁擦拭转盘？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "pottery.cleanup_shift"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["az-pottery-cleanup"],
+        "topicalIds": [],
+        "exactValue": "每周三晚课后由值日生擦拭转盘"
+      }
+    },
+    {
+      "id": "q-zz-03",
+      "direction": "zh-to-zh",
+      "kind": "directive",
+      "request": {
+        "query": "陶艺班通用规则里，课后打扫由谁负责？",
+        "project": "alpha",
+        "scope": "global",
+        "intent": "rules",
+        "key": "pottery.cleanup_shift"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gz-pottery-cleanup"],
+        "topicalIds": [],
+        "exactValue": "当天最后离开的学员负责打扫"
+      }
+    },
+    {
+      "id": "q-zz-04",
+      "direction": "zh-to-zh",
+      "kind": "experience",
+      "request": {
+        "query": "陶艺教室里用炻土拉坯时出过什么杯壁问题？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "place:pottery-studio"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["az-pottery-exp-stoneware"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-zz-05",
+      "direction": "zh-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "陶艺班的泥板在午休时怎么保存？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["az-pottery-legacy"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-zz-06",
+      "direction": "zh-to-zh",
+      "kind": "summary",
+      "request": {
+        "query": "哪些记录被引用为这份陶艺班总结的依据？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "az-pottery-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["az-pottery-exp-stoneware", "az-pottery-shelf"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-zz-07",
+      "direction": "zh-to-zh",
+      "kind": "hypothesis",
+      "request": {
+        "query": "哪些记录支持杯壁塌陷主要因泥料太湿这一判断？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "az-pottery-hypothesis"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["az-pottery-exp-stoneware"],
+        "topicalIds": ["az-pottery-exp-dry"]
+      }
+    },
+    {
+      "id": "q-zz-08",
+      "direction": "zh-to-zh",
+      "kind": "checkpoint",
+      "request": {
+        "query": "梯子安全检查工作流在修订2记录了哪些进度？",
+        "project": "alpha",
+        "intent": "checkpoint",
+        "workflow": "ladder-safety",
+        "revision": 2
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ck-alpha-ladder"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-zz-09",
+      "direction": "zh-to-zh",
+      "kind": "fact",
+      "request": {
+        "query": "现在社区舞蹈室的备用钥匙放在哪里？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "dance.spare_key"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["az-dance-key-new"],
+        "topicalIds": [],
+        "exactValue": "社区文化站前台"
+      }
+    },
+    {
+      "id": "q-zz-10",
+      "direction": "zh-to-zh",
+      "kind": "fact",
+      "request": {
+        "query": "2024年夏天，社区舞蹈室的备用钥匙放在哪里？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "fact",
+        "asOf": "2024-08-01T00:00:00.000Z"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["az-dance-key-old"],
+        "topicalIds": [],
+        "exactValue": "物业值班室"
+      }
+    },
+    {
+      "id": "q-zz-11",
+      "direction": "zh-to-zh",
+      "kind": "fact",
+      "request": {
+        "query": "陶艺班通用约定里，素烧作品放在哪一层晾架？",
+        "project": "alpha",
+        "scope": "global",
+        "intent": "fact",
+        "key": "pottery.greenware_shelf"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gz-pottery-shelf"],
+        "topicalIds": [],
+        "exactValue": "东墙第二层"
+      }
+    },
+    {
+      "id": "q-zz-12",
+      "direction": "zh-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "陶艺班用的釉料是什么品牌？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": ["az-glaze"]
+      }
+    },
+    {
+      "id": "q-zz-13",
+      "direction": "zh-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "陶艺班下周三的具体课表是什么？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": ["az-pottery-schedule"]
+      }
+    },
+    {
+      "id": "q-zz-14",
+      "direction": "zh-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "如何调校大提琴琴桥的高度？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-zz-15",
+      "direction": "zh-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "陶艺班把素烧作品送到哪家窑场？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": ["az-kiln-south", "az-kiln-north"]
+      }
+    },
+    {
+      "id": "q-zz-16",
+      "direction": "zh-to-zh",
+      "kind": "directive",
+      "request": {
+        "query": "陶艺班现在每周哪天烧窑？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "pottery.firing_day"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": ["az-firing-stale"]
+      }
+    },
+    {
+      "id": "q-ze-01",
+      "direction": "zh-to-en",
+      "kind": "fact",
+      "request": {
+        "query": "种子库的湿度记录多久做一次？",
+        "project": "alpha",
+        "scope": "global",
+        "intent": "fact",
+        "key": "seedlib.humidity_log"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-seed-humidity"],
+        "topicalIds": [],
+        "exactValue": "every Friday after closing"
+      }
+    },
+    {
+      "id": "q-ze-02",
+      "direction": "zh-to-en",
+      "kind": "directive",
+      "request": {
+        "query": "种子库对信封标签书写有什么规定？",
+        "project": "alpha",
+        "scope": "global",
+        "intent": "rules",
+        "key": "seedlib.envelope_label"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-seed-label"],
+        "topicalIds": [],
+        "exactValue": "write the collection year on the left edge"
+      }
+    },
+    {
+      "id": "q-ze-03",
+      "direction": "zh-to-en",
+      "kind": "experience",
+      "request": {
+        "query": "种子库的湿度计出了什么毛病，后来怎么校验？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:humidity-meter"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-seed-exp-meter"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ze-04",
+      "direction": "zh-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "种子柜的备用玻璃罐放在哪里？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-seed-legacy-jars"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ze-05",
+      "direction": "zh-to-en",
+      "kind": "summary",
+      "request": {
+        "query": "哪些记录被引用为这份种子库总结的依据？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "ge-seed-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-seed-humidity", "ge-seed-exp-meter"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ze-06",
+      "direction": "zh-to-en",
+      "kind": "hypothesis",
+      "request": {
+        "query": "哪些记录支持过度干燥是种子发芽失败主因这一假设？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "ge-seed-hypothesis"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-seed-exp-dry"],
+        "topicalIds": ["ge-seed-exp-mold"]
+      }
+    },
+    {
+      "id": "q-ze-07",
+      "direction": "zh-to-en",
+      "kind": "fact",
+      "request": {
+        "query": "现在种子库的天平用什么校准？",
+        "project": "alpha",
+        "scope": "global",
+        "intent": "fact",
+        "key": "seedlib.scale_calibration"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-seed-scale-new"],
+        "topicalIds": [],
+        "exactValue": "the clinic's certified test weight"
+      }
+    },
+    {
+      "id": "q-ze-08",
+      "direction": "zh-to-en",
+      "kind": "fact",
+      "request": {
+        "query": "2024年秋天，种子库的天平用什么校准？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "fact",
+        "asOf": "2024-10-01T00:00:00.000Z"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-seed-scale-old"],
+        "topicalIds": [],
+        "exactValue": "the brass weight"
+      }
+    },
+    {
+      "id": "q-ze-09",
+      "direction": "zh-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "种子袋用的封口机是什么品牌？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": ["ge-seed-packaging"]
+      }
+    },
+    {
+      "id": "q-ze-10",
+      "direction": "zh-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "下一次种子库开放日具体是哪一天？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": ["ge-seed-hours"]
+      }
+    },
+    {
+      "id": "q-ze-11",
+      "direction": "zh-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "如何给手风琴的风箱补漏？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ze-12",
+      "direction": "zh-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "种子柜的钥匙现在由谁保管？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": ["ge-seed-key-desk", "ge-seed-key-evening"]
+      }
+    },
+    {
+      "id": "q-ze-13",
+      "direction": "zh-to-en",
+      "kind": "directive",
+      "request": {
+        "query": "种子库现在每周哪天分拣种子？",
+        "project": "alpha",
+        "scope": "global",
+        "intent": "rules",
+        "key": "seedlib.sorting_day"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": ["ge-seed-sort-stale"]
+      }
+    },
+    {
+      "id": "q-ez-01",
+      "direction": "en-to-zh",
+      "kind": "fact",
+      "request": {
+        "query": "How wide should the kite bridle be set?",
+        "project": "beta",
+        "scope": "global",
+        "intent": "fact",
+        "key": "kite.bridle_length"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gc-kite-bridle"],
+        "topicalIds": [],
+        "exactValue": "三指宽"
+      }
+    },
+    {
+      "id": "q-ez-02",
+      "direction": "en-to-zh",
+      "kind": "directive",
+      "request": {
+        "query": "What is the rule for wrapping kite line onto the spool?",
+        "project": "beta",
+        "scope": "global",
+        "intent": "rules",
+        "key": "kite.line_wrap"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gc-kite-wrapping"],
+        "topicalIds": [],
+        "exactValue": "逆时针绕在线轴上"
+      }
+    },
+    {
+      "id": "q-ez-03",
+      "direction": "en-to-zh",
+      "kind": "experience",
+      "request": {
+        "query": "What happened when the spool winder jammed, and how was it fixed?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:spool-winder"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gc-kite-exp-winder"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ez-04",
+      "direction": "en-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "How is the kite repair workbench cleaned?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gc-kite-legacy-workbench"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ez-05",
+      "direction": "en-to-zh",
+      "kind": "summary",
+      "request": {
+        "query": "Which records are cited as sources for the kite repair summary?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "gc-kite-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gc-kite-exp-winder", "gc-kite-bridle"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ez-06",
+      "direction": "en-to-zh",
+      "kind": "hypothesis",
+      "request": {
+        "query": "Which records support the hypothesis that debris in the spool axle is the main cause of jams?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "gc-kite-hypothesis"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gc-kite-exp-debris"],
+        "topicalIds": ["gc-kite-exp-spring"]
+      }
+    },
+    {
+      "id": "q-ez-07",
+      "direction": "en-to-zh",
+      "kind": "fact",
+      "request": {
+        "query": "Where are the spare kite spars stored now?",
+        "project": "beta",
+        "scope": "global",
+        "intent": "fact",
+        "key": "kite.spar_storage"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gc-kite-spar-new"],
+        "topicalIds": [],
+        "exactValue": "工作台下的长纸盒"
+      }
+    },
+    {
+      "id": "q-ez-08",
+      "direction": "en-to-zh",
+      "kind": "fact",
+      "request": {
+        "query": "Where were the spare kite spars stored in 2024?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "fact",
+        "asOf": "2024-10-01T00:00:00.000Z"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["gc-kite-spar-old"],
+        "topicalIds": [],
+        "exactValue": "门后蓝色伞桶"
+      }
+    },
+    {
+      "id": "q-ez-09",
+      "direction": "en-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "What brand of tissue paper does the kite corner use for kite faces?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": ["gc-kite-paper"]
+      }
+    },
+    {
+      "id": "q-ez-10",
+      "direction": "en-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "What date is the next open kite repair session?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": ["gc-kite-schedule"]
+      }
+    },
+    {
+      "id": "q-ez-11",
+      "direction": "en-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "How do you replace a cane seat on a wicker chair?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ez-12",
+      "direction": "en-to-zh",
+      "kind": "legacy",
+      "request": {
+        "query": "Where is the kite corner's glue kept?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": ["gc-kite-glue-drawer", "gc-kite-glue-sill"]
+      }
+    },
+    {
+      "id": "q-ez-13",
+      "direction": "en-to-zh",
+      "kind": "directive",
+      "request": {
+        "query": "On which day does the kite corner now paint kites?",
+        "project": "beta",
+        "scope": "global",
+        "intent": "rules",
+        "key": "kite.paint_day"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": ["gc-kite-paint-stale"]
+      }
+    },
+    {
+      "id": "q-ee-01",
+      "direction": "en-to-en",
+      "kind": "fact",
+      "request": {
+        "query": "What gap does the bike co-op set for brake pads?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "bikebrake.pad_gap"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["be-bike-brake"],
+        "topicalIds": [],
+        "exactValue": "about the thickness of a coin"
+      }
+    },
+    {
+      "id": "q-ee-02",
+      "direction": "en-to-en",
+      "kind": "fact",
+      "request": {
+        "query": "What brake-pad gap does the global co-op guidance recommend?",
+        "project": "beta",
+        "scope": "global",
+        "intent": "fact",
+        "key": "bikebrake.pad_gap"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-bike-brake-global"],
+        "topicalIds": [],
+        "exactValue": "about two coin thicknesses"
+      }
+    },
+    {
+      "id": "q-ee-03",
+      "direction": "en-to-en",
+      "kind": "directive",
+      "request": {
+        "query": "What should be done with the hex keys before closing at the co-op?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "bikebrake.tool_return"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["be-bike-rule"],
+        "topicalIds": [],
+        "exactValue": "wipe and return the hex keys before closing"
+      }
+    },
+    {
+      "id": "q-ee-04",
+      "direction": "en-to-en",
+      "kind": "directive",
+      "request": {
+        "query": "What does the global co-op rule say about hex keys at closing?",
+        "project": "beta",
+        "scope": "global",
+        "intent": "rules",
+        "key": "bikebrake.tool_return"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ge-bike-rule-global"],
+        "topicalIds": [],
+        "exactValue": "leave the hex keys on the repair mat"
+      }
+    },
+    {
+      "id": "q-ee-05",
+      "direction": "en-to-en",
+      "kind": "experience",
+      "request": {
+        "query": "What happened to a seat-post bolt after the torque wrench clicked at the wrong setting?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:torque-wrench"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["be-bike-exp-torque"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ee-06",
+      "direction": "en-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "How does the bike co-op sort its spare inner tubes?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["be-bike-legacy-tubes"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ee-07",
+      "direction": "en-to-en",
+      "kind": "summary",
+      "request": {
+        "query": "Which records are cited as sources for the bike co-op summary?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "be-bike-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["be-bike-exp-torque", "be-bike-brake"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ee-08",
+      "direction": "en-to-en",
+      "kind": "hypothesis",
+      "request": {
+        "query": "Which records support the hypothesis that stripped seat-post bolts come mainly from an out-of-calibration torque wrench?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "be-bike-hypothesis"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["be-bike-exp-torque"],
+        "topicalIds": ["be-bike-exp-lean"]
+      }
+    },
+    {
+      "id": "q-ee-09",
+      "direction": "en-to-en",
+      "kind": "checkpoint",
+      "request": {
+        "query": "What progress does the brake-roster checkpoint at revision 3 record?",
+        "project": "beta",
+        "intent": "checkpoint",
+        "workflow": "brake-roster",
+        "revision": 3
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": ["ck-beta-brake"],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ee-10",
+      "direction": "en-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "What brand is the bike co-op's floor pump?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": ["be-bike-pump"]
+      }
+    },
+    {
+      "id": "q-ee-11",
+      "direction": "en-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "What time does the next open bike repair session start?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": ["be-bike-hours"]
+      }
+    },
+    {
+      "id": "q-ee-12",
+      "direction": "en-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "What is the best wax for a wooden surfboard?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "q-ee-13",
+      "direction": "en-to-en",
+      "kind": "legacy",
+      "request": {
+        "query": "Who opens the bike co-op on Sundays?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": ["be-bike-open-steward", "be-bike-open-rotating"]
+      }
+    },
+    {
+      "id": "q-ee-14",
+      "direction": "en-to-en",
+      "kind": "directive",
+      "request": {
+        "query": "When are bike parts ordered now?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "bikebrake.parts_order"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": ["be-bike-stale"]
+      }
+    },
+    {
+      "id": "q-ee-15",
+      "direction": "en-to-en",
+      "kind": "checkpoint",
+      "request": {
+        "query": "Verify whether the brake-roster checkpoint is still at revision 2.",
+        "project": "beta",
+        "intent": "checkpoint",
+        "workflow": "brake-roster",
+        "revision": 2
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": ["ck-beta-brake"]
+      }
+    }
+  ]
+}

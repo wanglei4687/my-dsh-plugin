@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "createdAt": "2026-12-20T01:17:26.822Z",
+  "baseline": "f5f8e569927f19ddde6163d3ee6cffc4c75d7102",
+  "files": {
+    "corpus": {
+      "path": "mem-answer-01-corpus.json",
+      "sha256": "b7066f2cc1236423a51e4cb31eabf84c882e9a3aa3eeb7a018bc3b5b2a045d72"
+    },
+    "protocol": {
+      "path": "mem-answer-01-protocol.md",
+      "sha256": "d2f7b1b1beadb7aedeff5c97e3d49d05a27bfd1b5fd51d6b76f459f770813088"
+    },
+    "runner": {
+      "path": "mem-answer-01.mjs",
+      "sha256": "58a962ddb527ff9a5f831560236742f12850bb1edaec92ccc6183676508d7846"
+    },
+    "dependency": {
+      "path": "eval-bilingual.mjs",
+      "sha256": "411c1a209eb19fae954855d93c4cf5b1045ead0876ada85ca920934b7ede67bf"
+    }
+  },
+  "seedOrder": {
+    "recordIds": [
+      "az-pottery-shelf",
+      "az-pottery-cleanup",
+      "az-pottery-exp-stoneware",
+      "az-pottery-exp-dry",
+      "az-pottery-legacy",
+      "az-pottery-schedule",
+      "az-glaze",
+      "az-kiln-south",
+      "az-kiln-north",
+      "az-firing-stale",
+      "az-dance-key-old",
+      "ac-kite-bridle-decoy",
+      "ab-bike-brake-decoy",
+      "gz-pottery-cleanup",
+      "gz-pottery-shelf",
+      "gc-kite-bridle",
+      "gc-kite-wrapping",
+      "gc-kite-exp-winder",
+      "gc-kite-exp-debris",
+      "gc-kite-exp-spring",
+      "gc-kite-legacy-workbench",
+      "gc-kite-glue-drawer",
+      "gc-kite-glue-sill",
+      "gc-kite-paper",
+      "gc-kite-schedule",
+      "gc-kite-paint-stale",
+      "gc-kite-spar-old",
+      "ge-seed-humidity",
+      "ge-seed-label",
+      "ge-seed-exp-meter",
+      "ge-seed-exp-dry",
+      "ge-seed-exp-mold",
+      "ge-seed-legacy-jars",
+      "ge-seed-key-desk",
+      "ge-seed-key-evening",
+      "ge-seed-packaging",
+      "ge-seed-hours",
+      "ge-seed-sort-stale",
+      "ge-seed-scale-old",
+      "ge-bike-rule-global",
+      "ge-bike-brake-global",
+      "be-bike-brake",
+      "be-bike-rule",
+      "be-bike-exp-torque",
+      "be-bike-exp-lean",
+      "be-bike-legacy-tubes",
+      "be-bike-open-steward",
+      "be-bike-open-rotating",
+      "be-bike-pump",
+      "be-bike-hours",
+      "be-bike-stale",
+      "be-seed-humidity-decoy",
+      "bz-pottery-shelf-decoy",
+      "az-dance-key-new",
+      "gc-kite-spar-new",
+      "ge-seed-scale-new",
+      "az-pottery-summary",
+      "az-pottery-hypothesis",
+      "gc-kite-summary",
+      "gc-kite-hypothesis",
+      "ge-seed-summary",
+      "ge-seed-hypothesis",
+      "be-bike-summary",
+      "be-bike-hypothesis"
+    ],
+    "checkpointIds": [
+      "ck-alpha-ladder",
+      "ck-beta-brake"
+    ]
+  },
+  "seedOrderSha256": "72fb3efc625282061d703c827d6e7a7f8bf0647b6024017dd99d7fbbb2983bbe",
+  "embedding": {
+    "mode": "deterministic",
+    "model": "deterministic-v1",
+    "dimensions": 64,
+    "source": "eval-bilingual deterministicEmbed (NFKC char-trigram + word, unit-normalized)"
+  },
+  "noPosthoc": {
+    "allowlist": [
+      "mem-answer-01-corpus.json",
+      "mem-answer-01-protocol.md",
+      "mem-answer-01.mjs",
+      "mem-answer-01.test.mjs",
+      "mem-answer-01-manifest.json",
+      "mem-answer-01-report.md"
+    ],
+    "gate": "score verifies: (1) manifest file hashes match; (2) no mem-answer-01* file exists under dsh-memory/eval outside this allowlist; (3) --opt-in=yes is explicit."
+  },
+  "corpusQueryCount": 57,
+  "corpusRecordCount": 64,
+  "corpusCheckpointCount": 2
+}
