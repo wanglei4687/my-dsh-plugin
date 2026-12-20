@@ -1,6 +1,9 @@
 ---
-name: dsh-model-list
-description: Manage a model across the DSH profile model list (llm-pi-ai providers and the subagent allowed models) and the dsh-model-routing plugin (routes, aliases and task candidates): add, update, or remove a model and keep both sides and the shipped-config test in sync. Use when adding, changing, or removing a model such as an OpenAI, Kimi, or Anthropic model on OpenRouter or a native provider.
+name: dsh-model-config
+description: >-
+  Manage a model across the DSH profile model list (llm-pi-ai providers and the subagent allowed models) and the dsh-model-routing plugin (routes, aliases and task candidates):
+  add, update, or remove a model and keep both sides and the shipped-config test in sync.
+  Use when adding, changing, or removing a model such as an OpenAI, Kimi, or Anthropic model on OpenRouter or a native provider.
 ---
 
 # Model list
