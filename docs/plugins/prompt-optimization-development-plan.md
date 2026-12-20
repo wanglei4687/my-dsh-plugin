@@ -1,6 +1,6 @@
 # Task- and model-specific prompt optimization
 
-**20 December 2026 · Proposed · No runtime change or quality claim**
+**20 December 2026 · PROMPT-00 audit and baseline · Runtime design proposed**
 
 ## Reading guide
 
@@ -10,7 +10,7 @@ The [roadmap](../roadmap.md#proposed-prompt-optimization-direction) owns admissi
 
 Repeated system and task prompts merit measured optimization when a model's failure rate, instruction adherence, tool use, answer quality or total successful-task cost differs materially from the common baseline. Avoid maintaining a full prompt per model and task. Do not assume model-family performance or prescribe prompts for named providers without comparable evidence.
 
-Existing source registers Memory and Model Routing prompt contributions through the Host system prompt service; Memory also uses context/assembly hooks. HE-03 in the architecture ledger records native prompt services. Neither registration alone nor a supported prompt contribution surface proves a request-level model-aware replacement hook. Inventory actual templates, assembly order, request identities, SDK and installed Host capabilities before selecting an integration point. Preserve the current request path and existing prompt owners.
+Existing source registers Memory, Model Routing and Airtable guidance through the Host system prompt service. Memory also uses context and assembly hooks. The [PROMPT-00 audit and baseline](../evidence/prompt-00.md) confirms that the RC4 assembly contract can expose captured model selection. The installed registry probe confirms scoped contributions with synthetic selection data. The audit leaves a trusted review-task-to-request binding and runtime admission open. The selected evaluation task is a small, read-only diff review with a frozen bilingual caller prompt and development fixtures. Preserve the current request path and existing prompt owners.
 
 ## Ownership and interfaces
 
