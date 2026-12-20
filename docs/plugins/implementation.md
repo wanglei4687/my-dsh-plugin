@@ -22,6 +22,12 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### PROMPT-00 prompt audit and read-only review baseline
+
+20 December 2026 · Base `24f521fa9bf1885d6155ebea304516e9a71420aa` · dedicated `PROMPT-00` worktree. The [audit and frozen baseline](../evidence/prompt-00.md) inventory Host, plugin and review-caller prompt ownership, reconcile the tagged RC4 contracts with the installed SDK, and define a bilingual, synthetic read-only diff review with four development controls and an explicit rubric.
+
+The installed registry-only probe passed scoped synthetic model selection, unknown and missing selection fallback, disposal and zero system updates. Frozen fixture extraction and independent behavioral spot checks passed. Independent review returned ACCEPT with no open P0/P1 and `plan` passed. The shipped assembly contract carries a captured model selection. A trusted end-to-end binding between the review task and a dispatched request remains unverified. Runtime adoption stays blocked. Registry implementation, held-out benchmarking and real model evaluation require separate admission.
+
 ### PLAN-SYNC-06 Phase 4 reconciliation and admission
 
 20 December 2026 · Base `a7dd537beb4fe6b78de3d2e3d65b62201572f10c` · detached `PLAN-SYNC-06` worktree · shell Node v26.5.0 and release target DSH 0.3.0-rc.4. The source and task trees were clean at preflight. The historical `PLAN-SYNC-05` worktree was also clean at `bf705bfdc1f2edee99fa7030525e8472d5369fea` and remains unrelated preserved history.
