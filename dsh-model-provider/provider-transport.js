@@ -1,7 +1,5 @@
 export const REQUEST_TIMEOUT_MS = 30_000
 
-const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/
-
 function httpError(message, { status = undefined, code = null } = {}) {
   const error = new Error(message)
   if (status !== undefined) error.status = status
@@ -16,9 +14,9 @@ function httpError(message, { status = undefined, code = null } = {}) {
 // forwarded elsewhere) and a timeout, and returns only the parsed body on
 // success. Errors name only the provider, the credential reference and the
 // scope — never the credential VALUE, a response body, or a private billing
-// payload. Provider-specific error mapping is NOT done here: a whitelisted
-// machine `code` is attached to non-ok errors so the domain seam can interpret
-// provider outcomes (e.g. Kimi `data_not_ready`) without re-reading the body.
+// payload. The transport attaches only the one recognized machine code for
+// Kimi HTTP 400; the domain still owns the user-facing mapping. Other HTTP
+// errors normalize immediately without consuming their bodies.
 export function createTransport({ fetchImpl = globalThis.fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   return async function transport(request) {
     const { url, headers, signal, provider, scope, credential } = request
@@ -42,7 +40,8 @@ export function createTransport({ fetchImpl = globalThis.fetch, timeoutMs = REQU
     if (response.status === 403) throw httpError(`${provider} access denied (403). Check ${credential}${scope ? ' for ' + scope : ''}.`, { status: 403 })
     if (response.status === 429) throw httpError(`${provider} rate limit reached (429). Retry later.`, { status: 429 })
     if (!response.ok) {
-      const code = await readErrorCode(response)
+      const code = provider === 'Kimi Admin' && response.status === 400
+        ? await readKimiErrorCode(response) : null
       combined.throwIfAborted()
       throw httpError(`${provider} API error: HTTP ${response.status}.`, { status: response.status, code })
     }
@@ -62,12 +61,8 @@ export function createTransport({ fetchImpl = globalThis.fetch, timeoutMs = REQU
   }
 }
 
-// Extract only a whitelisted, non-secret machine code from a client-error body
-// so the domain layer can map a provider outcome. The body itself is never
-// returned or embedded in a message.
-async function readErrorCode(response) {
-  if (response.status < 400 || response.status >= 500) return null
+// A syntactically plausible string is still untrusted response body data.
+async function readKimiErrorCode(response) {
   const parsed = await response.json().catch(() => null)
-  const code = parsed?.error?.code
-  return (typeof code === 'string' && SAFE_ERROR_CODE.test(code)) ? code : null
+  return parsed?.error?.code === 'data_not_ready' ? 'data_not_ready' : null
 }

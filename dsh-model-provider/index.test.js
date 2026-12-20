@@ -962,6 +962,20 @@ test('Kimi data_not_ready is mapped without exposing the error body', async () =
   )
 })
 
+test('unrecognized HTTP error code values are never disclosed', async () => {
+  const payload = { error: { code: 'fixture_private_bill_25000' } }
+  let jsonReads = 0
+  for (const [provider, status] of [['OpenRouter', 422], ['Kimi Admin', 400]]) {
+    const transport = createTransport({ fetchImpl: async () => ({
+      status, ok: false, async json() { jsonReads++; return payload },
+    }) })
+    await assert.rejects(transport({
+      url: new URL('https://fixture.invalid/'), headers: {}, provider,
+    }), error => error.status === status && error.code === null && !error.message.includes(payload.error.code))
+  }
+  assert.equal(jsonReads, 1, 'only Kimi HTTP 400 needs body parsing')
+})
+
 test('cancellation landing between fetch resolve and status handling is a clean abort', async () => {
   const gate = deferred()
   const controller = new AbortController()
