@@ -176,7 +176,7 @@ The [compute architecture](compute-engine-proposal.md#independent-compute-interf
 
 ### Memory read-only pilot scope
 
-The first cross-host contract is the explicit project-scoped Memory search, matching [the first contract](#first-contract-and-acceptance). Pilot boundary for the next admitted package (PORT-02, now admitted):
+The first host-free contract is the explicit project-scoped Memory search, matching [the first contract](#first-contract-and-acceptance). PORT-02 and PORT-02-FIX delivered this pilot at source scope, not on a second host:
 
 - **Input (trusted, host-resolved):** principal + project binding (never a caller path), bounded query, result limit 1–20, optional scope-bound cursor, cancellation signal.
 - **Operation:** resolve scope → query store (keyword/hybrid/semantic with existing limits, filters, ranking and embedding identity) → merge/rank → return authorized hits within the disclosure policy.
@@ -187,15 +187,15 @@ The first cross-host contract is the explicit project-scoped Memory search, matc
 
 ### Parallel development and conflict matrix
 
-Statuses below were **proposed/conditional only** at the time of the audit. **PORT-01 is now admitted** ([roadmap item 12](../roadmap.md#next-development-batch)) and **PORT-02 is now admitted** ([item 14](../roadmap.md#next-development-batch)); the remaining rows stay proposed/conditional. Shared contract and documentation files require serialized integration.
+The Phase 3 snapshot below distinguishes integrated delivery from implementation authority. The [roadmap](../roadmap.md#platform-portability) owns current status. Shared contracts and documentation require serialized integration.
 
 | Package | Priority/status | Hard deps | Conflicts with | Recommended worktree | Integration order |
 | --- | --- | --- | --- | --- | --- |
-| PORT-01 identity/scope spec | P0 active | PORT-00 (delivered) | (foundation) | `PORT-01` | 1 (blocking all) |
-| PORT-02 Memory search separation | P0 active | PORT-01 | PORT-07 (both own `dsh-memory/`) | `PORT-02` | 2a |
-| PORT-03 Routing policy separation | P1 proposed | PORT-01 | none at bundle level (own `dsh-model-routing/`) | `PORT-03` | 2a (parallel with 02/04) |
-| PORT-04 Provider HTTP/credential isolation | P1 proposed | PORT-01 | none (own `dsh-model-provider/`) | `PORT-04` | 2a (parallel with 02/03) |
-| PORT-05 session reads + measurement | P2 proposed | PORT-01, CTX-QUERY-01, CTX-PLAN-01 | none (own `dsh-context/`) | `PORT-05` | 2b (parallel with 07) |
+| PORT-01 identity/scope spec | P0 delivered | PORT-00 (delivered) | Shared contract frozen | `PORT-01` | Integrated foundation |
+| PORT-02 Memory search separation | P0 delivered, including PORT-02-FIX | PORT-01 | PORT-07 uses the delivered search boundary | `PORT-02` | Integrated |
+| PORT-03 Routing policy separation | P1 delivered | PORT-01 | None in Phase 3 | `PORT-03` | Integrated |
+| PORT-04 Provider HTTP/credential isolation | [P1 active](../roadmap.md#port-04--provider-interface-independence) | PLAN-SYNC-05, PORT-01, ACC-CONN-01 isolated | CG-ART-00 closing recheck; no shared edits | `PORT-04` | Phase 3; before CG-ART-00 close |
+| PORT-05 session reads + measurement | [P2 active](../roadmap.md#port-05--context-interface-independence) | PLAN-SYNC-05, PORT-01, CTX-QUERY-01, CTX-PLAN-01 | None in Phase 3 | `PORT-05` | Phase 3 independent |
 | PORT-06 differing-event adaptation | P2 conditional | PORT-01 + demonstrated event mismatch | **OBS-MODEL-01** (both own `dsh-observability/capture.js`) | `PORT-06` | 3 (after OBS-MODEL-01) |
 | PORT-07 MCP search tool | P2 conditional | PORT-02 + trusted MCP client identity | PORT-02 (sequential dependency + shared files) | `PORT-07` | 2b (after 02) |
 | PORT-08 second-host run | P2 conditional | PORT-07 + named target host/version | none (evidence only) | `PORT-08` | 4 (after 07) |
@@ -203,23 +203,21 @@ Statuses below were **proposed/conditional only** at the time of the audit. **PO
 
 **Assessed groupings:**
 
-- **PORT-02 + PORT-03 + PORT-04** are parallel-compatible *after* PORT-01: they touch disjoint bundles (Memory / Routing / Provider) and share only the PORT-01 identity/scope contract, which must be frozen first. They may run in three separate worktrees concurrently.
-- **PORT-05 + PORT-07** are parallel-compatible: PORT-05 owns `dsh-context/`, PORT-07 owns `dsh-memory/`; PORT-07 is blocked on PORT-02, not on PORT-05. No shared source files.
-- **OBS-MODEL-01 + OBS-PREVENT-01** (active-batch items) are independent of the PORT stream, but OBS-MODEL-01 owns `dsh-observability/capture.js`, `reliability.js`, `database.js`, `client.js` — the same files PORT-06 would touch, so **PORT-06 is deferred until OBS-MODEL-01 integrates**. OBS-PREVENT-01 owns `docs/plugins/operations.md` + `docs/plugins/implementation.md`; both PORT-00 and OBS-PREVENT-01 write `implementation.md`, so their evidence entries integrate serially.
-- **MEM-QUERY-01** (admitted, active batch) owns `dsh-memory/eval/` evaluation fixtures and a new harness; it changes no production `dsh-memory/` search/storage module, so it is parallel-compatible with OBS-MODEL-01 and PORT-01. Its eval corpus and PORT-02's (proposed) `dsh-memory/` search module are disjoint files.
+- **Phase 3:** PORT-04, PORT-05, MEM-ANSWER-01 and CG-ART-00 have disjoint write scopes after admission. CG-ART-00 may begin the audit independently but must recheck affected Provider facts after PORT-04 integrates.
+- **Unchanged gates:** PORT-06 needs a demonstrated event mismatch even though OBS-MODEL-01 is delivered. PORT-07 still requires trusted MCP client identity. OBS-PREVENT-01 still needs OBS-TOOL-01's external `compress` acceptance.
 - **Serialized integration files:** `docs/plugins/platform-portability.md` (identity/scope + per-package contracts), `docs/plugins/implementation.md` (evidence entries), `docs/roadmap.md` (status), `scripts/ui/shared-ui-kit.js` and the four embedded `client.js` copies (PORT-09 + any UI slice). No proposed package is silently promoted.
 
 ### Proposed next-stage implementation file ownership
 
-Exclusive ownership is per-package for the duration of the item; PORT-00 is delivered and PORT-01 plus MEM-QUERY-01 are active.
+Exclusive ownership is per-package for the duration of the item. The [Phase 3 contracts](../roadmap.md#phase-3-package-contracts) bound the active files; later rows are proposed scopes only.
 
 | Package | Exclusive files | Shared/contract files (serialized) |
 | --- | --- | --- |
 | PORT-01 | new identity/scope contract doc + pure scope predicate + tests | `docs/plugins/platform-portability.md` |
 | PORT-02 | `dsh-memory/` search module, host-free fixture, tests | `docs/plugins/platform-portability.md` |
-| PORT-03 | `dsh-model-routing/policy.js`, `intelligent-routing.js`, dispatch seam, tests | identity contract |
-| PORT-04 | `dsh-model-provider/provider-http.js`, `tools.js`, `direct-tools.js`, transport seam, tests | identity contract |
-| PORT-05 | `dsh-context/engine/*`, `planner.js`, `index.js` read/measure seam, tests | identity contract |
+| PORT-03 | [Delivered policy, adapter and tests](implementation.md#port-03-routing-policy-separation) | Frozen identity contract (read-only) |
+| PORT-04 | [Bounded Provider files and tests](../roadmap.md#port-04--provider-interface-independence) | Frozen identity contract (read-only) |
+| PORT-05 | [Bounded Context files and tests](../roadmap.md#port-05--context-interface-independence) | Frozen identity contract (read-only) |
 | PORT-06 | `dsh-observability/capture.js`, `capture-trace.js`, `model-attempt.js`, tests | identity contract |
 | PORT-07 | `dsh-memory/` MCP registration + disposable fixture, tests | identity contract + PORT-02 files |
 | PORT-08 | adapter + evidence under a named target host/version | identity contract + PORT-07 files |
@@ -227,7 +225,7 @@ Exclusive ownership is per-package for the duration of the item; PORT-00 is deli
 
 ### Acceptance and rollback requirements
 
-- **Acceptance gate for any admitted package:** frozen identity/scope contract; DSH parity on identical disposable fixtures; a Cordis-free host-free fixture proving zero writes and zero provider calls; denial before retrieval and revocation while pending; existing regression suites + `plan` green; fresh independent review with no P0/P1.
+- **Acceptance gate for any admitted portability package:** frozen identity/scope contract; parity on identical disposable fixtures with no live provider calls or persistent writes; denial before dispatch and revocation before disclosure as applicable; existing regressions and `plan` green; fresh independent review with no P0/P1. PORT-04 uses mocked HTTP; PORT-05 adds no model calls.
 - **Rollback strategy:** optional producers and new read paths roll back first. Disable/remove the adapter, verify disposal (tools, listeners, slots, routes, worker, MCP owner), and rerun the baseline DSH reads. Any schema migration requires its own backup, upgrade/reopen, rollback and admission plan; disabling a plugin cannot undo committed Host compaction or provider calls. Backend selection and platform selection stay independently reversible.
 - **Out of scope / blocked:** Rust core, native bindings, new services, storage migrations, production compute adapters, automatic writes, live profiles/Desktop processes, private provider data, publishing, and any second-host support claim. These remain gated by their named evidence.
 

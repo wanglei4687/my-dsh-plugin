@@ -1,10 +1,10 @@
 # Memory recall and logical memory layers
 
-**19 December 2026 · Proposed requirements only · Not admitted to development**
+**20 December 2026 · Evaluation status and proposed production requirements**
 
 The [roadmap](../roadmap.md#proposed-memory-recall-direction) owns admission and execution. This document records requested future work. No production configuration, schema, model, routing policy, or memory record is changed by this proposal. Retain Qwen3-Embedding-0.6B, the existing 1,024-dimensional legacy default, all three current profiles, and the current ranking thresholds until comparative evidence supports a separate decision.
 
-The **MEM-EVAL-01** real-embedding evaluation continuation of MEM-QUERY-01 is admitted separately ([roadmap item 15](../roadmap.md#next-development-batch)) and reuses the MEM-QUERY-01 harness without recreating it; MEM-RECALL-01 and MEM-LAYER-01 below remain proposed and not admitted.
+MEM-QUERY-01 delivered the evaluation harness. MEM-EVAL-01 (including MEM-EVAL-FIX) reused it for local replay; [MEM-RECALL-01](implementation.md#mem-recall-01-offline-policy-comparison) and [MEM-RECALL-02](implementation.md#mem-recall-02-offline-rejection-calibration) delivered the offline prefix comparison and rejection calibration. All decisions remain HOLD. Only [MEM-ANSWER-01](../roadmap.md#mem-answer-01--offline-answerability) is newly admitted, offline only. Production recall and MEM-LAYER-01 are not admitted.
 
 ## Evidence and diagnosis
 
@@ -19,6 +19,8 @@ The [Chinese-directed screening](implementation.md#chinese-directed-embedding-sc
 The current instruction, `Retrieve relevant project memories and engineering decisions`, changes query embeddings while preserving document embeddings. In the raw report the Chinese query about where production external requests should enter (Chinese-to-English project, case 1) ranks the correct gateway rule second for both instructed profiles in ordinary hybrid and semantic retrieval. Keyword search supplies no hit for that case. At strict 0.5, the instructed 1,024-dimensional profile also loses four relevant queries, including production approval, Git permission, gateway policy and primary datastore writing. The 256-dimensional profile retains the gateway rule at rank two.
 
 All three profiles still return misleading candidates for some questions asking about an absent attribute (for example, an encryption algorithm when only retention is recorded). A related topic or high cosine score is insufficient proof that a record answers a question. The observed failures support testing prompt wording, relative ranking and answerability separately. They do not establish that the current instruction, the number of dimensions, or the similarity floor alone caused all regressions.
+
+In MEM-RECALL-01, the measured rejection gains came from unrelated negatives, not missing-attribute or topical-no-answer queries. MEM-RECALL-02 selected ordinary Q0 in all profiles. Do not retune those prefix or floor experiments, or use their inspected holdout as prospective validation. The next evaluation freezes a fresh corpus and compares the structured capabilities already present with Q0, preserving broad candidate discovery for ambiguous intent and separately measuring whether a result supports the requested answer.
 
 ## Current architecture and gaps
 
@@ -38,7 +40,7 @@ The v5 SQLite store already supports kinds, project/global scope, timestamps, en
 
 ## MEM-QUERY-01 — Query instruction optimization
 
-Priority P1, proposed. Owner upon admission: Memory evaluation corpus and tests first; configuration and query formatting only after a separate evidence-based implementation decision.
+P1 evaluation harness delivered; see the [recorded result](implementation.md#mem-query-01-query-instruction-recall-evaluation--19-december-2026). The candidate definitions below are historical design references, not instructions to rerun prefix experiments or change production query formatting.
 
 Compare these candidate query-only prefixes with the same raw query, document vectors, model digest, dimensions, scope, candidate limits and search mode. Preserve English and Chinese query text, punctuation and code identifiers verbatim. Candidate strings below are experiments, not runtime presets.
 
@@ -65,7 +67,7 @@ If a later implementation supports per-request instructions, use an allowlisted,
 
 ## MEM-RECALL-01 — Intent-aware multi-type retrieval
 
-Priority P1, proposed; depends on MEM-QUERY-01 evidence and explicit admission. Treat existing typed records as a first-class retrieval aid using the following ordered decisions, not an obligation to issue several tool calls on every request.
+The bounded P1 offline comparison is delivered (HOLD). The following design targets are not additional MEM-RECALL-01 work or authority to change production. MEM-ANSWER-01 tests existing supported operations, without the proposed query-policy or ranking changes below.
 
 | Intent / available evidence | Proposed path | Safety and fallback |
 | --- | --- | --- |
@@ -136,4 +138,4 @@ Acceptance: demonstrate a concrete replayable continuity/ranking failure that ex
 
 ## Explicit non-goals
 
-No implementation, new model, prompt change, new profile, default/threshold change, live Memory read or migration, UI work, external calls or background process is authorized by this record. Context owns current-session reads, Memory owns durable data and checkpoint access, Observability may consume redacted counts and timing only, and Routing is unchanged. Preserve the existing [embedding identity and copy migration contract](operations.md#profile-benchmark-and-migration). The proposed IDs are intentionally outside the active execution queue.
+No production implementation, new model, prompt change, new profile, default/threshold change, live Memory read or migration, UI work, remote inference or background process is authorized by this record. Context owns current-session reads, Memory owns durable data and checkpoint access, Observability may consume redacted counts and timing only, and Routing is unchanged. Preserve the existing [embedding identity and copy migration contract](operations.md#profile-benchmark-and-migration). Only the roadmap admits offline evaluation.
