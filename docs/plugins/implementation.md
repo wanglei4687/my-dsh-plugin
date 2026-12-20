@@ -150,6 +150,16 @@ On qwen3-256, Q4 returned hits for 48/60 absent queries versus 57/60 for Q0. All
 
 `node --test dsh-memory/eval/*.test.mjs` passed 37/37, including deterministic report reproduction, explicit decision fallback, paired counting and invalid archive inputs. This slice used archived rankings only. Live quality, threshold calibration and production changes remain outside its acceptance.
 
+### PORT-07-PRE trusted MCP integration feasibility
+
+20 December 2026 · Base `86e8a123900064b6912313f85926f31ba2db1d95` · detached `PORT-07-PRE` worktree · evidence-only delivery. The [feasibility report](../evidence/port-07-pre.md) is the sole task file; no production Memory, MCP server, search endpoint, Host/profile configuration, shared storage or second-platform support was added.
+
+Kimi K3.1 Pro analysis and a fresh DeepSeek V4 Pro security/architecture review verified the installed RC4 public SDK/Host citations. Runtime Inspect exposes outbound MCP client/lifecycle and generic authenticated Peer/HTTP contracts, not an inbound Host-attested MCP caller-to-project membership bridge. Upstream bearer/`authInfo` plumbing requires a real verifier and owner-controlled revisioned membership; neither it nor `clientInfo`, stdio, a path, a transport or a protocol mock grants access. No supported cross-process Memory search bridge was found. The report defines the trusted binding/denial matrix, read-only search contract, packaging/lifecycle and rollback requirements.
+
+**Decision: NO-GO.** PORT-07 remains Conditional/blocked and PORT-08 remains Conditional. No focused protocol-mock test was added because it could not establish the missing identity/membership contract; delivered PORT-01/PORT-02 evidence is reused rather than repeated. Independent review returned ACCEPT with no P0/P1/P2. The only P3 was the then-missing incoming register link supplied by this entry. Analysis selection/native dispatch used `moonshotai/kimi-k3.1-pro` (recommendation `2c02210a-e4f8-4e08-aca8-11763ce33cf4`); review used `deepseek-official/deepseek-v4-pro` (`fb88b665-e038-43d8-ab55-f2a692209c2b`). Both native children returned terminal reports; assistant-message provider endpoints and matched actual token/cost usage were not independently attested.
+
+`verify.mjs plan` passed after the incoming link: 28 documents, 999 links, 613 anchors, 33 scheduled packages and 18 acceptance IDs; 12 optional Harness checkout references were unverified only in the detached worktree. `git diff --check` passed.
+
 ### PORT-01 platform identity and capability contracts · 19 December 2026
 
 **Authorized source implementation accepted; independent review ACCEPT (no P0/P1).** Base `c4ff748`, detached worktree at `.worktrees/PORT-01`. New standalone `platform-contracts/` directory — README contract v1, `src/scope.mjs`, `src/dsh-compat.mjs`, five frozen fixtures, five tests (13 files) — with no `package.json`, `apply`, registration, storage, runtime entry point, or import from the six bundles.
