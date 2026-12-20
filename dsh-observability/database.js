@@ -27,6 +27,191 @@ function estimate(patch, at, prices) {
   patch.cost = { amount, currency: rate.currency, source: 'estimate', since: rate.since }
 }
 
+// Current supported on-disk schema version. The opener owns additive migrations
+// up to this version only: a newer version is a future schema this build must
+// not touch, and a negative or otherwise out-of-range version is invalid.
+const CURRENT_SCHEMA_VERSION = 3
+// The four history tables predate the workflow-trace feature and are the only
+// tables a supported legacy user_version=0 database may contain. Trace tables
+// are the marker every non-zero version depends on for migration and prepared
+// statements.
+const HISTORY_TABLES = ['sessions', 'spans', 'events', 'links']
+const TRACE_TABLES = ['trace_events', 'traces', 'trace_spans']
+// Expected column names for each history table, in declaration order. The opener
+// binds these columns positionally (`INSERT INTO <t> VALUES(...)`), so the
+// pre-trace (old) shape and the current (new) shape must share the exact same
+// ordered column list; a same-named table with a divergent or reordered column
+// shape is refused before any write instead of being layered on top of.
+const HISTORY_COLUMNS = {
+  sessions: ['profile', 'sid', 'version', 'first_ms', 'last_ms', 'parent', 'child', 'depth'],
+  spans: ['pk', 'profile', 'sid', 'version', 'kind', 'id', 'turn', 'step', 'first_ms', 'last_ms', 'writer', 'data'],
+  events: ['profile', 'sid', 'version', 'source', 'seq', 'span'],
+  links: ['span', 'relation', 'evidence'],
+}
+// Supported history indexes: the table each must be attached to and its ordered
+// key columns. A null entry marks the single expression position (spans_status's
+// json_extract). A same-named index on the wrong table or with the wrong ordered
+// key columns is refused rather than trusted.
+const HISTORY_INDEX_TABLES = {
+  links_evidence: 'links', spans_session: 'spans', spans_time: 'spans',
+  spans_status: 'spans', events_span: 'events', session_parent: 'sessions',
+}
+const HISTORY_INDEX_COLUMNS = {
+  links_evidence: ['evidence', 'relation'],
+  spans_session: ['profile', 'sid', 'version', 'turn', 'first_ms'],
+  spans_time: ['profile', 'kind', 'last_ms'],
+  spans_status: ['profile', null, 'last_ms'],
+  events_span: ['span'],
+  session_parent: ['profile', 'parent'],
+}
+const HISTORY_INDEXES = Object.keys(HISTORY_INDEX_COLUMNS)
+// v1 (pre-profile) trace column contract — exactly the columns migrateTraceProfile
+// selects when rebuilding the tables with `profile` in their primary keys.
+const TRACE_V1_COLUMNS = {
+  trace_events: ['event_id', 'trace_id', 'span_id', 'source', 'kind', 'schema_version', 'occurred_ms', 'received_ms', 'payload_json'],
+  traces: ['trace_id', 'session_id', 'root_span_id', 'root_kind', 'started_ms', 'ended_ms', 'status', 'coverage_json', 'updated_ms'],
+  trace_spans: ['trace_id', 'span_id', 'parent_span_id', 'task_id', 'agent_id', 'kind', 'routine', 'attempt', 'status', 'started_ms', 'ended_ms', 'attributes_json'],
+}
+// v2/v3 (profile-scoped) trace column contract.
+const TRACE_PROFILE_COLUMNS = {
+  trace_events: ['profile', 'event_id', 'trace_id', 'span_id', 'source', 'kind', 'schema_version', 'occurred_ms', 'received_ms', 'payload_json'],
+  traces: ['profile', 'trace_id', 'session_id', 'root_span_id', 'root_kind', 'started_ms', 'ended_ms', 'status', 'coverage_json', 'updated_ms'],
+  trace_spans: ['profile', 'trace_id', 'span_id', 'parent_span_id', 'task_id', 'agent_id', 'kind', 'routine', 'attempt', 'status', 'started_ms', 'ended_ms', 'attributes_json'],
+}
+const TRACE_INDEX_TABLES = {
+  idx_trace_events_trace: 'trace_events', idx_traces_session: 'traces',
+  idx_traces_recent: 'traces', idx_spans_parent: 'trace_spans', idx_spans_task: 'trace_spans',
+}
+// v1 (pre-profile) trace index key columns; migrateTraceProfile drops the v1
+// tables (and their indexes) and recreates the profile-scoped variants below.
+const TRACE_V1_INDEX_COLUMNS = {
+  idx_trace_events_trace: ['trace_id', 'occurred_ms', 'event_id'],
+  idx_traces_session: ['session_id', 'updated_ms', 'trace_id'],
+  idx_traces_recent: ['updated_ms', 'trace_id'],
+  idx_spans_parent: ['trace_id', 'parent_span_id', 'started_ms'],
+  idx_spans_task: ['trace_id', 'task_id', 'attempt'],
+}
+// v2/v3 (profile-scoped) trace index key columns.
+const TRACE_PROFILE_INDEX_COLUMNS = {
+  idx_trace_events_trace: ['profile', 'trace_id', 'occurred_ms', 'event_id'],
+  idx_traces_session: ['profile', 'session_id', 'updated_ms', 'trace_id'],
+  idx_traces_recent: ['profile', 'updated_ms', 'trace_id'],
+  idx_spans_parent: ['profile', 'trace_id', 'parent_span_id', 'started_ms'],
+  idx_spans_task: ['profile', 'trace_id', 'task_id', 'attempt'],
+}
+const TRACE_INDEXES = Object.keys(TRACE_INDEX_TABLES)
+
+function schemaObjects(db) {
+  return db.prepare(
+    `SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name`).all()
+}
+function tableColumns(db, table) {
+  return db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name)
+}
+function indexColumns(db, index) {
+  return db.prepare(`PRAGMA index_info(${index})`).all().map(c => c.name)
+}
+function indexTable(db, index) {
+  return db.prepare('SELECT tbl_name FROM sqlite_master WHERE type=? AND name=?').get('index', index)?.tbl_name
+}
+// Ordered column comparison: positional INSERT/binding and index key order both
+// depend on column order, so a reordered-but-same-set shape must reject. A null
+// entry in `expected` marks an expression index position (spans_status).
+function sameColumns(actual, expected) {
+  return actual.length === expected.length &&
+    expected.every((name, i) => name === null ? actual[i] === null : actual[i] === name)
+}
+
+// Validate every present history table and history index. Absence is never an
+// error here: the opener creates missing history tables/indexes below.
+function validateHistoryShape(db) {
+  for (const table of HISTORY_TABLES) {
+    const columns = tableColumns(db, table)
+    if (columns.length === 0) continue  // absent, created below
+    if (!sameColumns(columns, HISTORY_COLUMNS[table])) {
+      throw new Error(`unsupported observability database: history table '${table}' has an unexpected column shape`)
+    }
+  }
+  for (const index of HISTORY_INDEXES) {
+    const columns = indexColumns(db, index)
+    if (columns.length === 0) continue  // absent, created below
+    if (indexTable(db, index) !== HISTORY_INDEX_TABLES[index] ||
+        !sameColumns(columns, HISTORY_INDEX_COLUMNS[index])) {
+      throw new Error(`unsupported observability database: index '${index}' has an unexpected definition`)
+    }
+  }
+}
+
+// Read and validate the on-disk schema state before any persistent write (WAL
+// mode switch, table/index creation, migration). The opener must fail closed
+// here — while nothing has been written yet — instead of leaving a partially
+// initialized database or silently writing into a foreign/newer schema.
+//
+// Classification is deliberately bounded:
+//   - user_version < 0 or > 3  → reject (invalid / unsupported newer).
+//   - user_version = 0         → fresh (no objects) or a legacy pre-trace shape:
+//     only the four history tables (with their original ordered columns) and the
+//     six indexes the pre-trace build created (right table, right ordered key
+//     columns). A foreign table, a trace table, a view, a trigger, an unknown
+//     index or a divergent/reordered column shape is ambiguous, so reject rather
+//     than layer tables on top of foreign data.
+//   - user_version 1..3        → the three trace tables must already exist with
+//     the version's own column contract (v1 pre-profile, v2/v3 profile-scoped);
+//     a missing or wrong-shaped one would otherwise fail after history tables
+//     were created. Every present history table/index and trace index must match
+//     its verified shape, and no foreign object may be layered on top. Missing
+//     history tables/indexes are created by the opener below, so absence alone
+//     is never rejected.
+//
+// Bounded: column names/order are checked, not column constraints (types, NOT
+// NULL, PRIMARY KEY/UNIQUE/FOREIGN KEY); index attached table and ordered key
+// column names are checked, not the full DDL (expression text or ASC/DESC).
+function validateSchemaState(db) {
+  const version = db.prepare('PRAGMA user_version').get()?.user_version ?? 0
+  if (version < 0 || version > CURRENT_SCHEMA_VERSION) {
+    throw new Error(`unsupported observability database: schema version ${version} is outside the supported 0..${CURRENT_SCHEMA_VERSION} range`)
+  }
+  const objects = schemaObjects(db)
+  if (version === 0) {
+    const knownTables = new Set(HISTORY_TABLES)
+    const knownIndexes = new Set(HISTORY_INDEXES)
+    for (const { type, name } of objects) {
+      if (type === 'table' && knownTables.has(name)) continue
+      if (type === 'index' && knownIndexes.has(name)) continue
+      throw new Error('unsupported observability database: unrecognized nonempty user_version=0 schema')
+    }
+    validateHistoryShape(db)
+    return
+  }
+  const knownTables = new Set([...HISTORY_TABLES, ...TRACE_TABLES])
+  const knownIndexes = new Set([...HISTORY_INDEXES, ...TRACE_INDEXES])
+  for (const { type, name } of objects) {
+    if (type === 'table' && knownTables.has(name)) continue
+    if (type === 'index' && knownIndexes.has(name)) continue
+    throw new Error(`unsupported observability database: unrecognized ${type} '${name}' in a v${version} schema`)
+  }
+  validateHistoryShape(db)
+  const traceColumns = version === 1 ? TRACE_V1_COLUMNS : TRACE_PROFILE_COLUMNS
+  for (const table of TRACE_TABLES) {
+    const columns = tableColumns(db, table)
+    if (columns.length === 0) {
+      throw new Error(`unsupported observability database: required trace table '${table}' is missing`)
+    }
+    if (!sameColumns(columns, traceColumns[table])) {
+      throw new Error(`unsupported observability database: trace table '${table}' has an unexpected column shape for a v${version} schema`)
+    }
+  }
+  const traceIndexColumns = version === 1 ? TRACE_V1_INDEX_COLUMNS : TRACE_PROFILE_INDEX_COLUMNS
+  for (const index of TRACE_INDEXES) {
+    const columns = indexColumns(db, index)
+    if (columns.length === 0) continue  // absent, left as-is
+    if (indexTable(db, index) !== TRACE_INDEX_TABLES[index] ||
+        !sameColumns(columns, traceIndexColumns[index])) {
+      throw new Error(`unsupported observability database: index '${index}' has an unexpected definition`)
+    }
+  }
+}
+
 export function openDatabase({ databasePath, profile, retentionDays, pricing, trace, execution = executionSettings() }, run) {
   // Reserved trace profile names. The migration quarantines pre-profile legacy
   // rows under '~legacy' (an identifier-impossible name), and '__legacy__' was
@@ -37,8 +222,32 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
   }
   mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 })
   closeSync(openSync(databasePath, 'a', 0o600))
-  const db = new DatabaseSync(databasePath)
+  // Read-only preflight for every existing nonempty database. A read-write open
+  // of a database that still holds a committed WAL (a previous process exited
+  // without a clean close) checkpoints that WAL when the last connection closes,
+  // rewriting the main file and deleting -wal/-shm even though we only meant to
+  // reject the schema. A read-only connection never checkpoints, so a denied
+  // open leaves the main file and -wal byte-identical (SQLite may still rebuild
+  // the -shm WAL-index). Absent or zero-byte files have nothing to validate and
+  // must fall through to the read-write initializer below.
+  //
+  // This is not a concurrency guard: another process could still swap the file
+  // between the two opens; the read-write validation below remains the final
+  // check. The read-only phase exists solely to keep a rejection side-effect-free
+  // against a pre-existing committed WAL.
+  if (statSync(databasePath).size > 0) {
+    let ro
+    try {
+      ro = new DatabaseSync(databasePath, { readOnly: true })
+      validateSchemaState(ro)
+    } finally {
+      ro?.close()
+    }
+  }
+  let db
   try {
+    db = new DatabaseSync(databasePath)
+    validateSchemaState(db)
     db.exec('PRAGMA busy_timeout=500; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON')
     db.exec(`
       CREATE TABLE IF NOT EXISTS sessions(
@@ -961,5 +1170,5 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       } finally { db.exec('COMMIT') }
     }
     return { write, writeTrace, traceStale, prune, query, close:() => db.close() }
-  } catch (error) { db.close(); throw error }
+  } catch (error) { db?.close(); throw error }
 }

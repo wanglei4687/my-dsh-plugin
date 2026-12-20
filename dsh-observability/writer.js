@@ -14,8 +14,9 @@ export function createWriter(config) {
   const flushIntervalMs = traceConfig.flushIntervalMs ?? 250
   const stats = { dropped:0, invalid:0, unknown:0, duplicate:0, lastWrite:null, error:null, ready:false, started:Date.now(),
     trace:{ dropped:0, invalid:0, coverage:0, duplicate:0, stale:0, lastWrite:null, error:null } }
-  let worker, serial = 0, accepted = 0, finished = 0, inFlight = 0, traceInFlight = 0, scheduled = false, traceScheduled = false, closing = false
+  let worker, serial = 0, accepted = 0, finished = 0, inFlight = 0, traceInFlight = 0, scheduled = false, traceScheduled = false, closing = false, failed = false, traceTimer = null
   function rpc(type, payload) {
+    if (failed) return Promise.reject(new Error('storage-unavailable'))
     if (!worker) {
       worker = new Worker(new URL('./writer-worker.js', import.meta.url), { workerData:{ config,run }, execArgv:[] })
       const current = worker
@@ -29,6 +30,29 @@ export function createWriter(config) {
       worker.on('error', lost)
       worker.on('exit', lost)
       worker.on('message', msg => {
+        if (msg.fatal) {
+          // Rejected startup: the schema guard refused the database before any
+          // write, so the store can never be created. Fail closed — mark the
+          // writer dead, drop queued rows, settle every waiter, and terminate
+          // the worker so no timer, port or worker survives the denied open.
+          failed = true
+          if (traceTimer) { clearTimeout(traceTimer); traceTimer = null }
+          traceScheduled = false
+          stats.ready = false
+          stats.error = msg.error ?? 'storage-unavailable'
+          stats.dropped += queue.length
+          stats.trace.dropped += traceQueue.length
+          queue.length = 0
+          traceQueue.length = 0
+          finished = accepted
+          for (const p of pending.values()) p.reject(new Error(msg.error ?? 'storage-unavailable'))
+          pending.clear()
+          for (const {resolve} of waiters) resolve()
+          waiters.clear()
+          current.terminate().catch(() => {})
+          worker = undefined
+          return
+        }
         if (msg.maintenance) { stats.error = msg.maintenance; return }
         if (msg.traceMaintenance) { stats.trace.error = msg.traceMaintenance; return }
         if (typeof msg.stale === 'number') { stats.trace.stale = msg.stale }
@@ -81,6 +105,7 @@ export function createWriter(config) {
   }
   async function drainTrace() {
     traceScheduled = false
+    traceTimer = null
     if (!traceQueue.length || traceInFlight) return
     const rows = traceQueue.splice(0,batchSize)
     traceInFlight = rows.length
@@ -105,7 +130,7 @@ export function createWriter(config) {
     if (!scheduled && !inFlight && queue.length) { scheduled = true; setImmediate(drain) }
     if (!traceScheduled && !traceInFlight && traceQueue.length) {
       traceScheduled = true
-      setTimeout(drainTrace, flushIntervalMs)
+      traceTimer = setTimeout(drainTrace, flushIntervalMs)
     }
   }
   async function query(options) {
@@ -118,6 +143,8 @@ export function createWriter(config) {
     let timer
     await Promise.race([flush(),new Promise(resolve => { timer = setTimeout(resolve,1500) })])
     clearTimeout(timer)
+    if (traceTimer) { clearTimeout(traceTimer); traceTimer = null }
+    traceScheduled = false
     stats.dropped += queue.length
     stats.trace.dropped += traceQueue.length
     queue.length = 0
@@ -138,14 +165,14 @@ export function createWriter(config) {
         freshness: { generatedAt, lastHistoryWrite: stats.lastWrite, lastTraceWrite } }
     },
     push(row) {
-      if (closing || queue.length + inFlight >= capacity) { stats.dropped++; return false }
+      if (closing || failed || queue.length + inFlight >= capacity) { stats.dropped++; return false }
       accepted++
       queue.push(row)
       schedule()
       return true
     },
     pushTrace(row) {
-      if (closing || traceQueue.length + traceInFlight >= traceCapacity) { stats.trace.dropped++; return false }
+      if (closing || failed || traceQueue.length + traceInFlight >= traceCapacity) { stats.trace.dropped++; return false }
       accepted++
       traceQueue.push(row)
       schedule()
