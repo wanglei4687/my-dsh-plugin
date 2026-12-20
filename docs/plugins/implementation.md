@@ -85,7 +85,9 @@ Each task's affected checks and `plan` passed on integrated main. Clean OBS/MEM/
 
 **Model execution evidence.** A read-only Routing-store query after integration covered 18 primary implementation/analysis/review/debug recommendations, including OBS corrective and CG review follow-up dispatches. Every selected endpoint matched its `delegation-executed` assistant-message source and every linked terminal `delegation-turn` was `completed`: Kimi K3.1 Pro for planning/architecture, DeepSeek V4 Pro for complex implementation/debug/review, and DeepSeek Flash for routine fixtures/verification. This is distinct from the earlier selection/native-dispatch records. Matched actual token usage and cost per package remain unavailable; `usage_summary` supplies only unmatched profile-wide aggregates, so no per-package token or cost claim is made.
 
-Exact-version final release verification remains pending and will be appended after execution. Live Desktop acceptance remains under ACC-CORE-01; external `compress`, Artifact NO-GO, native Compute/Compression gates and existing Memory HOLDs are unchanged.
+**Final exact RC4 release verification.** On main `2cbc4a9ee3a639e6b9c1f69476eaa06a92c68527`, `DSH_EXPECTED_VERSION=0.3.0-rc.4 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs release` exited zero: 969/969 repository tests with zero skips and `plan` passed (31 documents, 1,036 links, 616 anchors, no unverified references). Six isolated packages passed 772 tests with one intentional Observability cross-plugin lifecycle skip; the Context sibling-envelope case remains excluded only in isolation, and both sibling cases pass in the repository. Installed RC4 SDK verification passed all six manifests without exemptions, 23 output schemas, 14 routes, Context fallback and 65/65 zstd recovery, Memory approvals and Observability smoke. Failed, timed-out, unavailable and unverified counts were all zero.
+
+Live Desktop acceptance remains under ACC-CORE-01; external `compress`, Artifact NO-GO, native Compute/Compression gates and existing Memory HOLDs are unchanged.
 
 ### OBS-SCHEMA-01 database version safety
 
