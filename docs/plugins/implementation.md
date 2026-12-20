@@ -70,6 +70,23 @@ On the exact integrated source/evidence SHA above, `DSH_EXPECTED_VERSION=0.3.0-r
 
 Routing evidence separates strict selection, native dispatch and terminal child reports from observed provider execution. Planning/analysis selected Kimi K3.1 Pro, Corpus authoring selected DeepSeek Flash, and complex changes, corrections and independent reviews selected DeepSeek V4 Pro. No routing configuration changed; no per-child assistant-message execution attestation, matched token usage or cost ledger is claimed. Existing HOLDs, external `compress`, live Desktop and native admission gates remain open; no later package was started.
 
+### Phase 4 delivery and verification
+
+20 December 2026 · Admission `f0dd63aa84664392bb559af47ac536752c68e168` · all four packages integrated through local main `9ba2d39a352f1158d392454acf69ab1abc9198e1` · shell Node v26.5.0 · installed DSH and SDK target 0.3.0-rc.4.
+
+| Package | Task commit and main integration | Delivered scope and actual acceptance |
+| --- | --- | --- |
+| OBS-SCHEMA-01 | `e928ec4bfb8884fa602c698e4c0f924b3fa05e18`, fast-forward main | [Read-only preflight, all-version schema/object/index checks and writer lifecycle](../evidence/obs-schema-01.md). Final 26/26 focused and 199/199 Observability; 198 isolated passes plus one documented cross-plugin skip. Final Flash and V4 Pro ACCEPT after earlier findings were corrected. |
+| MEM-RULE-TIME-01 | Task `0d40c3131dfffff9227ca4836af0e7b308af3156`, merge `1ae3ac87859d5fa06512fbb1ce1a96472fe9f3b6` | [Winner-then-current-applicability rule correctness](../evidence/mem-rule-time-01.md). Four old cases reproduced; 64/64 policy, 58/58 deterministic eval, 134/134 Memory and isolated tests. V4 Pro ACCEPT; evidence-only P3s corrected. MEM-ANSWER-01 remains HOLD. |
+| CG-01-PRE | Task `62ebbd6a94382ae67b04164335094127b6a56ac6`, merge `cd625ddf98d5e5f293739db7076384f0c2151187` | [Versioned usage-observation contract and 20 fixtures](../evidence/cg-01-pre.md), revalidated against OBS-SCHEMA-01. Final 27/27 focused and 226/226 Observability; 225 isolated passes plus one documented cross-plugin skip. V4 Pro ACCEPT; P3 follow-ups closed. Production remains NO-GO/HOLD with G4–G8 open. |
+| PORT-07-PRE | Task `25d6e2f1b8d8ba6619592362a0ec9104d3c3ef59`, merge `9ba2d39a352f1158d392454acf69ab1abc9198e1` | [Trusted MCP feasibility](../evidence/port-07-pre.md). Security/architecture review ACCEPT, no P0/P1/P2. NO-GO: no verified trusted MCP principal → owner project membership → in-process Memory authorization bridge. PORT-07 remains Conditional/blocked and PORT-08 Conditional. |
+
+Each task's affected checks and `plan` passed on integrated main. Clean OBS/MEM/CG/PORT worktrees were removed after reachability, main verification and disposable-dependency inspection. The unrelated historical PLAN-SYNC-05 worktree is preserved; PLAN-SYNC-06 remains only for this serialized closeout. No production Ledger, MCP adapter, Artifact, MEM-ANSWER-02, native Compute Engine, custom compression writer or routing configuration change occurred.
+
+**Model execution evidence.** A read-only Routing-store query after integration covered 18 primary implementation/analysis/review/debug recommendations, including OBS corrective and CG review follow-up dispatches. Every selected endpoint matched its `delegation-executed` assistant-message source and every linked terminal `delegation-turn` was `completed`: Kimi K3.1 Pro for planning/architecture, DeepSeek V4 Pro for complex implementation/debug/review, and DeepSeek Flash for routine fixtures/verification. This is distinct from the earlier selection/native-dispatch records. Matched actual token usage and cost per package remain unavailable; `usage_summary` supplies only unmatched profile-wide aggregates, so no per-package token or cost claim is made.
+
+Exact-version final release verification remains pending and will be appended after execution. Live Desktop acceptance remains under ACC-CORE-01; external `compress`, Artifact NO-GO, native Compute/Compression gates and existing Memory HOLDs are unchanged.
+
 ### OBS-SCHEMA-01 database version safety
 
 20 December 2026 · Base `86e8a123900064b6912313f85926f31ba2db1d95` · detached `OBS-SCHEMA-01` worktree · source and isolated-package implementation. The [schema-safety evidence](../evidence/obs-schema-01.md) records the original v99 acceptance, the malformed-state and WAL reproductions, corrections and exact fixture coverage. Only `dsh-observability/database.js`, `writer.js`, `writer-worker.js`, new `test/schema-version.test.js` and this evidence changed.
