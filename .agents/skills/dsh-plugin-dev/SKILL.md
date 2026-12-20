@@ -43,6 +43,8 @@ Run [applicable checks](../../../docs/development.md#choose-the-checks) from the
 
 For authorized development, [commit and merge into local `main`](../../../docs/development.md#integrate-completed-tasks) once the task passes its required checks and reviews. Apply the repository's standing authorization without asking again. Respect requests to stop before committing or merging. Read-only work ends with findings.
 
-On resume, check what is already committed and reachable from `main`. Continue from the first incomplete step. Verify the integrated result before starting dependent work. Preserve the worktree and report any blocker, including a failed check after a successful merge.
+After required checks pass on `main`, remove the completed task worktree using the [integration checklist](../../../docs/development.md#integrate-completed-tasks). Honor requests to keep it. Preserve it if verification failed, an active process still needs it, or files need to be kept.
+
+On resume, check what is already committed and reachable from `main`. Continue from the first incomplete step. Verify the integrated result before starting dependent work. Report any pending checks or cleanup blockers.
 
 [Record results](../../../docs/development.md#record-verification-evidence) within authorized files. Report changed behavior, checks, failures, skips and remaining acceptance. Keep source, installed SDK and live results separate. Identify which path the probe exercised, especially when a missing service selects a fallback. When failures affected delivery, summarize the corrective action, verified recovery and remaining uncertainty.
