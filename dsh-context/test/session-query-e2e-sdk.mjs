@@ -309,7 +309,7 @@ async function main() {
     assert.ok(visibleBookmark, 'a visible search hit must expose a bookmark')
     observations.searchStaysCustom = { ...searchUse, results: { cjk: searchCjk.results.length, en: searchEn.results.length, emoji: searchEmoji.results.length } }
 
-    // --- Cancellation: pre-aborted signal makes zero native readEvent calls ---
+    // --- Cancellation: pre-aborted signal makes zero native read calls ---
     resetCounters()
     const abort = new AbortController()
     abort.abort(new Error('synthetic-e2e-abort'))
@@ -317,7 +317,7 @@ async function main() {
     assert.equal(cancelled.available, false)
     const cancelUse = useCounters()
     assert.equal(cancelUse.readEvent, 0, 'pre-aborted context_read must make zero native readEvent calls')
-    assert.equal(cancelUse.readSurface, 1, 'owned() still enumerates recoverable ids before the exact read')
+    assert.equal(cancelUse.readSurface, 0, 'pre-aborted context_read must forward cancellation to owned() and make zero native readSurface calls')
 
     // --- Stale reference: mismatched seq against a valid bookmark ---
     const stale = await tools.context_read.execute({ seq: targetSeq + 1, bookmark: visibleBookmark }, execFor(session))

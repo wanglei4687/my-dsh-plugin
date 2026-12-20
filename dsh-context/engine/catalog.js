@@ -111,6 +111,62 @@ export function sessionGeneration(session) {
   return isCount(value) ? value : 0
 }
 
+// A deferred exact read must survive the session unchanged across its native
+// await. Snapshot the trusted identity, header-derived scope, revision, live
+// head, content/replace generation and ownership; re-read them after the await
+// and compare. Optional surface fields (replaceGeneration) are compared only
+// when present and never fabricated. Returns null (fail closed) when a required
+// field is unavailable; `own` is carried so callers can separate a revoked
+// owner ('denied') from a moved surface/head ('stale').
+//
+// `strict` (default) requires the fully validated sessionScope — the native
+// contract, whose identity must match the service's returned session. The
+// legacy absence-fallback reader never sends an identity to a service, so it
+// uses `strict: false` to build a bounded legacy identity from the fields the
+// bound session exposes; a header that omits optional fields still fails closed
+// on a real change without fabricating identity.
+export function readTicket(session, seq, { strict = true } = {}) {
+  let key
+  let id
+  let revision
+  if (strict) {
+    const scope = sessionScope(session)
+    if (!scope) return null
+    key = scopeKey(scope)
+    id = scope.id
+    revision = scope.version
+  } else {
+    try { id = session?.id } catch { id = undefined }
+    try { revision = session?.header?.version } catch { revision = undefined }
+    let cwd
+    try { cwd = session?.header?.cwd } catch { cwd = undefined }
+    key = JSON.stringify(['context-scope-legacy-v1', id, revision, cwd])
+  }
+  let head
+  try { head = session?.seq } catch { return null }
+  if (!isCount(head)) return null
+  let own = false
+  try { own = session?.isOwnSeq?.(seq) === true } catch { own = false }
+  const surface = session?.surface
+  return {
+    scopeKey: key,
+    id,
+    revision,
+    head,
+    contentGeneration: sessionGeneration(session),
+    replaceGeneration: isCount(surface?.replaceGeneration) ? surface.replaceGeneration : undefined,
+    own,
+  }
+}
+
+export function sameTicket(left, right) {
+  return !!left && !!right &&
+    left.id === right.id && left.revision === right.revision &&
+    left.scopeKey === right.scopeKey && left.head === right.head &&
+    left.contentGeneration === right.contentGeneration &&
+    left.replaceGeneration === right.replaceGeneration && left.own === right.own
+}
+
 function digestText(text) {
   return createHash('sha256').update(text).digest('base64url')
 }
@@ -529,32 +585,33 @@ export function resolveOriginal(session, seq, options = {}) {
 // Fetch one authoritative owned event through the native session-query exact
 // reader. Authorization (scope and ownership) is checked before any I/O, the
 // request asks for zero neighbors, and the returned session/target identity is
-// verified. A mismatch, native error or abort fails closed without a legacy
-// fallback; the caller renders the bounded reason.
+// verified. After the native await the live session is re-validated against a
+// ticket of identity, scope, revision, head, generation and ownership, so a
+// session that advanced or replaced its surface during the read fails closed
+// instead of disclosing prior data. A mismatch, native error or abort fails
+// closed without a legacy fallback; the caller renders the bounded reason.
 export async function readEventExact(session, service, seq, { signal } = {}) {
   if (!isCount(seq)) return { ok: false, reason: 'invalid' }
-  const scope = sessionScope(session)
-  if (!scope) return { ok: false, reason: 'denied' }
-  // The host Session exposes isOwnSeq as a method that reads instance state;
-  // call it bound to the session, never as a bare function reference.
-  let own = false
-  try { own = session.isOwnSeq(seq) === true } catch { own = false }
-  if (!own) return { ok: false, reason: 'denied' }
+  const ticket = readTicket(session, seq)
+  if (!ticket || !ticket.own) return { ok: false, reason: 'denied' }
   if (typeof service?.readEvent !== 'function') return { ok: false, reason: 'error' }
   if (signal?.aborted) return { ok: false, reason: 'cancelled' }
   let result
   try {
-    result = await service.readEvent({ sessionId: scope.id, seq, before: 0, after: 0 }, signal)
+    result = await service.readEvent({ sessionId: ticket.id, seq, before: 0, after: 0 }, signal)
   } catch {
     if (signal?.aborted) return { ok: false, reason: 'cancelled' }
     return { ok: false, reason: 'error' }
   }
   if (signal?.aborted) return { ok: false, reason: 'cancelled' }
+  const after = readTicket(session, seq)
+  if (!after || !after.own) return { ok: false, reason: 'denied' }
+  if (!sameTicket(ticket, after)) return { ok: false, reason: 'stale' }
   if (!result || typeof result !== 'object') return { ok: false, reason: 'error' }
-  if (result.session?.id !== scope.id || result.target?.seq !== seq) {
+  if (result.session?.id !== ticket.id || result.target?.seq !== seq) {
     return { ok: false, reason: 'invalid' }
   }
-  return { ok: true, event: result.target, scope }
+  return { ok: true, event: result.target }
 }
 
 // Enumerate the recoverable direct-prune IDs from the native surface snapshot.

@@ -1,8 +1,10 @@
 import { registerStatus } from './status.js'
-import { plan, pressureBand, recoveryIds, replacementUsage, ownsOpenTurn } from './planner.js'
-import { sessionScope, sameScope as sameCatalogScope, isRedactedEvent, readEventExact, readSurfaceRecoverableIds } from './engine/catalog.js'
+import { plan, pressureBand, replacementUsage, ownsOpenTurn } from './planner.js'
+import { sessionScope, sameScope as sameCatalogScope, isRedactedEvent } from './engine/catalog.js'
 import { search, resolveReference } from './engine/search.js'
 import { appendHistory, HISTORY_LIMIT, sanitizeHistoryRecord } from './engine/history.js'
+import { createHostAccess } from './engine/host.js'
+import { ownedRecoverableIds, readExactEvent } from './engine/access.js'
 import { randomUUID } from 'node:crypto'
 
 export const name = 'context'
@@ -75,28 +77,24 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     catalogScopes.set(session, current)
     return current
   }
-  async function owned(session) {
-    if (!allowRecovery || !sameScope(session) || !session.surface?.nodes) return new Set()
-    const service = optional(() => ctx.get('sessionQuery'))
-    if (service && typeof service.readSurface === 'function') {
-      const result = await readSurfaceRecoverableIds(session, service, {})
-      return result.ok ? result.ids : new Set()
-    }
-    return optional(() => recoveryIds(session)) ?? new Set()
+  // Build the plugin-local host access facade on demand. Host session reads and
+  // token measurement stay behind this interface so the read-only domain
+  // operations never touch the raw session or Cordis services directly.
+  function host(session) {
+    return createHostAccess(session, {
+      tokenMeter: ctx.tokenMeter,
+      sessionQuery: optional(() => ctx.get('sessionQuery')),
+    })
   }
-  // Authoritative exact event read for authorized references. Native
-  // session-query is used when present; otherwise the owned legacy reader is
-  // retained as absence-only compatibility. A present native reader never
-  // falls back to session.eventAt on error, abort or identity mismatch.
-  async function readExact(session, seq, signal) {
-    const service = optional(() => ctx.get('sessionQuery'))
-    if (service && typeof service.readEvent === 'function') {
-      return readEventExact(session, service, seq, { signal })
-    }
-    let event
-    try { event = session.eventAt(seq) } catch { event = undefined }
-    if (!event || typeof event !== 'object') return { ok: false, reason: 'deleted' }
-    return { ok: true, event }
+  // The active exec session and its signal are re-validated after every native
+  // await, so a replaced or disposed agent and a cancellation both fail closed
+  // before any eventual disclosure. No unsupported Host lifecycle API is used.
+  function liveSession(exec, session) {
+    return exec?.agent?.session === session && !exec?.signal?.aborted
+  }
+  async function owned(session, signal) {
+    if (!allowRecovery || !sameScope(session) || !session.surface?.nodes) return new Set()
+    return ownedRecoverableIds(host(session), { signal })
   }
   function surfaceKey(session) {
     const nodes = session.surface?.nodes
@@ -105,7 +103,8 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
   const reads = new WeakMap()
   function accounting(session) {
     if (!allowRecovery || !sameScope(session)) return null
-    const replacements = optional(()=>replacementUsage(session,m=>optional(()=>ctx.tokenMeter.estimateMessage(m))))
+    const access = host(session)
+    const replacements = optional(()=>replacementUsage(access,m=>access.estimateMessage(m)))
     const current = reads.get(session)
     return {pairs:replacements?.pairs ?? 0, partial:replacements?.partial ?? true,
       reductionTokens:replacements?.reductionTokens ?? null,
@@ -113,9 +112,9 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
   }
   function chargePage(session,page) {
     const usage = reads.get(session) ?? {pages:0,tokens:0}
-    const cost = optional(()=>ctx.tokenMeter.estimateMessage({
+    const cost = host(session).estimateMessage({
       role:'tool',content:output.render(null,page)
-    }))
+    })
     usage.pages++
     usage.tokens = count(cost) && count(usage.tokens) && count(usage.tokens+cost) ? usage.tokens+cost : null
     reads.set(session,usage)
@@ -181,26 +180,27 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
   ctx.effect(() => ctx.provide('context', { inspect, recallBudget, recallWindow }), 'context: session pressure')
 
   function measure(session, pending, includeComposition = false) {
-    const measurement = ctx.tokenMeter.measure(session)
-    const hostTokens = measurement.totalTokens
+    const access = host(session)
+    const measurement = access.measure()
+    const hostTokens = measurement?.totalTokens
     if (!count(hostTokens)) throw Error('No session estimate')
     let total = hostTokens
     for (const message of pending) {
-      const size = ctx.tokenMeter.estimateMessage(message)
+      const size = access.estimateMessage(message)
       if (!count(size)) throw Error('No message estimate')
       total += size
     }
     if (!count(total)) throw Error('Invalid estimate')
     if (!includeComposition) return total
-    return { total, composition: optional(() => inputComposition(session, measurement, total - hostTokens)) }
+    return { total, composition: optional(() => inputComposition(access, measurement, total - hostTokens)) }
   }
 
   // Limit attribution work. The host meter is already read once for pressure.
   // Event kinds classify whole messages, without reading message bodies.
-  function inputComposition(session, measurement, pending) {
+  function inputComposition(access, measurement, pending) {
     const { nodes, surfaceTokens, totalTokens, baseline, logRevision } = measurement
-    const surface = session.surface?.nodes
-    if (!Array.isArray(nodes) || nodes.length !== surface?.length || logRevision !== session.seq ||
+    const surface = access.surface?.nodes
+    if (!Array.isArray(nodes) || nodes.length !== surface?.length || logRevision !== access.seq ||
         !count(surfaceTokens) || surfaceTokens > totalTokens ||
         !['none','estimated','usage'].includes(baseline?.kind)) return
     const buckets = { system:0, conversation:0, toolResults:0, other:0 }
@@ -209,7 +209,7 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     for (let i=start; i<nodes.length; i++) {
       const node = nodes[i]
       if (!count(node?.seq) || node.seq !== surface[i] || !count(node.tokens)) return
-      const type = session.eventAt(node.seq)?.type
+      const type = access.eventAt(node.seq)?.type
       if (typeof type !== 'string') return
       const category = type === 'system/message' ? 'system' : type === 'tool/result' ? 'toolResults'
         : type === 'user/message' || type === 'assistant/message' ? 'conversation' : 'other'
@@ -258,9 +258,21 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     const high = n => n >= budget * pressureRatio
     let action = 'none', proposal
     if (high(before) && mode === 'shadow') {
-      if (previewOnly && !optional(() => ownsOpenTurn(session,turn))) action = 'turn-unverified'
+      const access = host(session)
+      if (previewOnly && !optional(() => ownsOpenTurn(access,turn))) action = 'turn-unverified'
       else {
-        proposal = optional(() => plan(session,agent.ctx.get('toolResultPruner'),ctx.tokenMeter,turn))
+        // The preview planner prices candidates through a strict estimator that
+        // throws on an unavailable meter, so a meter failure surfaces as
+        // 'unavailable' instead of a fabricated 'no-gain'. Fail-safe accounting
+        // (replacementUsage) keeps the tolerant facade estimateMessage.
+        const previewMeter = {
+          estimateMessage(message) {
+            const size = ctx.tokenMeter.estimateMessage(message)
+            if (!count(size)) throw Error('No message estimate')
+            return size
+          },
+        }
+        proposal = optional(() => plan(access,agent.ctx.get('toolResultPruner'),previewMeter,turn))
         action = !proposal ? 'unavailable' : proposal.estimatedSavings ? 'proposed' : 'no-gain'
       }
     }
@@ -318,7 +330,8 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     async execute({offset=0}, exec) {
       const session = exec?.agent?.session
       const { status, safety, memory, accounting:usage, invalidated } = describe(session)
-      const ids = [...(await owned(session))]
+      const ids = [...(await owned(session, exec?.signal))]
+      if (!liveSession(exec, session)) return { available:false }
       if (!count(offset)) return { available:false }
       const recoverable = ids.slice(offset,offset+128)
       const next = offset+128 < ids.length ? offset+128 : null
@@ -338,14 +351,16 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     async execute({ seq, offset = 0, bookmark }, exec) {
       const session = exec?.agent?.session
       if (!count(seq) || !count(offset)) return { available: false }
+      const access = host(session)
       if (bookmark !== undefined) {
         if (typeof bookmark !== 'string') return { available: false }
         const scope = recoveryScope(session)
         if (!scope) return { available: false }
-        const resolved = await resolveReference(session, { seq, bookmark }, {
+        const resolved = await resolveReference(access, { seq, bookmark }, {
           expectedScope: scope, signal: exec?.signal,
-          exactReader: (target, signal) => readExact(session, target, signal),
+          exactReader: (target, signal) => readExactEvent(access, target, signal),
         })
+        if (!liveSession(exec, session)) return { available: false }
         if (!resolved.available || resolved.kind !== 'original') return { available: false }
         const text = resolved.text
         if (offset >= text.length) return { available: false }
@@ -355,13 +370,18 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
         chargePage(session, page)
         return page
       }
-      if ((await owned(session)).has(seq) && session.isOwnSeq(seq)) {
-        const read = await readExact(session, seq, exec?.signal)
+      if ((await owned(session, exec?.signal)).has(seq) && access.isOwnSeq(seq)) {
+        if (!liveSession(exec, session)) return { available: false }
+        const read = await readExactEvent(access, seq, { signal: exec?.signal })
+        if (!liveSession(exec, session)) return { available: false }
         if (!read.ok || !read.event) return { available: false }
         const event = read.event
         if (event?.type !== 'tool/result' || isRedactedEvent(event)) return { available: false }
-        const blocks = session.deriveEventMessage(event).content
-        const text = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')
+        // The host deriveEventMessage may be unavailable; fall back to the
+        // message on the event and fail closed when neither yields text blocks.
+        const message = access.deriveEventMessage(event) ?? event.data?.message
+        if (!Array.isArray(message?.content)) return { available: false }
+        const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('\n')
         if (offset >= text.length) return { available: false }
         let end = Math.min(offset + 4096, text.length)
         if (end < text.length && /[\uD800-\uDBFF]/.test(text[end-1])) end--
@@ -371,10 +391,11 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
       }
       const scope = recoveryScope(session)
       if (!scope) return { available: false }
-      const resolved = await resolveReference(session, seq, {
+      const resolved = await resolveReference(access, seq, {
         expectedScope: scope, signal: exec?.signal,
-        exactReader: (target, signal) => readExact(session, target, signal),
+        exactReader: (target, signal) => readExactEvent(access, target, signal),
       })
+      if (!liveSession(exec, session)) return { available: false }
       if (!resolved.available || resolved.kind !== 'original') return { available: false }
       const text = resolved.text
       if (offset >= text.length) return { available: false }
@@ -414,7 +435,7 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
       const scope = recoveryScope(session)
       if (!scope) return { available: false, results: [], next: null }
       try {
-        return search(session, {
+        return search(host(session), {
           query: args?.query,
           cursor: args?.cursor,
           limit: args?.limit,

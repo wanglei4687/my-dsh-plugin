@@ -135,6 +135,22 @@ test('shadow estimates only older successful results with positive savings',asyn
   assert.equal(f.state.calls,0)
 })
 
+test('shadow meter failure surfaces unavailable, never a fabricated no-gain',async()=>{
+  // Pending messages keep measuring; only the tool-result candidate pricing
+  // fails. The strict preview estimator must surface 'unavailable', never a
+  // fabricated 'no-gain' from the tolerant facade meter.
+  const f=historyFixture()
+  const estimate=f.ctx.tokenMeter.estimateMessage
+  f.ctx.tokenMeter.estimateMessage=m=>{
+    if(m && typeof m.toolCallId==='string') throw Error('meter unavailable')
+    return estimate(m)
+  }
+  await f.run({turn:4})
+  assert.equal((await f.status()).action,'unavailable')
+  assert.equal((await f.status()).proposal,undefined)
+  assert.equal(f.state.calls,0)
+})
+
 test('prune mode cannot invoke the whole-surface writer',async()=>{
   const f=fixture('prune')
   f.session.surface={nodes:[7]}
@@ -642,4 +658,33 @@ test('Context history helper bounds appends and validates every projected record
   for(const token of [1,2,3]) records=appendHistory(records,{...valid,tokens:token,remaining:100-token},2)
   assert.deepEqual(records.map(entry=>entry.tokens),[2,3])
   assert.deepEqual(appendHistory(records,{...valid,mode:'prune'}).map(entry=>entry.tokens),[2,3])
+})
+
+test('context_read tolerates an unavailable host deriveEventMessage', async () => {
+  const f = fixture('observe', { allowRecovery: true })
+  installReplacement(f.session)
+  const read = () => f.tools.context_read.execute({ seq: 0 }, { agent: f.agent })
+  assert.equal((await read()).text, 'original')
+  // A throwing host deriveEventMessage must not propagate as a TypeError; the
+  // event.message fallback keeps the owned read working.
+  f.session.deriveEventMessage = () => { throw new Error('host unavailable') }
+  assert.equal((await read()).text, 'original')
+})
+
+test('owned enumeration forwards the caller signal and never reads after cancel', async () => {
+  const f = fixture('observe', { allowRecovery: true })
+  const events = installReplacement(f.session)
+  const calls = { readSurface: 0, readEvent: 0 }
+  f.services.sessionQuery = {
+    readEvent: async () => { calls.readEvent += 1; return { session: f.session.header, target: events[0] } },
+    readSurface: async () => { calls.readSurface += 1; return { session: f.session.header, capturedThroughSeq: f.session.seq - 1, events: [events[2]] } },
+  }
+  const abort = new AbortController()
+  abort.abort()
+  const status = await f.tools.context_status.execute({ offset: 0 }, { agent: f.agent, signal: abort.signal })
+  assert.equal(status.available, false)
+  assert.equal(calls.readSurface, 0, 'pre-aborted context_status must not call native readSurface')
+  await f.tools.context_read.execute({ seq: 0, offset: 0 }, { agent: f.agent, signal: abort.signal })
+  assert.equal(calls.readSurface, 0, 'pre-aborted context_read must not enumerate via native readSurface')
+  assert.equal(calls.readEvent, 0, 'pre-aborted context_read must not call native readEvent')
 })
