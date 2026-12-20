@@ -16,7 +16,21 @@ Keep the current defaults during development: Context `observe`, Memory automati
 
 Current source evidence and remaining acceptance are summarized in the [implementation register](plugins/implementation.md#current-baseline). N0 characterization, N1 planning consolidated into the single legacy planner, N2 scoped search/recovery, N5a read-only reporting, strict/preferred model selection, Memory pins/checkpoints, and the shared read-only UI already exist. Do not reschedule them as new features.
 
+## Current work and prerequisites
+
+There is no open implementation package ready to start. Resume the acceptance work below when its prerequisites are available. The two acceptance tracks are independent.
+
+| Open work | Status | What allows work to resume |
+| --- | --- | --- |
+| **ACC-CORE-01** | HOLD · First pending core acceptance | A disposable RC4 Desktop profile with a verified loaded build, synthetic owner and guest identities, and one eligible test endpoint for actual child execution. Record the Desktop checks listed in item 2 and obtain independent review. Daily-profile UI observations can inform the checklist. See the [acceptance record](plugins/implementation.md#acc-core-01-core-read-only-acceptance--18-december-2026). |
+| **OBS-TOOL-01** | Source accepted · External acceptance blocked | Identify the active external `compress` owner and its public result contract, then exercise it on a safe disposable surface. The accepted source scope is recorded in item 3. |
+| **OBS-PREVENT-01** | Blocked | Once OBS-TOOL-01 passes external `compress` acceptance, validate the caller recovery guidance in item 6. |
+
+For the next implementation admission, the [PROMPT-01 proposal](#proposed-prompt-optimization-direction) has its PROMPT-00 baseline and is a candidate for host-free registry work. It requires explicit admission with bounded files and checks. Trusted task-to-request binding still gates runtime adoption. The [Memory evaluations](#proposed-memory-recall-direction), [Cost Ledger and Artifact work](#proposed-cost-governance-and-artifact-reuse-direction), [portability work](#platform-portability), and [compute work](#compute-engine-delivery-order) retain their own gates.
+
 ## Next development batch
+
+The numbers below preserve historical batch references. Select the next action from [current work and prerequisites](#current-work-and-prerequisites). Delivered and evaluated rows record their accepted scope and any remaining evidence.
 
 | Order | Work | Deliverable | Exit decision |
 | --- | --- | --- | --- |
