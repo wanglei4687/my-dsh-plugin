@@ -39,6 +39,10 @@ Only the four [Phase 3 contracts](../roadmap.md#phase-3-package-contracts) are a
 
 **Verification and review.** `verify.mjs plan` passed (25 documents, 929 links, 581 anchors, 29 scheduled packages and 18 acceptance IDs; 12 optional Harness checkout references unverified), with clean whitespace. A fresh independent review checked all ten ancestors, reproduced the documentation and plan checks, and accepted the five-file admission diff with no P0/P1/P2. The strict review recommendation and native dispatch both bound `deepseek-official/deepseek-v4-pro` (recommendation `66ca67ab-04c2-4213-9e61-0d9051026f2d`); the assistant-message execution endpoint was not independently attested. A separate exact RC4 `verify.mjs sdk` run on clean starting main exited zero without skips (six bundle manifests, 23 schemas, 14 routes, Context recovery, Memory approvals and Observability smoke). Neither probe exercises live Desktop or billing.
 
+### CG-00 and ART-00 reconciliation evidence
+
+The [joint cost and Artifact evidence](../evidence/cg-art-00.md) distinguishes existing Observability projections from exact accounting, identifies a prospective Artifact owner and preserves the separate admission gates. The [Provider recheck](../evidence/cg-art-00.md#post-port-04-provider-recheck) used the verified integrated PORT-04 source. CG-01 remains HOLD for admission and Artifact remains NO-GO; this is not authority to implement either.
+
 ### SKILLS-01 project skill discovery · 19 December 2026
 
 Base `6657a21fb1a4f6ff35ac1a45f4a68118185f4f32` with the three project bundles moved to `.agents/skills`. On shell Node `v26.5.0`, `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs docs` and `plan` passed in the detached worktree, with 12 optional Harness checkout references unverified because the checkout was absent there. `node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs` passed 23/23, including rejection of a missing required entry even when it exists in the legacy root.
