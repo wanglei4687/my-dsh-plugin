@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Context API design review · 21 December 2026
+
+Documentation-only review at plugin base `7b4c98c129df56147c4edb40b998f6a222b1dae7`. Reviewed the Harness RC4 tag `22a53e17f6b4c38096bfa655da76c46f2f9887b3`, the public Cordis services and SDK request map, the standard preset, and the stock compaction call paths. The [updated design](native-compression-engine.md#rc4-context-api-and-ownership) keeps stock writes under Host ownership and records the public transaction guard, cancellation and durability requirements for any future custom writer.
+
+- **Source.** `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs context` passed 96/96 with no skips on shell Node `v26.5.0`.
+- **Installed SDK.** With RC4 Electron in Node mode (Node `v24.22.3`), a package-root import of `@deepseek-ai/dsh-compaction-basic` verified all three `BasicCompactionEngine` methods and confirmed that the internal `compactSurfaceRegion` helper is absent from the root exports. [The native-query probe](../../dsh-context/test/session-query-e2e-sdk.mjs) matched 40/40 recoverable references and byte-exact original text on a 4,465-event fixture. It exercised installed `readSurface` and `readEvent` and confirmed the separate literal-search path, denial, cancellation and zero read-side writes. [The fallback and pruning probe](../../dsh-context/test/sdk.mjs) passed with the query service absent and verified the read-only preview and recovery from a deliberately partial Host prune. [The persistence probe](../../dsh-context/test/persistence.mjs) recovered 65/65 originals after a separate zstd JSONL reopen. Its whole-surface negative control showed that the native pruner shortened one failed and two recent tool results.
+- **Remaining evidence.** The regional cancellation and pre-commit observations are RC4 source findings here. The stock cancellation experiment cited in the design is historical RC2 evidence. Desktop preset ownership, the next provider request and deployed external `compress` receipts remain outside this review. No roadmap work package or runtime behavior changed.
+
 ### OBS-TOOL-01 RC4 adapter boundary · 21 December 2026
 
 **Installed-SDK control passed. External acceptance remains open.** Base `3d616ce32bf8caa1d97ace56b3e8c4db54f5180b`, shell Node `v26.5.0`, installed DSH and SDK `0.3.0-rc.4`. The [SDK smoke](../../dsh-observability/test/desktop-smoke.mjs) registers a synthetic `compress` and uses the installed `ctx.tools.execute` with an owned disposable Session. The positive control returns a string. The refusal control throws a plain Error with a diagnostic canary and an error-code name in its message. The structured control throws a HarnessError with the same code in its dedicated field.

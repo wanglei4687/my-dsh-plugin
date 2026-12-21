@@ -1,6 +1,6 @@
 # Future-capability register
 
-**15 December 2026 · DSH 0.3.0-rc.2 · non-executable**
+**Reviewed 21 December 2026 · DSH 0.3.0-rc.4 · non-executable**
 
 This register records capabilities that require host contracts unavailable in the reviewed runtime. It is not a development backlog, authorization to build adapters, or a promise to implement these features. Do not schedule mock transactions, simulated writers, placeholder services, or automatic policies solely to prepare for them.
 
@@ -10,13 +10,13 @@ Revalidate an entry only when the installed DSH version, the relevant public con
 
 Use the current host capabilities instead of duplicating them:
 
-- Stock `ctx.compaction` supplies `/compact`, pressure-triggered compaction, and balanced regional replacement. These are host-owned behaviors, not a plugin custom-writer admission.
+- The stock `/compact` command uses `ctx.compaction.compactNow`. The service also handles automatic pressure and overflow and supports balanced regional replacement. All three entry points belong to the Host. See the [RC4 API and ownership review](native-compression-engine.md#rc4-context-api-and-ownership).
 - `ctx.sessionQuery` supplies exact log reads, bounded event reads/search, current-surface reads, and replacement traces. It has no caller authorization, so Context must retain its scope and owner checks. Exact reads can replay a whole log.
 - `ctx.sessionData` and `ctx.sessions.flush` provide persistence and durability barriers. A successful flush is distinct from the next model receiving a replacement.
-- `ctx.tokenMeter` supplies deterministic request/surface estimates. Its fixed heuristic is not billing-grade usage, especially for CJK text and JSON schemas.
+- `ctx.tokenMeter` estimates request and surface size and can reuse matching usage as a baseline. Keep estimates and observed provider usage separate.
 - Authorized original paging through existing Context tools is available. Paging is not inverse surface restoration.
 
-These APIs are in-process Host contracts. The reviewed out-of-process SDK protocol does not expose equivalent compaction, session-query, token-meter, or SessionData methods.
+These APIs are in-process Host contracts. The RC4 out-of-process SDK exposes its own Session commands and notifications. Its `session/query` dispatches prompts and commands. Direct Host compaction, session-history query, measurement, and SessionData calls remain in-process.
 
 ## Blocked custom write capabilities
 

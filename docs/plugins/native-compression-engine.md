@@ -1,6 +1,6 @@
 # Native Compression Engine for DSH
 
-**Future capability and acceptance reference · consolidated 15 December 2026 · RC2**
+**Current Host API design · 21 December 2026 · DSH 0.3.0-rc.4 · historical RC2 acceptance reference**
 
 This document defines the admission requirements and E01–E18 acceptance matrix for a possible first-party engine. It does not schedule implementation. The [roadmap](../roadmap.md) owns supported read-only work and the [future-capability register](future-capabilities.md) owns N3–N5b blockers. No proxy, global request interception, external compression runtime, second transcript store, mock writer, or preparatory transaction adapter is introduced. Keep the current bundle in observe mode; existing prune configurations continue to mean read-only preview.
 
@@ -8,6 +8,7 @@ This document defines the admission requirements and E01–E18 acceptance matrix
 
 | Task | Read |
 | --- | --- |
+| Choose a Host Context API | [RC4 API and ownership](#rc4-context-api-and-ownership) and the [installed-SDK verification](implementation.md#context-api-design-review--21-december-2026) |
 | Change a scoped read (CTX-QUERY-01) | [N2 boundary](#n2--search-and-recovery), [E07–E08 rows](#acceptance-matrix), and [Host query evidence HS-04](architecture.md#capability-evidence-ledger); keep the public [Context read surface](../../dsh-context/README.md#native-engine-status) |
 | Change read-only planning or UI | [Work packages](#work-packages-and-interfaces), [shadow behavior](#implemented-shadow-preflight) and the applicable [acceptance rows](#acceptance-matrix) |
 | Assess a future writer | [Re-entry blockers](future-capabilities.md#blocked-custom-write-capabilities), [integration choices](#host-integration-choices), [commit/cancellation/restart](#commit-cancellation-and-restart), [acceptance](#acceptance-matrix) and [characterization procedure](../development.md#native-compression-characterization) before probing an effective preset owner |
@@ -15,7 +16,7 @@ This document defines the admission requirements and E01–E18 acceptance matrix
 
 ## Decision and evidence
 
-Use the public [CompactionEngine contract](../../deepseek-harness/packages/compaction/compaction/src/index.ts). Implement policy, planning, validation, recovery and accounting in dsh-context. Keep the DSH session log authoritative. Isolate the host-dependent implementation in a separate, optional package entry. The default plugin must load without these extra SDK dependencies.
+Keep the DSH session log authoritative. The current Context plugin owns bounded measurements, read-only planning, validation and recovery. An admitted future writer would use a supported Host contract and load through a separate optional entry. The historical RC2 probe below characterized the stock engine.
 
 **RC2 feasibility probe.** Local source c59befb with working changes, Harness tag dsh-v0.3.0-rc.2, installed Electron Node 24.22.3. A temporary synthetic test loaded the exported BasicCompactionEngine subclass with auto disabled, an empty LLM service, the native meter, projections, session store and zstd JSONL. Three closed turns each contained one 12,000-character assistant message. A fourth turn was open. The probe targeted the first assistant message only. It used no model endpoint or live profile.
 
@@ -27,6 +28,24 @@ Use the public [CompactionEngine contract](../../deepseek-harness/packages/compa
 | Flush the data handle directly while the store owns the session | The initial harness hit a duplicate append sequence on close. Using the live session store flush succeeded and reopen matched. | Test through the active persistence owner. A true flush response only confirms listeners ran successfully. Verify the reopened log. |
 
 These were exploratory runs. The [15 December repository probes](../evidence/core-delivery.md#progress-alignment-and-n0-repository-probes) now reproduce the stock transaction observations and cross-process reopen; the [reduced-preset ownership probe](../evidence/core-delivery.md#reduced-preset-ownership-probe) separately characterizes Agent, command and pressure-hook resolution. The [cross-realm follow-up](../evidence/core-delivery.md#cross-realm-ownership-follow-up) demonstrates that a single resolved service does not prove exclusivity: two active isolated owners may compose successfully. The [independent engine-module follow-up](../evidence/core-delivery.md#independent-engine-module-copy-follow-up) additionally tests byte-identical module copies with shared host peers, and the [full-standard ownership probe](../evidence/core-delivery.md#full-standard-preset-ownership) characterizes the shipped standard preset. The [active-store persistence probe](../evidence/core-delivery.md#active-store-persistence-and-replay) classifies reopened replay as Durable or Absent across manual, automatic and interrupted paths. Optional image-offload and summary-error recovery ownership, plus a public flush-fault seam, remain not-exercised until RC2 exposes them. Existing 65-result tests exercise tool pruning and cannot certify nested summary lineage.
+
+### RC4 Context API and ownership
+
+Baseline is Harness tag `dsh-v0.3.0-rc.4` at `22a53e17f6b4c38096bfa655da76c46f2f9887b3`. Cordis `Context` supplies scoped services and effect lifetimes. The standard preset isolates `compaction` and `toolResultPruner`, so inspect their provider in the effective Agent scope. The `ctx.context` service here is our own [plugin contribution](../../dsh-context/index.js) for sibling pressure snapshots and recall allowance. It is separate from the following Host contracts. [Cordis Context reference](../../deepseek-harness/docs/cordis-api/context.md) · [Standard preset](../../deepseek-harness/packages/bundle/sdk-preset/presets/standard.patch.yml)
+
+| Host API | Design decision |
+| --- | --- |
+| `ctx.tokenMeter.measure(session, requestHeader?)`, `estimateMessage(message)` and `contextPressure(session)` | Measure at an admitted step and invalidate on a route, session or surface change as applicable. `measure` estimates current pressure and can reuse matching provider usage as a baseline. `contextPressure` reads logged prompt size and route capacity when present. Keep both distinct from a current provider bill or confirmed savings. [Token meter](../../deepseek-harness/packages/llm/token-meter/src/index.ts) |
+| `ctx.sessionQuery.readEvent` and `readSurface` | Use the native read as the authoritative source for an exact event and the observed surface. Bind requests to the current owned Session, check identity/version/ownership before and after an async read, and apply Context's replacement-lineage rules before disclosing originals. The narrow local fallback applies when an equivalent native method is absent. A rejection or mismatch from a present method stays unavailable. A short result window may still incur full-log validation. RC4 `readSurface` takes no signal, so Context checks cancellation again before disclosure. [Session Query package](../../deepseek-harness/packages/session-query/session-query/README.md) |
+| `ctx.sessionQuery.searchEvents` and `traceEvent` | Indexed search and relationship traces are available. Context retains its bounded literal matcher and visible-lineage conflict checks because the SQLite tokenizer and native traces do not enforce the same semantics. Keep query-service access behind the bound [Host read interface](../../dsh-context/engine/host.js). |
+| `agent.ctx.get('toolResultPruner')` | The single Context planner calls pure `pruneContent(blocks)` and estimates savings. The separate `pruneSession(session)` rewrites eligible tool results across the visible surface and can commit some replacements before failing. Leave that method under Host ownership. [Tool-result pruner](../../deepseek-harness/packages/compaction/compaction-tool-result-pruner/src/index.ts) |
+| `ctx.compaction` | `compactNow(agent, signal, commandId?)` is idle maintenance used by the stock `/compact` command. The basic provider injects an awaited flush on that path. `compactIfNeeded(agent, trigger, signal)` runs the stock pressure or overflow policy, which can prune the surface before selecting a summary range. `compactRegion(start, end, agent, signal?)` uses balanced inclusive surface positions and mutates history. The regional call has neither a caller pre-commit hook nor the manual path's awaited flush in RC4. Context registers no writer or replacement command. [RC4 Compaction contract](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/subsystems/compaction.md) |
+
+The out-of-process SDK's `session/query` submits a prompt or a command to its Session. A command can resolve only where the runtime registered it. The RPC exposes no direct equivalent of the Host read, meter or regional compaction methods above. SDK event notifications report execution evidence and do not grant access to the Host services. [RC4 SDK protocol](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/sdk/protocol/src/types.ts)
+
+For native attribution, correlate `compaction/start`, `compaction/summary` and `compaction/end` by `compactionId` within the owned Session. The adjacent replacement `user/message` carries the checkpoint and `surfaceOp` links. A prune has a separate `compaction/prune` metering record and an adjacent replacement tool result. Preserve the difference between an observed replacement, a durable reopen and verified inclusion in the next model request. `compaction/summary-error` is a recovery hook for a failed summary and can make its own durable progress. It cannot authorize the final replacement. [Native event types](../../deepseek-harness/packages/compaction/compaction/src/types.ts)
+
+External `compress` is a model tool supplied by a separate integration. The stock `/compact` command and native `compaction/*` events establish only Host behavior. For external classification, verify the registered provider and consume trusted structured tool errors. A refusal present only in error text remains `unknown`. The [OBS-TOOL-01 adapter review](implementation.md#obs-tool-01-rc4-adapter-boundary--21-december-2026) still requires deployed-provider evidence.
 
 ### Host integration choices
 
@@ -130,7 +149,7 @@ Run the existing [Context checks](../../dsh-context/README.md#verification-from-
 
 ## Context redesign
 
-**Current design and safety rationale · consolidated 15 December 2026**
+**Current design and safety rationale · updated 21 December 2026**
 
 Related guides: [component architecture](architecture.md), [Desktop UI design](ui-design.md#context), [Context operations](../../dsh-context/README.md), and [implementation evidence](implementation.md). The [roadmap](../roadmap.md) owns current work; this document does not define phases.
 
@@ -144,7 +163,7 @@ Related guides: [component architecture](architecture.md), [Desktop UI design](u
 
 With `allowRecovery: true`, `context_read` pages catalog-validated originals and `context_search` performs bounded local search over visible messages, summaries, and eligible originals. The single read-only planning policy lives in `planner.js`, not a registered tool. N5a records bounded sanitized measurement history for the owner view.
 
-The [roadmap](../roadmap.md#next-development-batch) tracks CTX-QUERY-01 for migration to equivalent native sessionQuery reads and CTX-PLAN-01 for consolidation of the preview policy. Custom N3–N5b write operations belong to the [future-capability register](future-capabilities.md).
+CTX-QUERY-01 delivered the equivalent native Session Query reads, and CTX-PLAN-01 consolidated the preview policy. The [implementation register](implementation.md#context-api-design-review--21-december-2026) records the RC4 verification. Custom N3–N5b write operations belong to the [future-capability register](future-capabilities.md).
 
 ### Ownership and request flow
 
@@ -152,7 +171,7 @@ DSH owns session events, visible message ordering, request assembly, and stock c
 
 1. At an admitted step, preserve downstream rejection, cancellation, message identity, and request-series fields. Measure with the native tokenMeter and invalidate stale estimates after scope, route, limit, or visible-content changes.
 2. A read-only planner may evaluate protected balanced groups and estimate savings. It cannot authorize or execute a replacement. Only one planner owns this policy after CTX-PLAN-01.
-3. The Context search/catalog path revalidates session lineage, project scope, ownership, replacement links, and current versions. The planned native migration keeps those checks in Context because sessionQuery supplies data without caller authorization.
+3. The Context search/catalog path revalidates session lineage, project scope, ownership, replacement links, and current versions. Context keeps those checks because Session Query supplies data without caller authorization.
 4. Recovery returns bounded untrusted text. A successful read does not restore the visible surface or prove delivery to a later model.
 5. Telemetry and UI views expose aggregates only. Missing siblings leave measurement and authorized reads available.
 
@@ -193,9 +212,9 @@ Run the affected Context and UI suites, installed SDK checks for changed tools/r
 
 ## Long-session Context design
 
-**Current design reference · 15 December 2026 · DSH 0.3.0-rc.2**
+**Current design reference · 21 December 2026 · DSH 0.3.0-rc.4**
 
-A developer should be able to continue a long coding conversation, locate earlier evidence, read an authorized original, and reopen the session without maintaining a second transcript. Native DSH compaction remains the only active compression engine. Context supplies measurement, read-only planning, and scoped recovery; it does not schedule a replacement writer.
+A developer should be able to continue a long coding conversation, locate earlier evidence, read an authorized original, and reopen the session without maintaining a second transcript. Native DSH compaction owns history changes in the supported stock composition. Context supplies measurement, read-only planning, and scoped recovery; it does not schedule a replacement writer.
 
 The [roadmap](../roadmap.md) owns implementation work and the [future-capability register](future-capabilities.md) owns unavailable custom-write contracts. This document is not a milestone plan.
 
@@ -206,7 +225,7 @@ The [roadmap](../roadmap.md) owns implementation work and the [future-capability
 | Durable transcript and visible history | DSH session log and surface replay. Context derives bounded state and never copies a permanent raw transcript. |
 | Token measurement | Native `ctx.tokenMeter`. Treat the result as an estimate and preserve provider usage separately. |
 | Stock compaction | Native `ctx.compaction`, including `/compact` and automatic pressure handling. Context does not wrap it as a custom safe writer. |
-| Exact reads and search | Native `ctx.sessionQuery` where equivalent, with Context's owner/scope checks. CTX-QUERY-01 proves equivalence before removing custom paths. |
+| Exact reads and search | Native `readEvent` and `readSurface` under Context owner/scope checks. Context retains literal search and lineage authorization. |
 | Read-only planning | One custom planner only, because no public native read-only planner supplies Context's protection and preview result. CTX-PLAN-01 resolved the legacy/N1 duplication by keeping the legacy `planner.js` as the single policy. |
 | Long-term knowledge and task progress | Memory, not Context. Native prompt sections and `agent.inject()` carry authorized bounded content. |
 | Telemetry | Observability consumes metadata only. Missing telemetry never blocks measurement or recovery. |
@@ -228,7 +247,7 @@ No tool argument grants access to another session, project, child, fork, or arbi
 
 N0 stock probes are characterization evidence. N1 is a library-only planner; N2 supplies scoped search/recovery; N5a supplies bounded sanitized measurement history. Their source tests do not establish live Desktop acceptance or actual next-provider token savings.
 
-ACC-CORE-01 verifies the existing read-only behavior in a disposable Desktop profile. CTX-QUERY-01 removes duplicated native-read infrastructure, and CTX-PLAN-01 selects one preview planner. Neither task depends on FC-N3.
+ACC-CORE-01 tracks disposable Desktop acceptance and is currently deferred. CTX-QUERY-01 and CTX-PLAN-01 already delivered the native reads and single preview planner.
 
 ### Benchmark and release decision
 
@@ -295,8 +314,8 @@ Findings and boundaries:
 
 - `context_plan` remains an unregistered preview policy (`planner.js`), not a registered tool; no planner commit path exists.
 - Compression, expansion and automatic execution remain blocked behind the native transaction guard (N3/N4/N5b).
-- Live Desktop acceptance, installed SDK scope, isolated package matrix and provider delivery are not yet verified for these read-only deliveries.
+- The RC4 installed-SDK native read and recovery probes have passed. Desktop acceptance and actual next-model input evidence remain separate.
 
 ### Next
 
-N5a read-only reporting is delivered in source. CTX-QUERY-01 and CTX-PLAN-01 in the [roadmap](../roadmap.md) simplify the existing read-only implementation, and ACC-CORE-01 owns disposable Desktop acceptance. N3–N5b custom writes are non-executable under the [future-capability register](future-capabilities.md); they are not the next implementation step.
+N5a read-only reporting is delivered in source. ACC-CORE-01 owns disposable Desktop acceptance when resumed. N3–N5b custom writes remain blocked under the [future-capability register](future-capabilities.md). Follow the [roadmap](../roadmap.md) for implementation work.

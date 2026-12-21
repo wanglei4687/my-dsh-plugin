@@ -83,7 +83,7 @@ See [request budgeting](operations.md#automatic-search-budget), [execution evide
 
 ## Native compression architecture
 
-Stock DSH compaction is the only active compression engine. Context observes, measures, plans read-only previews, and resolves authorized originals; it does not install a second writer. Native `/compact` and automatic pressure handling remain Host-owned, with their reviewed cancellation and durability limitations documented rather than hidden.
+Stock DSH owns history changes in the supported composition. Context measures, plans read-only previews and resolves authorized originals. The [RC4 API and ownership review](native-compression-engine.md#rc4-context-api-and-ownership) covers effective Agent scope, manual and automatic compaction, exact reads, read-only pruning previews, and the separate external `compress` boundary.
 
 Custom N3–N5b execution is separated into the [future-capability register](future-capabilities.md). It requires a public pre-commit guard, exact-plan owner authorization, exclusive writer ownership, durable replay, and next-input evidence. Committed, Durable, and Delivered are distinct states. No current status response, read-only plan, mock transaction, or recovered original supplies that proof.
 
