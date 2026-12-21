@@ -18,15 +18,17 @@ Current source evidence and remaining acceptance are summarized in the [implemen
 
 ## Current work and prerequisites
 
-The owner deferred ACC-CORE-01 for this round. The [RC4 preflight](plugins/implementation.md#acc-core-01-rc4-preflight--21-december-2026) remains the baseline for a future Desktop run. The next independent item, OBS-TOOL-01, completed its installed-SDK control and external adapter source review. Resume each acceptance track when its prerequisites are available.
+The owner deferred ACC-CORE-01 for this round. The [RC4 preflight](plugins/implementation.md#acc-core-01-rc4-preflight--21-december-2026) remains the baseline for a future Desktop run. The [first parallel evidence batch](plugins/implementation.md#first-parallel-evidence-batch--21-december-2026) covers OBS registration discovery, synthetic Context recovery-read costs, and a prospective Prompt protocol. It admits no implementation or real-model evaluation. Resume each acceptance track only when its prerequisites are available.
 
 | Open work | Status | What allows work to resume |
 | --- | --- | --- |
 | **ACC-CORE-01** | HOLD · First pending core acceptance | A verified isolated RC4 Desktop environment, a disposable profile with the loaded build identified, synthetic owner and guest identities, and eligible fixture models for the model switch and actual child execution. Run item 2 on Desktop and obtain independent review. See the [acceptance record](plugins/implementation.md#acc-core-01-core-read-only-acceptance--18-december-2026). |
-| **OBS-TOOL-01** | Source accepted · External acceptance blocked | Identify the active external `compress` owner and exercise its public result contract in a disposable preset. The [RC4 follow-up](plugins/implementation.md#obs-tool-01-rc4-adapter-boundary--21-december-2026) verifies how the installed Host receives plain and structured errors and identifies billion-context as a source-level candidate. |
+| **OBS-TOOL-01** | Source accepted · External acceptance blocked | Identify the active external `compress` owner, scope and deployed builds, then run the [disposable-preset matrix](evidence/obs-tool-01-registration.md). Current direct-tool absence is not profile-wide proof; the installed SDK control is not external acceptance. |
 | **OBS-PREVENT-01** | Blocked | Once OBS-TOOL-01 passes external `compress` acceptance, validate the caller recovery guidance in item 6. |
 
-PROMPT-00 through PROMPT-03 are delivered at their audit and offline scopes. The next Prompt decision is a separately authorized prospective real-model evaluation, with the protocol frozen before any held-out scoring. PROMPT-04 remains conditional on a real-quality GO, a supported trusted task-to-request binding and explicit pilot authorization. The current queue has no ready implementation package.
+The [synthetic Context recovery-read profile](evidence/context-recovery-read.md) does not establish frequent eligible revision reuse; do not start a cache experiment from this evidence alone.
+
+PROMPT-00 through PROMPT-03 are delivered at their audit and offline scopes. The [prospective evaluation protocol](evidence/prompt-prospective-protocol.md) is a draft for owner sign-off, not authorization to benchmark. Freeze the approved protocol before any confirmation scoring. PROMPT-04 remains conditional on a real-quality GO, a supported trusted task-to-request binding and explicit pilot authorization. The current queue has no ready implementation package.
 
 ## Next development batch
 

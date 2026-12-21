@@ -22,6 +22,30 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### First parallel evidence batch · 21 December 2026
+
+Plugin base `d114802f592f748929132c20b42837678da77ac0` on clean local `main` (11 commits ahead of the local `origin/main` reference). The lead and the three tracks used separate clean detached worktrees at that base. Live Host `Runtime.getVersion` returned `0.3.0-rc.4`; packaged CLI, `dsh-tools`, `dsh-sdk-app`, `dsh-session-query` and `dsh-session-query-sqlite` manifests matched. Shell Node was `v26.5.0`; installed Electron `44.11.5` ran probes in Node mode (`v24.22.3`). These checks identify the Host and its packages, not an external adapter or proxy.
+
+Strict selections for `analyze`, `verify` and `plan` used policy `d8519fc3e78388da`. Estimated combined context budgets were 13,300, 19,500, and 13,500 tokens (including 2,200, 2,700, and 2,400 output tokens respectively); these are route-fit estimates, not usage. The requested and selected pairs were bound in the native dispatch. To independently observe execution, the lead opened the local Routing SQLite database with `readOnly: true` and `PRAGMA query_only=ON`, projecting only the executed pair and terminal outcome for the specific recommendation IDs from `routing_events` (`delegation-executed`, `delegation-turn`). Executed pairs came from linked assistant-message source metadata, not the selection or the child report. No Session content, billing, exact provider build or usage is reported.
+
+| Track | Recommendation | Requested / selected / observed |
+| --- | --- | --- |
+| OBS registration analysis | `760fe172-208f-4cb2-b060-fd0b6c5fbdae` | `deepseek-official/deepseek-v4-pro` for all three |
+| Context recovery measurement | `d1da2732-9628-4143-a1c9-1b18bdd2f07b` | `deepseek-official/deepseek-flash` for all three |
+| Prompt protocol | `106a836c-f401-4664-89e5-14f3df4a13a2` | `deepseek-official/deepseek-v4-pro` for all three |
+
+All three tracks and the independent review turns had completed lifecycle records. Initial reviews (`8860d928-8083-4d29-939c-0a90bce28832`, `dc3702c8-9598-4f11-8aea-eced34fdf2d9`, `77714d0b-d9cd-4444-a40c-941b0956ee78`) and the focused re-reviews noted below all requested, selected and reported `deepseek-official/deepseek-v4-pro`. Lifecycle completion is separate from the review findings.
+
+| Deliverable | Evidence boundary and next decision |
+| --- | --- |
+| [OBS-TOOL-01 registration checklist and proposed matrix](../evidence/obs-tool-01-registration.md) | The current Agent's direct catalog did not list `compress`, and the candidate was absent from paged bundle inventory and exact Config filters. Other scopes and dynamic registrations were not surveyed; deployed owner, adapter/proxy versions and actual external receipts are unverified. The installed SDK smoke reproduced plain-versus-structured error classification in a disposable composition; it does not test the external adapter. Fresh independent re-review `bf4f0606-d289-4148-b216-d18918d706b1` accepted the corrected receipt and fixture-state boundaries. OBS-PREVENT-01 remains blocked. |
+| [Context recovery-read measurements](../evidence/context-recovery-read.md) | The installed native service enumerates at material cost on synthetic long sessions: 270 samples, 450 native calls, 180/180 byte-exact pages. Independent reproduction and the final re-review `ddf6c781-2970-4e96-af2a-e4ae1a2bfa13` accepted the fixture and corrected transition denominators. Forced stable-head pagination and modeled log advancement do not establish production reuse. Do not start a cache experiment without evidence of frequent eligible reuse and a bounded retained-memory measurement. |
+| [Prospective Prompt protocol](../evidence/prompt-prospective-protocol.md) | Reuses PROMPT-00 through PROMPT-03 at their recorded scopes. The lead applied the exact conditions from independent re-review `35f452d4-cea0-4f21-83d1-27bb3cc9d35b` (within-cohort denominators, cross-attempt cache isolation, aggregate cost bootstrap, and separate cost gate). Decision remains quality HOLD; the owner must approve the frozen protocol, verified model identity, confirmation sample, and budget before any benchmark can run. PROMPT-04 remains separately gated. |
+
+Scoped controls on this source base: `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs context` (96/96) and `observability` (237/237), plus `node --test scripts/prompt-eval/*.test.mjs dsh-observability/test/prompt-metadata.test.js` (21/21 deterministic tests). The installed Electron Node-mode `dsh-observability/test/desktop-smoke.mjs` and `dsh-context/test/session-query-e2e-sdk.mjs` probes both exited zero. The Context control recovered all 40 original IDs and matched the original text on its 4,465-event fixture. Neither control was a live-preset check. The standalone evidence worktrees initially reported only the missing implementation-register links as documentation failures; 18 optional Harness source links could not be checked in those worktrees. The aggregate `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs plan` verified the evidence and its lead-owned links together (36 documents, 34 scheduled packages and 18 acceptance IDs); optional Harness source links are checked again from `main`.
+
+No feature or cache was implemented, no real-model benchmark ran, and no live profile or provider configuration changed. ACC-CORE-01 and MEM-ANSWER-02 were not started.
+
 ### Context API design review · 21 December 2026
 
 Documentation-only review at plugin base `7b4c98c129df56147c4edb40b998f6a222b1dae7`. Reviewed the Harness RC4 tag `22a53e17f6b4c38096bfa655da76c46f2f9887b3`, the public Cordis services and SDK request map, the standard preset, and the stock compaction call paths. The [updated design](native-compression-engine.md#rc4-context-api-and-ownership) keeps stock writes under Host ownership and records the public transaction guard, cancellation and durability requirements for any future custom writer.
