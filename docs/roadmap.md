@@ -1,6 +1,6 @@
 # Development roadmap
 
-**20 December 2026 · [Current release verification target](plugins/implementation.md#current-baseline)**
+**21 December 2026 · [Current release verification target](plugins/implementation.md#current-baseline)**
 
 This is the sole executable development backlog for the six local plugins and the owner-authorized evaluation, evidence and compute packages. Existing plugin items target supported in-process Host contracts; verify the [runtime and SDK baseline](plugins/implementation.md#current-baseline) before relying on a version-specific contract. Compute items remain development-only until their separate native and integration gates pass.
 
@@ -18,15 +18,15 @@ Current source evidence and remaining acceptance are summarized in the [implemen
 
 ## Current work and prerequisites
 
-PROMPT-01 is delivered at isolated evaluation scope. ACC-CORE-01 may remain open while independent development continues, per the owner decision. Resume each acceptance track when its prerequisites are available.
+Start with ACC-CORE-01. The [RC4 preflight](plugins/implementation.md#acc-core-01-rc4-preflight--21-december-2026) establishes the repository and installed-SDK baseline for the next run. ACC-CORE-01 may remain open while independently authorized work continues. Resume each acceptance track when its prerequisites are available.
 
 | Open work | Status | What allows work to resume |
 | --- | --- | --- |
-| **ACC-CORE-01** | HOLD · First pending core acceptance | A disposable RC4 Desktop profile with a verified loaded build, synthetic owner and guest identities, and one eligible test endpoint for actual child execution. Record the Desktop checks listed in item 2 and obtain independent review. Daily-profile UI observations can inform the checklist. See the [acceptance record](plugins/implementation.md#acc-core-01-core-read-only-acceptance--18-december-2026). |
+| **ACC-CORE-01** | HOLD · First pending core acceptance | A verified isolated RC4 Desktop environment, a disposable profile with the loaded build identified, synthetic owner and guest identities, and eligible fixture models for the model switch and actual child execution. Run item 2 on Desktop and obtain independent review. See the [acceptance record](plugins/implementation.md#acc-core-01-core-read-only-acceptance--18-december-2026). |
 | **OBS-TOOL-01** | Source accepted · External acceptance blocked | Identify the active external `compress` owner and its public result contract, then exercise it on a safe disposable surface. The accepted source scope is recorded in item 3. |
 | **OBS-PREVENT-01** | Blocked | Once OBS-TOOL-01 passes external `compress` acceptance, validate the caller recovery guidance in item 6. |
 
-PROMPT-02 and PROMPT-03 are delivered at their offline scopes. PROMPT-04 remains conditional on a real-quality GO, a supported trusted task-to-request binding and explicit pilot authorization.
+PROMPT-00 through PROMPT-03 are delivered at their audit and offline scopes. The next Prompt decision is a separately authorized prospective real-model evaluation, with the protocol frozen before any held-out scoring. PROMPT-04 remains conditional on a real-quality GO, a supported trusted task-to-request binding and explicit pilot authorization. The current queue has no ready implementation package.
 
 ## Next development batch
 
@@ -194,7 +194,7 @@ See the [proposed component boundaries](plugins/architecture.md#proposed-cost-an
 
 ## Proposed prompt optimization direction
 
-The [task- and model-specific prompt plan](plugins/prompt-optimization-development-plan.md) records the owner-requested development direction. Keep native Host prompt assembly, task/authorization boundaries, Routing selection, Context/Memory budgets, and optional Observability independent. The owner continuation admits PROMPT-00 at audit and baseline scope. Runtime work and later packages require separate admission.
+The [task- and model-specific prompt plan](plugins/prompt-optimization-development-plan.md) records the owner-requested development direction. Keep native Host prompt assembly, task/authorization boundaries, Routing selection, Context/Memory budgets, and optional Observability independent. The owner continuation admitted the audit and offline evaluation work shown below. Real inference, runtime work and later packages require separate admission.
 
 | ID | Priority and status | Hard dependencies / prospective worktree scope | Deliverable and exit gate |
 | --- | --- | --- | --- |
@@ -205,7 +205,7 @@ The [task- and model-specific prompt plan](plugins/prompt-optimization-developme
 | PROMPT-04 | P2 · Conditional | PROMPT-02 verified real-quality GO, PROMPT-03 accepted, supported installed Host hook and explicit rollout authorization; owner-specific adapter files | Default-off, owner-scoped one-task opt-in pilot. Prove authorized endpoint binding, precedence, cancellation, native assembly equivalence, safe fallback, exact rollback and source/SDK/live distinctions. No new route, provider, write path or mandatory plugin. |
 | PROMPT-05 | P3 · Conditional | PROMPT-04 sustained measured benefit, representative feedback coverage and separate admission | Offline candidate suggestions and controlled version comparison; no automatic production adoption or model switching. Reassess rather than build a generic optimizer without demonstrated demand. |
 
-PROMPT-02 and PROMPT-03 may proceed in parallel after the common contract is frozen and each package is admitted, in separate worktrees with disjoint implementation scope. Shared plan, architecture, and implementation register edits remain serialized by the lead. PROMPT-00 is independent of CG-01, ART-01, later PORT items, and Compute Engine.
+PROMPT-02 and PROMPT-03 were independent after the common contract was frozen. PROMPT-00 through PROMPT-03 have no dependency on CG-01, ART-01, later PORT items or Compute Engine.
 
 ## Compute engine delivery order
 

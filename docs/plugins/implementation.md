@@ -6,7 +6,7 @@ The [roadmap](../roadmap.md) owns work status and exit criteria. For ordinary wo
 
 ## Current baseline
 
-**Release verification target: DSH 0.3.0-rc.4.** The [integrated Phase 4 release](#phase-4-delivery-and-verification) passed on 20 December. The [initial RC4 verification](#rc4-compatibility-and-embedding-profiles--19-december-2026) compared local Harness tags `dsh-v0.3.0-rc.3` and `dsh-v0.3.0-rc.4` and found functional changes concentrated in Bash description handling/replay and terminal-card presentation. The [compatibility check](../../scripts/desktop-compatibility.test.mjs) retains RC3, RC2, RC1, and `0.2.3-alpha.2` as manifest checks. All six bundles keep the compatible range `^0.2.3-alpha.2 || ^0.3.0-rc.1`. The installed runtime composes the disposable profiles. Live Desktop acceptance remains separate.
+**Release verification target: DSH 0.3.0-rc.4.** The [integrated Phase 4 release](#phase-4-delivery-and-verification) passed on 20 December. The [initial RC4 verification](#rc4-compatibility-and-embedding-profiles--19-december-2026) compared local Harness tags `dsh-v0.3.0-rc.3` and `dsh-v0.3.0-rc.4` and found functional changes concentrated in Bash description handling/replay and terminal-card presentation. The [compatibility check](../../scripts/desktop-compatibility.test.mjs) retains RC3, RC2, RC1, and `0.2.3-alpha.2` as manifest checks. All six bundles keep the compatible range `^0.2.3-alpha.2 || ^0.3.0-rc.1`. The [21 December ACC-CORE-01 preflight](#acc-core-01-rc4-preflight--21-december-2026) refreshed the current source and installed-SDK evidence. Live Desktop acceptance remains separate.
 
 The dated [capability ledger](architecture.md#capability-evidence-ledger) describes RC2; consult the release tag comparison and current SDK probes for later compatibility. The original RC1 review used `bb6cdc3826`. The RC2 agent loop ignored deprecated `agent-loop.agents`; no bundle depends on it. Custom Context writes remain outside the active backlog ([re-entry conditions](future-capabilities.md#blocked-custom-write-capabilities)).
 
@@ -21,6 +21,18 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 | Compute profiling | [CMP-00](../evidence/compute-memory.md#cmp-00-current-javascript-and-sqlite-profiling) and [CMP-00A follow-ups](../evidence/compute-memory.md#cmp-00a-memory-search-attribution) delivered profiling and SQL remedies. | No native candidate is admitted. [Memory attribution](compute-engine-proposal.md#measured-decision-16-december) links the exact parity, worker and rejected approximation evidence. |
 
 ## Detailed evidence
+
+### ACC-CORE-01 RC4 preflight · 21 December 2026
+
+**Preflight passed. Desktop acceptance remains HOLD.** Source base `b3679c32593b5e56b1faba4c2e0bee4ec71e365d` in a dedicated detached worktree. Shell Node `v26.5.0`, signed Desktop and installed `dsh-tools` `0.3.0-rc.4`, and bundled Electron Node `v24.22.3`. The first runs found a missing local Model Provider dependency (`@deepseek-ai/schemastery`). Both runs passed after copying the existing local Model Provider and Memory dependencies into the worktree.
+
+| Scope | Command and result |
+| --- | --- |
+| Repository source | `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs all` passed 980/980 with zero skips. |
+| Installed SDK | `DSH_EXPECTED_VERSION=0.3.0-rc.4 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs sdk` passed all six bundle manifests without exemptions, 23 output schemas, 14 routes, synthetic owner/guest reads, exact Context recovery (65/65), Memory approvals and Observability tool counts. Zero failures, skips and unverified checks. |
+| Live Desktop | Pending. The SDK uses temporary fixtures and Electron in Node mode. The RC4 source still has a single-instance lock, crash-log pruning and login-shell resolution. No verified isolated signed GUI environment was available for this run. The loaded GUI build, actual child endpoint and matched-window attempt counts remain unverified. |
+
+Resume in a separate macOS account, VM or equivalent verified isolation with RC4 pinned. Record the app version and loaded bundle revisions before creating synthetic owner/guest sessions, two eligible fixture model selections and an authorized read-only child dispatch. Run the [Desktop criteria in item 2](../roadmap.md#next-development-batch) and obtain independent review of the new evidence. The earlier [source parity failure](#acc-core-01-core-read-only-acceptance--18-december-2026) was corrected in [OBS-ATTEMPT-01](#obs-attempt-01-model-attempt-reconciliation--19-december-2026). The historical Desktop sample still needs matched attempt evidence. External `compress` acceptance remains a separate open track.
 
 ### PROMPT-03 owner-scoped metadata contract
 
@@ -642,7 +654,7 @@ Remaining acceptance: an installed-SDK end-to-end probe that mounts the checkout
 
 ### CTX-PLAN-01 single read-only planner · 19 December 2026
 
-**Authorized source implementation delivered; independent review pending. ACC-CORE-01 live Desktop acceptance remains open.** Base `299e922` plus the delivered CTX-QUERY-01 native-path work preserved in place. The work package resolved the legacy/N1 planner duplication by retaining the runtime planner and removing the library-only N1 engine.
+**Source delivered and independently accepted. ACC-CORE-01 live Desktop acceptance remains open.** Base `299e922` plus the delivered CTX-QUERY-01 native-path work preserved in place. The work package resolved the legacy/N1 planner duplication by retaining the runtime planner and removing the library-only N1 engine.
 
 **Decision — retain the legacy `planner.js` as the single authoritative read-only planner, remove the N1 engine.** The runtime already imported only `planner.js#plan`, so one planner already owned preview behavior; the duplication was the unused N1 `engine/plan.js`/`engine/snapshot.js` pair. Consolidation evidence:
 
