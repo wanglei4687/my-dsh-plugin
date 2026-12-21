@@ -22,6 +22,16 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### OBS-TOOL-01 RC4 adapter boundary · 21 December 2026
+
+**Installed-SDK control passed. External acceptance remains open.** Base `3d616ce32bf8caa1d97ace56b3e8c4db54f5180b`, shell Node `v26.5.0`, installed DSH and SDK `0.3.0-rc.4`. The [SDK smoke](../../dsh-observability/test/desktop-smoke.mjs) registers a synthetic `compress` and uses the installed `ctx.tools.execute` with an owned disposable Session. The positive control returns a string. The refusal control throws a plain Error with a diagnostic canary and an error-code name in its message. The structured control throws a HarnessError with the same code in its dedicated field.
+
+The result hook and the recorded Session event carry `COMPRESSION_INVALID` only on the structured control. Overview reports three ended calls, including one `unknown` error and one `compression_invalid` error. Trace reports one success and two failures. Overview, Timeline and Trace exclude the diagnostic canary. The Observability source suite passed 237/237 and the exact RC4 SDK gate passed with zero skips, failures or unverified checks.
+
+**External source.** The adjacent billion-context checkout at `0c38e6200196bfa83b9265dd9db4f79035bcc1d6` is a candidate. Its `docs/plugin-protocol.md` defines `outcome` and `blocksCreated` on the proxy response. `src/agent/shared.ts#forwardTool` reads those fields. `src/agent/dsh-native.ts#toolDefinition` returns text on success and throws a plain Error on refusal. This version explains how a proxy receipt can reach the installed Host without a compression-specific error code. Production classification still depends on trusted structured codes.
+
+The smoke uses the installed native tool pipeline and a synthetic tool definition. Identifying the active registration, verifying its deployed version and exercising its actual receipt require a disposable preset with the external adapter and proxy. That evidence is still required for OBS-PREVENT-01. The owner deferred ACC-CORE-01 for this round.
+
 ### ACC-CORE-01 RC4 preflight · 21 December 2026
 
 **Preflight passed. Desktop acceptance remains HOLD.** Source base `b3679c32593b5e56b1faba4c2e0bee4ec71e365d` in a dedicated detached worktree. Shell Node `v26.5.0`, signed Desktop and installed `dsh-tools` `0.3.0-rc.4`, and bundled Electron Node `v24.22.3`. The first runs found a missing local Model Provider dependency (`@deepseek-ai/schemastery`). Both runs passed after copying the existing local Model Provider and Memory dependencies into the worktree.

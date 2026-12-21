@@ -20,6 +20,9 @@ try {
   await app.plugin(sdk('@deepseek-ai/dsh-session-store').default)
   await app.plugin(sdk('@deepseek-ai/dsh-session-projection').default)
   await app.plugin(sdk('@deepseek-ai/dsh-session-stats'))
+  await app.plugin(sdk('@deepseek-ai/dsh-system-prompt').default)
+  await app.plugin(sdk('@deepseek-ai/dsh-tools').default)
+  await app.plugin(sdk('@deepseek-ai/dsh-tool-registry-native'))
   app.provide('webServer',{register(route) {
     routes.set(route.path,route)
     return () => routes.delete(route.path)
@@ -32,17 +35,38 @@ try {
   app.sessions.announce(session)
   session.append('turn/start',{turn:1})
   session.append('step/start',{turn:1,step:1})
-  const { createMessage, createToolResultMessage } = sdk('@deepseek-ai/dsh-llm')
+  const { createMessage, HarnessError } = sdk('@deepseek-ai/dsh-llm')
   const meta = {turn:1,step:1}
-  const calls = ['ok','missing'].map(id=>({type:'tool-call',id,name:'read',arguments:'{}'}))
+  const resultEvents = new Map()
+  app.on('tools/result', (exec, result) => {
+    resultEvents.set(exec.callId, result.error?.info?.code)
+  })
+  app.tools.register({
+    name: 'compress',
+    description: 'Synthetic tool result fixture',
+    parameters: {kind:{type:'string'}},
+    output: {schema:{type:'string'},render:(_args,value)=>[{type:'text',text:value}]},
+    async execute({kind}) {
+      if (kind === 'plain') throw new Error('COMPRESSION_INVALID private-canary')
+      if (kind === 'structured') throw new HarnessError('private-canary','COMPRESSION_INVALID')
+      return 'private-canary'
+    },
+  })
+  const calls = ['ok','plain','structured'].map(id=>({
+    type:'tool-call',id,name:'compress',arguments:JSON.stringify({kind:id}),
+  }))
   session.append('assistant/message',{...meta,stream:[],message:createMessage({role:'assistant',content:calls,
     source:{kind:'model',provider:'fixture',model:'fixture'}})},{surfaceOp:'append'})
-  for (const {id:callId,name} of calls) {
-    const call = session.append('tool/call',{...meta,callId,name,arguments:'{}'})
-    session.append('tool/result',{...meta,message:createToolResultMessage({callId,
-      content:[{type:'text',text:'private-canary'}],isError:callId==='missing'})},
-      {surfaceOp:'append',sourceEventSeqs:[call.seq]})
-  }
+  const {results} = await app.tools.execute({
+    calls,signal:new AbortController().signal,agent:{ctx:app,session},log:meta,
+  })
+  assert.deepEqual(results.map(({result})=>result.isError),[false,true,true])
+  const expectedCodes = [['ok',undefined],['plain',undefined],['structured','COMPRESSION_INVALID']]
+  assert.deepEqual(resultEvents,new Map(expectedCodes))
+  const sessionResults = session.surface.nodes
+    .map(seq=>session.eventAt(seq))
+    .filter(event=>event?.type==='tool/result')
+  assert.deepEqual(sessionResults.map(({data})=>[data.message.toolCallId,data.error?.code]),expectedCodes)
   session.append('step/end',{turn:1,step:1})
   session.append('turn/end',{turn:1,reason:{kind:'completed'}})
   async function read(view,query='sessionId=desktop-smoke') {
@@ -55,8 +79,9 @@ try {
   }
   const overview = await read('overview')
   assert.equal(overview.turns.completed,1)
-  assert.equal(overview.reliability.toolEnded,2)
-  assert.equal(overview.reliability.toolErrors,1)
+  assert.equal(overview.reliability.toolEnded,3)
+  assert.equal(overview.reliability.toolErrors,2)
+  assert.deepEqual(overview.reliability.toolReasons,{unknown:1,compression_invalid:1})
   const runs = await read('traces')
   assert.equal(runs.traces.length,1)
   const trace = await read('trace','traceId='+runs.traces[0].traceId)
@@ -65,11 +90,11 @@ try {
   assert.equal(tools.filter(s=>s.status==='failed').length,overview.reliability.toolErrors)
   assert.equal(tools.filter(s=>s.status==='completed').length,1)
   const page=await read('timeline')
-  assert.equal(page.rows.filter(r=>r.kind==='tool').length,2)
+  assert.equal(page.rows.filter(r=>r.kind==='tool').length,3)
   assert.ok(!JSON.stringify([overview,trace,page]).includes('private-canary'))
   assert.equal(page.host.mode,'live')
   assert.equal(page.host.steps,1)
-  console.log('Desktop SDK', (await read('status')).hostVersion, '· session, projection, writer, owner routes, tool counts and trace redaction passed')
+  console.log('Desktop SDK', (await read('status')).hostVersion, '· native tool failures, session and hook codes, owner routes and trace redaction passed')
 } finally {
   detach?.()
   await data?.close()
