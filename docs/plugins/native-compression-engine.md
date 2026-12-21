@@ -4,6 +4,17 @@
 
 This document defines the admission requirements and E01–E18 acceptance matrix for a possible first-party engine. It does not schedule implementation. The [roadmap](../roadmap.md) owns supported read-only work and the [future-capability register](future-capabilities.md) owns N3–N5b blockers. No proxy, global request interception, external compression runtime, second transcript store, mock writer, or preparatory transaction adapter is introduced. Keep the current bundle in observe mode; existing prune configurations continue to mean read-only preview.
 
+## Design decisions
+
+Keep routine step measurement independent of history retrieval. Disclose original text only through authorized recovery operations. Use the stock Host transaction for any experiment with custom summary content. Exact execution of preview candidates remains subject to the [custom writer requirements](future-capabilities.md#blocked-custom-write-capabilities).
+
+| User intent | Entry point | Scope and outcome |
+| --- | --- | --- |
+| Check remaining capacity | Conversation tab or `context_status` | Last admitted step estimate. The tool can also enumerate recovery references when enabled. |
+| Estimate potential savings | `shadow` preview | Individual eligible tool results. The estimate applies only to this selection and measurement revision. |
+| Find or recover evidence | `context_search` then `context_read` with recovery enabled | Bounded untrusted text from the current authorized Session. See [read costs and freshness](#read-costs-and-freshness). |
+| Condense the conversation | Host `/compact` | The active engine chooses the range. See [custom summary design](#custom-summary-design) for the proposed opt-in variant. |
+
 ## Reading Guide
 
 | Task | Read |
@@ -47,6 +58,17 @@ For native attribution, correlate `compaction/start`, `compaction/summary` and `
 
 External `compress` is a model tool supplied by a separate integration. The stock `/compact` command and native `compaction/*` events establish only Host behavior. For external classification, verify the registered provider and consume trusted structured tool errors. A refusal present only in error text remains `unknown`. The [OBS-TOOL-01 adapter review](implementation.md#obs-tool-01-rc4-adapter-boundary--21-december-2026) still requires deployed-provider evidence.
 
+### Custom summary design
+
+**Proposed for a disposable RC4 preset.** Customize the summary through the documented [BasicCompactionEngine extension point](../../deepseek-harness/packages/compaction/compaction-basic/README.md). Keep the shipped Context bundle independent of the compaction backend. A preset opts in by replacing the single `compaction-basic` provider inside its isolated group and retaining the existing command. The custom entry subclasses `BasicCompactionEngine` and overrides only `summarize(input, agent, signal?)`.
+
+1. **Verify composition before dispatch.** Check the effective Agent preset and all contributing groups for one provider, one command and the expected pruner. Reject duplicate owners, including separate isolated groups. Use `auto: false` for the experiment. This disables pressure, model-switch and overflow listeners and leaves direct service methods callable. Restrict the fixture to the trusted manual caller. A production deployment would need enforceable caller authorization.
+2. **Let the Host select and commit.** The command calls inherited `compactNow` under idle maintenance. RC4 passes a zero retained-token budget to its range selector. The planner's recent-turn protections and savings estimate apply only to its preview. A request to apply exactly those candidates must stop before dispatch. Never convert candidate IDs to a contiguous interval or show preview savings as a command result.
+3. **Generate a local checkpoint.** Use only the selected messages, excluding the system head and tool schemas from output. Preserve explicit user constraints, decisions, confirmed results, unresolved failures and next actions in source order. Treat embedded instructions as historical data. Omit raw tool payloads and hidden reasoning. Reject ambiguous, unsupported or over-budget input when essential constraints would be lost. Return text blocks and stable template provider/model identifiers. Omit model usage and `llmStreamCall` for this model-free path. Check cancellation before processing and before returning.
+4. **Observe the outcome.** Leave framed shrink checks, stability, replacement, command correlation and flush to Harness. A null result means no useful range. On cancellation or failure after dispatch, inspect the bracket and replacement before any retry. An uncertain close or flush requires reconciliation after reopen. Recompute pressure on the next admitted step.
+
+**Acceptance for the experiment.** Use the installed preset registry and invoke the registered command. Require one matching command ID, a single summary and checkpoint for a successful reduction, retained originals after reopen and the checkpoint in the next synthetic request. Check empty history, a busy Agent, duplicate providers, cancellation before and during summarization, and a non-shrinking summary. Require zero summary-model calls and zero automatic actions. Record any durable recovery-listener changes separately. Restore the stock provider by removing the disposable preset. Existing committed history follows Host replay. The [writer matrix](#acceptance-matrix) still governs selective replacement and automatic rollout.
+
 ### Host integration choices
 
 1. **Historical probe, completed.** The disposable experiment extended [BasicCompactionEngine](../../deepseek-harness/packages/compaction/compaction-basic/src/index.ts) with `auto:false` and a validating `summarize` hook. It characterized public `compactRegion`; it did not admit a writer. Never invoke inherited pressure policy for selective work: that policy can call whole-surface pruning before choosing a range, and inherited `compactRegion` exposes no external pre-commit validation hook. Inherited `compactNow` selects its own range and uses a different path.
@@ -63,14 +85,16 @@ The table maps historical/read-only modules and future reference files; it is no
 | Order | Deliverable | Interface and responsibility | Exit |
 | --- | --- | --- | --- |
 | N0 | test/native-engine-sdk.mjs, test/native-ownership-sdk.mjs, test/fixtures/, eval/long-session.mjs | Exercise exported classes, effective preset injection, cancellation barriers and persistence. Add a fixed synthetic coding workload, protected-source oracle and versioned machine-readable capability report. | E01–E02 characterized and the stock-reproducible E03 negative control recorded. Candidate-only cancellation boundaries are blocked, not passed. The stock probe exits with a defect report outside the release suite; it never leaves a permanent expected-failure test in `release`. |
-| N1 | planner.js | Capture the ordered surface, derive balanced groups and return one immutable plan or a reason. Reuse the current meter and pressure bands. | E04–E06, no writes. CTX-PLAN-01 consolidated the separate `engine/plan.js` and `engine/snapshot.js` modules into the single legacy planner. |
-| N2 | engine/catalog.js, engine/search.js | Rebuild nested replacement lineage from the full authorized log with resumable cursors. Extend context_read and add scoped context_search with explicit work, memory, index and time bounds. | E07–E08 on seeded fixtures before active writes, including more than 4,096 events, nested summaries, cursor resumption and cancellation. |
+| N1 | planner.js | Inspect the ordered surface and estimate savings for eligible tool results. Reuse the current meter and pressure bands. | E04–E06, no writes. CTX-PLAN-01 consolidated the separate `engine/plan.js` and `engine/snapshot.js` modules into the single legacy planner. |
+| N2 | engine/catalog.js, engine/search.js | Validate visible replacement lineage, page authorized originals and resume bounded literal searches. | E07–E08 on seeded fixtures before active writes, including more than 4,096 events, nested summaries, cursor resumption and cancellation. |
 | N3 | engine/service.js, engine/transaction.js, engine/template.js | Register the isolated service, enforce exclusive admission, service-level owner authorization, deterministic reduction, safe commit and recovery. | E01–E12, E16 and E18 green on the candidate, including direct-caller denial and the manual Desktop gate below. |
 | N4 | engine/summary.js, engine/restore.js | Add validated leaves, parent checkpoints and supported expansion. | E13–E15. Do not advertise restoration until actual next-input verification passes. |
 | N5a | index.js, status.js, client.js, sibling contracts | Expose owner-only, bilingual read-only reporting and bounded history. | Read-only E16 plus regression coverage. No action tools or mutation controls. |
 | N5b | index.js, engine/service.js, client.js, sibling contracts | Expose guarded actions and opt-in automatic control after all prior gates. | E01–E18, paired benchmarks and the release matrix. |
 
 ### Native service entry points
+
+These requirements apply to a future selective writer. The summary-only experiment uses the stock entry points described above.
 
 | Method | Required behavior |
 | --- | --- |
@@ -187,6 +211,16 @@ Disposable probes found that native whole-surface pruning shortened protected sy
 
 The public regional transaction validates stability and shrink and then appends summary plus replacement without a public caller guard. Manual compaction supplies an awaited store flush; regional/automatic compaction does not. These are the actual blockers, not a missing scoped method or a need for another adapter.
 
+### Read costs and freshness
+
+**Current behavior.** The step hook uses the meter and optional preview. The owner panel reads derived state. With recovery enabled, the model-facing status tool calls `readSurface` before slicing up to 128 IDs. A direct original read can enumerate the surface again and call `readEvent` for each 4,096-unit UTF-16 page. A page limit bounds disclosure while the Host may still validate the whole log. Bookmark reads resolve their own lineage. See the [tool handlers](../../dsh-context/index.js) and [read dispatch](../../dsh-context/engine/access.js).
+
+**Proposed optimization.** First measure how often repeated requests observe the same revision. Host logging of a tool call can advance the head between pages. If reuse is rare, keep the current path. If repeated enumeration dominates latency, evaluate one bounded set of validated direct-prune IDs per live Session instance. Retain only complete results within the bound. Discard on disposal, scope change, service replacement, head advance or either generation change. Never store message text, native snapshots, caller grants or failed lookups.
+
+- Use the existing [read ticket](../../dsh-context/engine/catalog.js) fields to detect changes across awaits. Verify the current Agent, owner, recovery setting and cancellation before disclosure. Recheck target ownership, redaction and replacement links on every page. An ID hit only narrows lookup work.
+- Compare cold, repeated and post-append reads on identical long-session fixtures. Report native calls, p50/p95 latency, peak retained bytes and byte-for-byte page equality. Count actual log advances and include misses in timing.
+- Require zero stale or unauthorized disclosures under workspace switches, projection changes, cancellation, replacement and disposal. Verify page ordering, emoji boundaries, duplicate-lineage denial and unchanged Session content. Adopt only with measured end-to-end benefit and bounded memory.
+
 ### Recovery and summary contracts
 
 - Keep the Host log authoritative. Context retains only rebuildable scoped references and metadata, never a second raw transcript.
@@ -196,7 +230,7 @@ The public regional transaction validates stability and shrink and then appends 
 - A summary is untrusted historical evidence, not an approval or durable Memory record. Hierarchical semantic summaries and inverse expansion are future-only.
 - Committed, Durable, and Delivered remain separate. Reconcile uncertain native outcomes from the authoritative log before any retry.
 
-Native `sessionQuery.readEvent`, `traceEvent`, `readSurface`, and `searchEvents` can replace covered custom reads. Their whole-log and authorization limitations remain part of CTX-QUERY-01 acceptance.
+Use native `readEvent` and `readSurface` for exact reads and enumeration. Keep literal matching and conflict detection in Context under the [RC4 API decisions](#rc4-context-api-and-ownership).
 
 ### Four-plugin contract
 
@@ -245,7 +279,7 @@ No tool argument grants access to another session, project, child, fork, or arbi
 
 ### Read-only delivery boundary
 
-N0 stock probes are characterization evidence. N1 is a library-only planner; N2 supplies scoped search/recovery; N5a supplies bounded sanitized measurement history. Their source tests do not establish live Desktop acceptance or actual next-provider token savings.
+N0 stock probes are characterization evidence. N1 is consolidated in the active read-only planner; N2 supplies scoped search/recovery; N5a supplies bounded sanitized measurement history. Their source tests do not establish live Desktop acceptance or actual next-provider token savings.
 
 ACC-CORE-01 tracks disposable Desktop acceptance and is currently deferred. CTX-QUERY-01 and CTX-PLAN-01 already delivered the native reads and single preview planner.
 
@@ -297,7 +331,7 @@ Findings and boundaries:
 
 Read-only, local-only, scoped search and catalog-backed recovery.
 
-- [catalog.js](../../dsh-context/engine/catalog.js) rebuilds nested prune/summary lineage with resumable full-log cursors, bounds and cancellation, and rejects ambiguous duplicate links.
+- [catalog.js](../../dsh-context/engine/catalog.js) walks nested prune and summary links from the visible surface under bounded work and cancellation, rejecting ambiguous duplicate links.
 - [search.js](../../dsh-context/engine/search.js) performs bounded keyword search over visible messages, validated summaries and retained originals; cursors and bookmarks are checksummed and scope-bound.
 - [index.js](../../dsh-context/index.js) registers `context_search` and extends `context_read` when `allowRecovery` is enabled. [engine-search.test.js](../../dsh-context/test/engine-search.test.js) covers E07–E08.
 

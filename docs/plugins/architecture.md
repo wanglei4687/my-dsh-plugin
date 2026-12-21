@@ -85,6 +85,8 @@ See [request budgeting](operations.md#automatic-search-budget), [execution evide
 
 Stock DSH owns history changes in the supported composition. Context measures, plans read-only previews and resolves authorized originals. The [RC4 API and ownership review](native-compression-engine.md#rc4-context-api-and-ownership) covers effective Agent scope, manual and automatic compaction, exact reads, read-only pruning previews, and the separate external `compress` boundary.
 
+The proposed [manual summary experiment](native-compression-engine.md#custom-summary-design) delegates selection and persistence to Harness. The [read optimization](native-compression-engine.md#read-costs-and-freshness) requires measured reuse of a stable Session revision. Both proposals remain outside the active queue.
+
 Custom N3–N5b execution is separated into the [future-capability register](future-capabilities.md). It requires a public pre-commit guard, exact-plan owner authorization, exclusive writer ownership, durable replay, and next-input evidence. Committed, Durable, and Delivered are distinct states. No current status response, read-only plan, mock transaction, or recovered original supplies that proof.
 
 ## Duplication and implementation-gap decisions
