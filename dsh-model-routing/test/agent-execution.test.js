@@ -543,3 +543,54 @@ test('selection and outcome work without Observability; independent unmount and 
   await waitUntil(async () => (await evidence().inspect({ runId: info.runId }))[0]?.reviewOutcome === 'rework')
   assert.equal(readSpanCount(f.obsDatabasePath, info.runId), 1, 'remount/review never duplicates run span')
 })
+
+
+test('Agent V2 learns accepted/rework only from completed matching execution with known actualModel', async t => {
+  const scored = { ...codexAgent, scores: { review: 95, reasoning: 90, coding: 90, context: 90 } }
+  const f = await crossFixture(t, { routeConfig: {
+    engineVersion: 'v2-shadow', agents: [scored], v2: { learning: true, minSamples: 1 },
+  } })
+  async function select() {
+    return f.select({ strictAgent: 'codex', strictModel: 'codex-static' })
+  }
+  async function execute(recId, runId, actualModel, actualAgent = 'codex-provider') {
+    const now = Date.now()
+    await f.service('agentExecutionEvidence').record({
+      runId, sessionId: f.host.root.id, recommendationId: recId,
+      requestedAgent: 'codex', requestedModel: 'codex-static', recommendedAgent: 'codex', recommendedModel: 'codex-static',
+      actualAgent, runtime: 'codex', actualModel, selectedModel: 'codex-static',
+      startedMs: now - 20, endedMs: now, status: 'completed', stopReason: 'completed',
+    })
+  }
+  function row(out) {
+    return out.agentShadow.ranking.find(candidate => candidate.agentId === 'codex')
+  }
+
+  const unknownModel = await select()
+  await execute(unknownModel.recommendationId, 'agent-v2-unknown-model', null)
+  await f.host.postOutcome({ recommendationId: unknownModel.recommendationId, verdict: 'accepted' })
+  const notLearned = await select()
+  assert.equal(row(notLearned).samples, 0)
+  assert.equal(row(notLearned).learned, false)
+  assert.equal(row(notLearned).calls, 1)
+
+  const accepted = await select()
+  await execute(accepted.recommendationId, 'agent-v2-accepted', 'codex-static')
+  await f.host.postOutcome({ recommendationId: accepted.recommendationId, verdict: 'accepted' })
+  const learned = await select()
+  assert.equal(row(learned).samples, 1)
+  assert.equal(row(learned).learned, true)
+  const acceptedQuality = row(learned).components.quality
+
+  await f.host.postOutcome({ recommendationId: accepted.recommendationId, verdict: 'rework' })
+  const reworked = await select()
+  assert.equal(row(reworked).samples, 1)
+  assert.equal(row(reworked).components.quality < acceptedQuality, true)
+
+  const mismatch = await select()
+  await execute(mismatch.recommendationId, 'agent-v2-mismatch', 'codex-static', 'other-provider')
+  await f.host.postOutcome({ recommendationId: mismatch.recommendationId, verdict: 'accepted' })
+  const isolated = await select()
+  assert.equal(row(isolated).samples, 1)
+  assert.equal(row(isolated).calls, 2)
+})

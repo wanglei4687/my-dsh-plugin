@@ -42,6 +42,7 @@ const builtin = {
 const valid = (n, max = Infinity) => Number.isFinite(n) && n >= 0 && n <= max
 const object = x => x && typeof x === 'object' && !Array.isArray(x)
 const key = r => r.provider + '/' + r.model
+export const agentEvidenceKey = candidate => JSON.stringify([candidate.agentId, candidate.runtime, candidate.model ?? null])
 const pair = r => ({ provider: r.provider, model: r.model })
 const same = (a, b) => !!a && !!b && a.provider === b.provider && a.model === b.model
 const capabilities = new Set(Object.values(weights).flatMap(Object.keys))
@@ -188,13 +189,19 @@ function scorePool(pool, req, profile, facts, opts, now, pins) {
   const escalate = opts.escalation && prior?.executed?.provider && prior.executed.model && prior.task === profile.task && prior.verdict === 'rework'
   const complexity = escalate && profile.complexity !== 'expert' ? 'high' : profile.complexity
   const [baseFloor, ...defaults] = levels[complexity]
-  const mix = opts.weights?.[complexity] ? dimensions.map(d => opts.weights[complexity][d]) : defaults
+  const agentMode = pool.some(candidate => candidate.agentId !== undefined)
+  const rawMix = opts.weights?.[complexity] ? dimensions.map(d => opts.weights[complexity][d]) : defaults
+  const nonCostTotal = dimensions.reduce((sum, dimension, index) => sum + (dimension === 'cost' ? 0 : rawMix[index]), 0)
+  const mix = agentMode ? dimensions.map((dimension, index) => dimension === 'cost' ? 0
+    : nonCostTotal ? rawMix[index] * 100 / nonCostTotal : dimension === 'quality' ? 100 : 0) : rawMix
   const threshold = opts.thresholds?.[complexity] ?? baseFloor
   const limit = Math.min(opts.maxCostUsd ?? Infinity, req.maxCostUsd ?? Infinity)
   const preferredEdit = parseTaskTarget(req.preferredEdit)
   const preferredModel = parseTaskTarget(req.preferredModel)
   const rows = pool.map(route => {
-    const id = key(route), version = route.revision ?? 'default'
+    const external = route.agentId !== undefined
+    const id = external ? agentEvidenceKey(route) : key(route)
+    const version = route.revision ?? 'default'
     const runtime = route.runtimeProfile ?? {}
     const canonical = route.canonicalModel ?? id
     const priors = Object.hasOwn(builtin,canonical) ? builtin[canonical] : {}
@@ -202,20 +209,22 @@ function scorePool(pool, req, profile, facts, opts, now, pins) {
     let quality = 0, coverage = 0
     const sources = {}
     for (const [cap, weight] of Object.entries(weights[profile.task])) {
-      const operator = route.capabilities?.[cap], provider = runtime.capabilities?.[cap]
+      const operator = external ? route.scores?.[cap] : route.capabilities?.[cap]
+      const provider = runtime.capabilities?.[cap]
       const source = valid(operator,100) ? 'configured' : valid(shared[cap],100) ? 'shared' : valid(provider,100) ? 'provider' : valid(priors[cap],100) ? 'builtin' : 'unknown'
       const value = { configured: operator, shared: shared[cap], provider, builtin: priors[cap], unknown: 50 }[source]
       sources[cap] = source
       if (source !== 'unknown') coverage += weight
       quality += value * weight / 100
     }
-    const observed = facts.endpoints[id] ?? {}
-    const samples = (facts.feedback[id] ?? []).filter(s => s.revision === version && s.task === profile.task)
+    const observed = (external ? facts.agentEndpoints?.[id] : facts.endpoints?.[id]) ?? {}
+    const samples = (external ? facts.agentFeedback?.[id] : facts.feedback?.[id]) ?? []
+    const matchingSamples = samples.filter(s => s.revision === version && s.task === profile.task)
     const ageWeight = s => Math.pow(.5, Math.max(0,now - s.at) / ((opts.halfLifeDays ?? 30) * 86400000))
-    const effective = samples.reduce((sum,s) => sum + ageWeight(s),0)
-    const learned = opts.learning && samples.length >= (opts.minSamples ?? 5)
+    const effective = matchingSamples.reduce((sum,s) => sum + ageWeight(s),0)
+    const learned = opts.learning && matchingSamples.length >= (opts.minSamples ?? 5)
     if (learned) {
-      const accepted = samples.reduce((sum,s) => sum + (s.verdict === 'accepted' ? ageWeight(s) : 0),0)
+      const accepted = matchingSamples.reduce((sum,s) => sum + (s.verdict === 'accepted' ? ageWeight(s) : 0),0)
       quality = (quality * 5 + accepted * 100) / (5 + effective)
     }
     const pricing = { ...runtime.pricing, ...route.pricing }
@@ -230,9 +239,18 @@ function scorePool(pool, req, profile, facts, opts, now, pins) {
     // A configured legacy edit preference keeps precedence over the caller's
     // preferredModel. Otherwise the caller preference is a soft score input,
     // analogous to preferredEdit, not a pin or a strict-model exclusion.
-    const preferred = same(preferredEdit, route) || (!preferredEdit && same(preferredModel, route))
-      || (route.roles ?? []).includes(profile.role) || (route.projects ?? []).includes(profile.project)
-    const sticky = same(prior?.route, route) && prior.task === profile.task && prior.verdict !== 'rework'
+    const preferred = external
+      ? (typeof req.preferredAgent === 'string' && req.preferredAgent === route.agentId) ||
+        (typeof req.preferredAgentModel === 'string' && route.model !== null &&
+          req.preferredAgentModel === route.model)
+      : same(preferredEdit, route) || (!preferredEdit && same(preferredModel, route))
+        || (route.roles ?? []).includes(profile.role) || (route.projects ?? []).includes(profile.project)
+    const sticky = external
+      ? route.contextReuse === true && facts.previousAgent && facts.previousAgent.task === profile.task &&
+        facts.previousAgent.verdict !== 'rework' && facts.previousAgent.agentId === route.agentId &&
+        facts.previousAgent.runtime === route.runtime && facts.previousAgent.model === route.model &&
+        (facts.previousAgent.revision ?? 'default') === version
+      : same(prior?.route, route) && prior.task === profile.task && prior.verdict !== 'rework'
     const components = { quality, cost: costUsd === null ? 50 : 100 / (1 + costUsd / .05),
       latency: observed.latencyMs == null ? 50 : 100 / (1 + observed.latencyMs / 3000),
       reliability: observed.calls ? 100 * (observed.ok + 1) / (observed.calls + 2) : 50,
@@ -240,20 +258,26 @@ function scorePool(pool, req, profile, facts, opts, now, pins) {
     const score = dimensions.reduce((sum, d, i) => sum + components[d] * mix[i] / 100, 0)
     const pinned = pins.has(id)
     const reasons = []
-    if (profile.task === 'vision' && route.images !== true) reasons.push('images-required')
-    if (req.strictModel && !same(req.strictModel, route)) reasons.push('strict-model')
-    if (req.structuredOutput && (route.structuredOutput ?? runtime.structuredOutput) !== true) reasons.push('structured-output-required')
-    if (Number.isFinite(limit) && (costUsd == null || costUsd > limit)) reasons.push('budget')
+    if (!external && profile.task === 'vision' && route.images !== true) reasons.push('images-required')
+    if (!external && req.strictModel && !same(req.strictModel, route)) reasons.push('strict-model')
+    if (!external && req.structuredOutput && (route.structuredOutput ?? runtime.structuredOutput) !== true) reasons.push('structured-output-required')
+    if (!external && Number.isFinite(limit) && (costUsd == null || costUsd > limit)) reasons.push('budget')
     if (observed.failureAt != null && now - observed.failureAt < (opts.cooldownMs ?? 60000)) reasons.push('cooldown')
-    if (!pinned && tiers.indexOf(route.tier) < tiers.indexOf(taskTiers.get(profile.task) ?? extraFloors[profile.task] ?? 'frontier')) reasons.push('tier')
+    if (!external && !pinned && tiers.indexOf(route.tier) < tiers.indexOf(taskTiers.get(profile.task) ?? extraFloors[profile.task] ?? 'frontier')) reasons.push('tier')
     if (!pinned && quality < threshold) reasons.push('quality')
-    if (!pinned && escalate && same(route, prior.executed) && version === (prior.executed.revision ?? 'default')) reasons.push('rework-escalation')
-    return { ...pair(route), revision: version, score, components, pinned, coverage, sources, reasons, costUsd,
-      samples: samples.length, effectiveSamples: effective, learned: !!learned, latencyMs: observed.latencyMs ?? null, calls: observed.calls ?? 0 }
+    if (!external && !pinned && escalate && same(route, prior.executed) && version === (prior.executed.revision ?? 'default')) reasons.push('rework-escalation')
+    return { ...(external ? { agentId: route.agentId, runtime: route.runtime, model: route.model ?? null } : pair(route)),
+      revision: version, score, components, pinned, coverage, sources, reasons, costUsd,
+      samples: matchingSamples.length, effectiveSamples: effective, learned: !!learned, latencyMs: observed.latencyMs ?? null,
+      calls: external ? observed.calls ?? null : observed.calls ?? 0,
+      ...(external ? { costCoverage: 'unknown', costEvidence: 'unavailable', contextReuse: route.contextReuse ?? null,
+        historyEvidence: observed.evidence ?? 'unknown' } : {}) }
   })
   rows.sort((a,b) => Number(!!a.reasons.length) - Number(!!b.reasons.length) || Number(b.pinned) - Number(a.pinned) || b.score - a.score)
   const winner = rows.find(r => !r.reasons.length)
-  return { revision, profile, threshold, weights: Object.fromEntries(dimensions.map((d,i) => [d,mix[i]])), escalated: !!escalate, ranking: rows, route: winner ? pair(winner) : null,
+  return { revision, profile, threshold, weights: Object.fromEntries(dimensions.map((d,i) => [d,mix[i]])), escalated: !!escalate, ranking: rows,
+    route: winner && winner.agentId === undefined ? pair(winner) : null,
+    ...(agentMode ? { scoredWinner: winner ?? null, costComparable: false, costEvidence: 'excluded-non-comparable' } : {}),
     elapsedMs: performance.now() - started }
 }
 
@@ -313,7 +337,7 @@ export function selectV2(pool, req, profile, facts, opts = {}, now = Date.now())
       winner = best ? { provider: best.provider, model: best.model } : null
     }
   } else {
-    winner = result.route
+    winner = result.scoredWinner ?? result.route
     actualStrategy = 'tier'
   }
   const selection = {
@@ -324,5 +348,9 @@ export function selectV2(pool, req, profile, facts, opts = {}, now = Date.now())
     configuredFallback: pin ? 'eligible' : strategy ? strategy.fallback : null,
     actualStrategy, fallbackUsed,
   }
-  return { ...result, route: winner, selection }
+  const agentMode = pool.some(candidate => candidate.agentId !== undefined)
+  return { ...result, route: winner?.agentId !== undefined ? null : winner,
+    ...(agentMode ? { agentRoute: winner?.agentId !== undefined ? {
+      agentId: winner.agentId, runtime: winner.runtime, model: winner.model, revision: winner.revision,
+    } : null } : {}), selection }
 }

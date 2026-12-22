@@ -283,7 +283,7 @@ test('joint strict Agent and model selection is exact-or-null across native and 
   assert.equal(external.route, null)
   assert.deepEqual(external.agentRoute, {
     agentId: 'Codex', providerId: 'codex-provider', provider: 'codex', toolName: 'codex_subagent',
-    runtime: 'codex', model: 'gpt-fixed', modelSource: 'fixed', staticModel: 'gpt-fixed',
+    runtime: 'codex', model: 'gpt-fixed', modelSource: 'fixed', staticModel: 'gpt-fixed', revision: 'default',
   })
   const mismatch = decide(config, { strictAgent: 'codex', strictModel: 'other' }, externalSnapshot())
   assert.equal(mismatch.selected, null)

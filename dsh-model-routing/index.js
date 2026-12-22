@@ -1,4 +1,4 @@
-import { classify, refine, roles, selectV2, tasks, validateV2 } from './intelligent-routing.js'
+import { agentEvidenceKey, classify, refine, roles, selectV2, tasks, validateV2 } from './intelligent-routing.js'
 import { randomUUID, createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { buildAliasIndex, defaultAuxiliaryTiers, editScope, formatTaskBinding, hasImageContent, parseTaskBinding, parseTaskTarget, enforceStrict, preflightRoute, sameEndpoint, resolveModelIdentity, taskTiers, tiers, validateConfig } from './policy.js'
@@ -122,6 +122,11 @@ function evidenceModel(value) {
     !value.includes('..') && EVIDENCE_MODEL_RE.test(value) ? value : null
 }
 
+function agentRouteIdentity(route) {
+  return route ? { agentId: route.agentId, runtime: route.runtime,
+    model: route.model ?? null, revision: route.revision ?? 'default' } : null
+}
+
 async function boundedOptional(work, timeoutMs = 200) {
   let timer
   const timeoutToken = Symbol('timeout')
@@ -140,6 +145,117 @@ async function boundedOptional(work, timeoutMs = 200) {
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function boundedEvidence(work, signal, timeoutMs = 200) {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+  let rejectAbort
+  const cancelled = new Promise((_, reject) => { rejectAbort = reject })
+  const onAbort = () => rejectAbort(combined.reason)
+  combined.addEventListener('abort', onAbort, { once: true })
+  try {
+    combined.throwIfAborted()
+    const result = await Promise.race([Promise.resolve().then(work), cancelled])
+    return combined.aborted ? null : result
+  } finally {
+    combined.removeEventListener('abort', onAbort)
+    signal?.throwIfAborted()
+  }
+}
+
+const terminalAgentStates = new Set(['completed', 'failed', 'cancelled', 'timeout', 'aborted'])
+
+function matchingAgentExecution(candidate, row) {
+  if (!isObject(row) || row.executionObserved !== true || !terminalAgentStates.has(row.status)) return false
+  if (row.recommendedAgent !== candidate.agentId || row.recommendedModel !== candidate.model) return false
+  if (![candidate.agentId, candidate.providerId, candidate.provider].includes(row.actualAgent)) return false
+  const runtimeMatches = row.runtime === candidate.runtime || candidate.runtime === 'acp' && typeof row.runtime === 'string' &&
+    !['native', 'codex'].includes(row.runtime)
+  if (!runtimeMatches) return false
+  return row.actualModel == null || row.actualModel === candidate.model
+}
+
+function summarizeAgentEvidence(candidates, reviews, rows, sessionId) {
+  const facts = { agentEndpoints: {}, agentFeedback: {}, evidence: 'available',
+    coverage: { observed: rows.length, matched: 0, malformed: 0 } }
+  const reviewById = new Map(reviews.map(review => [review.recommendationId, review]))
+  const seen = new Set()
+  let previous = null
+  for (const row of rows) {
+    if (!isObject(row) || typeof row.runId !== 'string' || seen.has(row.runId)) {
+      facts.coverage.malformed++
+      continue
+    }
+    seen.add(row.runId)
+    const candidate = candidates.find(candidate => matchingAgentExecution(candidate, row))
+    if (!candidate) {
+      facts.coverage.malformed++
+      continue
+    }
+    facts.coverage.matched++
+    const key = agentEvidenceKey(candidate)
+    const observed = facts.agentEndpoints[key] ??= { calls: 0, ok: 0, timed: 0, latencyMs: null, failureAt: null, evidence: 'observed' }
+    observed.calls++
+    if (row.status === 'completed') observed.ok++
+    else {
+      const failureAt = Number.isSafeInteger(row.endedMs) ? row.endedMs
+        : Number.isSafeInteger(row.startedMs) ? row.startedMs : null
+      if (failureAt !== null) observed.failureAt = Math.max(observed.failureAt ?? 0, failureAt)
+    }
+    if (Number.isSafeInteger(row.latencyMs) && row.latencyMs >= 0) {
+      observed.timed++
+      observed.latencyMs = observed.latencyMs === null ? row.latencyMs
+        : (observed.latencyMs * (observed.timed - 1) + row.latencyMs) / observed.timed
+    }
+    const review = reviewById.get(row.recommendationId)
+    if (review && review.revision === candidate.revision && review.agentId === candidate.agentId &&
+        review.runtime === candidate.runtime && review.model === candidate.model) {
+      if (row.status === 'completed' && row.actualModel !== null && row.actualModel === candidate.model) {
+        const at = Date.parse(review.at)
+        if (Number.isFinite(at)) (facts.agentFeedback[key] ??= []).push({
+          verdict: review.verdict, at, revision: candidate.revision, task: review.task,
+        })
+      }
+      if (row.status === 'completed' && row.sessionId === sessionId && review.sessionId === sessionId &&
+          (!previous || row.endedMs >= previous.endedMs)) previous = {
+        agentId: candidate.agentId, runtime: candidate.runtime, model: candidate.model,
+        revision: candidate.revision, task: review.task, verdict: review.verdict, endedMs: row.endedMs ?? 0,
+      }
+    }
+  }
+  if (previous) {
+    const { endedMs, ...identity } = previous
+    facts.previousAgent = identity
+  }
+  return facts
+}
+
+async function readAgentEvidence(ctx, db, sessionId, candidates, signal) {
+  const reviews = db.agentReviewFacts()
+  const empty = { agentEndpoints: {}, agentFeedback: {}, evidence: 'unavailable',
+    coverage: { observed: 0, matched: 0, malformed: 0 } }
+  if (!candidates.length) return { ...empty, evidence: 'not-required' }
+  let service
+  try { service = ctx.get('agentExecutionEvidence') } catch { return empty }
+  if (typeof service?.inspect !== 'function') return empty
+  const rows = await boundedEvidence(async () => {
+    const collected = []
+    if (sessionId) {
+      const current = await service.inspect({ sessionId, limit: 100 })
+      if (!Array.isArray(current)) return null
+      collected.push(...current)
+    }
+    for (const review of reviews) {
+      if (collected.some(row => row?.runId && row.recommendationId === review.recommendationId)) continue
+      const historical = await service.inspect({ recommendationId: review.recommendationId, limit: 100 })
+      if (!Array.isArray(historical)) return null
+      collected.push(...historical)
+    }
+    return collected
+  }, signal)
+  signal?.throwIfAborted()
+  return Array.isArray(rows) ? summarizeAgentEvidence(candidates, reviews, rows, sessionId) : empty
 }
 
 function agentProviderService(ctx) {
@@ -834,9 +950,54 @@ export function apply(ctx, raw = {}) {
         preferredAgentRequest?.target?.runtime ?? null
       const agentRequestMode = strictAgentRequest ? strictAgentRequest.mode ?? 'alias'
         : preferredAgentRequest ? 'preferred' : taskAgentBinding ? 'task' : 'default'
-      const terminalAgentDecision = agentDecision.active && (!selectedAgent || selectedAgent.runtime !== 'native')
+      const externalScoringOnly = engine === 'v2-active' && selectedAgent?.runtime !== 'native' && selectedAgent &&
+        !strictAgentRequest && !preferredAgentRequest && !taskAgentBinding
+      const terminalAgentDecision = agentDecision.active && (!selectedAgent || selectedAgent.runtime !== 'native') && !externalScoringOnly
+      async function evaluateAgentShadow(nativeCandidates, profile, nativeFacts = {}) {
+        if (engine === 'v1' || !agentDecision.active) return { agentShadow: null, agentReplay: null }
+        const externalCandidates = agentDecision.eligible.filter(candidate => candidate.runtime !== 'native').map(candidate => {
+          const agent = agentRegistry.agents.find(agent => agent.id === candidate.agentId)
+          const resume = candidate.capabilities.operations.resume
+          return {
+            agentId: candidate.agentId, runtime: candidate.runtime, model: candidate.agentRoute.model,
+            revision: candidate.agentRoute.revision ?? agent.revision,
+            providerId: candidate.agentRoute.providerId, provider: candidate.agentRoute.provider,
+            scores: agent.scores, contextReuse: resume,
+          }
+        })
+        if (!externalCandidates.length) return { agentShadow: null, agentReplay: null }
+        try {
+          const candidates = [...nativeCandidates, ...externalCandidates]
+          const agentFacts = await readAgentEvidence(ctx, await store(), exec.agent?.session?.id, externalCandidates, exec.signal)
+          checkAllAuthorization()
+          const preferredAgentModel = typeof args.preferredModel === 'string'
+            ? externalCandidates.find(candidate => candidate.model?.toLowerCase() === args.preferredModel.trim().toLowerCase())?.model
+              ?? args.preferredModel.trim() : undefined
+          const request = { task: profile.task, tokens: req.tokens, outputTokens: req.outputTokens,
+            preferredAgent: preferredAgentRequest?.target?.agentId,
+            preferredModel: preferredModel ? pair(preferredModel) : undefined, preferredAgentModel }
+          const facts = { ...nativeFacts, ...agentFacts }
+          const now = Date.now()
+          const agentReplay = { schemaVersion: 3, candidates, request, profile, facts, settings, now }
+          const ranked = selectV2(candidates, request, profile, facts, settings, now)
+          return {
+            agentShadow: { mode: 'shadow', baseline: agentRouteIdentity(agentDecision.agentRoute),
+              proposal: ranked.agentRoute, route: ranked.route, ranking: ranked.ranking,
+              costComparable: ranked.costComparable, costEvidence: ranked.costEvidence,
+              evidence: { status: agentFacts.evidence, coverage: agentFacts.coverage } },
+            agentReplay,
+          }
+        } catch (error) {
+          exec.signal?.throwIfAborted()
+          checkAllAuthorization()
+          return { agentShadow: { mode: 'shadow', error: 'evaluation-unavailable' }, agentReplay: null }
+        }
+      }
       if (terminalAgentDecision) {
         const agentRoute = agentDecision.agentRoute
+        const nativeCandidates = agentDecision.eligible.filter(candidate => candidate.runtime === 'native').map(candidate =>
+          config.routes.find(route => sameEndpoint(route, candidate.route))).filter(Boolean)
+        const { agentShadow, agentReplay } = await evaluateAgentShadow(nativeCandidates, classify(req, null))
         const recommendationId = selectedAgent ? randomUUID() : null
         const decisionEventId = randomUUID()
         const diagnostics = {
@@ -876,6 +1037,7 @@ export function apply(ctx, raw = {}) {
           preferredAgentStatus: agentDecision.preferredAgentStatus,
           fallbackUsed: agentDecision.fallbackUsed,
           agentRequestMode,
+          ...(agentShadow ? { agentShadow } : {}),
           policyId, recommendationId, decisionEventId, verdict: 'pending', task: args.task,
           summary: args.summary.slice(0, 120),
           ...(exec.callId ? { toolCallId: exec.callId } : {}),
@@ -890,7 +1052,8 @@ export function apply(ctx, raw = {}) {
         checkAllAuthorization()
         await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly,
           kind: 'delegation-recommendation', ...output, requestedModel: agentDecision.requestedModel,
-          requestMode: null, agentRequestMode, sessionId: exec.agent?.session?.id ?? null }, checkAllAuthorization)
+          requestMode: null, agentRequestMode, ...(agentReplay ? { agentReplay } : {}),
+          sessionId: exec.agent?.session?.id ?? null }, checkAllAuthorization)
         checkAllAuthorization()
         publishRoutingDecision(ctx, { decisionEventId, recommendationId,
           requestedModel: isObject(agentDecision.requestedModel) ? agentDecision.requestedModel : null,
@@ -935,7 +1098,7 @@ export function apply(ctx, raw = {}) {
       const selectionBinding = preferenceAppliedV1 ? preferenceBinding
         : (v1Binding ?? preferenceBinding)
       const v1Selection = describeSelection(selectionBinding, decision.selection, decision.reason, decision.route, rejected)
-      let comparison, replay, history, v2EditScope = null
+      let comparison, replay, agentShadow, agentReplay, history, v2EditScope = null
       if (engine !== 'v1' && !strictUnresolvedReason) {
         try {
           const facts = (await store()).facts(exec.agent?.session?.id, args.project, pool)
@@ -994,6 +1157,7 @@ export function apply(ctx, raw = {}) {
           const v2Selection = describeSelection(v2Binding, ranked.selection, ranked.route ? 'v2-ranked' : 'v2-no-eligible-route', ranked.route, rejected, ranked.ranking)
           comparison = { ...ranked, mode: active ? 'active' : 'shadow', baseline: pair(decision.route),
             baselineSelection: v1Selection, selection: v2Selection, rejected }
+          ;({ agentShadow, agentReplay } = await evaluateAgentShadow(candidates, profile, facts))
           if (active) decision = { route: ranked.route, reason: ranked.route ? 'v2-ranked' : 'v2-no-eligible-route' }
         } catch (error) {
           exec.signal?.throwIfAborted()
@@ -1142,6 +1306,7 @@ export function apply(ctx, raw = {}) {
           fallbackUsed: agentDecision.fallbackUsed,
           agentRequestMode,
         } : {}),
+        ...(agentShadow ? { agentShadow } : {}),
         decisionEventId, verdict: 'pending', task: effectiveTask,
         ...(args.task !== effectiveTask ? { requestTask: args.task } : {}),
         ...(args.preferredModel !== undefined ? {
@@ -1194,6 +1359,7 @@ export function apply(ctx, raw = {}) {
       await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation',
         ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), rejected: combinedRejected,
         requestedModel, requestMode, ...(agentDecision.active ? { agentRequestMode } : {}),
+        ...(agentReplay ? { agentReplay } : {}),
         preferredModel: preferredModel ? pair(preferredModel) : null,
         ...(args.preferredModel !== undefined ? {
           preferredModelStatus,

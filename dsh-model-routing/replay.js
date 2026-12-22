@@ -30,17 +30,29 @@ try {
       if (event.v2?.mode === 'shadow') compare(row.recommendation_id,event)
       continue
     }
-    if (!r || event.v2?.error) continue
-    const settings = { ...r.settings }
-    if (variant !== 'recorded') settings.learning = variant === 'learn'
-    // schemaVersion 2 records carry the full binding input and use the pure V2
-    // selector (priority/ranked/eligible/none); legacy records without a
-    // schemaVersion keep the original single-pin rank path.
-    const next = r.schemaVersion === 2
-      ? selectV2(r.candidates, r.request, r.profile, r.facts, settings, r.now)
-      : rank(r.candidates, r.request, r.profile, r.facts, settings, r.now)
-    console.log(JSON.stringify({ id: row.event_id, task: r.profile.task, recorded: event.v2.route,
-      replayed: next.route, baseline: event.v2.baseline, changed: JSON.stringify(event.v2.route) !== JSON.stringify(next.route) }))
+    if (r && !event.v2?.error) {
+      const settings = { ...r.settings }
+      if (variant !== 'recorded') settings.learning = variant === 'learn'
+      // schemaVersion 2 records carry the full binding input and use the pure V2
+      // selector (priority/ranked/eligible/none); legacy records without a
+      // schemaVersion keep the original single-pin rank path.
+      const next = r.schemaVersion === 2
+        ? selectV2(r.candidates, r.request, r.profile, r.facts, settings, r.now)
+        : rank(r.candidates, r.request, r.profile, r.facts, settings, r.now)
+      console.log(JSON.stringify({ id: row.event_id, task: r.profile.task, recorded: event.v2.route,
+        replayed: next.route, baseline: event.v2.baseline, changed: JSON.stringify(event.v2.route) !== JSON.stringify(next.route) }))
+    }
+    const agentReplay = event.agentReplay
+    if (agentReplay?.schemaVersion === 3 && !event.agentShadow?.error) {
+      const settings = { ...agentReplay.settings }
+      if (variant !== 'recorded') settings.learning = variant === 'learn'
+      const next = selectV2(agentReplay.candidates, agentReplay.request, agentReplay.profile,
+        agentReplay.facts, settings, agentReplay.now)
+      const recorded = event.agentShadow?.proposal ?? null
+      console.log(JSON.stringify({ id: row.event_id, scope: 'agent', task: agentReplay.profile.task,
+        recorded, replayed: next.agentRoute ?? null, baseline: event.agentShadow?.baseline ?? null,
+        changed: JSON.stringify(recorded) !== JSON.stringify(next.agentRoute ?? null) }))
+    }
   }
   if (report) {
     report.quality = quality(report)

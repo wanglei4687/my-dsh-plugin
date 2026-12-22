@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
 import { apply } from '../index.js'
+import { openRoutingStore } from '../routing-store.js'
 
 const routeA = {
   provider: 'local', model: 'native-a', tier: 'frontier', local: true,
@@ -97,6 +99,7 @@ async function fixture(t, config = {}, options = {}) {
     get: key => {
       if (key === 'subagentModelSelection') return { allowedRoutes: () => allowed }
       if (key === 'agentProviders') return service
+      if (key === 'agentExecutionEvidence') return options.evidence
       if (key === 'workflowTrace') return { ingest: event => traceEvents.push(event) }
       if (key === 'agentExecution') return {
         start: (...args) => executionCalls.push(['start', ...args]),
@@ -202,7 +205,7 @@ test('external strict selection returns advisory agentRoute and persists no exec
   assert.equal(out.route, null)
   assert.deepEqual(out.agentRoute, {
     agentId: 'codex', providerId: 'codex-provider', provider: 'codex', toolName: 'codex_subagent',
-    runtime: 'codex', model: 'codex-static', modelSource: 'fixed', staticModel: 'codex-static',
+    runtime: 'codex', model: 'codex-static', modelSource: 'fixed', staticModel: 'codex-static', revision: 'default',
   })
   assert.equal(out.requestedAgent, 'codex')
   assert.equal(out.requestedModel, 'CODEX-STATIC')
@@ -677,4 +680,154 @@ test('external recommendation survives independent unload and remount without ex
   assert.equal(delegation.executed, null)
   assert.equal(state.rows.some(row => row.kind === 'delegation-executed'), false)
   assert.equal(second.executionCalls.length, 0)
+})
+
+
+test('Agent V2 shadow proposes external without overriding taskAgent in active mode', async t => {
+  const scored = { ...codexAgent, revision: 'agent-a1',
+    scores: { review: 99, reasoning: 95, coding: 95, context: 95 } }
+  for (const engineVersion of ['v2-shadow', 'v2-active']) {
+    const f = await fixture(t, {
+      routes: [routeA], agents: [scored], engineVersion,
+      taskAgent: { review: { candidates: ['codex'], fallback: 'none' } },
+    }, { providers: withProviders(scored) })
+    const out = await f.select()
+    assert.equal(out.agentShadow.mode, 'shadow')
+    assert.equal(out.agentShadow.proposal?.agentId, 'codex', JSON.stringify(out.agentShadow))
+    assert.equal(out.agentShadow.proposal.revision, 'agent-a1')
+    assert.equal(out.agentShadow.costComparable, false)
+    assert.equal(out.agentShadow.evidence.status, 'unavailable')
+    assert.equal(out.route, null)
+    assert.equal(out.agentRoute.agentId, 'codex')
+    assert.equal(out.selectedAgent, 'codex')
+    assert.equal(out.reason, 'task-agent')
+    assert.equal(out.agentShadow.baseline.agentId, 'codex')
+    assert.equal(f.executionCalls.length, 0)
+  }
+
+  const active = await fixture(t, { routes: [routeA], agents: [scored], engineVersion: 'v2-active' }, {
+    providers: withProviders(scored),
+  })
+  const out = await active.select()
+  assert.equal(out.route.model, 'native-a')
+  assert.equal(out.agentRoute, null)
+  assert.equal(out.selectedAgent, 'dsh')
+  assert.equal(out.reason, 'v2-ranked')
+  assert.equal(out.agentShadow.proposal?.agentId, 'codex')
+})
+
+test('Agent replay schemaVersion 3 reproduces shadow and stores no summary or raw content', async t => {
+  const scored = { ...codexAgent, scores: { review: 99, reasoning: 95, coding: 95, context: 95 } }
+  const f = await fixture(t, {
+    routes: [], agents: [scored], engineVersion: 'v2-shadow',
+  }, { providers: withProviders(scored) })
+  const canary = 'AGENT_REPLAY_NESTED_CANARY'
+  const out = await f.select({ strictAgent: 'codex', summary: canary })
+  const db = await openRoutingStore(f.databasePath, join(f.databasePath + '.legacy'))
+  const raw = db.recommendationCandidates(out.recommendationId)
+  db.close()
+  const record = JSON.parse(raw[0].payload)
+  assert.equal(record.agentReplay.schemaVersion, 3)
+  assert.equal(JSON.stringify(record.agentReplay).includes(canary), false)
+  assert.equal(JSON.stringify(record.agentReplay).includes('rawContent'), false)
+  const rows = execFileSync(process.execPath, [join(import.meta.dirname, '..', 'replay.js'), f.databasePath], {
+    encoding: 'utf8',
+  }).trim().split('\n').map(JSON.parse)
+  const agent = rows.find(row => row.scope === 'agent')
+  assert.equal(agent.changed, false)
+  assert.deepEqual(agent.replayed, agent.recorded)
+})
+
+test('Agent evidence errors preserve taskAgent selection and cancellation propagates', async t => {
+  const scored = { ...codexAgent, scores: { review: 99, reasoning: 95, coding: 95, context: 95 } }
+  const config = {
+    routes: [routeA], agents: [scored], engineVersion: 'v2-active',
+    taskAgent: { review: { candidates: ['codex'], fallback: 'none' } },
+  }
+  const failing = await fixture(t, config, {
+    providers: withProviders(scored), evidence: { inspect: async () => { throw Error('telemetry unavailable') } },
+  })
+  const out = await failing.select()
+  assert.equal(out.route, null)
+  assert.equal(out.selectedAgent, 'codex')
+  assert.equal(out.agentRoute.agentId, 'codex')
+  assert.equal(out.reason, 'task-agent')
+  assert.equal(out.agentShadow.error, 'evaluation-unavailable')
+
+  const controller = new AbortController()
+  const hanging = await fixture(t, config, {
+    providers: withProviders(scored), evidence: { inspect: () => new Promise(() => {}) },
+  })
+  const selecting = hanging.select({}, { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(selecting, error => error.name === 'AbortError')
+  assert.equal(hanging.executionCalls.length, 0)
+})
+
+
+test('Agent V2 shadow uses resolved Agent aliases and native model preferences', async t => {
+  const scored = { ...codexAgent, scores: { review: 99, reasoning: 95, coding: 95, context: 95 } }
+  for (const preferredAgent of [' code ', 'CODEX']) {
+    const f = await fixture(t, {
+      routes: [routeA], agents: [scored], engineVersion: 'v2-shadow',
+      agentAliases: { code: 'codex' }, modelAliases: { native: 'local/native-a' },
+    }, { providers: withProviders(scored) })
+    const out = await f.select({ preferredAgent, preferredModel: 'native' })
+    assert.equal(out.selectedAgent, 'codex')
+    assert.equal(out.agentShadow.ranking.find(row => row.agentId === 'codex').components.preference, 100)
+    assert.equal(out.agentShadow.ranking.find(row => row.model === 'native-a').components.preference, 100)
+  }
+})
+
+test('Agent context reuse evidence is limited to the current session', async t => {
+  for (const sessionId of ['root', 'other-session']) {
+    const scored = { ...codexAgent, revision: 'r1',
+      scores: { review: 99, reasoning: 95, coding: 95, context: 95 },
+      capabilities: { ...codexAgent.capabilities, operations: { resume: true } } }
+    const execution = {
+      executionObserved: true, runId: 'reuse-run', recommendationId: null, sessionId,
+      requestedAgent: 'codex', requestedModel: 'codex-static', recommendedAgent: 'codex', recommendedModel: 'codex-static',
+      actualAgent: 'codex-provider', runtime: 'codex', actualModel: 'codex-static', selectedModel: 'codex-static',
+      startedMs: 1000, endedMs: 2000, latencyMs: 1000, status: 'completed',
+    }
+    const f = await fixture(t, { routes: [], agents: [scored], engineVersion: 'v2-shadow' }, {
+      providers: [providerDescriptor(scored, { capabilities: { operations: { resume: 'supported' } } })],
+      evidence: { inspect: async query => query.sessionId ? [execution] : [] },
+    })
+    const first = await f.select({ strictAgent: 'codex' })
+    execution.recommendationId = first.recommendationId
+    const db = await openRoutingStore(f.databasePath, f.databasePath + '.legacy')
+    db.insert({ id: 'review-' + sessionId, kind: 'delegation-outcome', recommendationId: first.recommendationId,
+      sessionId: f.root.id, verdict: 'accepted', at: new Date().toISOString() })
+    db.close()
+    const next = await f.select({ strictAgent: 'codex' })
+    assert.equal(next.agentShadow.ranking[0].contextReuse, true)
+    assert.equal(next.agentShadow.ranking[0].components.preference, sessionId === 'root' ? 75 : 50)
+  }
+})
+
+test('V1 skips Agent evidence scoring and explicit external choices are never overridden by shadow', async t => {
+  const scored = { ...codexAgent, scores: { review: 99, reasoning: 95, coding: 95, context: 95 } }
+  const evidenceCalls = []
+  const evidence = { inspect: async query => { evidenceCalls.push(query); return [] } }
+  const v1 = await fixture(t, { routes: [routeA], agents: [scored], engineVersion: 'v1' }, {
+    providers: withProviders(scored), evidence,
+  })
+  const legacy = await v1.select()
+  assert.equal(legacy.route.model, 'native-a')
+  assert.equal(Object.hasOwn(legacy, 'agentShadow'), false)
+  assert.equal(evidenceCalls.length, 0)
+
+  for (const engineVersion of ['v1', 'v2-shadow', 'v2-active']) {
+    for (const request of [{ strictAgent: 'codex' }, { preferredAgent: 'codex' }]) {
+      const f = await fixture(t, { routes: [routeA], agents: [scored], engineVersion }, {
+        providers: withProviders(scored), evidence,
+      })
+      const out = await f.select(request)
+      assert.equal(out.route, null)
+      assert.equal(out.agentRoute.agentId, 'codex')
+      assert.equal(out.selectedAgent, 'codex')
+      if (engineVersion !== 'v1') assert.equal(out.agentShadow.proposal.agentId, 'codex')
+    }
+  }
 })

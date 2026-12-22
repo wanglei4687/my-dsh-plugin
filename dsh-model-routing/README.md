@@ -191,6 +191,31 @@ For a native Agent decision, the existing route eligibility, V1/Jev and V2 selec
 
 In V1, retrieval, formatting and summary tasks start at the cheap tier, edits at mid, and planning, review and unknown tasks at frontier. Selection can move up to the first eligible higher tier. Configuration order breaks ties. An explicit `taskModel` pin overrides the tier rule entirely: a task mapped to a specific model resolves to that model whenever it remains eligible (authorized, capable, within context), and falls back to the tier rule when it is not. A strategy object instead selects the first candidate in the configured `candidates` order that satisfies the path's hard constraints; `priority` and `ranked` both use list order in V1. When all candidates are exhausted, `fallback: eligible` runs the existing tier engine over the remaining **enabled** pool (excluding the candidate keys, so a rejected or disabled candidate never re-enters), and `fallback: none` returns null and stops delegation. The decision record's `actualStrategy` states what actually happened: `priority` for any V1 list-order selection (even a configured `ranked`), `priority`/`ranked` for V2, and `tier` for an eligible pool-out — a legacy pin that misses its target is also recorded as `tier` with `fallbackUsed: true`. The fallback enum (`eligible`/`none`) is never used as an `actualStrategy`; `none` still records the attempted candidate strategy. With the default `respectHostAuthorization: true`, only host-authorized routes qualify for delegation; with `false`, every configured route qualifies (subject to capability and context checks). Runtime context capacity and configured limits are intersected. Unknown required capabilities disqualify a route. Declare tool support and local endpoint ownership explicitly. Runtime image modality declarations take precedence over a configured positive claim.
 
+### Agent V2 shadow scoring
+
+External Agent/model combinations use the existing V2 `scorePool` and `selectV2`, not a second ranking engine. Add optional declarations directly to an external Agent; they are policy priors rather than benchmark results and stay separate from execution capabilities:
+
+```yaml
+agents:
+  - id: codex
+    runtime: codex
+    enabled: true
+    providerId: codex
+    provider: codex-native
+    toolName: subagent_codex
+    revision: agent-allocation-1
+    scores: { review: 88, coding: 90, reasoning: 86, context: 85 }
+    capabilities: { tools: true, contextWindow: 200000, operations: { effort: false } }
+```
+
+V1 does not read Agent evidence or score these candidates. V2 shadow adds an `agentShadow` comparison without changing the baseline or returned selection. In v2-active, Agent scoring remains shadow-only: an otherwise unbound request keeps its native V1/V2 winner, while an external strict/preferred/taskAgent baseline remains effective. There is no automatic promotion of a shadow proposal into the returned selection.
+
+History keys include agentId, runtime, model, revision and task. Native provider/model history remains separate, and older records belong only to native DSH. Execution facts come only from optional bounded `agentExecutionEvidence.inspect` reads. Routing joins its latest owner verdict by recommendationId. Accepted/rework quality samples require a real completed execution, matching actual/recommended identity and known matching actualModel; recommendations, unknown models and mismatches do not learn. selectedModel never substitutes for unknown actualModel. Recent failures, latency and reliability feed the existing V2 components. Resume/context reuse contributes only when explicitly supported.
+
+External or subscription candidates keep `costUsd: null` with unknown cost coverage/evidence. When non-token or unknown-cost candidates are compared with token-priced routes, the Agent shadow excludes the cost dimension and renormalizes quality, latency, reliability and preference, reporting `costComparable: false`. This does not change legacy native unknown-cost behavior.
+
+Agent shadow replay uses `schemaVersion: 3` beside the existing native replay. It stores only pure candidates, request fields, profile and facts needed for reproduction, never summary/raw content. SchemaVersion 1/2 and unversioned records retain their existing replay paths. Missing, malformed or timed-out evidence leaves facts unknown and cannot turn into an active external fallback; cancellation and final authorization checks still apply.
+
 ### Try edit routing
 
 `taskModel.edit` always takes precedence over `editModels` and never enters `editScope` inference. Without a `taskModel.edit`:

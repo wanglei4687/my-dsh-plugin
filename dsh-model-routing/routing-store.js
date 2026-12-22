@@ -450,6 +450,33 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
         const found = recommendation.get(id)
         return found?.parent ? { sessionId: found.parent, recommendationId: id } : null
       },
+      agentReviewFacts() {
+        const rows = db.prepare(`SELECT o.recommendation_id AS recommendationId,o.seq,o.time,o.payload AS outcomePayload,
+          r.payload AS recommendationPayload FROM routing_events o JOIN routing_events r
+          ON r.recommendation_id=o.recommendation_id AND r.kind='delegation-recommendation'
+          WHERE o.kind='delegation-outcome' ORDER BY o.seq ASC`).all()
+        const latest = new Map()
+        for (const row of rows) {
+          try {
+            const outcome = JSON.parse(row.outcomePayload)
+            const recommendation = JSON.parse(row.recommendationPayload)
+            const agentRoute = recommendation.agentRoute
+            if (!agentRoute?.agentId || !['accepted', 'rework'].includes(outcome.verdict)) continue
+            latest.set(row.recommendationId, {
+              recommendationId: row.recommendationId,
+              verdict: outcome.verdict,
+              at: outcome.at ?? row.time,
+              task: recommendation.task ?? 'unknown',
+              agentId: agentRoute.agentId,
+              runtime: agentRoute.runtime ?? null,
+              model: agentRoute.model ?? null,
+              revision: agentRoute.revision ?? 'default',
+              sessionId: recommendation.sessionId ?? null,
+            })
+          } catch { /* ignore malformed historical rows */ }
+        }
+        return [...latest.values()]
+      },
       recommendationCandidates(id, limit = 8) {
         if (typeof id !== 'string' || !id) return []
         const bounded = Number.isSafeInteger(limit) && limit >= 1 && limit <= 32 ? limit : 8
@@ -478,7 +505,7 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
           const page = db.prepare('SELECT seq, payload FROM routing_events' + where() + ' ORDER BY seq DESC LIMIT ?').all(...params, limit + 1)
           const hasMore = page.length > limit
           if (hasMore) page.pop()
-          return { summary, rows: page.map(r => { const row = JSON.parse(r.payload); delete row.replay; return row }), nextCursor: hasMore ? page.at(-1).seq : null,
+          return { summary, rows: page.map(r => { const row = JSON.parse(r.payload); delete row.replay; delete row.agentReplay; return row }), nextCursor: hasMore ? page.at(-1).seq : null,
             feedbackCoverage:feedbackCoverage(db,sessionId,halfLifeDays),
             learning: learningSummary(db, sessionId), delegations: delegations(db, sessionId), taskOutcomes: taskOutcomes(db, sessionId) }
         })

@@ -16,13 +16,15 @@ const runtimes = new Set(['native', 'codex', 'acp'])
 const locations = new Set(['local', 'remote'])
 const agentFields = new Set([
   'id', 'runtime', 'enabled', 'authorized', 'providerId', 'provider', 'toolName',
-  'model', 'defaultModel', 'models', 'capabilities',
+  'model', 'defaultModel', 'models', 'capabilities', 'scores', 'revision',
 ])
 const capabilityFields = new Set([
   'tools', 'images', 'contextWindow', 'inferenceLocation', 'executionLocation', 'workspaces', 'operations',
 ])
 const operationFields = new Set(['explicitModel', 'effort', 'resume'])
 const extraTasks = new Set(['debug', 'verify', 'write', 'analyze', 'research', 'vision', 'chat'])
+const scoreFields = new Set(['coding', 'tools', 'debugging', 'reasoning', 'planning', 'context', 'instructions',
+  'design', 'review', 'research', 'writing'])
 
 const isObject = value => value && typeof value === 'object' && !Array.isArray(value)
 const sameKey = (a, b) => a.toLowerCase() === b.toLowerCase()
@@ -143,6 +145,12 @@ function normalizeAgent(raw) {
   if (raw.runtime === 'native' && (raw.model !== undefined || raw.defaultModel !== undefined)) {
     throw Error('Native agent uses configured model routes')
   }
+  if (raw.revision !== undefined && !normalizeModelId(raw.revision)) throw Error('Invalid agent revision')
+  if (raw.scores !== undefined && (!isObject(raw.scores) || Object.entries(raw.scores).some(([name, value]) =>
+    !scoreFields.has(name) || !Number.isFinite(value) || value < 0 || value > 100))) throw Error('Invalid agent scores')
+  if (raw.runtime === 'native' && (raw.scores !== undefined || raw.revision !== undefined)) {
+    throw Error('Native agent scores belong to model routes')
+  }
   return {
     id: identity.id,
     key: identity.key,
@@ -155,6 +163,8 @@ function normalizeAgent(raw) {
     model: raw.model,
     defaultModel: raw.defaultModel,
     models,
+    scores: raw.scores ? { ...raw.scores } : undefined,
+    revision: raw.revision ?? 'default',
     capabilities: normalizeCapabilities(raw.capabilities, 'agent capabilities'),
   }
 }
@@ -576,6 +586,7 @@ function externalCandidates(agent, request, models, snapshot, observed) {
         model: selection.model,
         modelSource: selection.source,
         staticModel: proof.value,
+        revision: agent.revision,
       },
       capabilities: capability.capabilities,
       effort: request.reasoningEffort ?? null,
