@@ -1031,7 +1031,7 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
     function rows(query) {
       const {sid,version,from,to,model,offset} = query
       const args = [profile,from,to]
-      const where = ['s.profile=?', 's.last_ms BETWEEN ? AND ?']
+      const where = ['s.profile=?', "s.kind<>'agent-execution'", 's.last_ms BETWEEN ? AND ?']
       if (sid) { where.push('s.sid=?'); args.push(sid) }
       if (version != null) { where.push('s.version=?'); args.push(version) }
       else where.push(canonical)
@@ -1184,7 +1184,42 @@ export function openDatabase({ databasePath, profile, retentionDays, pricing, tr
       }
       return { from, to, coverage: window, memory, routing, context, model, traceCoverage, usage }
     }
+    // External-agent execution projection shares the history spans table under a
+    // dedicated kind; model/turn/tool/workflow aggregations never read it.
+    function agentExecutionRows(options) {
+      const allowedKeys = new Set(['view', 'runId', 'recommendationId', 'sessionId', 'limit'])
+      if (!options || typeof options !== 'object' || Array.isArray(options) ||
+          Object.keys(options).some(key => !allowedKeys.has(key))) throw Error('Invalid agent execution filter')
+      const validFilter = value => typeof value === 'string' && value.length > 0 && value.length <= 180 &&
+        !value.includes('..') && /^[\w.@:+-]+$/.test(value)
+      const filters = ['runId', 'recommendationId', 'sessionId']
+      if (!filters.some(key => options[key] != null) ||
+          filters.some(key => options[key] != null && !validFilter(options[key])))
+        throw Error('Invalid agent execution filter')
+      const limit = options.limit === undefined ? 50 : options.limit
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw Error('Invalid limit')
+      const args = [profile]
+      const where = ['s.profile=?', `s.kind='agent-execution'`]
+      if (options.runId != null) { where.push('s.id=?'); args.push(options.runId) }
+      if (options.recommendationId != null) {
+        where.push(`json_extract(s.data,'$.recommendationId')=?`)
+        args.push(options.recommendationId)
+      }
+      if (options.sessionId != null) {
+        where.push(`json_extract(s.data,'$.sessionId')=?`)
+        args.push(options.sessionId)
+      }
+      const page = db.prepare(`SELECT s.data FROM spans s WHERE ${where.join(' AND ')}
+        ORDER BY s.last_ms DESC,s.pk DESC LIMIT ?`).all(...args, limit + 1)
+      const more = page.length > limit
+      if (more) page.pop()
+      return { more, rows: page.map(row => {
+        const d = JSON.parse(row.data)
+        return { ...d, latencyMs: d.start != null && d.end != null && d.end >= d.start ? d.end - d.start : null }
+      }) }
+    }
     function query(options) {
+      if (options.view === 'agent-execution') return agentExecutionRows(options)
       if (options.view === 'health') {
         const {provider,model,from,to} = options
         const rows = db.prepare(`SELECT s.data FROM spans s WHERE s.profile=? AND s.kind='model'

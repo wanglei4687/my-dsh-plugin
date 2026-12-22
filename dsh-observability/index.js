@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { createCapture, identifier } from './capture.js'
 import { createWriter } from './writer.js'
 import { createTraceCapture } from './capture-trace.js'
+import { agentExecutionSettings, createAgentExecutionEvidence } from './agent-execution.js'
 
 export const name = 'local-observability'
 export const inject = ['sessions']
@@ -167,6 +168,7 @@ export function apply(ctx, raw = {}) {
   if (raw.enabled === false) return
   const traceConfig = traceSettings(raw.workflowTrace)
   const execution = executionSettings(raw.execution)
+  const agentExecutionConfig = agentExecutionSettings(raw.agentExecution)
   const config = settings(raw, ctx.baseUrl), writer = createWriter({ ...config, execution, trace:traceConfig })
   if (typeof ctx.provide === 'function') ctx.effect(() => ctx.provide('observabilityHealth', {
     async snapshot({provider,model,windowMinutes=60}={}) {
@@ -198,6 +200,10 @@ export function apply(ctx, raw = {}) {
       },
     }), 'observability: usage summary')
   })
+  if (agentExecutionConfig.enabled && typeof ctx.provide === 'function') {
+    const evidence = createAgentExecutionEvidence({ writer })
+    ctx.effect(() => ctx.provide('agentExecutionEvidence', evidence), 'observability: agent execution evidence')
+  }
   if (execution.enabled) {
     async function inspect(sid) {
       if (!identifier(sid)) return null

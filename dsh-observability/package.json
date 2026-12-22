@@ -11,7 +11,7 @@
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json"
   },
-  "files": ["index.js", "capture.js", "capture-trace.js", "database.js", "execution.js", "model-attempt.js", "reliability.js", "writer.js", "writer-worker.js", "cordis.patch.yml", "README.md", "locale/*.json"],
+  "files": ["index.js", "capture.js", "capture-trace.js", "agent-execution.js", "database.js", "execution.js", "model-attempt.js", "reliability.js", "writer.js", "writer-worker.js", "cordis.patch.yml", "README.md", "locale/*.json"],
   "scripts": { "test": "node --test test/*.test.js" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" }
