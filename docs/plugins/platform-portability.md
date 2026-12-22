@@ -47,6 +47,19 @@ Decide per operation and caller. Check authorization independently of capability
 
 Cancellation, identity mismatch and a failing authoritative read are terminal for that invocation. Preserve the [verified DSH read behavior](implementation.md#ctx-query-01-installed-sdk-native-path-end-to-end--19-december-2026). A missing optional telemetry service must never become a prerequisite for search.
 
+### External agent runtimes
+
+The [Agent Provider plan](agent-provider-development-plan.md) applies the same portability boundaries to Codex, Kimi Code ACP and future runtimes. Execution remains behind the native provider/subprocess seams where they satisfy the requirement; a new independently installable plugin is conditional on AGENT-00 demonstrating a native gap.
+
+- **PORT-01:** bind each run and external session to trusted principal, platform, project, workspace and parent Session identities. Use begin/disclose revalidation for dispatch, result and resume; capability and authorization remain independent.
+- **PORT-02:** permit only explicitly authorized, bounded Memory retrieval under AGENT-06. No shared store or automatic write is part of runtime portability.
+- **PORT-03:** keep agent/model policy pure and separate from native dispatch. AGENT-04's `strictAgent` and existing `strictModel` are independent exact-or-null constraints; denial never reroutes.
+- **PORT-04:** keep provider catalogs, billing and credential resolution in Model Provider. Native agent authentication and isolated runtime homes belong to the agent adapter, with no ambient credential fallback.
+- **PORT-05:** pass only an authorized, bounded Context snapshot with freshness checks. An external runtime receives no general transcript or recovery capability.
+- **PORT-06:** adapt external execution events only for a demonstrated mismatch, preserving native run identity, unknown usage/model/cost and no-double-counting rules.
+
+Treat process execution location and model inference location as separate capabilities. A local CLI can send prompts to a remote model. Unsupported, unknown and denied operations retain the behavior above; denial wins and cannot trigger another runtime, model, credential or broader context transfer.
+
 ## First contract and acceptance
 
 Start with an internal search operation. The adapter resolves trusted scope separately from the untrusted query. Pass a bounded query, result limit, optional scope-bound cursor and cancellation signal. Reuse existing Memory limits, filters and ranking. Return authorized hits within the existing disclosure policy, a continuation when supported and an explicit outcome. Distinguish an empty success from unavailable, cancelled, stale and denied results. Keep raw paths, credentials, prompts, vectors and private content out of diagnostics.

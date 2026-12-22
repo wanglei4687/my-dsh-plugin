@@ -40,6 +40,7 @@ Paths in the first six rows are relative to `deepseek-harness/packages/`. No ver
 | **Model Routing** | Eligibility policy, strict/preferred recommendations, replay, execution/verdict evidence, and its SQLite store | Child creation, actual model binding, or provider retries | Uses native allowed routes and child evidence. A null route stops dispatch; missing telemetry never authorizes a fallback. |
 | **Observability** | Redacted metadata capture, independent SQLite projections, bounded queries, and advisory workflow signals | Authoritative execution state, raw prompts/arguments, or automatic control | Consumes native events and optional Context/Routing/Memory metadata. Unknown usage, prices, currencies, and coverage stay explicit. |
 | **Model Provider** | Read-only OpenRouter, DeepSeek, and Kimi native tools and credential selection | An OpenRouter MCP namespace, OAuth account, or model-call adapter | Uses native tools and credentials. Public catalog calls are anonymous; synthetic authenticated evidence is separate from live access. |
+| **Agent Provider (conditional)** | External-runtime registration, explicit agent allowlists, execution authorization, capability discovery and run lifecycle | Model catalogs, provider billing, routing policy, a second transcript, or a mandatory shared runtime | The [agent plan](agent-provider-development-plan.md) requires AGENT-00 evidence before creation. Reuse native `ctx.subagents`, `ctx.subprocess` and official Codex/ACP providers; optional Context, Memory, Routing and Observability integrations remain independent. |
 | **Airtable** | One configured Airtable MCP registration, optional account guidance, and structured-result compatibility | A second owner for a host-configured namespace | Uses native MCP manager/account services and preserves downstream tool decisions. |
 
 ### Platform portability
@@ -47,6 +48,12 @@ Paths in the first six rows are relative to `deepseek-harness/packages/`. No ver
 The [adapter design](platform-portability.md) keeps DSH registration, credential resolution, event translation and lifecycle in the host boundary. Each domain retains its own policy and storage. PORT-02 (including the Git binding fix) delivered the first host-free parity fixture for explicit project-scoped Memory search; PORT-03 separated Routing policy from Host resolution and dispatch. [PORT-04 and PORT-05](implementation.md#phase-3-delivery-and-verification) delivered plugin-local Provider and Context interfaces with isolated RC4 evidence. None of these results establishes second-host or live Desktop acceptance. Automatic injection, child binding, original recovery and UI still require their own host capabilities.
 
 The [compute boundary](compute-engine-proposal.md#independent-compute-interface) is separate from the platform adapter. Each domain owns authorization, input selection and publication. An optional backend can replace a bounded calculation without changing platform registration, storage ownership or public tool contracts.
+
+### Conditional external agent execution
+
+The [external agent baseline and contracts](agent-provider-development-plan.md#decision-and-native-baseline) record the RC4 source and installed-package findings. Harness already owns named providers, managed activations, external Codex and generic ACP source adapters, cancellation and managed subprocess cleanup. The default installed app resolves those native seams but not the Codex or ACP provider packages, so AGENT-00 must distinguish staging/protocol gaps from behavior that requires a plugin.
+
+A conditional `dsh-agent-provider` is limited to registration, allowlists, trusted execution scope, capability discovery and lifecycle composition. Model Provider retains catalogs/accounts/billing; Model Routing retains model and future `strictAgent` selection; Observability retains optional event/usage/cost projections; Context and Memory retain bounded authorized inputs. Compute remains independent computation. Native execution and local model inference are separate locality decisions, and authorization denial never falls back to another agent or model.
 
 ### Proposed logical Memory layers
 
