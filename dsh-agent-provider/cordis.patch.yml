@@ -1,0 +1,23 @@
+- insert:
+    - id: agent-provider
+      name: '@local/dsh-agent-provider'
+      config:
+        agents:
+          codex:
+            adapter: codex
+            enabled: false
+          kimi-acp:
+            adapter: kimi-acp
+            enabled: false
+    - id: agent-provider-codex-tool
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: codex-native
+        toolName: subagent_codex
+        maxDepth: provider-managed
+    - id: agent-provider-kimi-tool
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: kimi-acp-native
+        toolName: subagent_kimi
+        maxDepth: provider-managed

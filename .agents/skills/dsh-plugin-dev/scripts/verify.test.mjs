@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { classifyChildResult, DEFAULT_TIMEOUT_MS, parseTimeoutMs } from './verify.mjs'
+import { classifyChildResult, DEFAULT_TIMEOUT_MS, parseTimeoutMs, SCOPES, SOURCE_PLUGINS } from './verify.mjs'
 
 test('timeout configuration accepts positive integers and rejects invalid values', () => {
   assert.equal(parseTimeoutMs({}), DEFAULT_TIMEOUT_MS)
@@ -28,10 +28,15 @@ test('non-timeout subprocess results are classified clearly', () => {
   assert.equal(classifyChildResult({ status: null, signal: null, error: missing }, 100).kind, 'unavailable')
 })
 
+test('agent provider has a focused scope and joins full source suites without replacing existing plugins', () => {
+  assert.equal(SCOPES.includes('agent-provider'), true)
+  assert.deepEqual(SOURCE_PLUGINS, ['memory', 'context', 'routing', 'observability', 'agent-provider'])
+})
+
 test('the default and explicit API scopes reach verifier configuration', () => {
   const entry = fileURLToPath(new URL('./verify.mjs', import.meta.url))
   const env = { ...process.env, DSH_VERIFY_TIMEOUT_MS: 'invalid' }
-  for (const args of [[], ['api']]) {
+  for (const args of [[], ['api'], ['agent-provider'], ['all']]) {
     const result = spawnSync(process.execPath, [entry, ...args], { env, encoding: 'utf8' })
     assert.equal(result.status, 2)
     assert.match(result.stderr, /DSH_VERIFY_TIMEOUT_MS must be a positive integer/)

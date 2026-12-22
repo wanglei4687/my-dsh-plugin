@@ -7,9 +7,12 @@ export const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 const DEFAULT_SCOPE = 'api'
 export const SCOPES = [
   DEFAULT_SCOPE,
-  'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider',
+  'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider', 'agent-provider',
   'docs', 'plan', 'all', 'sdk', 'release',
 ]
+export const SOURCE_PLUGINS = Object.freeze([
+  'memory', 'context', 'routing', 'observability', 'agent-provider',
+])
 
 export function parseTimeoutMs(env = process.env) {
   const raw = env.DSH_VERIFY_TIMEOUT_MS
@@ -105,7 +108,7 @@ function printSummary(mode, state) {
 function main() {
   const root = resolve(import.meta.dirname, '../../../..')
   const mode = process.argv.length === 2 ? DEFAULT_SCOPE : process.argv[2]
-  const plugins = ['memory', 'context', 'routing', 'observability']
+  const plugins = SOURCE_PLUGINS
   const connectors = ['airtable', 'model-provider']
   if (process.argv.length > 3 || !SCOPES.includes(mode)) {
     console.error('Expected one scope: ' + SCOPES.join(' | '))
