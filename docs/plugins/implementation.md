@@ -37,6 +37,14 @@ The default exact RC4 API check passed 980/980 repository tests and the installe
 
 Scope is the installed Host with a scripted local adapter, installed SDK fixture handlers and disposable storage. The checkpoint and pin are synthetic entries. This evidence leaves deployed-provider inference, the earlier unmatched Desktop sample and the external `compress` owner outside acceptance. The earlier current-profile GUI draft is separate from this API work.
 
+### ACC-CORE-01 same-Session model switch · 22 December 2026
+
+On source base `a0c6a2a`, the [model-switch probe](../../scripts/acceptance/core-model-switch.mjs) exercised installed DSH and `@deepseek-ai/dsh-api-session-controller` `0.3.0-rc.4`. The SDK profile mounts the installed Session Controller in a disposable process. The probe invokes `session/selectModel` through the public in-process Typert Gateway, not through an SDK request or a Desktop or HTTP listener. A synthetic guest was denied without changing Session events.
+
+One Session recorded A → B → A with matching request headers and assistant-message sources. A second Session explicitly selected A and executed all three of its turns on A, reusing its effective request header where the Host did not emit a new one. All six turns used the scripted adapter; the probe observed the disposable default saves and normal SDK shutdown. The unchanged [native-child control](../../scripts/acceptance/core-api.mjs) reproduced eight matched attempts (seven completions and one failure), denied the unauthorized route, and preserved counts after reopening. This completes the model-switch evidence at disposable Host API scope; it does not establish production provider or Desktop behavior.
+
+The lead reran both probes and the exact-version default API check (980/980 repository tests, installed SDK and plan checks passed; 18 optional Harness links unverified in the detached checkout). Independent DeepSeek V4 Pro review reproduced both probes and accepted with no P0–P2 findings. GPT-6 Luna development and DeepSeek V4 Pro review matched the requested and selected endpoints in Routing execution evidence.
+
 ### VERIFY-API-01 API acceptance framework · 22 December 2026
 
 The no-argument verifier now runs `api`: repository source tests, documentation and plan checks, and installed SDK probes in Electron Node mode. `release` adds isolated package checks. The focused `all` and `sdk` scopes retain their existing coverage. A missing installed SDK exits nonzero and reports the unavailable executable. GUI observations are optional. ACC-CORE-01 tracks the separate live Host API evidence and actual child execution.
