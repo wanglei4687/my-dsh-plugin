@@ -3,9 +3,15 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "Host-neutral external-agent execution and authorization contracts.",
+  "description": "Explicit external-agent composition, discovery and authorized execution for DSH.",
   "engines": { "dsh": "^0.2.3-alpha.2 || ^0.3.0-rc.1" },
-  "exports": { "./contracts": "./contracts/index.js", "./package.json": "./package.json" },
-  "files": ["contracts", "README.md"],
-  "scripts": { "test": "node --test test/*.test.js" }
+  "exports": {
+    ".": "./index.js",
+    "./contracts": "./contracts/index.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": ["index.js", "adapters", "contracts", "cordis.patch.yml", "README.md"],
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }
