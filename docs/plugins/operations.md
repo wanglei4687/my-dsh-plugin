@@ -788,7 +788,7 @@ Run `npm test` from the plugin directory. Tests exercise V1 compatibility, shado
 
 Run `node benchmark.js` for a local 20-candidate benchmark. It warms up the registered selector for 50 calls and times 1,000 decisions, including metadata lookup against a mock adapter and writes to a temporary SQLite database. It also reports pure scoring time and isolated insertion of representative event payloads into another temporary database. These measurements exclude model generation, provider network latency and Desktop rendering.
 
-For Desktop acceptance, start in V2 shadow, delegate both pinned and unpinned tasks, then expand their decisions in Routing. Compare the child configuration with the reported execution after completion. Mark an outcome, inspect the sample count, replay it, and opt into active mode for specific tasks. Keep representative Chinese and English tasks with independently judged acceptable results to evaluate quality separately from deterministic routing regression tests.
+For [API acceptance](../roadmap.md#current-work-and-prerequisites), use synthetic fixtures in V2 shadow. Compare the selector result and native binding with the actual child endpoint and terminal outcome. Inspect Routing execution evidence through the supported owner-scoped interface. The Desktop panel can optionally display the same decision and evidence. Keep representative Chinese and English tasks with independently judged acceptable results to evaluate quality separately from deterministic routing regression tests.
 
 ### Task target parsing
 
@@ -1195,7 +1195,7 @@ Leave retries with the host. Do not add a second retry loop or change model weig
 
 ### P2 · Verification, rollout and rollback
 
-Run the affected suite first from the repository root. See [development and Desktop acceptance](../development.md#desktop-and-ui-acceptance) for prerequisites.
+Run the affected suite first from the repository root. See [API verification and optional GUI observations](../development.md#desktop-and-ui-acceptance) for prerequisites.
 
 ```sh
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs observability

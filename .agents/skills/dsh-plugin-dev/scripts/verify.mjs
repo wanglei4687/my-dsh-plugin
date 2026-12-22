@@ -4,7 +4,9 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
+const DEFAULT_SCOPE = 'api'
 export const SCOPES = [
+  DEFAULT_SCOPE,
   'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider',
   'ui', 'docs', 'plan', 'all', 'sdk', 'release',
 ]
@@ -91,7 +93,7 @@ function printSummary(mode, state) {
   console.log('Unavailable: ' + (unavailable.length ? unavailable.join(', ') : 'none'))
   console.log('Skipped: ' + (state.skipped.length ? state.skipped.join(', ') : 'none'))
   console.log('Unverified: ' + (unverified.length ? unverified.join(', ') : 'none'))
-  console.log('Live Desktop acceptance and native E01-E18 cases are not covered by this verifier.')
+  console.log('Live Host API evidence, optional GUI observations, and native E01-E18 cases are tracked separately.')
   if (state.failures.length) {
     console.error('Failed or unavailable: ' + state.failures.map(failure => failure.label).join(', '))
     process.exitCode = 1
@@ -102,10 +104,10 @@ function printSummary(mode, state) {
 
 function main() {
   const root = resolve(import.meta.dirname, '../../../..')
-  const mode = process.argv[2]
+  const mode = process.argv.length === 2 ? DEFAULT_SCOPE : process.argv[2]
   const plugins = ['memory', 'context', 'routing', 'observability']
   const connectors = ['airtable', 'model-provider']
-  if (process.argv.length !== 3 || !SCOPES.includes(mode)) {
+  if (process.argv.length > 3 || !SCOPES.includes(mode)) {
     console.error('Expected one scope: ' + SCOPES.join(' | '))
     process.exit(2)
   }
@@ -118,7 +120,8 @@ function main() {
   }
   process.chdir(root)
   const { run, state } = createRunner(timeoutMs)
-  const full = mode === 'all' || mode === 'release'
+  const api = mode === DEFAULT_SCOPE || mode === 'release'
+  const full = mode === 'all' || api
   const suites = []
   function tests(dir, pattern) {
     const paths = readdirSync(dir).filter(name => pattern.test(name)).sort().map(name => join(dir, name))
@@ -153,37 +156,37 @@ function main() {
     delete env.DSH_ISOLATED_PLUGIN
     run('Repository tests', process.execPath, ['--test', ...suites], env)
   }
-  if (mode === 'docs' || mode === 'plan' || mode === 'release') {
+  if (mode === 'docs' || mode === 'plan' || api) {
     run('Documentation', process.execPath, [join(import.meta.dirname, 'check-docs.mjs')],
       process.env, { capture: true })
   }
-  if (mode === 'plan' || mode === 'release') {
+  if (mode === 'plan' || api) {
     run('Plan', process.execPath, [join(import.meta.dirname, 'check-plan.mjs')],
       process.env, { capture: true })
   }
   if (mode === 'release') run('Isolated packages', process.execPath, ['scripts/release-matrix.mjs'])
-  if (mode === 'sdk' || mode === 'release') {
+  if (mode === 'sdk' || api) {
     const app = resolve(process.env.DSH_APP || '/Applications/DeepSeek Harness.app')
     const electron = join(app, 'Contents/MacOS/DeepSeek Harness')
     const env = { ...process.env, DSH_APP: app }
     delete env.ELECTRON_RUN_AS_NODE
     if (!existsSync(electron)) {
-      console.error('UNAVAILABLE Desktop SDK: Desktop unavailable: ' + electron)
-      state.failures.push({ label: 'Desktop SDK', kind: 'unavailable', message: 'Desktop unavailable: ' + electron })
-      state.skipped.push('Desktop SDK probes')
+      const message = 'Electron executable missing: ' + electron
+      console.error('UNAVAILABLE installed SDK: ' + message)
+      state.failures.push({ label: 'Installed SDK', kind: 'unavailable', message })
+      state.skipped.push('Installed SDK probes')
     } else {
-      run('Desktop profile compatibility', process.execPath, ['--test', 'scripts/desktop-compatibility.test.mjs'], env)
+      run('Host package compatibility', process.execPath, ['--test', 'scripts/desktop-compatibility.test.mjs'], env)
       const probes = [
-        ['Desktop SDK', join(import.meta.dirname, 'sdk-smoke.mjs'), app],
+        ['Installed SDK validators', join(import.meta.dirname, 'sdk-smoke.mjs'), app],
         ['Context tools', 'dsh-context/test/sdk.mjs'],
         ['Context persistence', 'dsh-context/test/persistence.mjs'],
         ['Memory approval', 'dsh-memory/test/approval-sdk.mjs'],
-        ['Observability Desktop', 'dsh-observability/test/desktop-smoke.mjs'],
+        ['Observability SDK', 'dsh-observability/test/desktop-smoke.mjs'],
       ]
       for (const [label, ...args] of probes) {
         run(label, electron, args, { ...env, ELECTRON_RUN_AS_NODE: '1' })
       }
-      console.log('Native engine E01–E18 and live Desktop acceptance are outside this suite.')
     }
   }
   run('Working tree whitespace', 'git', ['diff', '--check'])

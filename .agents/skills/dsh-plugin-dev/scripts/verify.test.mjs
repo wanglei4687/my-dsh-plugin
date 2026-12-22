@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { classifyChildResult, DEFAULT_TIMEOUT_MS, parseTimeoutMs } from './verify.mjs'
 
 test('timeout configuration accepts positive integers and rejects invalid values', () => {
@@ -25,4 +26,19 @@ test('non-timeout subprocess results are classified clearly', () => {
   assert.equal(classifyChildResult({ status: 1, signal: null }, 100).kind, 'failed')
   const missing = Object.assign(new Error('spawn node ENOENT'), { code: 'ENOENT' })
   assert.equal(classifyChildResult({ status: null, signal: null, error: missing }, 100).kind, 'unavailable')
+})
+
+test('the default and explicit API scopes reach verifier configuration', () => {
+  const entry = fileURLToPath(new URL('./verify.mjs', import.meta.url))
+  const env = { ...process.env, DSH_VERIFY_TIMEOUT_MS: 'invalid' }
+  for (const args of [[], ['api']]) {
+    const result = spawnSync(process.execPath, [entry, ...args], { env, encoding: 'utf8' })
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /DSH_VERIFY_TIMEOUT_MS must be a positive integer/)
+  }
+  for (const args of [[''], ['api', 'release']]) {
+    const result = spawnSync(process.execPath, [entry, ...args], { env, encoding: 'utf8' })
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /Expected one scope/)
+  }
 })

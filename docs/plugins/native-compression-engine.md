@@ -242,7 +242,7 @@ Assembly timing matters: a pre-step measurement cannot retroactively budget prom
 
 Keep routine use in `observe` with automatic Memory writes off and Routing in `v2-shadow`. Use `allowRecovery: true` only when authorized original reads are needed. This does not stop an independent Host compactor; identify any writer separately in a disposable profile.
 
-Run the affected Context and UI suites, installed SDK checks for changed tools/routes, and disposable Desktop acceptance for the loaded build. Existing N0 commands are stock characterization probes, not candidate acceptance. See [development and verification](../development.md) and the [native acceptance matrix](#acceptance-matrix).
+Run the affected Context and UI suites, installed SDK checks for changed tools/routes, and applicable live Host API checks against the identified build. Existing N0 commands are stock characterization probes, not candidate acceptance. See [development and verification](../development.md) and the [native acceptance matrix](#acceptance-matrix).
 
 ## Long-session Context design
 
@@ -279,9 +279,9 @@ No tool argument grants access to another session, project, child, fork, or arbi
 
 ### Read-only delivery boundary
 
-N0 stock probes are characterization evidence. N1 is consolidated in the active read-only planner; N2 supplies scoped search/recovery; N5a supplies bounded sanitized measurement history. Their source tests do not establish live Desktop acceptance or actual next-provider token savings.
+N0 stock probes are characterization evidence. N1 is consolidated in the active read-only planner; N2 supplies scoped search/recovery; N5a supplies bounded sanitized measurement history. Their source tests do not establish live Host API behavior or actual next-provider token savings.
 
-ACC-CORE-01 tracks disposable Desktop acceptance and is currently deferred. CTX-QUERY-01 and CTX-PLAN-01 already delivered the native reads and single preview planner.
+ACC-CORE-01 tracks [live Host API acceptance](../roadmap.md#current-work-and-prerequisites). CTX-QUERY-01 and CTX-PLAN-01 already delivered the native reads and single preview planner.
 
 ### Benchmark and release decision
 
@@ -297,7 +297,7 @@ These findings justify the read-only default and native-query reuse. They do not
 
 ## Read-only deliveries
 
-This page summarizes the read-only Context work delivered in the checkout. Read-only means nothing here appends events, calls a model, invokes the whole-surface writer or widens scope. It is source evidence, not live Desktop acceptance.
+This page summarizes the read-only Context work delivered in the checkout. Read-only means nothing here appends events, calls a model, invokes the whole-surface writer or widens scope. Live Host API evidence is tracked separately.
 
 Related guides: [Context redesign](#context-redesign) · [Native Compression Engine](#native-compression-engine-for-dsh) · [Long-session plan](#long-session-context-design) · [development roadmap](../roadmap.md) · [implementation register](implementation.md).
 
@@ -348,8 +348,8 @@ Findings and boundaries:
 
 - `context_plan` remains an unregistered preview policy (`planner.js`), not a registered tool; no planner commit path exists.
 - Compression, expansion and automatic execution remain blocked behind the native transaction guard (N3/N4/N5b).
-- The RC4 installed-SDK native read and recovery probes have passed. Desktop acceptance and actual next-model input evidence remain separate.
+- The RC4 installed-SDK native read and recovery probes have passed. Live Host API acceptance and actual next-model input evidence remain separate.
 
 ### Next
 
-N5a read-only reporting is delivered in source. ACC-CORE-01 owns disposable Desktop acceptance when resumed. N3–N5b custom writes remain blocked under the [future-capability register](future-capabilities.md). Follow the [roadmap](../roadmap.md) for implementation work.
+N5a read-only reporting is delivered in source. ACC-CORE-01 owns live Host API acceptance. N3–N5b custom writes remain blocked under the [future-capability register](future-capabilities.md). Follow the [roadmap](../roadmap.md) for implementation work.

@@ -16,7 +16,7 @@ The two local synthetic references in `ui-review/` (core plugins and Observabili
 
 | Status | Meaning |
 | --- | --- |
-| Implemented | Present in checkout; source verification is distinct from manual Desktop acceptance. |
+| Implemented | Present in checkout; source verification is distinct from optional Desktop observations. |
 | Backend Ready | An existing supported owner-read contract provides sufficient fields; UI work or conformance fixes remain. |
 | Backend Pending | Required evidence, projection, identity, or quality evaluation is incomplete; show only supported subsets. |
 | Blocked | A missing safety/authorization or host capability gate prevents implementation of the proposed action. |
@@ -345,7 +345,7 @@ For a completed item with a recommendation ID, the owner can choose **Accept** o
 
 ## Acceptance record
 
-Use the [Desktop checks](../development.md#desktop-and-ui-acceptance) in a disposable profile. Repeat at 360, 768, 900 and 1120 px in English and Chinese. The kit drawer changes between modal and non-modal at 900 px. Record build, panel width, locale, fixture, expected and observed result, request counts and redacted evidence. Include a narrow panel inside a wide window.
+For optional [Desktop observations](../development.md#desktop-and-ui-acceptance), use a disposable profile. Repeat at 360, 768, 900 and 1120 px in English and Chinese. The kit drawer changes between modal and non-modal at 900 px. Record build, panel width, locale, fixture, expected and observed result, request counts and redacted evidence. Include a narrow panel inside a wide window.
 
 | Fixture | Pass condition | Source checks |
 | --- | --- | --- |
@@ -359,7 +359,7 @@ Use the [Desktop checks](../development.md#desktop-and-ui-acceptance) in a dispo
 | Trace span open during Chinese input, then two Escape presses after composition | Span closes first, run second. Focus returns to the triggering row. | [Observability client](../../dsh-observability/test/client.test.js) |
 | Routing with zero matches, then a completed recommendation | Reset restores rows. Double activation during a pending verdict sends one write. | [Conversation checks](../../scripts/ui/shared-ui-kit.test.js) |
 
-The linked tests cover parts of these scenarios. Keyboard, real IME, screen reader, zoom and live request behavior need host verification. The shared test `all four clients embed exactly the canonical responsive kit` in the [shared UI suite](../../scripts/ui/shared-ui-kit.test.js) asserts byte-level kit parity for Memory, Context, Model Routing and Observability. Real Desktop keyboard, IME, screen-reader, zoom and request-volume checks remain open. Track source fixes in the [capability status table](#prototype-adoption-and-capability-status), execution in the roadmap and actual acceptance in the implementation register.
+The linked tests cover parts of these scenarios. Manual observations can supplement source coverage for keyboard, real IME, screen reader and zoom. Verify API behavior through the supported Host interface. The shared test `all four clients embed exactly the canonical responsive kit` in the [shared UI suite](../../scripts/ui/shared-ui-kit.test.js) asserts byte-level kit parity for Memory, Context, Model Routing and Observability. Optional Desktop keyboard, IME, screen-reader, zoom and request-volume observations remain open. Track source fixes in the [capability status table](#prototype-adoption-and-capability-status), execution in the roadmap and actual acceptance in the implementation register.
 
 
 ## Supported UI delivery · 15 December 2026

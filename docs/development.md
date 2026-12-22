@@ -121,6 +121,7 @@ Consult Observability workflow signals at phase boundaries when available. Inspe
 
 ```sh
 verify=.agents/skills/dsh-plugin-dev/scripts/verify.mjs
+node "$verify"
 node "$verify" context
 node "$verify" airtable
 node "$verify" model-provider
@@ -141,10 +142,11 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 | Single plugin | Its source tests, including relevant clients | Reproduce the old failure where practical and test the public tool or handler |
 | `docs` | Local links, anchors, JSON examples, fences, and whitespace | Review commands, external references, and diagrams manually |
 | `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, review requirements, and evidence manually |
-| `ui` | Shared kit and client behavior | Exercise the actual Desktop panel when UI behavior changes |
+| `ui` | Shared kit and client behavior | Optional GUI observations can supplement client regressions |
 | `all` | Six source suites, shared UI, deterministic platform contracts and Memory evaluations, and E1 when present | Inspect skips and untracked dependencies |
-| `sdk` | Installed validators, checkout modules, synthetic services | Run after tool schema, registration, or endpoint changes; live activation remains separate |
-| `release` | `all`, `plan`, six isolated packages, and `sdk` | Record every skip, exclusion, and remaining live check |
+| `sdk` | Installed validators, checkout modules, synthetic services | Runs with Electron in Node mode using disposable fixtures |
+| `api` (default) | `all`, `plan`, and `sdk` | A missing installed SDK fails the gate. Record live Host API evidence separately where the work package requires it. |
+| `release` | Default `api` checks plus six isolated packages | Record every skip, exclusion, and remaining API acceptance check |
 
 Run the applicable source suite first for each implementation package. At cross-plugin integration run both affected suites and `all`; use `ui` for shared client work and `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
 
@@ -225,7 +227,7 @@ For delegated work record work ID, terminal outcome and evidence source. Include
 
 ## Desktop and UI acceptance
 
-Use a disposable Desktop profile for visible acceptance. For a 404 identify the exact request, effective bundle, and backend registration. Check profile links and initialization errors before changing a client. Verify the loaded build when isolated checks pass. A 403 requires an authorization check.
+Source, installed SDK, and live Host API checks are the acceptance surfaces. GUI observations are optional and have no effect on default or release verification. When observing the GUI, use a disposable profile. For a 404, identify the exact request, effective bundle, and backend registration. Check profile links and initialization errors before changing a client. A 403 requires an authorization check.
 
 Memory registers tools before routes. Put `type` on each `oneOf` branch and validate representative output values. Check both `/memory-status/session` and `/memory-status/snapshot`. A missing session can return a successful empty response.
 

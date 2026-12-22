@@ -16,7 +16,7 @@ Apply [AGENTS.md](../../../AGENTS.md) and narrower instructions. Check Git statu
 ## Continue scheduled work
 
 1. Read [selection rules and queue](../../../docs/roadmap.md#select-work) and the relevant [baseline row](../../../docs/plugins/implementation.md#current-baseline). Check the first open candidate's dependencies, file ownership and exit criteria against the latest linked evidence and working tree.
-2. Distinguish delivered source from outstanding review, SDK and live checks. If status conflicts with evidence, verify the disputed point before editing. Preserve unmet dependencies. Skip blocked or unavailable steps and continue with independent authorized work. Leave proposals outside the queue.
+2. Distinguish delivered source from outstanding review, SDK and live Host API checks. GUI observations are optional. If status conflicts with evidence, verify the disputed point before editing. Preserve unmet dependencies. Skip blocked or unavailable steps and continue with independent authorized work. Leave proposals outside the queue.
 3. State the selected ID, intended change and verification scope. If only acceptance remains, run the permitted checks. If nothing qualifies, report the exact missing prerequisite and what would resolve it.
 
 ## Isolate changes
