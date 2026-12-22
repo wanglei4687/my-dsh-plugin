@@ -1,0 +1,11 @@
+{
+  "name": "@local/dsh-agent-provider",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "Host-neutral external-agent execution and authorization contracts.",
+  "engines": { "dsh": "^0.2.3-alpha.2 || ^0.3.0-rc.1" },
+  "exports": { "./contracts": "./contracts/index.js", "./package.json": "./package.json" },
+  "files": ["contracts", "README.md"],
+  "scripts": { "test": "node --test test/*.test.js" }
+}
