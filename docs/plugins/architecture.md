@@ -351,7 +351,7 @@ sequenceDiagram
     DB-->>Memory: Committed revision
     Memory-->>Lead: Saved revision
   else Revision is stale
-    Memory-->>Lead: Conflict; read and reconcile before retrying
+    Memory-->>Lead: Conflict read and reconcile before retrying
   end
 ```
 
