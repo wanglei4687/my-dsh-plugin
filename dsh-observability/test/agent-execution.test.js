@@ -1262,3 +1262,130 @@ test('pending record cap returns busy without touching writer, bounds concurrenc
   await tick()
   assert.deepEqual(unhandled, [])
 })
+
+test('review repeated cycles, multi-run concurrent duplicates and updated counts match inspect and SQLite', async t => {
+  const h = hostHarness(t, { config: { agentExecution: { enabled: true }, workflowTrace: { enabled: false } } })
+  const svc = h.service()
+  const t0 = Date.now() - 60000
+  const recId = 'rec-cycle-multi'
+  const runIds = ['cycle-run-1', 'cycle-run-2', 'cycle-run-3']
+  for (const id of runIds) {
+    assert.deepEqual(await svc.record({ runId: id, recommendationId: recId, startedMs: t0, endedMs: t0 + 100, status: 'completed' }), { accepted: true })
+  }
+  assert.deepEqual(await svc.record({ runId: 'cycle-rec-only', recommendationId: recId }), { accepted: true })
+
+  const dbVerdicts = () => {
+    const db = new DatabaseSync(h.databasePath, { readOnly: true })
+    try {
+      return db.prepare(`SELECT id, json_extract(data,'$.reviewOutcome') AS verdict
+        FROM spans WHERE kind='agent-execution' AND id LIKE 'cycle-%' ORDER BY id`).all().map(r => [r.id, r.verdict])
+    } finally {
+      db.close()
+    }
+  }
+  const inspectVerdicts = async () => {
+    const rows = await svc.inspect({ recommendationId: recId, limit: 100 })
+    return rows.map(r => [r.runId, r.reviewOutcome]).sort(([a], [b]) => a.localeCompare(b))
+  }
+
+  // Four full transitions including repeating accepted->rework twice.
+  for (const [outcome, updated] of [['accepted', 3], ['rework', 3], ['accepted', 3], ['rework', 3]]) {
+    assert.deepEqual(await svc.review({ recommendationId: recId, outcome }), { accepted: true, updated, truncated: false })
+    const fromInspect = await inspectVerdicts()
+    const fromDb = dbVerdicts()
+    assert.deepEqual(fromInspect, fromDb)
+    assert.deepEqual(fromDb.filter(([id]) => id !== 'cycle-rec-only').map(([, v]) => v), [outcome, outcome, outcome])
+    assert.deepEqual(fromDb.find(([id]) => id === 'cycle-rec-only'), ['cycle-rec-only', null])
+  }
+
+  // Concurrent duplicate same-verdict transitions: at most one update per run across all callers.
+  const concurrentResults = await Promise.all(
+    Array.from({ length: 12 }, () => svc.review({ recommendationId: recId, outcome: 'accepted' })),
+  )
+  assert.ok(concurrentResults.every(r => r.accepted === true))
+  assert.equal(concurrentResults.reduce((sum, r) => sum + r.updated, 0), 3)
+  assert.deepEqual(await inspectVerdicts(), dbVerdicts())
+  assert.deepEqual(dbVerdicts().filter(([id]) => id !== 'cycle-rec-only').map(([, v]) => v), ['accepted', 'accepted', 'accepted'])
+
+  // Repeating already-current verdict concurrently performs zero writes.
+  const noopResults = await Promise.all(
+    Array.from({ length: 10 }, () => svc.review({ recommendationId: recId, outcome: 'accepted' })),
+  )
+  assert.ok(noopResults.every(r => r.accepted === true && r.updated === 0))
+
+  const db = new DatabaseSync(h.databasePath, { readOnly: true })
+  try {
+    // 4 review transitions x 3 runs + 1 concurrent effective transition x 3 runs = 15 review events.
+    const reviewEvents = db.prepare(`SELECT count(*) AS n FROM events e JOIN spans s ON e.span=s.pk
+      WHERE s.kind='agent-execution' AND s.id LIKE 'cycle-run-%' AND e.seq LIKE 'e:review:%'`).get().n
+    assert.equal(reviewEvents, 15)
+  } finally {
+    db.close()
+  }
+})
+
+test('review write failures never report success or count updated, and retry with fresh eventId persists', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'review-fail-'))
+  const dbPath = join(dir, 'review.sqlite3')
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openDatabase({ databasePath: dbPath, profile: 'review-test', retentionDays: 30, pricing: [] }, 'run')
+  t.after(() => store.close())
+
+  let failMode = null // 'false' | 'throw' | null
+  let failForRunId = null
+  const writer = {
+    async query(options) { return store.query(options) },
+    push(row) {
+      if (failMode !== null && row.id === (failForRunId ?? row.id)) {
+        if (failMode === 'throw') throw Error('injected write failure')
+        return false
+      }
+      store.write([row])
+      return true
+    },
+  }
+  const svc = createAgentExecutionEvidence({ writer })
+  const t0 = Date.now() - 60000
+  const recId = 'rec-fail-retry'
+  for (const id of ['rf-run-a', 'rf-run-b']) {
+    assert.deepEqual(await svc.record({ runId: id, recommendationId: recId, startedMs: t0, endedMs: t0 + 100, status: 'completed' }), { accepted: true })
+  }
+
+  // All-push failure (false): rejected, DB/inspect unchanged, retry works.
+  failMode = 'false'
+  failForRunId = null
+  const failedFalse = await svc.review({ recommendationId: recId, outcome: 'accepted' })
+  assert.equal(failedFalse.accepted, false)
+  assert.equal(failedFalse.updated, 0)
+  assert.deepEqual((await svc.inspect({ recommendationId: recId })).map(r => r.reviewOutcome).sort(), [null, null])
+
+  // Partial failure: run-a committed (counted in updated), run-b failed (not counted); inspect agrees with updated.
+  failMode = 'throw'
+  failForRunId = 'rf-run-b'
+  const partial = await svc.review({ recommendationId: recId, outcome: 'accepted' })
+  assert.equal(partial.accepted, false)
+  assert.equal(partial.updated, 1)
+  const afterPartial = await svc.inspect({ recommendationId: recId })
+  assert.equal(afterPartial.find(r => r.runId === 'rf-run-a').reviewOutcome, 'accepted')
+  assert.equal(afterPartial.find(r => r.runId === 'rf-run-b').reviewOutcome, null)
+
+  // Retry only has remaining work: run-a already at target (no-op), run-b writes once and succeeds.
+  failMode = null
+  failForRunId = null
+  assert.deepEqual(await svc.review({ recommendationId: recId, outcome: 'accepted' }), { accepted: true, updated: 1, truncated: false })
+  const finalRows = await svc.inspect({ recommendationId: recId })
+  const byId = rows => rows.map(r => [r.runId, r.reviewOutcome]).sort(([a], [b]) => a.localeCompare(b))
+  assert.deepEqual(byId(finalRows), [['rf-run-a', 'accepted'], ['rf-run-b', 'accepted']])
+  const dbRows = store.query({ view: 'agent-execution', recommendationId: recId, limit: 100 }).rows
+  assert.deepEqual(byId(dbRows), [['rf-run-a', 'accepted'], ['rf-run-b', 'accepted']])
+
+  // Write throw on single run never marks success and retry commits (new eventId on each attempt).
+  failMode = 'throw'
+  const failedThrow = await svc.review({ recommendationId: recId, outcome: 'rework' })
+  assert.equal(failedThrow.accepted, false)
+  assert.equal(failedThrow.updated, 0)
+  assert.deepEqual((await svc.inspect({ recommendationId: recId })).map(r => r.reviewOutcome).sort(), ['accepted', 'accepted'])
+  failMode = null
+  assert.deepEqual(await svc.review({ recommendationId: recId, outcome: 'rework' }), { accepted: true, updated: 2, truncated: false })
+  assert.deepEqual(store.query({ view: 'agent-execution', recommendationId: recId, limit: 100 }).rows.map(r => r.reviewOutcome).sort(), ['rework', 'rework'])
+})

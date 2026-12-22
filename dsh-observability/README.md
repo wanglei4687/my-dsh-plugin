@@ -176,9 +176,10 @@ Accepted fields (strict whitelist; any unknown field rejects the whole record):
 | `nativeRunId` | Identifier string or `null` | Native runtime run id (Codex thread/turn run id, etc.). |
 | `requestedAgent`, `requestedModel` | String or `null` | What the caller asked for. Models may use `provider/model`. |
 | `recommendedAgent`, `recommendedModel`, `recommendationId` | String or `null` | Routing recommendation evidence only; never implies execution. |
-| `actualAgent`, `runtime`, `actualModel` | String or `null` | Actually executing agent, runtime label (e.g. `codex`, `kimi-acp`), model. |
+| `actualAgent`, `runtime`, `actualModel` | String or `null` | Actually executing agent, runtime label (e.g. `codex`, `kimi-acp`), model. Native producer always passes `actualModel: null`. |
+| `selectedModel` | Model identifier (`provider/model` allowed) or `null` | Selected/configured static model from descriptor (`staticModel`), never treated as `actualModel`. |
 | `sessionId` | Identifier string or `null` | Parent DSH session id (correlation only). |
-| `externalSessionId` | Identifier string or `null` | External runtime's own session/thread id. |
+| `externalSessionId` | Identifier string or `null` | Verified external resumable session/thread id only; the native producer always passes `null`. |
 | `producer` | Identifier string or `null` | Reporting source/producer label (e.g. adapter id). |
 | `startedMs`, `endedMs` | Non-negative safe epoch ms or `null` | Explicit event timestamps; never backfilled from receipt wall clock. |
 | `status` | `running`, `completed`, `failed`, `cancelled`, `timeout`, `aborted` | `aborted` is stored as reported and treated as terminal. |
@@ -242,6 +243,33 @@ segments (`provider/model`); all other identifiers exclude `/` entirely.
   `partial`. Different currencies and different source kinds are never merged
   or summed into one cross-currency/cross-kind total.
 
+### `agentExecutionEvidence.review(input)`
+
+Minimal review-verdict update for Routing's outcome handler, called as
+`review({ recommendationId, outcome })` with `outcome` in `'accepted'` or
+`'rework'` (and no other keys):
+
+- Resolves `{ accepted: true, updated, truncated }` (never throws/rejects), or
+  `{ accepted: false, reason: 'invalid' | 'unavailable' | 'busy' | 'dropped' }`.
+- Looks up persisted spans for `recommendationId` via the bounded
+  `view: 'agent-execution'` query (up to 100 runs per call; `truncated` signals
+  overflow). **Only rows with `executionObserved === true`** are considered.
+  Recommendation-only rows (`status: 'unknown'`, `executionObserved: false`) and
+  unknown `recommendationId`s are never modified and never gain execution facts.
+- Same verdict is an idempotent no-op (`updated: 0`, zero new events). A changed
+  verdict change (including repeated cycles such as
+  `accepted` → `rework` → `accepted` → `rework`) generates a fresh unique
+  `eventId` (`review:<uuid>`) for each observed run on that run's serial chain
+  (re-reading persisted state per run), updating `reviewOutcome` while
+  preserving status, timestamps, identity, usage/cost and `reworkCount`
+  (`reworkCount` stays `null` when unknown — never fabricated to `0`). Each
+  unique `eventId` is never collapsed by `events` dedup on a later cycle.
+  A failed `writer.push` (`false` or throw) never counts toward `updated` and is
+  never treated as committed success; retrying after failure issues fresh
+  `eventId`s and can commit. For concurrent duplicate same-verdict calls,
+  per-run serialization plus re-read ensures at most one write per run and
+  `updated` equals the actual number of runs changed.
+
 ### `agentExecutionEvidence.inspect(query)`
 
 Read-only, owner-local inspection (async; resolves to an array of normalized
@@ -276,6 +304,88 @@ health (`kind='model'`), `overview`, `usage` cost and token summaries, and
 `workflowReport` (`kind IN ('turn','model','tool','retry')` plus parent/child
 session membership) never read `agent-execution` spans, so external usage/cost
 never double counts into native model health or workflow cost.
+
+### Native Host subagent producer
+
+When `agentExecution.enabled: true`, Observability also attaches a native Host
+producer (`native-agent-execution.js`) to three public events, all with
+`{ global: true }` and `ctx.effect` lifecycle cleanup:
+
+- `session/event`: only events with `event.type === 'subagent/catalog'`,
+  `event.data.mode === 'external'`, and `session.isOwnSeq(event.seq) === true` are
+  considered. `childId` and parent `session.id` must be valid identifiers.
+- `subagent/start` and `subagent/end`: only `info` with `info.local === false` and
+  valid `runId`, `id`, `parentSessionId` and `provider` identifiers are
+  considered. Local subagent runs are ignored.
+
+**Catalog correlation and bounded state.** The producer parses a leading
+`[route-<uuid>]` tag from `label` using the Routing tag grammar and then
+discards `label` immediately. It stores **only**
+`childId -> { recommendationId, parentSessionId }` in an in-memory map bounded
+to **512 entries** (FIFO eviction). `name`, prompt/task text and all other catalog
+fields are ignored. A catalog without a route tag, or a missing catalog marker
+still produces normal execution evidence with `recommendationId: null`. When a
+catalog arrives between start and end, the end record's null-gap merge fills
+`recommendationId` without changing execution facts.
+
+`info.id` belongs to the Host parent namespace (an external child/run handle),
+not a proven external resumable session; native producer records never fill
+`externalSessionId` from it. Only a future frozen-contract verified
+`ExternalSession` may populate `externalSessionId`.
+
+**Field sources.**
+
+| Evidence field | Native source |
+|---|---|
+| `runId` | `info.runId` |
+| `nativeRunId` | `info.id` (external child id) |
+| `externalSessionId` | `null` (always; `info.id` is a Host parent-namespace child/run identity, not a verified external session) |
+| `sessionId` | `info.parentSessionId` (parent DSH session) |
+| `recommendationId` | Parsed `[route-<uuid>]` tag from own external catalog, or `null` |
+| `actualAgent` | Matching `agentProviders.list()` descriptor (`d.provider === info.provider`) `id` (fallback `providerId`); when service/descriptor is absent, the validated native `info.provider` name |
+| `runtime` | Descriptor `runtime` (or `null` without descriptor) |
+| `selectedModel` | Descriptor `staticModel` (or `null`) — configured static model only |
+| `actualModel` | Always `null` — native `start`/`end` do not report the executed model, and `staticModel` is never copied into `actualModel` |
+
+**Optional lookups (no sibling imports).** `ctx.get('agentProviders')` is called
+via `.list()` (at most the first 256 descriptors inspected, matched by
+`descriptor.provider`) and `ctx.get('routingRecommendations')` via
+`.inspect(recommendationId)` (called only when `recommendationId` is non-null).
+From routing's result **only** `requestedAgent`, `requestedModel`,
+`recommendedAgent` and `recommendedModel` are read after identifier validation;
+all other fields are ignored. If either service is absent, throws, rejects,
+returns malformed data or times out (routing lookup 1s cap), the corresponding
+fields become `null` (or the native provider fallback above) and recording still
+proceeds.
+
+**Terminal mapping and unknown meters.** `endedMs` is recorded on native end
+receipt (native end is published after resource settlement), and `startedMs` on
+start receipt (`info` carries no event timestamps). Negative/inverted intervals
+never produce negative `latencyMs` (it stays `null`). Mapping to the strict
+`status`/`stopReason`/`errorCategory`/`cleanup` enums:
+
+| Native `stopReason` | `status` | `stopReason` | `errorCategory` | `cleanup` |
+|---|---|---|---|---|
+| `completed` | `completed` | `completed` | `null` | `quiescent` |
+| `aborted`, `cancelled` | `cancelled` | `cancelled` | `cancelled` | `unknown` |
+| `refusal` | `failed` | `refusal` | `refusal` | `unknown` |
+| Any other, unknown or missing value | `failed` | `error` | `unknown` | `unknown` |
+
+Unrecognized raw stop reasons, `lastAssistantMessage`, `output` and `diagnostic`
+text are never stored. Native start/end omit `usage` and `cost`, leaving them
+`null` so parent model usage/cost is never double-counted.
+
+**Idempotency, containment and rollback.** Each native run produces stable
+`eventId`s `<runId>:start` and `<runId>:end` (hashed suffix if over 180 chars),
+so duplicate deliveries collapse on `events` primary-key dedup and late
+start/end follow the first-terminal merge rules. Every listener returns
+`undefined` synchronously, contains sync throws and async rejections internally,
+and checks a `closed` flag after async lookups. Unloading runs effect disposers
+that remove all three listeners, mark the producer closed (ignoring late Host
+callbacks that captured old listener references) and clear the catalog map.
+Rollback (`agentExecution.enabled: false` and reload) removes the producer and
+service entirely and subscribes no native lifecycle listeners, while prior
+spans remain excluded from native timeline/health/workflow views.
 
 ### Privacy, isolation and rollback
 

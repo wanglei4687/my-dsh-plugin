@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 export const AGENT_EXECUTION_KIND = 'agent-execution'
 const VERSION = 1
@@ -28,7 +28,7 @@ const REVIEW_OUTCOMES = new Set([
   'accepted', 'rework', 'pass', 'changes_requested', 'not_reviewed', 'unknown',
 ])
 const USAGE_METRICS = ['inputTokens', 'outputTokens', 'cachedTokens']
-const MODEL_FIELDS = new Set(['actualModel', 'requestedModel', 'recommendedModel'])
+const MODEL_FIELDS = new Set(['actualModel', 'requestedModel', 'recommendedModel', 'selectedModel'])
 
 const ID_RE = /^[\w.@:+-]{1,180}$/
 const MODEL_RE = /^[\w.@:+-]+(?:\/[\w.@:+-]+)*$/
@@ -39,14 +39,14 @@ const INVALID = Symbol('invalid')
 const CONFIG_KEYS = new Set(['enabled'])
 const INPUT_KEYS = new Set([
   'runId', 'nativeRunId', 'requestedAgent', 'requestedModel', 'recommendedAgent',
-  'recommendedModel', 'actualAgent', 'runtime', 'actualModel', 'recommendationId',
+  'recommendedModel', 'actualAgent', 'runtime', 'actualModel', 'selectedModel', 'recommendationId',
   'sessionId', 'externalSessionId', 'producer', 'eventId', 'startedMs', 'endedMs',
   'status', 'stopReason', 'errorCategory', 'cleanup', 'reviewOutcome', 'reworkCount',
   'usage', 'cost',
 ])
 const FILL_FIELDS = [
   'nativeRunId', 'requestedAgent', 'requestedModel', 'recommendedAgent',
-  'recommendedModel', 'actualAgent', 'runtime', 'actualModel', 'recommendationId',
+  'recommendedModel', 'actualAgent', 'runtime', 'actualModel', 'selectedModel', 'recommendationId',
   'sessionId', 'externalSessionId', 'producer',
 ]
 
@@ -453,6 +453,27 @@ export function createAgentExecutionEvidence({
     }
   }
 
+  function buildRow(incoming, patch) {
+    const { eventId, ...hashable } = incoming
+    const seq = eventId !== null ? 'e:' + eventId : 'h:' + digest(stableJson(hashable))
+    return {
+      schemaVersion: 1,
+      sid: sessionKey(incoming.runId),
+      version: VERSION,
+      source: 'agent-execution',
+      seq,
+      time: incoming.endedMs ?? incoming.startedMs ?? patch.end ?? patch.start ?? Date.now(),
+      kind: AGENT_EXECUTION_KIND,
+      id: incoming.runId,
+      turn: null,
+      step: null,
+      parent: null,
+      child: 0,
+      depth: 0,
+      patch,
+    }
+  }
+
   async function recordOne(input) {
     try {
       const incoming = normalizeInput(input)
@@ -460,26 +481,55 @@ export function createAgentExecutionEvidence({
       const lookup = await previousFor(incoming.runId)
       if (!lookup.ok) return { accepted: false, reason: 'unavailable' }
       const patch = mergeAgentExecution(lookup.previous, incoming)
-      const { eventId, ...hashable } = incoming
-      const seq = eventId !== null ? 'e:' + eventId : 'h:' + digest(stableJson(hashable))
-      const row = {
-        schemaVersion: 1,
-        sid: sessionKey(incoming.runId),
-        version: VERSION,
-        source: 'agent-execution',
-        seq,
-        time: incoming.endedMs ?? incoming.startedMs ?? patch.end ?? patch.start ?? Date.now(),
-        kind: AGENT_EXECUTION_KIND,
-        id: incoming.runId,
-        turn: null,
-        step: null,
-        parent: null,
-        child: 0,
-        depth: 0,
-        patch,
-      }
-      if (!writer.push(row)) return { accepted: false, reason: 'dropped' }
+      if (!writer.push(buildRow(incoming, patch))) return { accepted: false, reason: 'dropped' }
       return { accepted: true }
+    } catch {
+      return { accepted: false, reason: 'unavailable' }
+    }
+  }
+
+  async function reviewOne(runId, recommendationId, outcome) {
+    const lookup = await previousFor(runId)
+    if (!lookup.ok) return { accepted: false, reason: 'unavailable' }
+    const base = lookup.previous
+    if (base.executionObserved !== true || base.recommendationId !== recommendationId)
+      return { accepted: true, updated: 0 }
+    if (base.reviewOutcome === outcome) return { accepted: true, updated: 0 }
+    const eventId = 'review:' + randomUUID()
+    const incoming = normalizeInput({ runId, eventId, reviewOutcome: outcome })
+    if (incoming === INVALID) return { accepted: false, reason: 'invalid' }
+    const patch = mergeAgentExecution(base, incoming)
+    if (!writer.push(buildRow(incoming, patch))) return { accepted: false, reason: 'dropped' }
+    return { accepted: true, updated: 1 }
+  }
+
+  async function review(input) {
+    try {
+      if (!hasOnly(input, new Set(['recommendationId', 'outcome']), ['recommendationId', 'outcome']))
+        return { accepted: false, reason: 'invalid' }
+      const recommendationId = identifier(input.recommendationId)
+      if (recommendationId === INVALID || recommendationId === null) return { accepted: false, reason: 'invalid' }
+      if (input.outcome !== 'accepted' && input.outcome !== 'rework') return { accepted: false, reason: 'invalid' }
+      let result
+      try {
+        result = await writer.query({ view: 'agent-execution', recommendationId, limit: 100 })
+      } catch {
+        return { accepted: false, reason: 'unavailable' }
+      }
+      if (!isObject(result) || !Array.isArray(result.rows)) return { accepted: false, reason: 'unavailable' }
+      const rows = result.rows.slice(0, 100)
+      const truncated = result.more === true || result.rows.length > 100
+      let updated = 0, failed = 0
+      for (const row of rows) {
+        if (!isObject(row) || row.executionObserved !== true || row.recommendationId !== recommendationId) continue
+        if (typeof row.runId !== 'string' || validStoredRow(row, row.runId) === INVALID) continue
+        const outcome = await enqueue(row.runId, () => reviewOne(row.runId, recommendationId, input.outcome))
+        if (outcome.accepted) updated += outcome.updated
+        else failed++
+      }
+      return failed > 0
+        ? { accepted: false, reason: 'unavailable', updated }
+        : { accepted: true, updated, truncated }
     } catch {
       return { accepted: false, reason: 'unavailable' }
     }
@@ -491,6 +541,7 @@ export function createAgentExecutionEvidence({
       try { if (isObject(input) && typeof input.runId === 'string') key = input.runId } catch {}
       return enqueue(key, () => recordOne(input)).catch(() => ({ accepted: false, reason: 'unavailable' }))
     },
+    review,
     async inspect(query) {
       if (!hasOnly(query, new Set(['runId', 'recommendationId', 'sessionId', 'limit'])) ||
           (query.runId == null && query.recommendationId == null && query.sessionId == null))

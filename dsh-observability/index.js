@@ -6,6 +6,7 @@ import { createCapture, identifier } from './capture.js'
 import { createWriter } from './writer.js'
 import { createTraceCapture } from './capture-trace.js'
 import { agentExecutionSettings, createAgentExecutionEvidence } from './agent-execution.js'
+import { attachNativeAgentExecution } from './native-agent-execution.js'
 
 export const name = 'local-observability'
 export const inject = ['sessions']
@@ -200,9 +201,11 @@ export function apply(ctx, raw = {}) {
       },
     }), 'observability: usage summary')
   })
-  if (agentExecutionConfig.enabled && typeof ctx.provide === 'function') {
+  if (agentExecutionConfig.enabled) {
     const evidence = createAgentExecutionEvidence({ writer })
-    ctx.effect(() => ctx.provide('agentExecutionEvidence', evidence), 'observability: agent execution evidence')
+    if (typeof ctx.provide === 'function')
+      ctx.effect(() => ctx.provide('agentExecutionEvidence', evidence), 'observability: agent execution evidence')
+    ctx.effect(() => attachNativeAgentExecution(ctx, evidence), 'observability: native agent execution producer')
   }
   if (execution.enabled) {
     async function inspect(sid) {
