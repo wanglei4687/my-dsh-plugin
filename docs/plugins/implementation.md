@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### API-only verification policy · 22 December 2026
+
+The owner replaced external independent-review dependencies for the current queue and newly admitted work with the default `api` verification gate. External reviews may provide advice but do not block admission, integration or acceptance. This changes forward-looking requirements only; dated review evidence and delivered scopes remain historical records. Owner authorization, privacy, eligibility, safety, budget and task-specific admission gates remain in force.
+
+For MEM-ANSWER-02, the roadmap supersedes the prospective protocol's forward-looking independent-review clause with a stable freeze, the default `api` check and owner scoring authorization before full-corpus scoring. The pinned protocol and manifest remain byte-stable; corpus coverage, independence, leakage, false-return and production-policy gates are unchanged. PROMPT-02 retains its owner-frozen real-model protocol and spend controls; OBS-TOOL-01 retains its external-owner evidence blocker; CG-01 retains G4–G8.
+
+From base `c67f41c`, the final default `api` run passed 998/998 repository tests, plan checks and all installed RC4 SDK probes with zero failures or skips. The detached checkout reported 18 optional Harness references as unverified. Initial runs exposed missing task-local dependencies; installing the locked Memory dependency and the exact Model Provider test dependencies resolved those environment failures before the successful rerun.
+
 ### ACC-CORE-01 disposable RC4 Host API acceptance · 22 December 2026
 
 The checkout at base `92c74d0` was exercised with installed DSH `0.3.0-rc.4`. [The rerunnable fixture](../../scripts/acceptance/core-api.mjs) starts a separate SDK process with a temporary profile and explicit paths to checkout Routing and Observability. The synthetic provider exposes distinct parent and child models. The native selector requires an exact local route authorized by the Host. The supplied description prefix binds the recommendation to the actual spawned child. The requested and selected route, native child `model/selection`, and assistant-message source all agree on `acc-core-fixture/child`. The SDK start and finish notifications identify the same child and report a completed turn. The strict request for the third model returns an unauthorized null route and emits no child invocation. A fresh SDK process resumes the fixture parent with no extra child or model attempt.
