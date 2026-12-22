@@ -1,6 +1,6 @@
 # DSH plugin handbook
 
-Navigation for the six local plugins. Start with [repository instructions](../AGENTS.md) and the [development skill](../.agents/skills/dsh-plugin-dev/SKILL.md). Follow only the links needed for the task, not every guide below.
+Navigation for the seven local plugins. Start with [repository instructions](../AGENTS.md) and the [development skill](../.agents/skills/dsh-plugin-dev/SKILL.md). Follow only the links needed for the task, not every guide below.
 
 ## Authoritative documents
 
@@ -28,7 +28,7 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | Proposed Memory recall improvements | [Query instructions and logical memory layers](plugins/memory-recall-development-plan.md) and [proposed roadmap items](roadmap.md#proposed-memory-recall-direction). |
 | Proposed prompt optimization | [Prompt design and evaluation](plugins/prompt-optimization-development-plan.md) and [proposed roadmap items](roadmap.md#proposed-prompt-optimization-direction). |
 | Platform integration | [Host boundaries and first search contract](plugins/platform-portability.md), [work packages](roadmap.md#platform-portability) and [current Host evidence](plugins/architecture.md#capability-evidence-ledger). |
-| External agent integration | [Native baseline, execution contracts and acceptance](plugins/agent-provider-development-plan.md), [conditional work packages](roadmap.md#external-agent-integration), and [runtime portability](plugins/platform-portability.md#external-agent-runtimes). |
+| External agent integration | [External agent routing and execution](plugins/operations.md#external-agent-routing-and-execution), [Agent Provider README](../dsh-agent-provider/README.md), [architecture boundary](plugins/architecture.md#external-agent-execution), [roadmap status and future gates](roadmap.md#external-agent-integration), and [delivery evidence](plugins/implementation.md#agent-03-external-agent-execution-evidence--23-december-2026). For native baselines and future contracts, use the [development plan](plugins/agent-provider-development-plan.md) and [runtime portability](plugins/platform-portability.md#external-agent-runtimes). |
 | Architecture review | [Component boundaries and intercomponent contracts](plugins/architecture.md#intercomponent-contracts), [current runtime flows](plugins/architecture.md#request-and-continuity-flow), current implementation row, relevant [blocker or capability](plugins/future-capabilities.md), domain contract, source and targeted evidence. |
 | Performance | Current [targets and admission](plugins/compute-engine-proposal.md#reading-guide), [profiling protocol](development.md#compute-profiling), latest relevant evidence and implementation. Repeat an experiment only for a changed baseline, invalid evidence or a concrete verification need. |
 | Storage, migration or security | Affected [ownership boundary](plugins/architecture.md#component-boundaries) and domain contract; schema/migrations, authority, failure/recovery and [rollback](development.md#release-and-rollback); [fresh independent review](development.md#delegate-and-review). |
@@ -40,6 +40,7 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | --- | --- |
 | Save a decision, pin a rule, search memory, or inspect checkpoints | [Memory](plugins/operations.md#memory) |
 | Pick a child model or inspect selection versus execution | [Model Routing](plugins/operations.md#model-routing) |
+| Delegate to Codex or Kimi Code, configure Agent selection, or inspect external run evidence | [External agent routing and execution](plugins/operations.md#external-agent-routing-and-execution) and [Agent Provider](../dsh-agent-provider/README.md) |
 | Inspect latency, retries, costs, and agent activity | [Observability](plugins/operations.md#observability) |
 | Budget or resume a long development run | [Workflow governance](plugins/operations.md#workflow-governance) |
 | Check Context pressure, preview savings, search, or recover an original | [Context operations](../dsh-context/README.md) and [read-only deliveries](plugins/native-compression-engine.md#read-only-deliveries) |
@@ -57,7 +58,7 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | Task/model prompt optimization | [Prompt plan](plugins/prompt-optimization-development-plan.md#reading-guide) for versioning, native Host boundaries, benchmark, and rollout gates |
 | AI cost governance | [Cost governance reading guide](plugins/ai-cost-governance-development-plan.md#reading-guide) for proposed ledger, reconciliation and diagnosis |
 | Cross-conversation Artifact reuse | [Artifact reading guide](plugins/artifact-reuse-engine.md#reading-guide) for proposed producers, validation, registry and acceptance |
-| Codex, Kimi Code and external agents | [Agent Provider development plan](plugins/agent-provider-development-plan.md) for native reuse, ownership, execution contracts, security and verification; the roadmap controls conditional admission |
+| Codex, Kimi Code and external agents | [External agent operations](plugins/operations.md#external-agent-routing-and-execution) for delivered configuration, selection and evidence; [Agent Provider](../dsh-agent-provider/README.md) for composition and services; [Agent Provider development plan](plugins/agent-provider-development-plan.md) for the native baseline and future contracts. The roadmap controls future admission and production opt-in |
 | Memory vector retrieval and quantization | [Recall-quality protocol](plugins/compute-engine-proposal.md#recall-quality-protocol-for-int8-quantization) and [dated quantization evidence](evidence/compute-memory.md#memory-int8-quantization-recall-evaluation) |
 | Harness release upgrade | [Harness upgrade skill](../.agents/skills/dsh-harness-upgrade/SKILL.md) compares release contracts, aligns version pins and verifies affected plugins. |
 | Usage advice | [DSH usage advisor](../.agents/skills/dsh-usage-advisor/SKILL.md) reviews scoped Memory, Routing, Context and Observability evidence. Run `/dsh-usage-advisor` for the last seven days. |

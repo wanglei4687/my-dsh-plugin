@@ -1,14 +1,14 @@
 # Component architecture and collaboration
 
-The current component boundaries and contracts describe the checkout on **22 December 2026** against the [DSH 0.3.0-rc.4 verification baseline](implementation.md#current-baseline). The capability evidence ledger below retains its separate **15 December 2026 · installed runtime and local reference: DSH 0.3.0-rc.2** observation date.
+The current component boundaries and contracts describe the checkout on **23 December 2026** against the [DSH 0.3.0-rc.4 verification baseline](implementation.md#current-baseline). The capability evidence ledger below retains its separate **15 December 2026 · installed runtime and local reference: DSH 0.3.0-rc.2** observation date.
 
-DSH owns the durable session log, model requests, tools, child execution, stock compaction, and Desktop composition. The six local plugins remain independently usable. Memory owns durable knowledge and checkpoints; Context owns session estimates and scoped recovery; Routing owns recommendations and feedback; Observability owns metadata projections; Model Provider and Airtable own their connector registrations. No central runtime, shared database, mandatory sibling, or second transcript is introduced.
+DSH owns the durable session log, model requests, tools, child execution, stock compaction, and Desktop composition. The seven local plugins remain independently usable. Memory owns durable knowledge and checkpoints; Context owns session estimates and scoped recovery; Routing owns recommendations and feedback; Observability owns metadata projections; Agent Provider composes the official native Codex and Kimi ACP adapters and their Host-owned subagent tools; Model Provider and Airtable own their connector registrations. No central runtime, shared database, mandatory sibling, or second transcript is introduced.
 
 The [roadmap](../roadmap.md) schedules only supported work. The [future-capability register](future-capabilities.md) records unavailable custom-write contracts. The [implementation register](implementation.md#current-baseline) separates source, package, installed SDK, and live Desktop evidence.
 
 ## Current system context
 
-The current system contains six independently installable server-side plugins. Solid arrows are authoritative requests or data flow; dashed arrows are optional metadata or advisory reads. Conditional Agent Provider, prompt optimization, Cost Ledger, Artifact Reuse, Compute, and custom compression writers are outside this current-system diagram.
+The current system contains seven independently installable server-side plugins. Solid arrows are authoritative requests or data flow; dashed arrows are optional metadata or advisory reads. External agents in Agent Provider and Routing, and Observability external execution capture, are shipped but default-disabled. Prompt optimization, Cost Ledger, Artifact Reuse, Compute, and custom compression writers remain outside this current-system diagram.
 
 ```mermaid
 flowchart TB
@@ -26,6 +26,7 @@ flowchart TB
   Context[Context estimates and recovery]
   Routing[Routing recommendations and feedback]
   Observability[Observability projections and advice]
+  AgentProvider[Agent Provider adapters and services]
   Provider[Model Provider read-only tools]
   Airtable[Airtable MCP registration]
 
@@ -37,8 +38,10 @@ flowchart TB
   Memory -->|Pinned rules and guidance| Prompt
   Meter -->|Measurements and exact reads| Context
   Runtime -->|Model metadata and allowed routes| Routing
-  Routing -->|Recommendation and description prefix| Actor
-  Actor -->|Native child request| Runtime
+  Runtime -->|ctx.subagents registry| AgentProvider
+  AgentProvider -->|Host-native subagent_codex and subagent_kimi tools| Tools
+  Routing -->|route or agentRoute, recommendationId and descriptionPrefix| Actor
+  Actor -->|Native child or toolName dispatch| Runtime
   Runtime -->|Durable and live events| Observability
 
   Context -.->|Optional recall allowance| Memory
@@ -48,6 +51,8 @@ flowchart TB
   Context -.->|Estimated selection metadata| Observability
   Routing -.->|Decision metadata| Observability
   Observability -.->|Execution and health advice| Routing
+  AgentProvider -.->|Advisory agentProviders discovery| Routing
+  AgentProvider -.->|Optional provider descriptors| Observability
 
   Provider --> Tools
   Airtable --> Tools
@@ -62,7 +67,7 @@ flowchart TB
   HTTP -->|Owner-scoped projections| Actor
 ```
 
-The current bundles register no Web clients. Owner HTTP routes remain backend contracts with explicit authentication and response allowlists. Every SQLite database is private to its owning plugin; the arrows above do not imply shared tables, transactions, or a central event store.
+The current bundles register no Web clients. Owner HTTP routes remain backend contracts with explicit authentication and response allowlists. Agent Provider owns no SQLite database. Every SQLite database (Memory, Routing, Observability) is private to its owning plugin; the arrows above do not imply shared tables, cross-database reads, transactions, or a central event store. Optional `agentExecutionEvidence` rows are `agent-execution` spans inside Observability's own SQLite store, not a separate database or cost ledger.
 
 ## Capability evidence ledger
 
@@ -95,10 +100,10 @@ Paths in the first six rows are relative to `deepseek-harness/packages/`. No ver
 | **DSH Host** | Session events, visible model history, request assembly, persistence, stock compaction, tools, model adapters, child execution, and Client composition | Plugin-specific memory policy, recommendation scores, or connector business rules | Native services are the first choice. Internal helpers are not public contracts. |
 | **Memory** | Scoped durable records, FTS5/vector retrieval, embedding identity, pins, approvals, and workflow checkpoints | Session transcripts, Host prompt assembly, or another plugin's tables | Uses native prompt sections/injection and optional Context budgets. Automatic writes remain opt-in; missing Context preserves ordinary bounded recall. |
 | **Context** | Session estimates, a single read-only preview planner, scoped search/read/recovery, and derived measurement history | A second transcript, independent model calls, or unguarded writes | Uses native `ctx.tokenMeter` and equivalent `ctx.sessionQuery` reads, retaining literal search and Context lineage checks where native behavior differs. Stock compaction remains Host-owned. Memory pin counts and telemetry are optional. |
-| **Model Routing** | Agent/model/effort eligibility policy, strict/preferred recommendations, replay, execution/verdict evidence, and its SQLite store | Child creation, actual model binding, external process lifecycle, or provider retries | Uses native allowed routes, public Agent capabilities and child/run evidence. A null route stops dispatch; missing telemetry never authorizes a fallback. |
-| **Observability** | Redacted metadata capture, independent SQLite projections, bounded queries, and advisory workflow signals | Authoritative execution state, raw prompts/arguments, or automatic control | Consumes native events and optional Context/Routing/Memory metadata. Unknown usage, prices, currencies, and coverage stay explicit. |
+| **Model Routing** | Agent/model/effort eligibility policy, strict/preferred recommendations, replay, execution/verdict evidence, and its SQLite store | Child creation, actual model binding, external process lifecycle, provider retries, or calling `agentExecution` to execute a recommendation | Uses native allowed routes, optional `agentProviders` discovery, public Agent capabilities and bounded `agentExecutionEvidence` reads. A null `route` with a null `agentRoute` stops dispatch; missing telemetry never authorizes a fallback. External V2 scoring is always shadow-only. |
+| **Observability** | Redacted metadata capture, independent SQLite projections, bounded queries, and advisory workflow signals | Authoritative execution state, raw prompts/arguments/outputs, automatic control, or a second cost ledger | Consumes native events and optional Context/Routing/Memory metadata. Optional `agentExecutionEvidence` reuses existing tables, excludes `agent-execution` spans from native timeline/health/cost totals, and leaves unknown usage/cost/model fields explicit. |
 | **Model Provider** | Read-only OpenRouter, DeepSeek, and Kimi native tools and credential selection | An OpenRouter MCP namespace, OAuth account, or model-call adapter | Uses native tools and credentials. Public catalog calls are anonymous; synthetic authenticated evidence is separate from live access. |
-| **Agent Provider (conditional)** | External-runtime registration, explicit agent allowlists, execution authorization, capability discovery and run lifecycle | Model catalogs, provider billing, routing policy, a second transcript, or a mandatory shared runtime | The [agent plan](agent-provider-development-plan.md) requires AGENT-00 evidence before creation. Reuse native `ctx.subagents`, `ctx.subprocess` and official Codex/ACP providers; optional Context, Memory, Routing and Observability integrations remain independent. |
+| **Agent Provider** | Native Codex and Kimi ACP adapter composition, explicit agent allowlists, execution authorization, `agentProviders` discovery, `agentExecution` boundary, and Host-native `subagent_codex`/`subagent_kimi` tool rows | Model catalogs, provider billing, routing policy, a second transcript, a protocol client or process manager, or a central scheduler | Reuses native `ctx.subagents`, `ctx.subprocess` and official Codex/ACP providers. External entries default `enabled: false`; no provider, process, home or credential is resolved while disabled. Publishes `agentProviders` and `agentExecution`; optional Routing and Observability integrations remain independent. Generic adapters are one-shot. |
 | **Airtable** | One configured Airtable MCP registration, optional account guidance, and structured-result compatibility | A second owner for a host-configured namespace | Uses native MCP manager/account services and preserves downstream tool decisions. |
 
 ## Intercomponent contracts
@@ -111,8 +116,9 @@ Exported required injections gate plugin activation; scoped injections gate thei
 | --- | --- | --- | --- |
 | **Memory** | `tools`, `systemPrompt` | `context`, `tokenMeter`, `workflowTrace`, `userQuestions`, `sessionQuery`, `webServer` | Memory and checkpoint tools, prompt sections, `memoryPinStats`, `/memory-status/*` |
 | **Context** | `tools`, `tokenMeter`, `llm` | `sessionQuery`, `memoryPinStats`, `workflowTrace`, `toolResultPruner`, `webServer` + `sessions` | `context` service, `context_status` and conditional recovery tools, `/context-status/session` |
-| **Model Routing** | `tools`, `systemPrompt`, `llm`, `tokenMeter`, `sessions`, `sessionProjections` | `subagentModelSelection`, `credentials`, `context`, `workflowExecution`, `observabilityHealth`, `workflowTrace`, `sessionQuery`, `webServer` | `select_subagent_model`, routing prompt guidance, `/model-routing/state` and `/model-routing/outcome` |
-| **Observability** | `sessions` | `tools`, `webServer`, `sessionProjections`, `sessionProjectionCache`, `sessionQuery`, `context` | `observabilityHealth`, conditional `workflowExecution` and `workflowTrace`, advisory tools, `/observability/*` |
+| **Model Routing** | `tools`, `systemPrompt`, `llm`, `tokenMeter`, `sessions`, `sessionProjections` | `subagentModelSelection`, `credentials`, `context`, `workflowExecution`, `observabilityHealth`, `workflowTrace`, `sessionQuery`, `webServer`, optional `agentProviders` and `agentExecutionEvidence` via `ctx.get` | `select_subagent_model`, `list_available_agents` (when agents are configured), `routingRecommendations` service, routing prompt guidance, `/model-routing/state` and `/model-routing/outcome` |
+| **Observability** | `sessions` | `tools`, `webServer`, `sessionProjections`, `sessionProjectionCache`, `sessionQuery`, `context`, plus optional `ctx.get` lookups of `agentProviders` and `routingRecommendations` | `observabilityHealth`, conditional `workflowExecution` and `workflowTrace`, optional `agentExecutionEvidence` (when `agentExecution.enabled: true`), advisory tools, `/observability/*` |
+| **Agent Provider** | `subagents` (patch tool rows also use native `tools`) | Official `@deepseek-ai/dsh-subagent-codex` and `@deepseek-ai/dsh-subagent-acp` packages resolved only for enabled entries | `agentProviders` and `agentExecution` services; Host-owned `subagent_codex` and `subagent_kimi` `@deepseek-ai/dsh-tool-subagent` instances |
 | **Model Provider** | `tools` through scoped injection | `credentials` | Read-only provider account, catalog, balance, and usage tools |
 | **Airtable** | `mcpManager`, `systemPrompt`, `tools` | `mcpAccounts` | One Airtable MCP owner, optional account registration, prompt guidance, and a narrow tool-result compatibility hook |
 
@@ -134,14 +140,18 @@ Exported required injections gate plugin activation; scoped injections gate thei
 | **OBS-TRACE-01** | Observability → Memory, Context, Routing | `workflowTrace.ingest(event)` accepts versioned, size-bounded, allowlisted metadata and resolves permitted trace correlation. `{accepted:true}` means accepted or buffered, not durable. The detailed envelope and privacy rules live in the [Trace contract](../trace-contract.md). | Missing service, rejection, queue saturation, or exceptions leave the producer's functional result unchanged. Disabled capture leaves the service absent. |
 | **OBS-EXEC-01** | Observability → Routing | `workflowExecution.inspect(sessionId)` returns sanitized advisory workflow usage for the same session. Routing bounds the asynchronous read and may attach it under `advice.usage`. | Null, timeout, or failure omits advice. It cannot relax eligibility, locality, strict selection, budget, or authorization. |
 | **OBS-HEALTH-01** | Observability → Routing | `observabilityHealth.snapshot({provider, model, windowMinutes})` returns bounded historical endpoint-health evidence for an approved candidate. | Invalid input, unavailable history, timeout, or excessive candidate count produces no health adjustment. Missing evidence is not a failure or an authorization decision. |
-| **ROUTE-HOST-01** | Routing → lead agent → DSH Host | `select_subagent_model` returns an eligible provider/model or null, plus recommendation identity and an exact description prefix when available. The lead passes that pair and prefix to the native subagent tool. The Host reauthorizes and owns child creation and binding. | Null, changed authorization, or Host rejection stops that dispatch. Recommendation, requested child model, configured child, assistant-message execution, terminal outcome, and owner verdict remain separate evidence states. |
+| **ROUTE-HOST-01** | Routing → lead agent → DSH Host | `select_subagent_model` returns a native `route` (`provider`/`model`) or an external `agentRoute` (`agentId`, `providerId`, `provider`, `toolName`, `runtime`, `model`, `modelSource`, `staticModel`, `revision`), or neither. For `route`, the lead calls the native subagent tool with that pair. For `agentRoute`, it calls the returned Host-native `toolName` with its descriptor `provider`, never treating `agentRoute` as LLM endpoint fields. Both carry `descriptionPrefix` when a `recommendationId` exists. The Host reauthorizes and owns child creation and binding. | Null on both `route` and `agentRoute`, changed authorization, or Host rejection stops that dispatch. Recommendation, requested child model, configured/static child model, actual execution, terminal outcome, and owner verdict remain separate evidence states. |
+| **AGENT-DISC-01** | Agent Provider (`agentProviders`) → Routing, Observability (optional) | `list()` returns advisory frozen descriptors `{id, adapter, runtime, provider, staticModel, enabled, advisory, execution, fallback}`; `discover(id, signal)` adds validated capabilities for the exact enabled ID. `staticModel` is configuration-validated static selection evidence, never an executed model. | Unknown, disabled or disposed entries fail closed. Missing service leaves native DSH routing available and external agents unavailable. Discovery never registers, authorizes or starts an agent. |
+| **AGENT-EXEC-01** | Agent Provider (`agentExecution`) → trusted authorized in-process callers | `start(id, request, signal)` delegates only to the exact enabled adapter with `request.agentId === id`; `control(id, {action, run, runId})` requires the exact run object from this service's `start`. Returns frozen run/result contracts with authorization and locality checks. | Never falls back to another agent or provider; clones or cross-agent run handles are refused. Routing never calls `agentExecution` — it only recommends and the lead calls the Host-native tool. |
+| **ROUTE-REC-01** | Routing (`routingRecommendations`) → Observability | `routingRecommendations.inspect(recommendationId)` reads only Routing's own store for the latest valid `delegation-recommendation` and resolves `{ recommendationId, requestedAgent, requestedModel, recommendedAgent, recommendedModel }`. | Safe-ID check, closed store, timeout, unknown or malformed records resolve `null`. Recommended fields come from `agentRoute`/`selectedAgent`/`selectedModel`, never actual execution; raw `task`, `summary` and `route` stay inside Routing. |
+| **AGENT-OBS-01** | Observability (`agentExecutionEvidence`) → Routing and owner-local readers | When `agentExecution.enabled: true`, exposes `record`, `inspect` and `review` over `kind='agent-execution'` spans in Observability's own tables. The native producer subscribes to `subagent/catalog`, `subagent/start` and `subagent/end`. Routing optionally reads bounded facts via `inspect` and, after persisting an owner verdict on `POST /model-routing/outcome`, calls `review({ recommendationId, outcome })` with a bounded 200 ms wait. | Absent, throwing or timing-out service never changes selection, persisted verdict or HTTP 200. `review` updates only `executionObserved === true` rows. No cross-DB reads, no raw content, and `agent-execution` spans never enter native timeline, model health, overview usage/cost or workflow cost views. |
 | **HTTP-01** | Memory, Context, Routing, Observability → owner | Routes require the documented owner/authenticated peer, validate methods and queries, bind responses to the requested scope/version, and return explicit allowlisted projections. Agent-facing tools and owner routes have separate disclosure envelopes. | 401/403 never falls back to cached or anonymous protected data. Missing optional services return the documented unavailable/empty projection; unexpected failures do not expose raw errors. |
 | **CONN-01** | Model Provider → Host tools and provider APIs | Public catalog reads are anonymous. Protected reads resolve the operation-specific credential, bind it to the current credential-source epoch, enforce deadlines/cancellation, and normalize only documented fields. | Missing or denied credentials initiate no protected request and never fall back to an ambient key after service denial. Model Provider has no direct Routing, Memory, or Observability control path. |
 | **CONN-02** | Airtable → Host MCP manager and tools | A host-configured `airtable` namespace remains the sole owner. Otherwise the plugin registers one configured MCP owner and optional account guidance. Its post-execute hook projects only its own empty structured-result compatibility case and otherwise calls `next()`. | Existing configured ownership disables duplicate registration. Connector failure does not alter another plugin's tools, storage, routing, or approval policy. |
 
 ### Storage and transaction contract
 
-Memory, Routing, and Observability each own a separate SQLite schema, migration path, retention policy, and backup/rollback procedure. Context keeps derived session state rather than a second transcript. Cross-component reads use the services above; there are no distributed transactions or foreign writes. A trace accepted event, a SQLite commit, a Host flush, and model delivery are different receipts and must be reported separately.
+Memory, Routing, and Observability each own a separate SQLite schema, migration path, retention policy, and backup/rollback procedure. Context keeps derived session state rather than a second transcript, and Agent Provider owns no database. Cross-component reads use the services above — Routing never queries Observability SQLite and Observability reads recommendation fields only through `routingRecommendations.inspect`, never Routing SQLite. There are no distributed transactions or foreign writes. A trace accepted event, a SQLite commit, a Host flush, and model delivery are different receipts and must be reported separately.
 
 ### Platform portability
 
@@ -149,11 +159,13 @@ The [adapter design](platform-portability.md) keeps DSH registration, credential
 
 The [compute boundary](compute-engine-proposal.md#independent-compute-interface) is separate from the platform adapter. Each domain owns authorization, input selection and publication. An optional backend can replace a bounded calculation without changing platform registration, storage ownership or public tool contracts.
 
-### Conditional external agent execution
+### External agent execution
 
-The [external agent baseline and contracts](agent-provider-development-plan.md#decision-and-native-baseline) record the RC4 source and installed-package findings. Harness already owns named providers, managed activations, external Codex and generic ACP source adapters, cancellation and managed subprocess cleanup. The default installed app resolves those native seams but not the Codex or ACP provider packages, so AGENT-00 must distinguish staging/protocol gaps from behavior that requires a plugin.
+The [external agent baseline and contracts](agent-provider-development-plan.md#decision-and-native-baseline) record the RC4 source and installed-package findings. Harness already owns named providers, managed activations, external Codex and generic ACP source adapters, cancellation and managed subprocess cleanup. The default installed app does not bundle-resolve the Codex or ACP provider packages for the profile, so `dsh-agent-provider` composes them explicitly and stays thin.
 
-A conditional `dsh-agent-provider` is limited to registration, allowlists, trusted execution scope, capability discovery and lifecycle composition. Model Provider retains catalogs/accounts/billing; Model Routing retains model policy and the AGENT-04A/04B Agent-aware selection layer; Observability retains optional event/usage/cost projections; Context and Memory retain bounded authorized inputs. Compute remains independent computation. AGENT-04A adds explicit Agent aliases, task bindings and strict/preferred selection without turning external runtimes into LLM endpoints. AGENT-04B extends the existing V2 scorer over eligible Agent/model combinations and keeps external scoring shadow-only by default. Native execution and local model inference are separate locality decisions, and authorization denial never falls back to another agent or model.
+`dsh-agent-provider` (delivered and integrated on local `main`, seventh plugin) is limited to registration, allowlists, trusted execution scope, capability discovery and lifecycle composition. Its root entry publishes `agentProviders` (advisory discovery) and `agentExecution` (`start`/`control` execution boundary) and composes the official native Codex and Kimi ACP providers, with Host-owned `subagent_codex` and `subagent_kimi` tool rows bound to `codex-native` and `kimi-acp-native`. Model Provider retains catalogs/accounts/billing; Model Routing retains model policy and Agent-aware selection (`list_available_agents` and `select_subagent_model`); Observability retains optional `agentExecutionEvidence` projections (`agentExecution.enabled: false` by default) inside its own store; Context and Memory retain bounded authorized inputs. Compute remains independent computation.
+
+Routing AGENT-04A adds explicit Agent aliases, `taskAgent` bindings and `strictAgent`/`preferredAgent` selection together with `strictModel`/`preferredModel`, `reasoningEffort` and `workspace` constraints without turning external runtimes into LLM endpoints. AGENT-04B extends the existing V2 scorer over eligible external Agent/model combinations and is always shadow-only: even in `v2-active`, an unbound external request keeps its native V1/V2 result, and explicit strict/preferred and `taskAgent` external baselines remain operative and are never overwritten by `agentShadow`. There is no automatic promotion of a shadow proposal. Native execution location and local model inference location are separate locality decisions, and authorization denial never falls back to another agent or model. Both generic external adapters are one-shot without per-call dynamic model, per-call effort or authorized session resume; session reuse and multi-agent workflows remain conditional on AGENT-05+ gates. Live account, subscription and paid execution remain unverified.
 
 ### Proposed logical Memory layers
 
@@ -264,40 +276,59 @@ sequenceDiagram
   autonumber
   participant Agent as Lead agent
   participant Routing as Model Routing
+  participant AP as Agent Provider (optional)
   participant Host as DSH Host
   participant Context as Context
   participant Obs as Observability
   participant DB as Routing SQLite
-  participant Child as Native child
+  participant Child as Native or external child
   participant Owner as Owner
 
-  Agent->>Routing: select_subagent_model(task, budget, constraints)
-  Routing->>Host: Resolve model metadata and allowedRoutes()
+  opt Agent configuration active
+    Agent->>Routing: list_available_agents (optional discovery)
+    Routing->>AP: Optional agentProviders.list / discover
+    AP-->>Routing: Advisory descriptors and capabilities
+    Routing-->>Agent: Agent IDs, aliases, availability and limitations
+  end
+
+  Agent->>Routing: select_subagent_model(task, budget, strict/preferred/model constraints)
+  Routing->>Host: Resolve model metadata and allowedRoutes() when native candidates apply
   Routing->>Context: Optional inspect(parent session)
-  Routing->>Obs: Optional bounded execution/health advice
-  Routing->>Routing: Apply strict/preferred, locality, capability, and budget policy
+  Routing->>Obs: Optional bounded workflow execution/health advice
+  Routing->>Obs: Optional bounded agentExecutionEvidence.inspect for agentShadow facts
+  Routing->>Routing: Agent policy first, then native route policy and shadow-only external V2 scoring
   Routing->>DB: Persist recommendation and exact policy inputs
   Routing-->>Obs: Optional routing.decided metadata
-  Routing-->>Agent: route or null, recommendationId, descriptionPrefix, advice
+  Routing-->>Agent: route or agentRoute (both null stops), recommendationId, descriptionPrefix, optional agentShadow
 
-  alt Null route or authorization changed
+  alt Null route and null agentRoute, or authorization changed
     Agent->>Agent: Stop that dispatch and report the constraint
-  else Eligible route returned
-    Agent->>Host: Native subagent request with exact pair and prefix
+  else Native route returned
+    Agent->>Host: Native subagent tool with route pair and descriptionPrefix
     Host->>Host: Reauthorize route and bind child configuration
-    Host->>Child: Start and execute the delegated task
-    Child-->>Host: Assistant messages and terminal lifecycle
-    Host-->>Routing: Durable child/execution evidence
-    Host-->>Obs: Native session, model, tool, and child events
-    Routing->>DB: Record execution facts separately from recommendation
-    opt Owner verdict
-      Owner->>Routing: POST /model-routing/outcome with recommendation ID
-      Routing->>DB: Persist Accepted or Needs rework
-    end
+    Host->>Child: Start native child through Host LLM adapter
+  else External agentRoute returned
+    Agent->>Host: Returned toolName (subagent_codex or subagent_kimi) with provider and descriptionPrefix
+    Host->>Host: Reauthorize tool and provider; native provider owns one-shot external run
+    Host->>Child: Start external child through native Codex or ACP provider
+  end
+
+  Host-->>Routing: Durable native child/model execution evidence
+  Host-->>Obs: Native session, model, tool, child and external lifecycle events
+  opt Observability agentExecution.enabled true and external run
+    Obs->>Routing: Optional routingRecommendations.inspect(recommendationId)
+    Routing-->>Obs: Recommended/requested Agent and model fields only (from Routing DB)
+    Obs->>Obs: Merge agent-execution span in Observability DB (no cross-DB read)
+  end
+  Routing->>DB: Record native execution facts separately from recommendation
+  opt Owner verdict
+    Owner->>Routing: POST /model-routing/outcome with recommendationId and verdict
+    Routing->>DB: Persist accepted or rework in Routing DB
+    Routing->>Obs: Optional bounded agentExecutionEvidence.review (200 ms cap)
   end
 ```
 
-A matching model identity does not prove successful completion, and a verdict does not rewrite the recorded execution endpoint. Missing Observability advice or trace ingestion never changes route eligibility. See [execution evidence](operations.md#execution-feedback-and-replay).
+`route` selects an LLM endpoint for a native DSH child; `agentRoute` selects an external runtime descriptor for a Host-native tool. Neither field is interchangeable, and `agentShadow` is always an advisory comparison rather than a dispatch instruction. Actual child creation, external process lifecycle and model binding are owned by the Host and its native providers (Codex and Kimi one-shot runs execute through the native provider, not through `agentExecution.start` called by Routing). A recommendation ID in a label or `agent-execution` span proves correlation, not execution success; current native external producer rows leave `actualModel`, `externalSessionId`, `usage` and `cost` unknown. A matching model identity does not prove successful completion, and a verdict does not rewrite the recorded execution endpoint. Missing Observability advice or trace ingestion never changes route eligibility. See [execution evidence](operations.md#execution-feedback-and-replay) and [external agent operations](operations.md#external-agent-routing-and-execution).
 
 ### Observability ingestion and query
 

@@ -20,6 +20,7 @@ See the [current Desktop baseline and compatibility evidence](docs/plugins/imple
 | Model Routing | `@local/dsh-model-routing` | 0.1.0 | local `link:` |
 | Observability | `@local/dsh-observability` | 0.1.0 | local `link:` |
 | Context | `@local/dsh-context` | 0.1.0 | local `link:` (optional) |
+| Agent Provider | `@local/dsh-agent-provider` | 0.1.0 | local `link:` (optional) |
 
 ### 1. @local/dsh-airtable
 
@@ -74,6 +75,10 @@ Call `select_subagent_model` before dispatch. The bundled shadow configuration r
 ### 6. @local/dsh-observability
 
 See [Observability](docs/plugins/operations.md#observability) for capture settings and [Workflow governance](docs/plugins/operations.md#workflow-governance) for budgets and recovery.
+
+### 7. @local/dsh-agent-provider
+
+Compose the native Codex and Kimi ACP providers, capability discovery and authorized one-shot execution. External agents and execution evidence are disabled by default. See [external agent routing and execution](docs/plugins/operations.md#external-agent-routing-and-execution) for opt-in configuration, selector prompts and lifecycle limits.
 
 ## Official Experimental Plugins
 
@@ -140,3 +145,4 @@ Start with the [handbook](docs/README.md) and [development and verification guid
 - [Memory Plugin Architecture](docs/plugins/operations.md#memory)
 - [Model Routing](./dsh-model-routing/README.md) · [Implementation guide](docs/plugins/operations.md#model-routing)
 - [Observability](./dsh-observability/README.md) · [Implementation guide](docs/plugins/operations.md#observability)
+- [Agent Provider](./dsh-agent-provider/README.md) · [External agent operations](docs/plugins/operations.md#external-agent-routing-and-execution)

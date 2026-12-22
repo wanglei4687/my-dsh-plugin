@@ -423,7 +423,7 @@ The lead can use `workflow_checkpoint` to list current-project workflows without
 
 Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow)
 
-The lead agent calls `select_subagent_model` before creating a child. The selector returns a provider/model pair and a recommendation marker. DSH owns child creation. Ordinary conversation streams, auxiliary dispatch and delegation selection have separate controls. Memory and Observability are optional sibling plugins. Routing owns its SQLite database and owner read routes.
+The lead agent calls `select_subagent_model` before creating a child. The selector returns a native `route` (provider/model pair), an external `agentRoute` descriptor, or neither, plus a recommendation marker and `descriptionPrefix` when a selection exists. `list_available_agents` reports configured Agent availability and limits. DSH and its native providers own child creation and actual dispatch; Routing never executes a child itself. Ordinary conversation streams, auxiliary dispatch and delegation selection have separate controls. Memory, Observability and Agent Provider are optional sibling plugins. Routing owns its SQLite database and owner read routes. See [external agent routing and execution](#external-agent-routing-and-execution) for Codex and Kimi delegation.
 
 ### Decision paths
 
@@ -432,6 +432,8 @@ The lead agent calls `select_subagent_model` before creating a child. The select
 | `engineVersion: v1` (default for existing configs) | Explicit task pin, edit-scope preference, then tier and optional Jev | Existing recommendation event |
 | `v2-shadow` (shipped bundle) | Same V1 path, including Jev when explicitly enabled | Local V2 evaluation over the same resolved endpoints. A scorer failure records a diagnostic and preserves V1. |
 | `v2-active` | V2 for tasks in `v2.activeTasks`, or all tasks when omitted | Actual V2 recommendation plus deterministic V1 baseline. The active comparator skips the remote Jev tie-breaker. Tasks outside the allowlist use the shadow path. |
+
+External Agent V2 scoring is always shadow-only, including under `v2-active`: `agentShadow` never replaces the returned selection. An unbound `v2-active` request keeps its native V1/V2 result, while explicit `strictAgent`/`preferredAgent` and `taskAgent` external baselines remain operative. See [Agent V2 scoring](#v1-v2-shadow-and-v2-active-compatibility).
 
 The independent `shadow` boolean controls stream observation. `routeAuxiliary` enables replacement of configured auxiliary streams. Neither flag activates V2 delegation. Switching back to V1 requires only a configuration reload. Treat the rollback as applying to new selections, not as a cancellation mechanism for in-flight selections or running children. It does not rewrite historical recommendations or submit owner feedback. Existing rows and replay inputs remain readable.
 
@@ -759,6 +761,249 @@ npm --prefix dsh-model-routing run replay -- "$ROUTING_REVIEW_DB" recorded
 npm --prefix dsh-model-routing run replay -- "$ROUTING_REVIEW_DB" learn
 ```
 
+Agent V2 shadow comparisons also persist a separate `agentReplay` object with `schemaVersion: 3` beside the native `schemaVersion: 2` (or legacy unversioned) replay. SchemaVersion 1/2 and unversioned native replay paths are unchanged; `agentReplay` stores only pure candidates, request fields, task profile, facts, settings and timestamp, never summary text or raw prompts.
+
+### External agent routing and execution
+
+Native DSH (`id: dsh`, `runtime: native`) uses the existing `routes` and native `subagent` tool. External Codex and Kimi Code entries select a Host-native delegation tool and provider, never an LLM endpoint. Four distinct interfaces cooperate without sharing databases or collapsing into one service:
+
+| Interface | Owner | Role |
+| --- | --- | --- |
+| `agentProviders` and `agentExecution` | Agent Provider (`dsh-agent-provider`) | `agentProviders` supplies advisory discovery (`list`, `discover`); `agentExecution` supplies trusted in-process `start`/`control` with exact run-object identity. Routing never calls `agentExecution` or `start`. |
+| `subagent_codex` and `subagent_kimi` Host tools | DSH Host (tool rows in Agent Provider `cordis.patch.yml`) | Bound to native providers `codex-native` and `kimi-acp-native` through `@deepseek-ai/dsh-tool-subagent` (`modelSelection` and `modelDiscovery` disabled). The Host and native providers own external process/run lifecycle. |
+| `list_available_agents` and `select_subagent_model` | Model Routing | Discovery reporting and Agent/model selection policy. Persists recommendations in Routing SQLite only; for an external selection `route` is `null` and `agentRoute` is non-null. |
+| `routingRecommendations` and `agentExecutionEvidence` | Routing and Observability respectively | `routingRecommendations.inspect(recommendationId)` reads Routing's own store. `agentExecutionEvidence` (Observability, config key `agentExecution.enabled`) records `agent-execution` spans in Observability's existing tables. `agentExecutionEvidence` is never the same service as Agent Provider's `agentExecution`. |
+
+All external paths are opt-in and default-disabled. No cross-DB reads, foreign writes or second cost ledger exist, and raw prompts, model outputs and raw error text never enter `agentExecutionEvidence`.
+
+#### Enablement and configuration
+
+Three separate switches must align before an external Agent can be selected and its execution observed:
+
+1. **Agent Provider enablement** (`dsh-agent-provider` `agents` map, keys `codex` and `kimi-acp`): shipped `cordis.patch.yml` sets both `enabled: false`. While disabled, no provider module, external process, account, runtime home or credential is resolved and `subagent_codex`/`subagent_kimi` remain absent. Static YAML sets policy, but real execution additionally requires trusted workspace/parent/snapshot resolvers supplied through in-process composition options (`createAgentProviderComposition` or `apply` third argument); discovery never supplies them. Codex permission mode is fixed to `never`; Kimi ACP permission is fixed to `reject`, requires two distinct absolute `HOME` and `KIMI_CODE_HOME` paths that exactly match an explicit owner `homeAuthorization`, and forwards no ambient environment or caller-selected workspace path. Custom `nativeConfig.providerName` or `adapterOptions.nativeProviderName` values require a native patch overriding the corresponding tool row's `provider` binding to match.
+2. **Routing `agents[].enabled`**: the shipped Routing patch declares `dsh` enabled and both `codex` and `kimi-code` with `enabled: false`. Set an external entry to `enabled: true` only when its Agent Provider entry and Host-native provider/tool bindings are configured. An omitted external `enabled` also defaults to `false`, so external entries must opt in explicitly.
+3. **Observability `agentExecution.enabled`**: defaults to `false`. Leave it `false` when execution recording is not wanted; setting `true` provides `agentExecutionEvidence` and attaches the native Host producer. Routing and Agent Provider still run if this is off, with external V2 facts reported unavailable.
+
+Identifier fields in a Routing external Agent entry have three separate meanings:
+
+- `providerId`: Agent Provider adapter ID — the key in `dsh-agent-provider`'s `agents` map (`codex` or `kimi-acp`) passed to `agentProviders.discover(providerId)`. Defaults to the agent `id` when omitted, so `kimi-code` must declare `providerId: kimi-acp` explicitly.
+- `provider`: native `ctx.subagents` provider name mounted by the adapter (`codex-native` or `kimi-acp-native` in the default tool bindings). It must match the Host tool's `provider` binding, and is passed as the native tool's bound provider, never as an LLM provider.
+- `toolName`: the Host-native subagent tool to call (`subagent_codex` or `subagent_kimi`). Never copy `agentRoute.provider` or `agentRoute.model` into an LLM endpoint request.
+
+This Routing YAML demonstrates working `native`/`codex`/`acp` entries, `agentAliases`, `taskAgent`, `scores`/`revision` priors and default-disabled external entries. Replace illustrative model names with configured routes; keep `provider` and `toolName` aligned with Agent Provider and the Host tool bindings.
+
+```yaml
+engineVersion: v2-shadow
+agents:
+  - id: dsh
+    runtime: native
+    enabled: true
+  - id: codex
+    runtime: codex
+    enabled: false # opt-in: true requires Agent Provider codex enabled and bound
+    providerId: codex
+    provider: codex-native
+    toolName: subagent_codex
+    revision: codex-allocation-1
+    scores: { coding: 90, reasoning: 86, review: 88, context: 85 }
+    # model/defaultModel/models and operations.explicitModel are for adapters that
+    # support dynamic models. The generic Codex adapter has a static model only.
+    capabilities:
+      tools: true
+      contextWindow: 200000
+      workspaces: [workspace-a]
+      operations: { explicitModel: false, effort: false, resume: false }
+  - id: kimi-code
+    runtime: acp # generic ACP runtime; discovery must match protocol ACP
+    enabled: false # opt-in: true requires Agent Provider kimi-acp enabled and bound
+    providerId: kimi-acp
+    provider: kimi-acp-native
+    toolName: subagent_kimi
+    revision: kimi-allocation-1
+    scores: { coding: 86, planning: 91, reasoning: 89, review: 87 }
+    capabilities:
+      tools: true
+      contextWindow: 262144
+      workspaces: [workspace-a, workspace-b]
+      operations: { explicitModel: false, effort: false, resume: false }
+agentAliases:
+  code: codex
+  kimi: kimi-code
+  local-dsh: dsh
+taskAgent:
+  edit:
+    candidates: [code, dsh]
+    fallback: eligible
+  review:
+    candidates: [kimi, local-dsh]
+    fallback: none
+routes:
+  - provider: deepseek-official
+    model: deepseek-v4-pro
+    tier: frontier
+    tools: true
+    contextWindow: 1000000
+    capabilities: { coding: 92, review: 93, reasoning: 93, context: 87 }
+```
+
+Corresponding Agent Provider and Observability opt-in settings (defaults shown first, then the explicit opt-in values) use separate config files in each bundle:
+
+```yaml
+# dsh-agent-provider entry (shipped default: both enabled: false)
+# Static policy example; trusted resolvers for real runs are supplied in-process.
+agents:
+  codex:
+    adapter: codex
+    enabled: false
+    nativeConfig:
+      providerName: codex-native
+      permissionMode: never
+      model: null
+    adapterOptions:
+      inferenceLocation: remote
+  kimi-acp:
+    adapter: kimi-acp
+    enabled: false
+    adapterOptions:
+      nativeProviderName: kimi-acp-native
+      command: kimi
+      inferenceLocation: remote
+      env:
+        HOME: /authorized/isolated/home
+        KIMI_CODE_HOME: /authorized/isolated/kimi-code
+      homeAuthorization:
+        decision: allow
+        owner: trusted-subject-id
+        HOME: /authorized/isolated/home
+        KIMI_CODE_HOME: /authorized/isolated/kimi-code
+```
+
+```yaml
+# Opt-in enablement summary across the three bundles' own config entries:
+# 1. Agent Provider (dsh-agent-provider): set agents.codex.enabled and/or agents["kimi-acp"].enabled true.
+# 2. Routing (dsh-model-routing): set agents[].enabled: true for the matching codex / kimi-code entries.
+# 3. Observability (dsh-observability), optional execution evidence:
+agentExecution:
+  enabled: true # default is false; false leaves service and native producer absent
+```
+
+Agent `scores` accept only `coding`, `tools`, `debugging`, `reasoning`, `planning`, `context`, `instructions`, `design`, `review`, `research` and `writing` with values 0–100, and `revision` defaults to `default` (native `dsh` rejects `scores`/`revision` — native scores live on `routes`). `scores` are policy priors, not benchmark measurements and not execution capabilities. Change `revision` when the adapter or served runtime changes materially; history keys separate Agent runtime/model/revision/task from native provider/model history.
+
+#### Discovery and selector rules
+
+`list_available_agents` takes no arguments. It returns `{ agents: [...] }` with canonical `id`, normalized `aliases`, `enabled`, `runtime`, `providerId`/`provider`/`toolName`, `staticModel`, `discovery` state, discovered `capabilities`, `configuredCapabilities` and explicit `limitations` (for example `one-shot`, `explicit-model-unsupported`, `effort-unsupported`, `resume-unsupported`). When only external agents are configured, `dsh` is still prepended implicitly unless native `dsh` is listed. A missing Agent Provider service leaves native DSH available and reports enabled external agents as unavailable/unknown; discovery never registers or authorizes an agent.
+
+`select_subagent_model` keeps its required arguments (`task`, `summary`, `tokens`, `tools`, `images`, `localOnly`). Agent fields are accepted when `agents`, `agentAliases` or `taskAgent` is configured:
+
+- **Identity and normalization:** canonical Agent IDs and `agentAliases` keys match after trimming, collapsing whitespace and folding case. Duplicate normalized aliases, aliases colliding with an agent ID, unknown alias targets, duplicate canonical IDs and duplicate external `providerId`s are rejected at config load. Malformed (non-string or empty) `strictAgent`/`preferredAgent` throws a tool error; a well-formed unknown `strictAgent` returns no selection with reason `unknown-agent`.
+- **`strictAgent`:** mutually exclusive with `preferredAgent`. Exact-or-null: only that agent is considered. If its model, capability, effort, workspace, locality, authorization or availability checks fail, both `route` and `agentRoute` are `null` and no other agent or tier substitutes. For native `dsh`, model resolution still uses the ordinary route/V1/V2 path with `strictModel` semantics preserved.
+- **`preferredAgent`:** soft Agent preference. When selected, `preferredAgentStatus` is `applied` (`fallbackUsed: false`). A preferred target that is only disabled, unavailable or otherwise ordinarily ineligible falls back to the remaining Agent/task policy with `preferredAgentStatus: fallback` (or `unresolved` for an unknown ID/alias) and `fallbackUsed: true`. A preferred target **denied** by configured `authorized: false` / Host execution authorization or by terminal `submit`/`finalResult` `denied` capability status stops with `reason: "unauthorized"` (or `"operation-denied"`), `preferredAgentStatus: "denied"` and `fallbackUsed: false` — no fallback is permitted on denial.
+- **`taskAgent`:** per-task ordered candidate binding `{ candidates: [...], fallback: eligible|none }`. Candidates may be canonical IDs or aliases and are normalized to canonical agents without duplicates. An earlier satisfied `preferredAgent` selection wins; an unresolved/falling-back `preferredAgent` (not denied) lets `taskAgent` run. `taskAgent` walks `candidates` in order:
+  - An ordinary miss (disabled, unavailable, capability/model/effort/workspace/locality mismatch) continues to the next candidate.
+  - A denied candidate (`unauthorized` or `operation-denied`) **terminates selection immediately** without trying later candidates or the eligible pool.
+  - When every candidate misses ordinarily, `fallback: eligible` selects the first remaining eligible agent outside the bound candidates (`fallbackUsed: true`, `reason: "eligible-agent"`), while `fallback: none` stops with `route: null` and `agentRoute: null`.
+  - The selector's decision summary reports `binding.source: "task-agent"`, candidate list and configured `fallback`; `fallback` is never reported as an `actualStrategy` or reason of its own.
+- **`strictModel` / `preferredModel` on Agents:** `strictModel` and `preferredModel` remain mutually exclusive. Agent and model constraints are evaluated together before model scoring. For external candidates, an explicit model is supported only when discovery/config declares `operations.explicitModel` as supported (`true`) and, for a non-default model, the model is in `models`. Matching the fixed `model` or `defaultModel` stays static (`modelSource: fixed` or `default`). A `strictModel` requesting a different model on a fixed-only runtime rejects with `strict-model` (or `explicit-model-unsupported` / `explicit-model-unknown`), and a `strictModel` outside a supported `models` allowlist rejects with `model-unauthorized`. An unsupportable or unlisted `preferredModel` is soft: it keeps the ordinary static/default candidate eligible rather than rejecting the Agent. A non-string explicit model target reports `model-endpoint-unsupported` (or an invalid object is a tool error). Unknown dynamic-model support is `explicit-model-unknown`, distinct from `explicit-model-unsupported`. Descriptor `staticModel` attestation must match a declared fixed/default model: an undeclared non-null `staticModel` is treated as `fixed` evidence, while `staticModel: null` against a declared model returns `static-model-unverified` and conflicting identities return `static-model-mismatch`. Static or default identity is never reported or learned as the actual executed model. On native `dsh`, strict/preferred model eligibility is resolved once through the existing `resolvePool` path rather than requiring duplicate tool/image/effort metadata in Routing config.
+- **`reasoningEffort`:** requires explicitly supported effort. Unknown effort support (`operations.effort` omitted or `null` from discovery) rejects with `effort-unknown`; explicit `false` or an effort list not containing the value rejects with `effort-unsupported`. Effort lists are bounded to 32 values and intersected with discovery; `true` is a wildcard input and `false` always wins.
+- **`workspace` and locality:** `workspace` can only narrow selection to an already authorized workspace ID present in `capabilities.workspaces`. Configured `workspaces` is the support and authorization ceiling and discovery can only shrink it (never widen it). Missing configured workspaces reject with `workspace-unsupported`; a value outside the intersection rejects with `workspace-not-authorized`. `workspace` does not pass a filesystem path to an external CLI — actual directory binding and path authorization belong to trusted Host composition resolvers and the native provider. `localOnly` checks `inferenceLocation` (where model inference runs), independently of `executionLocation` (where the CLI process runs). Conflicting configured and discovered `inferenceLocation` values become unknown and fail `localOnly`; a local CLI with remote model inference is not local inference. Authorization and discovery identity are rechecked after asynchronous lookups and again before returning a selection.
+- **Operation availability:** external candidates require `submit` and `finalResult` `supported` and real `content.text === true` before becoming available. Denied `submit`/`finalResult` is terminal `operation-denied` for strict, preferred and the current `taskAgent` candidate (with `fallbackUsed: false` on preferred denial), while unsupported/unknown operations or `text: false` are ordinary unavailable outcomes. Tool execution for Routing's `tools: true` requirement comes from Routing `agents[].capabilities.tools` and is not inferred from text input.
+
+#### V1, V2-shadow and V2-active compatibility
+
+| Engine | Returned selection | External V2 scoring and `agentShadow` |
+| --- | --- | --- |
+| `v1` | Agent preselection (`strictAgent`/`preferredAgent`/`taskAgent` or first eligible Agent) followed by native route eligibility/V1/Jev for native selections; external baseline returns `route: null` and non-null `agentRoute` when selected. | Not run. V1 does not read `agentExecutionEvidence` or Agent `scores`; `agentShadow` is `null`/omitted. |
+| `v2-shadow` | Baseline selection (V1 Agent/model path for unbound requests, or explicit external Agent baseline). | Records `agentShadow` and schemaVersion 3 `agentReplay` comparing eligible external Agent/model candidates alongside native candidates. Never changes the returned `route` or `agentRoute`. |
+| `v2-active` (native tasks in `activeTasks`) | **Unbound external requests keep their native V1/V2 result** (`agentRoute: null`, native `route` or null). **Explicit external `strictAgent`, `preferredAgent` or `taskAgent` baselines remain operative** and are returned as `agentRoute`. | **Always shadow.** `agentShadow.proposal` is never promoted into `route` or `agentRoute`, even in `v2-active`. Native model V2 `activeTasks` behavior for native selections is unchanged. |
+
+Additional Agent V2 scoring rules:
+
+- External candidates reuse the existing V2 `scorePool`/`selectV2` scoring path, with `scores`/`revision` priors and per-candidate history keyed by Agent identity, model, revision and task. Native provider/model history remains separate; older native records belong only to native DSH.
+- Execution facts come only from optional, bounded `agentExecutionEvidence.inspect` reads (parent `sessionId` plus known recommendation IDs, `limit: 100`), joined with Routing's own owner verdicts by `recommendationId`. Accepted/rework **quality** samples require a real terminal `completed` row with `executionObserved: true`, matching `recommendedAgent`/`recommendedModel`, matching actual agent/runtime and **known `actualModel` equal to the candidate model**. `selectedModel` or static `model` never substitutes for unknown `actualModel`. Recent failures, latency and reliability from matched terminal runs feed the existing V2 operational components. External evidence keys use an unambiguous JSON tuple of Agent ID, runtime and model. Resume/context-reuse credit applies only when `resume` is explicitly supported, the completed execution and review belong to the current Session, and the prior and candidate revisions match. Because the current native producer always records `actualModel: null`, current native-observed external runs do not yet produce quality feedback samples.
+- External or subscription candidates have unknown `costUsd` (`null`) and unknown cost coverage. When non-token or unknown-cost candidates are compared with token-priced routes, the Agent shadow excludes the cost dimension and renormalizes quality, latency, reliability and preference, reporting `costComparable: false` and `costEvidence`. This does not alter legacy native unknown-cost behavior.
+- Missing, malformed or timed-out evidence leaves facts unknown (`evidence` status in `agentShadow.evidence`) or yields `agentShadow: { mode: 'shadow', error: 'evaluation-unavailable' }`; it never turns into an active external fallback. Cancellation signals and final authorization checks still apply before persistence and return.
+
+#### One-shot limits, native producer fields and unverified live execution
+
+Both delivered external adapters are **one-shot**: no follow-up messages, no per-call dynamic model selection, no per-call reasoning effort override, and no authorized session resume (`resume` unsupported). Direct CLI/ACP probes showed upstream CLI capabilities, but the generic Harness adapters do not expose them as authorized per-call operations. Session resumption remains future AGENT-05 work with its own conditional gate; multi-agent orchestration remains conditional AGENT-07 work.
+
+When Observability `agentExecution.enabled: true`, its native Host producer listens to `subagent/catalog`, `subagent/start` and `subagent/end` (only `info.local === false` runs and own-sequence `mode: 'external'` catalog events). It writes into Observability's existing SQLite tables and never creates a database or schema migration:
+
+| Field | Value produced by the current native Host producer |
+| --- | --- |
+| `runId` / `nativeRunId` | Host `info.runId` / Host external child id `info.id` (Host parent-namespace identity, not an external session ID). |
+| `externalSessionId` | Always `null` — `info.id` is not a verified external resumable session. |
+| `selectedModel` | `agentProviders` descriptor `staticModel` (configured static model), or `null`. Selected/static model is **not** the actual model. |
+| `actualModel` | Always `null` — native `subagent/start` and `subagent/end` do not report the executed model. |
+| `usage` / `cost` | `null` — native start/end carry no external usage or billing facts, and parent model tokens/costs are never copied or double-counted. |
+| `status`, `stopReason`, `errorCategory`, `cleanup` | `completed` → `completed`/`completed`/`null`/`quiescent`; `aborted` or `cancelled` → `cancelled`/`cancelled`/`cancelled`/`unknown`; `refusal` → `failed`/`refusal`/`refusal`/`unknown`; other or missing → `failed`/`error`/`unknown`/`unknown`. |
+| `startedMs` / `endedMs` / `latencyMs` | Host start/end receipt timestamps (`null` when unknown or inverted); external event timestamps are not backfilled. |
+
+First terminal status wins and is never overwritten by a late conflicting terminal or `running` record; repeated deliveries deduplicate by stable event ID inside SQLite. Raw `lastAssistantMessage`, output text, prompt text, raw error/diagnostic strings and filesystem paths are never stored. External `agent-execution` spans are excluded from legacy timelines, model health, overview token/cost summaries, `usage_summary` and workflow cost reports, so they neither consume native page slots nor double-count costs.
+
+**Live execution boundary:** delivered probes and package tests verified Codex `0.153.4` and Kimi CLI `2.10.1` against loopback synthetic model endpoints, synthetic credentials, temporary isolated homes and disposable worktrees. Real account login, subscription quota, paid endpoints and live billing remain **unverified**. Live-profile rollout and production routing changes are outside current acceptance and require separate owner opt-in.
+
+#### Practical invocation prompts
+
+Every external dispatch follows the same Host boundary: call `select_subagent_model`, stop if both `route` and `agentRoute` are null or on Host rejection, and for a non-null `agentRoute` call the returned `toolName` (`subagent_codex` or `subagent_kimi`). Start the tool `description` with the exact `descriptionPrefix` (`[route-<uuid>]`), one space and a short 3–5 word label; put the complete self-contained task context in `prompt` because external calls are one-shot and cannot resume. Do not pass LLM `provider`/`model` overrides to these tools — their native `provider` is already bound in configuration.
+
+1. **DSH → Codex coding:**
+   > Implement the scoped checkpoint-conflict fix in this repository. Delegate to Codex via `select_subagent_model` with `task: "edit"`, `editScope: "complex"`, `tools: true`, a realistic combined `tokens` budget, and `strictAgent: "codex"` (or rely on the configured `taskAgent.edit` binding). Only if it returns a non-null `agentRoute` with `agentRoute.toolName === "subagent_codex"` and `agentRoute.provider === "codex-native"`, call `subagent_codex` with `description` starting with the exact returned `descriptionPrefix` and a complete `prompt` naming the files, constraints and tests to run. Do not substitute another agent on null or denial, and do not pass model or effort overrides.
+
+   ```json
+   {
+     "workId": "agent-codex-edit-1",
+     "task": "edit",
+     "editScope": "complex",
+     "summary": "Implement checkpoint conflict validation in scoped storage",
+     "tokens": 60000,
+     "tools": true,
+     "images": false,
+     "localOnly": false,
+     "strictAgent": "codex"
+   }
+   ```
+
+2. **DSH → Kimi Code planning or review:**
+   > Prepare a self-contained architecture review brief with file paths and acceptance criteria. Call `select_subagent_model` with `task: "review"`, `tools: true`, and `preferredAgent: "kimi"` (the configured alias for `kimi-code`) without a `strictModel` model override. If `agentRoute` is non-null, call its returned `toolName` (`subagent_kimi`) with `description` prefixed by `descriptionPrefix` and the full brief in `prompt`. Kimi external calls are one-shot with no follow-up or resume, so include all evidence needed in the single prompt. If a fallback Agent is returned instead of Kimi, report that fallback explicitly.
+
+3. **Strict Agent selection (no substitution):**
+   > Use Codex and only Codex for this debugging task. Call `select_subagent_model` with `task: "debug"` (on a V2 engine, or an allowed V1 task such as `edit`), `strictAgent: "codex"` and `localOnly: false`. Dispatch only when `agentRoute.agentId === "codex"`. If selection returns null with `unknown-agent`, `agent-disabled`, `unauthorized`, `agent-unavailable` or any other reason — or if the Host rejects `subagent_codex` — stop and report the reason. Never replace a denied or unavailable strict Agent with native DSH or Kimi.
+
+4. **Preferred Agent with ordinary fallback (but never past denial):**
+   > Prefer Kimi for this research summary, but allow an eligible authorized fallback if Kimi is disabled or unavailable. Call `select_subagent_model` with `task: "research"`, `preferredAgent: "kimi-code"` and the real budget/capability requirements. Check `preferredAgentStatus` and `fallbackUsed` before dispatching: `applied` means Kimi was chosen, `fallback` or `unresolved` means the returned eligible Agent may be used if acceptable, and `denied` (with `reason: "unauthorized"` or `"operation-denied"` and null selection) must stop without dispatching any other Agent.
+
+5. **Fresh independent review:**
+   > Obtain an independent fresh-eyes review of the changes in worktree B, separate from the writer. Use a fresh one-shot Codex run (`strictAgent: "codex"`, `task: "review"`) or a fresh Kimi run as configured; do not ask the writer to review its own session and do not attempt `resume` or follow-up messages. Give the reviewer `prompt` only the diff/commit range, relevant files, spec and verification commands — not the writer's conclusions — and ask for concrete P0/P1 findings with file and line references. Correlate the result with the new `recommendationId`, never with the writer's recommendation ID.
+
+6. **Parallel separate worktrees:**
+   > Run two independent coding tasks concurrently in two separate, non-overlapping Git worktrees (`/abs/worktrees/task-a` and `/abs/worktrees/task-b`) so neither writes the other's files. Select separately for each task with distinct `workId` values (for example `task-a-fix` and `task-b-test`) and explicit `strictAgent` or the configured `taskAgent`. Pass a `workspace` selector argument only if that exact workspace ID is already declared in the Agent's configured `capabilities.workspaces` (for example `"workspace-a"`); `workspace` narrows authorized workspace IDs and never authorizes a raw path by itself. Keep concurrency bounded (two runs), launch each through its returned `toolName` with its own `descriptionPrefix`, track each `recommendationId` and terminal notice separately, and wait for quiescent completion before cleaning up either worktree.
+
+7. **Inspecting recommendation and execution evidence:**
+   > Inspect selection first, then execution evidence separately. Read `GET /model-routing/state` as the authenticated owner to find the `delegation-recommendation` by `recommendationId` (check `route`, `agentRoute`, `selectedAgent`, `selectedModel`, `requestMode`/`agentRequestMode` and any advisory `agentShadow`). Then, in an authorized in-process Host context, call `agentExecutionEvidence.inspect({ recommendationId: "<id>", limit: 50 })` (or filter by `{ runId }` or `{ sessionId }`) on Observability's service. Report `executionObserved`, `status`, `latencyMs`, `cleanup`, `reviewOutcome` and the explicit null fields. Do not treat a recommendation row, `agentShadow.proposal` or `selectedModel` as proof that an external run executed or which model actually ran. To attach an owner quality verdict, submit it through Routing's authenticated `POST /model-routing/outcome` route rather than writing Observability records directly.
+
+#### Recommendation correlation and review flow
+
+1. **Selection and prefix:** when a non-null `route` or `agentRoute` is selected, Routing persists `delegation-recommendation` in its own SQLite store with `recommendationId` and returns `descriptionPrefix: "[route-<recommendationId>]"`. Both a strict null and a selection without an ID have no execution correlation marker.
+2. **Catalog and lifecycle correlation:** the lead prepends `descriptionPrefix` to the native tool's `description`. For external runs, `subagent/catalog` events (`mode: 'external'`, `session.isOwnSeq(seq) === true`) carry that tag in `label`. The Observability native producer extracts only `recommendationId` and `parentSessionId`, discards `label` immediately, and keeps at most 512 entries in a FIFO in-memory map (`childId` → correlation). Missing or untagged catalog labels still record execution evidence with `recommendationId: null`. `subagent/start` and `subagent/end` (`info.local === false`) merge by `runId` into one `kind = 'agent-execution'` span per run, stored as a standalone root session row (never merged into the parent DSH session's turn/model/tool tree). Parent DSH `sessionId` and `recommendationId` are metadata fields only.
+3. **Routing lookup without cross-DB reads:** Routing optionally exposes `routingRecommendations`. `routingRecommendations.inspect(recommendationId)` validates a safe identifier and reads only Routing's own store for the latest valid `delegation-recommendation`, resolving `{ recommendationId, requestedAgent, requestedModel, recommendedAgent, recommendedModel }` (recommended fields from `agentRoute` or explicit selected fields, never actual execution). Invalid IDs, unknown or malformed candidates, closed storage or failure/timeout resolve `null`. Raw `task`, `summary`, raw `route` and private payload fields are never returned. Observability calls it only for non-null `recommendationId`s with a 1-second lookup cap and reads only those four requested/recommended fields; if missing, throwing or malformed, recording still proceeds with null recommendation fields (falling back to the validated native `provider` name for `actualAgent` when no descriptor matches).
+4. **Owner review without claiming execution:** the authenticated owner posts a verdict to `POST /model-routing/outcome`:
+
+   ```json
+   {
+     "recommendationId": "00000000-0000-4000-8000-000000000000",
+     "verdict": "accepted"
+   }
+   ```
+
+   `verdict` must be `"accepted"` or `"rework"`. Routing first persists `delegation-outcome` in its own database, then — if an optional `agentExecutionEvidence` service with `.review` is present — calls `review({ recommendationId, outcome: verdict })` with a bounded 200 ms wait and a cleared timer. A missing, throwing, rejecting or timed-out service never changes the persisted verdict or the HTTP 200 `{ ok: true, recommendationId, verdict }` response, and Routing never creates execution records itself. `review` updates only spans with `executionObserved === true`: recommendation-only rows (`status: 'unknown'`, `executionObserved: false`) and unknown `recommendationId`s are never modified and never gain execution facts. A repeated identical verdict is a no-op (`updated: 0`); a changed verdict writes a fresh `review:<uuid>` event ID on each observed run's serial chain, preserving status, timestamps, identity, usage/cost and unknown `reworkCount` (`null`, never fabricated to `0`).
+
+   Consequently, a persisted `verdict` or `reviewOutcome` expresses owner judgment linked by ID, not proof by itself that an external process ran or which model ran. Check `executionObserved` and `status` for observed lifecycle evidence, and remember that external V2 quality learning additionally requires a non-null matching `actualModel`.
+
+5. **Rollback and opt-out:**
+   - Set Observability `agentExecution.enabled: false` (or remove the key) and reload: the service and native producer listeners are removed on unload; previously stored `agent-execution` rows stay inert in storage and remain excluded from native timeline/health/cost views.
+   - Set Routing external `agents[].enabled: false` (and/or Agent Provider `agents.<key>.enabled: false`) and reload to disable external selection/dispatch for new work without affecting native DSH model routing or already persisted historical rows. Disabling an Agent Provider entry removes its native providers and Host tools on cleanup without disturbing an unrelated provider.
+
 ### Model routing trace push
 
 At the end of the selector decision path, after the recommendation event has
@@ -867,6 +1112,8 @@ databasePath: "~/.dsh/dsh-observability/observability.sqlite3"
 retentionDays: 30
 execution:
   enabled: true
+agentExecution:
+  enabled: false
 workflowTrace:
   enabled: false
   queueSize: 2048
@@ -880,6 +1127,8 @@ workflowTrace:
 ```
 
 Use an absolute database path or a path starting with `~/`. Session retention accepts 1–3650 days. The profile comes from the host base URL with a Desktop fallback. Keep `__legacy__` and `~legacy` reserved. Trace export must remain disabled. Reload the plugin after changing the effective configuration.
+
+`agentExecution.enabled` (code default `false`, also off in the shipped bundle) is independent of `execution.enabled` and `workflowTrace.enabled`. Turning it on provides `agentExecutionEvidence` and attaches the native external subagent producer, adding `kind = 'agent-execution'` spans to the existing database without new tables or migrations. It changes no native session, overview or cost aggregation. See [external agent routing and execution](#external-agent-routing-and-execution) for fields, correlation and limitations.
 
 With `execution.enabled` on, the lead can call `workflow_status` for aggregate advice even with trace capture off. See [workflow settings](#configure-observability) for warning thresholds, repeat detection and checkpoint guidance. Turning off Workflow Trace removes its ingest service and read routes; it does not delete previously persisted events or restore dropped ones. Re-enabling can expose retained rows subject to retention and storage cleanup. Memory and Routing continue to work independently.
 
@@ -909,6 +1158,8 @@ A cancelled or timed-out operation can have an uncertain outcome. Preserve that 
 ### Interpret costs
 
 A provider-reported charge takes precedence. Otherwise the writer looks up the applicable dated `pricing` entry by provider and model. Prices are per million tokens. The estimate uses input, output, cache read and cache write rates. An omitted cache write rate falls back to the input rate. Editing a rate does not reprice previously written spans.
+
+Optional `agent-execution` spans (when `agentExecution.enabled: true`) are excluded from overview, usage, model health and workflow cost calculations. Their `cost` is `null` from the native producer, and no subscription or external-agent charge is inferred from unknown usage. Observability does not maintain a second cost ledger.
 
 Keep currencies and provider charges separate from estimates. The bundle supplies one flat rate for `deepseek-official/deepseek-v4-pro`. A flat rate cannot reflect time-of-day discounts. Missing prices or usage can leave unknown cost. Check coverage before comparing sessions. Auxiliary routing `decisionCost` is separate from model charges.
 
