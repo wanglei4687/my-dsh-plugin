@@ -212,13 +212,12 @@ The Phase 3 snapshot below distinguishes integrated delivery from implementation
 | PORT-06 differing-event adaptation | P2 conditional | PORT-01 + demonstrated event mismatch | **OBS-MODEL-01** (both own `dsh-observability/capture.js`) | `PORT-06` | 3 (after OBS-MODEL-01) |
 | PORT-07 MCP search tool | P2 conditional | PORT-02 + trusted MCP client identity | PORT-02 (sequential dependency + shared files) | `PORT-07` | 2b (after 02) |
 | PORT-08 second-host run | P2 conditional | PORT-07 + named target host/version | none (evidence only) | `PORT-08` | 4 (after 07) |
-| PORT-09 UI view separation | P3 conditional | PORT-08 + supported UI surface | any `dsh-*/client.js` + `scripts/ui/shared-ui-kit.js` work | `PORT-09` | 5 (after 08) |
 
 **Assessed groupings:**
 
 - **Phase 3:** PORT-04, PORT-05, MEM-ANSWER-01 and CG-ART-00 used disjoint write scopes after admission. CG-ART-00 audited independently, then checked affected Provider facts against integrated PORT-04 before closing.
 - **Unchanged gates:** PORT-06 needs a demonstrated event mismatch even though OBS-MODEL-01 is delivered. PORT-07 still requires trusted MCP client identity. OBS-PREVENT-01 still needs OBS-TOOL-01's external `compress` acceptance.
-- **Serialized integration files:** `docs/plugins/platform-portability.md` (identity/scope + per-package contracts), `docs/plugins/implementation.md` (evidence entries), `docs/roadmap.md` (status), `scripts/ui/shared-ui-kit.js` and the four embedded `client.js` copies (PORT-09 + any UI slice). No proposed package is silently promoted.
+- **Serialized integration files:** `docs/plugins/platform-portability.md` (identity/scope + per-package contracts), `docs/plugins/implementation.md` (evidence entries), and `docs/roadmap.md` (status). No proposed package is silently promoted.
 
 ### Proposed next-stage implementation file ownership
 
@@ -234,7 +233,6 @@ Exclusive ownership is per-package for the duration of the item. The [Phase 3 co
 | PORT-06 | `dsh-observability/capture.js`, `capture-trace.js`, `model-attempt.js`, tests | identity contract |
 | PORT-07 | `dsh-memory/` MCP registration + disposable fixture, tests | identity contract + PORT-02 files |
 | PORT-08 | adapter + evidence under a named target host/version | identity contract + PORT-07 files |
-| PORT-09 | `dsh-*/client.js` + `scripts/ui/shared-ui-kit.js` | identity contract + shared kit |
 
 ### Acceptance and rollback requirements
 

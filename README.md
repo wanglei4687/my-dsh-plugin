@@ -63,7 +63,7 @@ Save project decisions and preferences, pin durable rules and inspect recalled e
 
 [Context](dsh-context/README.md) estimates session pressure using the native token meter. The default `observe` mode leaves history unchanged. Use `context_status` for the current budget and `shadow` to preview potential savings. The legacy `prune` setting falls back to read-only preview and enables `context_read` for owned original results. For [read-only recovery](dsh-context/README.md#read-only-recovery), use `observe` with `allowRecovery: true`.
 
-Open **Conversation → Context** for the [read-only view](docs/plugins/ui-design.md#context-conversation-tab). The [target architecture](docs/plugins/architecture.md#native-compression-architecture) uses one native engine per effective preset. The external reference is only an optional offline comparison.
+The [target architecture](docs/plugins/architecture.md#native-compression-architecture) uses one native engine per effective preset. The external reference is only an optional offline comparison.
 
 ---
 
@@ -73,7 +73,7 @@ Call `select_subagent_model` before dispatch. The bundled shadow configuration r
 
 ### 6. @local/dsh-observability
 
-Inspect session usage, costs, retries and child activity in Desktop. See [Observability](docs/plugins/operations.md#observability) for capture settings and [Workflow governance](docs/plugins/operations.md#workflow-governance) for budgets and recovery.
+See [Observability](docs/plugins/operations.md#observability) for capture settings and [Workflow governance](docs/plugins/operations.md#workflow-governance) for budgets and recovery.
 
 ## Official Experimental Plugins
 

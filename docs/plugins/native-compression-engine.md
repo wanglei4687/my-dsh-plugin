@@ -175,7 +175,7 @@ Run the existing [Context checks](../../dsh-context/README.md#verification-from-
 
 **Current design and safety rationale · updated 21 December 2026**
 
-Related guides: [component architecture](architecture.md), [Desktop UI design](ui-design.md#context), [Context operations](../../dsh-context/README.md), and [implementation evidence](implementation.md). The [roadmap](../roadmap.md) owns current work; this document does not define phases.
+Related guides: [component architecture](architecture.md), [Context operations](../../dsh-context/README.md), and [implementation evidence](implementation.md). The [roadmap](../roadmap.md) owns current work; this document does not define phases.
 
 ### Current implementation and target design
 

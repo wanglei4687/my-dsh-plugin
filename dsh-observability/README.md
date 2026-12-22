@@ -40,13 +40,11 @@ per million tokens, effective `2026-12-06`:
 
 See the [Observability guide](../docs/plugins/operations.md#observability) for pricing coverage, estimates, workflow diagnostics and owner routes. The configured values are local estimates and can differ from billed charges.
 
-## Workflow Trace (Traces tab)
+## Workflow Trace
 
 Workflow Trace follows a whole workflow across plugins: it records one trace per
 root turn and builds a span tree for the turn, its subagents, model calls, tool
-calls, routing decisions, and memory recall/save operations. The diagnostics
-page adds a **Traces** tab that lists recent traces and renders the task-grouped
-run tree.
+calls, routing decisions, and memory recall/save operations.
 
 Trace capture is opt-in. Set `workflowTrace.enabled: true` in the plugin's
 `cordis.patch.yml` (the bundled patch already does) and reload the plugin. The
@@ -67,9 +65,9 @@ code default is `false`; when the switch is off, capture, the
 Workflow Trace stores metadata only. Older configurations may still contain
 `workflowTrace.capture` placeholders or `workflowTrace.exportEnabled: false`.
 See the [implementation guide](../docs/plugins/operations.md#observability) for capture,
-storage and UI details.
+storage and owner routes.
 
-The trace views are read over two owner-only `GET` routes:
+The trace data is read over two owner-only `GET` routes:
 
 - `GET /observability/traces?status=&sessionId=&window=&cursor=&limit=` — paged
   trace list (`limit` 1–100; cursor is `(updated_ms, trace_id)`).

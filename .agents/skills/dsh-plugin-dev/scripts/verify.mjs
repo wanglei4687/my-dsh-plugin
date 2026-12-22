@@ -8,7 +8,7 @@ const DEFAULT_SCOPE = 'api'
 export const SCOPES = [
   DEFAULT_SCOPE,
   'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider',
-  'ui', 'docs', 'plan', 'all', 'sdk', 'release',
+  'docs', 'plan', 'all', 'sdk', 'release',
 ]
 
 export function parseTimeoutMs(env = process.env) {
@@ -129,17 +129,15 @@ function main() {
     suites.push(...paths)
   }
   for (const id of plugins) {
-    if (!full && mode !== id && mode !== 'ui') continue
-    // The Context conversation tests live in the shared kit suite.
-    if (mode === 'ui' && id === 'context') continue
+    if (!full && mode !== id) continue
     const dir = id === 'routing' ? 'dsh-model-routing' : 'dsh-' + id
-    if (id === 'memory' && mode !== 'ui') suites.push(dir + '/test-memory-policy.mjs')
-    tests(dir + '/test', mode === 'ui' ? /^(client|ui-contract)\.test\.js$/ : /\.test\.js$/)
+    if (id === 'memory') suites.push(dir + '/test-memory-policy.mjs')
+    tests(dir + '/test', /\.test\.js$/)
   }
   for (const id of connectors) {
     if (full || mode === id) suites.push('dsh-' + id + '/index.test.js')
   }
-  if (full || mode === 'ui') suites.push('scripts/ui/shared-ui-kit.test.js')
+  if (full) suites.push('scripts/ui/shared-ui-kit.test.js')
   if (full) {
     // Pure, network-free platform contracts and deterministic Memory eval
     // regressions. Live Ollama/provider evaluations stay outside verify.mjs.

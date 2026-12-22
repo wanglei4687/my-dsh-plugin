@@ -95,7 +95,7 @@ Rows map overlapping plans to one implementation sequence. N5a and N5b are two r
 
 ## Context conversation tab
 
-**Earlier 14 December 2026 milestone · c59befb with an earlier dirty-tree state · Node 26.15.0 · Desktop 0.3.0-rc.2.** The [Context tab](../plugins/ui-design.md#context-conversation-tab) uses a dedicated read-only owner route. The existing Timeline summary remains independent. The counts below are preserved historical evidence for this milestone; use the [six-plugin verification baseline](#six-plugin-verification-baseline) for the later aggregate run.
+**Earlier 14 December 2026 milestone · c59befb with an earlier dirty-tree state · Node 26.15.0 · Desktop 0.3.0-rc.2.** The Context tab used a dedicated read-only owner route. The existing Timeline summary remained independent. The counts below are preserved historical evidence for this milestone; use the [six-plugin verification baseline](#six-plugin-verification-baseline) for the later aggregate run.
 
 - Source tests using `node --test dsh-context/test/context.test.js` passed 29 cases. The release helper passed 438 repository tests with no skips, including five Context client checks in the shared UI suite and the combined lifecycle case.
 - Isolated Memory, Routing and Observability passed 389 cases with one combined lifecycle skip. A separate Context npm pack check loaded the exported server and registered its browser module in a synthetic loader.
@@ -214,7 +214,7 @@ The historical 13 December rerun used Node 26.15.0 and Desktop SDK 0.3.0-rc.1. T
 | Bilingual regression | 154 synthetic cases across all splits. All seven held-out thresholds passed with deterministic embeddings. The split was retrospective. |
 | Installed native pruner with synthetic meter | The preview returned 32 candidates with no new events. The native pass shortened all 65 results, including one failure and two recent results. All 65 originals were recovered exactly after durable zstd JSONL reopen in a separate Electron process. Foreign and stale references denied. This exercise does not restart Desktop. |
 
-For live acceptance follow [Desktop checks](../development.md#desktop-and-ui-acceptance). Use a disposable profile, record the loaded versions, inspect a retry and an unsuccessful search, then disable each optional service in turn. Verify that switching models clears stale estimates, reopening restores permitted evidence, and changing the project does not leak pins. Check that a host-managed MCP entry remains the sole owner.
+For live acceptance use a disposable profile, record the loaded versions, inspect a retry and an unsuccessful search, then disable each optional service in turn. Verify that switching models clears stale estimates, reopening restores permitted evidence, and changing the project does not leak pins. Check that a host-managed MCP entry remains the sole owner.
 
 Omit the optional handoff breakdown to resume total-only budgeting. Follow [read-only rollback](../plugins/native-compression-engine.md#rollback-and-verification) with allowRecovery enabled if original reads are still needed. Roll back a trial by setting Context to observe, suggestSave and adaptiveRecall to false and Routing to v1 if shadow comparisons are unwanted. Disable optional bundles in the disposable profile. Removing a plugin cannot reverse durable native pruning. Use a disposable session for every destructive comparison. No database migration is required.
 
@@ -340,7 +340,7 @@ The existing checkpoint identity groups Git worktrees by common Git directory. T
 
 ## Context input composition
 
-**15 December 2026 · after the Memory Continuity backend delivery · base `1f753ed` plus current local changes · Node v26.15.0.** The Context owner status route optionally returns reconciled whole-message categories from the host measurement already used for pressure. Pending messages and unattributed pressure are separate. The projection classifies up to 256 ordered surface nodes and reports earlier prices as unscanned. Incompatible measurements retain the headline estimate. The Budget drawer renders the aggregates and their coverage in English and Chinese with no extra request. See the [response contract](../plugins/ui-design.md#input-composition) and [current roadmap](../roadmap.md#next-development-batch).
+**15 December 2026 · after the Memory Continuity backend delivery · base `1f753ed` plus current local changes · Node v26.15.0.** The Context owner status route optionally returns reconciled whole-message categories from the host measurement already used for pressure. Pending messages and unattributed pressure are separate. The projection classifies up to 256 ordered surface nodes and reports earlier prices as unscanned. Incompatible measurements retain the headline estimate. The Budget drawer renders the aggregates and their coverage in English and Chinese with no extra request. See the [current roadmap](../roadmap.md#next-development-batch).
 
 | Verification layer | Observed result |
 | --- | --- |

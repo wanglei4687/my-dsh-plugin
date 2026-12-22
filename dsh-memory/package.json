@@ -10,7 +10,6 @@
   },
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -24,7 +23,6 @@
     "search-service.mjs",
     "async-search.js",
     "checkpoints.js",
-    "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg"
@@ -32,10 +30,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true
     }
   },
   "dependencies": {

@@ -7,15 +7,13 @@
   "engines": { "dsh": "^0.2.3-alpha.2 || ^0.3.0-rc.1" },
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json"
   },
-  "files": ["*.js", "cordis.patch.yml", "README.md", "locale/*.json"],
+  "files": ["index.js", "capture.js", "capture-trace.js", "database.js", "execution.js", "model-attempt.js", "reliability.js", "writer.js", "writer-worker.js", "cordis.patch.yml", "README.md", "locale/*.json"],
   "scripts": { "test": "node --test test/*.test.js" },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "platform": "web", "immediately": true }
+    "bundle": { "patch": "./cordis.patch.yml" }
   }
 }

@@ -11,7 +11,7 @@ Navigation for the six local plugins. Start with [repository instructions](../AG
 | [Development and verification](development.md) | Contributor procedures | Task intake, source checks, SDK/package/Desktop evidence, delegation, release, and rollback |
 | [Implementation register](plugins/implementation.md) | Current implementation and evidence entry point | Component baseline, verification gaps and links to dated evidence; not a work queue |
 | [Future-capability register](plugins/future-capabilities.md) | Unavailable host contracts | N3–N5b custom write requirements and re-entry conditions; never an execution queue |
-| [Operations](plugins/operations.md) and [UI design](plugins/ui-design.md) | Operational and interaction contracts respectively | Read the affected behavior/interaction and its test fixtures |
+| [Operations](plugins/operations.md) | Operational contracts | Read the affected behavior and its test fixtures |
 | [Domain specifications](#design-and-acceptance-references) | Detailed technical contracts and domain acceptance | Apply relevant sections and their normative dependencies; proposals cannot schedule work |
 | [Evidence](plugins/implementation.md#detailed-evidence) | Reproducible, dated results | Retrieve a specific observation/report when needed; never use it to authorize work |
 
@@ -25,7 +25,6 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | --- | --- |
 | Ordinary implementation | [Roadmap](roadmap.md#select-work) exact item and exit; [component baseline](plugins/implementation.md#current-baseline) row; linked contract, affected source/tests, [checks](development.md#choose-the-checks) and [independent review](development.md#delegate-and-review) when required. |
 | Bug investigation | Observed error, [affected operation](#current-behavior), source/reproduction and tests; [known gaps or specific evidence](plugins/implementation.md#current-baseline) only if relevant. No default roadmap read. |
-| UI development | [Shared layout](plugins/ui-design.md#shared-layout-and-interaction), affected component, its backend contract, [matching fixtures](plugins/ui-design.md#acceptance-record) and [Desktop checks](development.md#desktop-and-ui-acceptance). |
 | Proposed Memory recall improvements | [Query instructions and logical memory layers](plugins/memory-recall-development-plan.md) and [proposed roadmap items](roadmap.md#proposed-memory-recall-direction). |
 | Proposed prompt optimization | [Prompt design and evaluation](plugins/prompt-optimization-development-plan.md) and [proposed roadmap items](roadmap.md#proposed-prompt-optimization-direction). |
 | Platform integration | [Host boundaries and first search contract](plugins/platform-portability.md), [work packages](roadmap.md#platform-portability) and [current Host evidence](plugins/architecture.md#capability-evidence-ledger). |
@@ -45,7 +44,6 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | Budget or resume a long development run | [Workflow governance](plugins/operations.md#workflow-governance) |
 | Check Context pressure, preview savings, search, or recover an original | [Context operations](../dsh-context/README.md) and [read-only deliveries](plugins/native-compression-engine.md#read-only-deliveries) |
 | Understand trace identity, privacy, and pagination | [Trace contract](trace-contract.md) |
-| Review Desktop states and acceptance | [Desktop UI design](plugins/ui-design.md) and [Context conversation tab](plugins/ui-design.md#context-conversation-tab) |
 | Use Airtable or provider account/catalog tools | [Airtable](../dsh-airtable/README.md) and [Model Provider](../dsh-model-provider/README.md) |
 | Develop, test, diagnose, or prepare a release | [Development and verification](development.md) |
 
@@ -64,11 +62,11 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | Harness release upgrade | [Harness upgrade skill](../.agents/skills/dsh-harness-upgrade/SKILL.md) compares release contracts, aligns version pins and verifies affected plugins. |
 | Usage advice | [DSH usage advisor](../.agents/skills/dsh-usage-advisor/SKILL.md) reviews scoped Memory, Routing, Context and Observability evidence. Run `/dsh-usage-advisor` for the last seven days. |
 | Tool and model failures | [Weekly reliability follow-up](plugins/operations.md#weekly-follow-up) for the 8–15 December sample and design constraints, and the [roadmap](roadmap.md#next-development-batch) for its work packages |
-| API and UI checks | [API verification and optional GUI observations](development.md#desktop-and-ui-acceptance) and [implementation baseline](plugins/implementation.md#current-baseline) |
+| API checks | [Verification scopes](development.md#choose-the-checks) and [implementation baseline](plugins/implementation.md#current-baseline) |
 
 ## Historical references
 
-Dated observations, superseded IDs and verification logs are indexed in the [implementation register](plugins/implementation.md#detailed-evidence). The [incident sample](plugins/operations.md#evidence-and-counting-rules) and [UI milestone](plugins/ui-design.md#supported-ui-delivery--15-december-2026) retain their limitations beside the relevant contracts.
+Dated observations, superseded IDs and verification logs are indexed in the [implementation register](plugins/implementation.md#detailed-evidence). The [incident sample](plugins/operations.md#evidence-and-counting-rules) retains its limitations beside the relevant contracts.
 
 ## Evidence vocabulary
 

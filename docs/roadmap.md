@@ -16,7 +16,7 @@ For the current queue and newly admitted work, the only required verification ga
 
 Keep the current defaults during development: Context `observe`, Memory automatic writes off, Routing `v2-shadow`, and no production compression writer. Use synthetic fixtures and disposable profiles. Do not change live routing weights, production model configuration, or the running Desktop profile as a side effect of a work item.
 
-Current source evidence and remaining acceptance are summarized in the [implementation register](plugins/implementation.md#current-baseline). N0 characterization, N1 planning consolidated into the single legacy planner, N2 scoped search/recovery, N5a read-only reporting, strict/preferred model selection, Memory pins/checkpoints, and the shared read-only UI already exist. Do not reschedule them as new features.
+Current source evidence and remaining acceptance are summarized in the [implementation register](plugins/implementation.md#current-baseline). N0 characterization, N1 planning consolidated into the single legacy planner, N2 scoped search/recovery, N5a read-only reporting, strict/preferred model selection, and Memory pins/checkpoints already exist. Do not reschedule them as new features.
 
 ## Current work and prerequisites
 
@@ -146,15 +146,6 @@ These are the only packages admitted by [PLAN-SYNC-06](plugins/implementation.md
 - **Acceptance:** `plan`, documentation/whitespace, any justified focused Memory contract checks and a fresh DeepSeek V4 Pro security/architecture review pass with no unresolved P0/P1. Kimi K3.1 Pro performs the analysis. Source, runtime-inspected, internal-only and unavailable capabilities are labeled separately; a protocol mock alone cannot establish trusted identity, and no unsupported Host or second-platform claim is allowed.
 - **Rollback / exclusions:** Remove only the evidence document if invalidated. No production MCP server, search endpoint, database sharing, remote access, centralized platform abstraction, PORT-07/PORT-08 implementation or live-profile/Desktop side effect.
 
-## Authorized UI follow-up · 19 December 2026
-
-The owner requested prototype consolidation and the next UI implementation slice. This bounded slice has been delivered at source scope; it authorized only these two presentation changes sequentially; they are independent of backend work above and do not modify its ownership, gates or ordering. Other rows in the [UI adoption map](plugins/ui-design.md#prototype-adoption-and-capability-status) remain design targets.
-
-- **Context allocation:** delivered (source); owner files `dsh-context/client.js` and the matching tests in `scripts/ui/shared-ui-kit.test.js`. Reuse the validated seven-field composition, show a theme-based allocation bar and exact labeled values, including zero, with no extra reads. Invalid, stale or denied evidence must not render the allocation; reserve/headroom stay separate.
-- **Routing registry:** delivered (source); owner files `dsh-model-routing/client.js` and matching conversation tests in `scripts/ui/shared-ui-kit.test.js`. Expose an expandable read-only registry of configured routes, enabled state, capabilities, context window and declared aliases from the existing owner response. Do not infer task eligibility or actual execution. No extra request, settings change, selection or provider call; clear on owner denial.
-
-[Focused source delivery and evidence](plugins/implementation.md#prototype-adoption-and-read-only-ui-delivery--19-december-2026). Manual Desktop observations are optional. ACC-CORE-01 tracks live Host API evidence.
-
 ## Platform portability
 
 [Design and regression matrix](plugins/platform-portability.md). PORT-00 through PORT-05 are delivered at their recorded scopes (including PORT-02-FIX). Later packages still need an explicit active row with bounded files before implementation; no second-host support is implied.
@@ -170,7 +161,6 @@ The owner requested prototype consolidation and the next UI implementation slice
 | PORT-07-PRE | P2 · Evaluated (NO-GO) | PLAN-SYNC-06, PORT-01–PORT-05 | [Trusted identity and admission evidence](evidence/port-07-pre.md); no adapter. PORT-07 remains Conditional/blocked. |
 | PORT-07 | P2 · Conditional | PORT-02 and a trusted MCP client identity mechanism | Expose bounded project-only search on a disposable fixture. Verify authorization, cancellation, unload and independent packaging. |
 | PORT-08 | P2 · Conditional | PORT-07 and one named target host/version | Run the same search and denial matrix on that host. Record unsupported capabilities, actual transport evidence and successful rollback. |
-| PORT-09 | P3 · Conditional | PORT-08 and a supported UI extension surface | Separate owner-filtered view data from rendering. Verify bilingual display, stale-response clearing and owner denial on each supported surface. |
 
 ## External agent integration
 

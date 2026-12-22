@@ -14,7 +14,7 @@ The operational and tool behavior reference for Memory, Model Routing and Observ
 
 ## Memory
 
-Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow) · [Desktop UI design](ui-design.md#memory)
+Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow)
 
 Use Memory for stable preferences, decisions and diagnostic experience across sessions. Keep repository-wide procedures in AGENTS.md and the project skill. Use [workflow checkpoints](#resume-a-task) for task progress.
 
@@ -406,7 +406,7 @@ The exact lookup received manually specified keys. This checks attribute isolati
 ### Troubleshooting
 
 - If Ollama is offline, try keyword mode or a direct rule lookup. For a model binding failure compare the configured model, digest or revision, and dimensions with the original binding. Back up before changing storage. An incompatible vector space requires a separate store or deliberate migration.
-- For a tab returning HTTP 404, follow the [Desktop registration checks](../development.md#desktop-and-ui-acceptance). Empty activity is a valid response.
+- For a tab returning HTTP 404, verify the active bundle, owner access and route registration. Empty activity is a valid response.
 - If a rule is missing, check the effective scope, pin, project identity, recall control and context budget.
 
 ### Memory verification
@@ -421,9 +421,9 @@ The lead can use `workflow_checkpoint` to list current-project workflows without
 
 ## Model routing
 
-Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow) · [Desktop UI design](ui-design.md#model-routing)
+Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow)
 
-The lead agent calls `select_subagent_model` before creating a child. The selector returns a provider/model pair and a recommendation marker. DSH owns child creation. Ordinary conversation streams, auxiliary dispatch and delegation selection have separate controls. Memory and Observability are optional sibling plugins. Routing owns its SQLite database and its Desktop view.
+The lead agent calls `select_subagent_model` before creating a child. The selector returns a provider/model pair and a recommendation marker. DSH owns child creation. Ordinary conversation streams, auxiliary dispatch and delegation selection have separate controls. Memory and Observability are optional sibling plugins. Routing owns its SQLite database and owner read routes.
 
 ### Decision paths
 
@@ -800,7 +800,7 @@ Pass a stable `workId` to `select_subagent_model` for reuse checks. The optional
 
 ## Observability
 
-Related architecture guide · [Component boundaries](architecture.md#component-boundaries) · [Desktop UI design](ui-design.md#observability)
+Related architecture guide · [Component boundaries](architecture.md#component-boundaries)
 
 Use **Overview** for totals, **Sessions** to investigate a conversation and **Traces** to follow a single root turn across plugins. A long conversation can contain many traces. Session and trace data have independent capture paths and retention limits.
 
@@ -895,7 +895,7 @@ The tool never returns session, trace or event IDs, model names, prompts, memory
 
 ### Proposed compression evidence
 
-The current [Context tab](ui-design.md#context-conversation-tab) and Timeline expose estimates. For the [native engine](architecture.md#native-compression-architecture), separate four observations.
+The current Context owner route and Timeline expose estimates. For the [native engine](architecture.md#native-compression-architecture), separate four observations.
 
 | Claim | Required evidence |
 | --- | --- |
@@ -934,7 +934,7 @@ The writer uses `node:sqlite` in WAL mode. The session queue holds up to 4,096 e
 
 Use millisecond bounds for `from` and `to`. For the timeline, check `sessionId`, `model`, `version` and `offset` when a row is missing. Pages contain up to 100 entries. Trace detail has a separate event cursor and a 500-span cap. Additional event pages cannot recover spans beyond that cap.
 
-If a tab returns HTTP 404, verify the active bundle, owner access, route registration and optional switches using the [Desktop checks](../development.md#desktop-and-ui-acceptance). For an empty successful response, check profile, filters, retention and queue health. Reproduce with a fresh synthetic turn before changing storage.
+If a tab returns HTTP 404, verify the active bundle, owner access, route registration and optional switches. For an empty successful response, check profile, filters, retention and queue health. Reproduce with a fresh synthetic turn before changing storage.
 
 ## Workflow governance
 
@@ -1195,14 +1195,13 @@ Leave retries with the host. Do not add a second retry loop or change model weig
 
 ### P2 · Verification, rollout and rollback
 
-Run the affected suite first from the repository root. See [API verification and optional GUI observations](../development.md#desktop-and-ui-acceptance) for prerequisites.
+Run the affected suite first from the repository root. See [verification scopes](../development.md#choose-the-checks) for prerequisites.
 
 ```sh
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs observability
 node --test dsh-context/test/context.test.js
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs routing
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs memory
-node .agents/skills/dsh-plugin-dev/scripts/verify.mjs ui
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs all
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs sdk
 ```

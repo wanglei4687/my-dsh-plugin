@@ -85,10 +85,10 @@ try {
     assert.equal(metadata.length, 1)
     const files = metadata[0].files.map(file => file.path)
     const requiredFiles = ['index.js','cordis.patch.yml','package.json',...(definition.required ?? [])]
-    if (!definition.rootTest) requiredFiles.push('client.js')
     for (const required of requiredFiles) {
       assert.ok(files.includes(required), `${definition.id} package is missing ${required}`)
     }
+    assert.equal(files.includes('client.js'), false, `${definition.id} package contains a UI client`)
     assert.equal(files.some(file => file === 'index.test.js' || /^(test|eval|experiments|artifacts)\//.test(file)), false,
       `${definition.id} package contains development-only files`)
     assert.equal(existsSync(join(caseRoot, 'dsh-memory')), false)

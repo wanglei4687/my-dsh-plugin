@@ -150,7 +150,6 @@ node "$verify" docs
 node "$verify" memory
 node "$verify" routing
 node "$verify" observability
-node "$verify" ui
 node "$verify" plan
 node "$verify" all
 node "$verify" sdk
@@ -165,7 +164,6 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 | Single plugin | Its source tests, including relevant clients | Reproduce the old failure where practical and test the public tool or handler |
 | `docs` | Local links, anchors, JSON examples, fences, and whitespace | Review commands, external references, and diagrams manually |
 | `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, review requirements, and evidence manually |
-| `ui` | Shared kit and client behavior | Optional GUI observations can supplement client regressions |
 | `all` | Six source suites, shared UI, deterministic platform contracts and Memory evaluations, and E1 when present | Inspect skips and untracked dependencies |
 | `sdk` | Installed validators, checkout modules, synthetic services | Runs with Electron in Node mode using disposable fixtures |
 | `api` (default) | `all`, `plan`, and `sdk` | A missing installed SDK fails the gate. Record live Host API evidence separately where the work package requires it. |
@@ -173,7 +171,7 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 
 The two ACC-CORE-01 probes run separately from the verifier. `core-api.mjs` exercises the native child runtime, route authorization and matching Runtime, Session and Trace attempts. `core-model-switch.mjs` uses the public in-process Typert Gateway and installed Session Controller to verify a same-Session model change, an unaffected peer Session and guest denial. Both use disposable SDK profiles and scripted local adapters; neither verifies the running Desktop profile.
 
-Run the applicable source suite first for each implementation package and use focused checks during iteration. At cross-plugin integration run both affected suites before the default `api` gate. Use `ui` for shared client work and `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply; these focused scopes do not replace the integration gate. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
+Run the applicable source suite first for each implementation package and use focused checks during iteration. At cross-plugin integration run both affected suites before the default `api` gate. Use `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply; these focused scopes do not replace the integration gate. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
 
 Run `DSH_EXPECTED_VERSION=0.3.0-rc.4 node "$verify" release` for the current release target. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
 
@@ -249,14 +247,6 @@ For delegated work record work ID, terminal outcome and evidence source. Include
 - **Context:** Compare native and previous read results where CTX-QUERY-01 applies. Test nested replacements, >4,096 events, CJK/emoji, cancellation, stale references, owner denial, and no writes in every mode.
 - **Observability:** Test duplicate/late events, decision/model-cost overlap, missing siblings, unknown usage/prices, separate currencies, and bounded queries. Telemetry failure cannot change functional results.
 - **Connectors:** Verify one configured Airtable owner and native Model Provider credential selection, anonymous public catalog behavior, redaction, and synthetic authenticated reads.
-
-## Desktop and UI acceptance
-
-Source, installed SDK, and live Host API checks are the acceptance surfaces. GUI observations are optional and have no effect on default or release verification. When observing the GUI, use a disposable profile. For a 404, identify the exact request, effective bundle, and backend registration. Check profile links and initialization errors before changing a client. A 403 requires an authorization check.
-
-Memory registers tools before routes. Put `type` on each `oneOf` branch and validate representative output values. Check both `/memory-status/session` and `/memory-status/snapshot`. A missing session can return a successful empty response.
-
-Keep [shared UI helpers](../scripts/ui/shared-ui-kit.js) and all four embedded copies synchronized. Test English and Chinese at panel widths 360, 768, 900, and 1120 px, including a narrow panel in a wide window. Cover keyboard/focus, physical IME, 200% zoom, denied/delayed responses, stale replies, long identifiers, empty states, and request counts. Simulated checks are not live observations.
 
 ## Release and rollback
 
