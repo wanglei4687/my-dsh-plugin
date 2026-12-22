@@ -58,7 +58,7 @@ export async function apply(ctx, config) {
   }
   ctx.effect(() => () => { ctx.subprocess.spawn = originalSpawn })
 
-  async function mount(key) {
+  async function mount(key, overrides = {}) {
     if (mounted.has(key)) throw new Error('AGENT-02B duplicate composition')
     const fixture = fixtures.get(key)
     if (!fixture) throw new Error('AGENT-02B unknown composition')
@@ -69,7 +69,13 @@ export async function apply(ctx, config) {
       nativeProviderName: `${key}-native`,
       command: fixture.command,
       env: fixture.env,
-      staticModel: fixture.staticModel,
+      homeAuthorization: {
+        decision: 'allow',
+        owner: 'fixture-owner',
+        KIMI_CODE_HOME: fixture.env.KIMI_CODE_HOME,
+        HOME: fixture.env.HOME,
+      },
+      staticModel: overrides.staticModel ?? fixture.staticModel,
       inferenceLocation: 'remote',
       disposeEofGraceMs: 1_000,
       disposeGraceMs: 1_000,
@@ -203,7 +209,9 @@ export async function apply(ctx, config) {
     return { result: await owned.run.result }
   }
 
-  for (const key of fixtures.keys()) await mount(key)
+  for (const [key, fixture] of fixtures) {
+    if (!fixture.deferMount) await mount(key)
+  }
 
   ctx.effect(() => async () => {
     await Promise.all([...mounted.values()].map(loaded => loaded.dispose()))
@@ -257,6 +265,21 @@ export async function apply(ctx, config) {
         case 'revokeResult': {
           fixtures.get(args.provider).authorization.decision = 'deny'
           value = await result(args.caseId)
+          break
+        }
+        case 'drift': {
+          const before = processes.length
+          try {
+            await mount(args.provider, { staticModel: 'fixture/model-b' })
+            value = { loaded: true, spawnDelta: processes.length - before }
+          } catch (error) {
+            value = {
+              loaded: false,
+              error: errorFacts(error),
+              spawnDelta: processes.length - before,
+              discovery: discover(args.provider),
+            }
+          }
           break
         }
         case 'unload': {

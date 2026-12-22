@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import {
   KimiAcpAdapterError,
@@ -47,6 +50,15 @@ function snapshots(value) {
   }
 }
 
+function isolatedHomes(owner = 'owner-1') {
+  const KIMI_CODE_HOME = '/isolated/kimi-home'
+  const HOME = '/isolated/user-home'
+  return {
+    env: { KIMI_CODE_HOME, HOME, FIXTURE_KEY: 'explicit-fixture-key' },
+    homeAuthorization: { decision: 'allow', owner, KIMI_CODE_HOME, HOME },
+  }
+}
+
 function nativeActivation({ output = 'native answer', stopReason = 'completed', hold = false, disposeError = null } = {}) {
   const terminal = deferred()
   const activation = {
@@ -58,8 +70,8 @@ function nativeActivation({ output = 'native answer', stopReason = 'completed', 
     }),
     async dispose() {
       activation.disposeCalls += 1
-      if (disposeError) throw disposeError
       if (hold) terminal.resolve({ output: [], stopReason: 'aborted' })
+      if (disposeError) throw disposeError
     },
   }
   return activation
@@ -122,27 +134,22 @@ test('provider and honest generic ACP capabilities validate without CLI-only cla
   assert.equal(adapter.provider.resume, undefined)
 })
 
-test('native default and instance static model remain distinct', async () => {
+test('native default stays unknown and direct staticModel claims are rejected', async () => {
   const first = setup()
   const defaultRun = await first.adapter.provider.start(first.value.request, new AbortController().signal)
   const defaultResult = await defaultRun.result
   assert.equal(defaultResult.requestedModel, null)
   assert.equal(defaultResult.selectedModel, null)
   assert.equal(defaultResult.reportedModel, null)
-
-  const staticAdapter = createKimiAcpAdapter({
+  assert.equal(defaultResult.usage.coverage, 'unknown')
+  assert.deepEqual(defaultResult.usage.sources, [])
+  assert.deepEqual(defaultResult.cost.sources, [])
+  assert.throws(() => createKimiAcpAdapter({
     subagents: { startActivation: async () => nativeActivation() },
     providerId: 'kimi-acp', staticModel: 'fixture/model-b', inferenceLocation: 'remote',
     resolveExecution: () => snapshots(first.value),
     resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
-  })
-  const staticRun = await staticAdapter.provider.start(first.value.request, new AbortController().signal)
-  const staticResult = await staticRun.result
-  assert.equal(staticResult.selectedModel, 'fixture/model-b')
-  assert.equal(staticResult.reportedModel, null)
-  assert.equal(staticResult.usage.coverage, 'unknown')
-  assert.deepEqual(staticResult.usage.sources, [])
-  assert.deepEqual(staticResult.cost.sources, [])
+  }), error => error.agentError.category === 'model-unauthorized')
 })
 
 test('authorized text follows begin, native activation, acceptance, result acceptance and disclosure', async () => {
@@ -160,7 +167,7 @@ test('authorized text follows begin, native activation, acceptance, result accep
   assert.equal(result.cleanup, 'quiescent')
   assert.deepEqual(result.output, [{ type: 'text', text: 'native answer' }])
   assert.equal(activation.disposeCalls, 1)
-  assert.deepEqual(executions, ['start', 'workspace', 'dispatch', 'disclose'])
+  assert.deepEqual(executions, ['start', 'dispatch', 'disclose'])
 })
 
 for (const [name, mutate, field] of [
@@ -408,7 +415,7 @@ test('composition fixes ACP arguments and reject permissions and unloads indepen
   const { ctx, starts, fibers, effects } = compositionContext(nativeActivation())
   const options = {
     ctx, nativeAcp: { name: 'native-acp' }, providerId: 'kimi-acp', nativeProviderName: 'kimi-acp-native',
-    command: '/fixture/kimi', env: { KIMI_CODE_HOME: '/isolated/home' }, inferenceLocation: 'remote',
+    command: '/fixture/kimi', ...isolatedHomes(), inferenceLocation: 'remote',
     resolveExecution: () => snapshots(value), resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
   }
   const loaded = await loadKimiAcpComposition(options)
@@ -434,7 +441,7 @@ test('unload disposes an active run and blocks later starts', async () => {
   const value = fixture()
   const { ctx, starts, fibers } = compositionContext(activation)
   const loaded = await loadKimiAcpComposition({
-    ctx, nativeAcp: {}, providerId: 'kimi-acp', inferenceLocation: 'remote',
+    ctx, nativeAcp: {}, providerId: 'kimi-acp', ...isolatedHomes(), inferenceLocation: 'remote',
     resolveExecution: () => snapshots(value), resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
   })
   const run = await loaded.provider.start(value.request, new AbortController().signal)
@@ -465,7 +472,7 @@ test('unload during pending native startup waits for rollback and blocks publica
     effect() {},
   }
   const loaded = await loadKimiAcpComposition({
-    ctx, nativeAcp: {}, providerId: 'kimi-acp', inferenceLocation: 'remote',
+    ctx, nativeAcp: {}, providerId: 'kimi-acp', ...isolatedHomes(), inferenceLocation: 'remote',
     resolveExecution: () => snapshots(value), resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
   })
   const pending = loaded.provider.start(value.request, new AbortController().signal)
@@ -477,7 +484,7 @@ test('unload during pending native startup waits for rollback and blocks publica
 
 test('composition configuration failure rolls back the native provider', async () => {
   const { ctx, fibers } = compositionContext(nativeActivation())
-  await assert.rejects(loadKimiAcpComposition({ ctx, nativeAcp: {} }), error =>
+  await assert.rejects(loadKimiAcpComposition({ ctx, nativeAcp: {}, ...isolatedHomes() }), error =>
     error.agentError.category === 'invalid-request')
   assert.equal(fibers.length, 1)
   assert.equal(fibers[0].disposeCalls, 1)
@@ -488,4 +495,388 @@ test('dangerous permission bypass is denied before native plugin load', async ()
   await assert.rejects(loadKimiAcpComposition({ ctx, nativeAcp: {}, permission: 'allow' }), error =>
     error.agentError.category === 'denied')
   assert.equal(fibers.length, 0)
+})
+
+
+test('P1-1 workspace and parent resolve from the identical accepted begin binding', async () => {
+  const value = fixture()
+  const seen = []
+  const adapter = createKimiAcpAdapter({
+    subagents: { startActivation: async () => nativeActivation() },
+    providerId: 'kimi-acp', inferenceLocation: 'remote', resolveExecution: () => snapshots(value),
+    resolveWorkspace: ({ binding }) => { seen.push(binding); return '/trusted/resolved' },
+    resolveParent: ({ binding }) => { seen.push(binding); return {} },
+  })
+  const run = await adapter.provider.start(value.request, new AbortController().signal)
+  assert.equal((await run.result).status, 'completed')
+  assert.equal(seen.length, 2)
+  assert.equal(seen[0], seen[1])
+  assert.equal(seen[0].workspace.id, value.request.workspaceBinding.workspaceId)
+})
+
+for (const [name, mutate] of [
+  ['mixed workspace', binding => { binding.workspace.normalizedPath = '/trusted/other-workspace' }],
+  ['mixed parent', binding => { binding.parentSession.id = 'other-parent' }],
+  ['mixed binding', binding => { binding.revision = 'other-binding-revision' }],
+]) {
+  test(`P1-1 ${name} between begin and dispatch fails with zero spawn`, async () => {
+    const { adapter, value, starts, workspaces } = setup({
+      execution: (input, current) => {
+        if (input.phase === 'dispatch') mutate(current.binding)
+        return snapshots(current)
+      },
+    })
+    await startFailure(adapter, value.request)
+    assert.equal(starts.length, 0)
+    assert.equal(workspaces.length, 1)
+  })
+}
+
+test('P1-2 request and all nested authority, content and limits are frozen before the first await', async () => {
+  const value = fixture()
+  value.request.task = [{ type: 'text', text: 'original task' }]
+  value.request.contextSnapshot = {
+    snapshotId: 'snapshot-original', revision: '1', content: [{ type: 'text', text: 'original context' }],
+  }
+  value.request.memoryGrant = {
+    grantId: 'grant-original', revision: '1', content: [{ type: 'text', text: 'original grant' }],
+  }
+  const original = value.request
+  const originalDeadline = original.deadlineMs
+  let observedDeadline
+  const { adapter, starts } = setup({
+    value,
+    execution: (input, current) => {
+      assert.equal(Object.isFrozen(input.request), true)
+      assert.equal(Object.isFrozen(input.request.task), true)
+      assert.equal(Object.isFrozen(input.request.task[0]), true)
+      assert.equal(Object.isFrozen(input.request.limits), true)
+      observedDeadline = input.request.deadlineMs
+      return snapshots(current)
+    },
+  })
+  const pending = adapter.provider.start(original, new AbortController().signal)
+  original.task[0].text = 'mutated task'
+  original.contextSnapshot.content[0].text = 'mutated context'
+  original.memoryGrant.content[0].text = 'mutated grant'
+  original.deadlineMs = 0
+  original.limits.maxOutputBytes = 1
+  original.limits.maxDisclosureBytes = 1
+  original.disclosurePolicy.content.text = false
+  const run = await pending
+  const result = await run.result
+  assert.equal(result.status, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'native answer' }])
+  assert.deepEqual(starts[0].prompt, [
+    { type: 'text', text: 'original task' },
+    { type: 'text', text: 'original context' },
+    { type: 'text', text: 'original grant' },
+  ])
+  assert.equal(original.deadlineMs, 0)
+  assert.equal(observedDeadline, originalDeadline)
+})
+
+for (const [name, override] of [
+  ['missing homes', {}],
+  ['missing HOME', { env: { KIMI_CODE_HOME: '/isolated/kimi' }, homeAuthorization: { decision: 'allow', owner: 'owner-1', KIMI_CODE_HOME: '/isolated/kimi' } }],
+  ['relative KIMI_CODE_HOME', { env: { KIMI_CODE_HOME: 'relative', HOME: '/isolated/home' }, homeAuthorization: { decision: 'allow', owner: 'owner-1', KIMI_CODE_HOME: 'relative', HOME: '/isolated/home' } }],
+  ['shared home', { env: { KIMI_CODE_HOME: '/isolated/shared', HOME: '/isolated/shared' }, homeAuthorization: { decision: 'allow', owner: 'owner-1', KIMI_CODE_HOME: '/isolated/shared', HOME: '/isolated/shared' } }],
+  ['owner denial', { ...isolatedHomes(), homeAuthorization: { ...isolatedHomes().homeAuthorization, decision: 'deny' } }],
+  ['path mismatch', { ...isolatedHomes(), homeAuthorization: { ...isolatedHomes().homeAuthorization, HOME: '/other/home' } }],
+]) {
+  test(`P1-3 ${name} rejects before native plugin load`, async () => {
+    const { ctx, fibers, starts } = compositionContext(nativeActivation())
+    await assert.rejects(loadKimiAcpComposition({ ctx, nativeAcp: {}, ...override }), error =>
+      error instanceof KimiAcpAdapterError)
+    assert.equal(fibers.length, 0)
+    assert.equal(starts.length, 0)
+  })
+}
+
+test('P1-3 authorized homes bind to the execution owner and env is only an explicit overlay', async () => {
+  const value = fixture()
+  const first = compositionContext(nativeActivation())
+  const options = {
+    ctx: first.ctx, nativeAcp: {}, providerId: 'kimi-acp', ...isolatedHomes(), inferenceLocation: 'remote',
+    resolveExecution: () => snapshots(value), resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
+  }
+  const loaded = await loadKimiAcpComposition(options)
+  assert.deepEqual(first.fibers[0].config.env, isolatedHomes().env)
+  assert.equal(Object.hasOwn(first.fibers[0].config.env, 'AMBIENT_CREDENTIAL'), false)
+  await loaded.dispose()
+
+  const second = compositionContext(nativeActivation())
+  const denied = await loadKimiAcpComposition({ ...options, ctx: second.ctx, ...isolatedHomes('different-owner') })
+  await startFailure(denied, value.request, 'principal')
+  assert.equal(second.starts.length, 0)
+  await denied.dispose()
+})
+
+test('P2-6 staticModel must equal the isolated Kimi default_model and drift rejects before load', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-agent02b-static-test-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const KIMI_CODE_HOME = join(directory, 'kimi-home')
+  const HOME = join(directory, 'user-home')
+  await mkdir(KIMI_CODE_HOME, { recursive: true })
+  await mkdir(HOME, { recursive: true })
+  await writeFile(join(KIMI_CODE_HOME, 'config.toml'), 'default_model = "fixture/model-a"\n')
+  const value = fixture()
+  const { ctx, fibers, starts } = compositionContext(nativeActivation())
+  const options = {
+    ctx, nativeAcp: {}, providerId: 'kimi-acp', inferenceLocation: 'remote',
+    env: { KIMI_CODE_HOME, HOME, FIXTURE_KEY: 'explicit' },
+    homeAuthorization: { decision: 'allow', owner: 'owner-1', KIMI_CODE_HOME, HOME },
+    resolveExecution: () => snapshots(value), resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
+  }
+  const loaded = await loadKimiAcpComposition({ ...options, staticModel: 'fixture/model-a' })
+  const run = await loaded.provider.start(value.request, new AbortController().signal)
+  const result = await run.result
+  assert.equal(result.status, 'completed')
+  assert.equal(result.selectedModel, 'fixture/model-a')
+  assert.equal(result.reportedModel, null)
+  await loaded.dispose()
+  assert.equal(fibers.length, 1)
+  await assert.rejects(loadKimiAcpComposition({ ...options, staticModel: 'fixture/model-b' }), error => {
+    assert.equal(error.agentError.category, 'model-unauthorized')
+    assert.equal(error.agentError.details[0].reason, 'mismatch')
+    return true
+  })
+  assert.equal(fibers.length, 1)
+  assert.equal(starts.length, 1)
+})
+
+test('P1-4 native aborted without a local stop cause is cancelled, never completed', async () => {
+  const activation = nativeActivation({ stopReason: 'aborted', output: null })
+  const { adapter, value } = setup({ activation })
+  const run = await adapter.provider.start(value.request, new AbortController().signal)
+  const result = await run.result
+  assert.equal(result.status, 'cancelled')
+  assert.equal(result.stopReason, 'cancelled')
+  assert.equal(result.error.category, 'cancelled')
+})
+
+for (const [name, nativeResult, category] of [
+  ['null', null, 'invalid-result'],
+  ['empty object', {}, 'unknown'],
+]) {
+  test(`P1-4 ${name} native result fails closed`, async () => {
+    const activation = nativeActivation()
+    activation.result = Promise.resolve(nativeResult)
+    const { adapter, value } = setup({ activation })
+    const run = await adapter.provider.start(value.request, new AbortController().signal)
+    const result = await run.result
+    assert.equal(result.status, 'failed')
+    assert.equal(result.error.category, category)
+    assert.deepEqual(result.output, [])
+  })
+}
+
+test('P1-4 structurally invalid completed output cannot succeed', async () => {
+  const activation = nativeActivation()
+  activation.result = Promise.resolve({ output: [{ type: 'text', text: 42 }], stopReason: 'completed' })
+  const { adapter, value } = setup({ activation })
+  const run = await adapter.provider.start(value.request, new AbortController().signal)
+  const result = await run.result
+  assert.equal(result.status, 'failed')
+  assert.equal(result.error.category, 'invalid-result')
+})
+
+function hangingAdapter(stage, value = fixture()) {
+  const blocker = deferred()
+  const starts = []
+  const signals = []
+  const hang = signal => {
+    signals.push(signal)
+    return blocker.promise
+  }
+  const adapter = createKimiAcpAdapter({
+    subagents: { startActivation: async spec => { starts.push(spec); return nativeActivation() } },
+    providerId: 'kimi-acp', inferenceLocation: 'remote',
+    resolveExecution: input => input.phase === stage ? hang(input.signal) : snapshots(value),
+    resolveWorkspace: ({ signal }) => stage === 'workspace' ? hang(signal) : '/trusted/resolved',
+    resolveParent: ({ signal }) => stage === 'parent' ? hang(signal) : {},
+  })
+  return { adapter, value, starts, blocker, signals }
+}
+
+for (const stage of ['start', 'workspace', 'parent', 'dispatch']) {
+  test(`P1-5 cancel completes a hanging ${stage} resolver without late dispatch`, async () => {
+    const { adapter, value, starts, blocker, signals } = hangingAdapter(stage)
+    const controller = new AbortController()
+    const pending = adapter.provider.start(value.request, controller.signal)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    controller.abort()
+    await assert.rejects(pending, error => error.agentError.category === 'cancelled')
+    blocker.resolve(stage === 'workspace' ? '/trusted/late' : stage === 'parent' ? {} : snapshots(value))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(starts.length, 0)
+    assert.ok(signals.every(signal => signal.aborted))
+    await adapter.dispose()
+  })
+
+  test(`P1-5 timeout completes a hanging ${stage} resolver`, async () => {
+    const { adapter, value, starts } = hangingAdapter(stage)
+    value.request.deadlineMs = Date.now() + 20
+    await assert.rejects(adapter.provider.start(value.request, new AbortController().signal), error =>
+      error.agentError.category === 'timeout')
+    assert.equal(starts.length, 0)
+    await adapter.dispose()
+  })
+
+  test(`P1-5 unload completes a hanging ${stage} resolver`, async () => {
+    const { adapter, value, starts } = hangingAdapter(stage)
+    const pending = adapter.provider.start(value.request, new AbortController().signal)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await adapter.dispose()
+    await assert.rejects(pending, error => error.agentError.details[0].reason === 'disposed')
+    assert.equal(starts.length, 0)
+  })
+}
+
+test('P1-5 stop after dispatch authorization still prevents native dispatch', async () => {
+  const value = fixture()
+  const controller = new AbortController()
+  const starts = []
+  const adapter = createKimiAcpAdapter({
+    subagents: { startActivation: async spec => { starts.push(spec); return nativeActivation() } },
+    providerId: 'kimi-acp', inferenceLocation: 'remote',
+    resolveExecution: ({ phase }) => {
+      if (phase === 'dispatch') controller.abort()
+      return snapshots(value)
+    },
+    resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
+  })
+  await assert.rejects(adapter.provider.start(value.request, controller.signal), error =>
+    error.agentError.category === 'cancelled')
+  assert.equal(starts.length, 0)
+})
+
+for (const action of ['cancel', 'dispose', 'unload']) {
+  test(`P2-7 ${action} joins a hanging disclosure settlement and preserves cancellation`, async () => {
+    const entered = deferred()
+    const { adapter, value, activation } = setup({
+      execution: (input, current) => {
+        if (input.phase === 'disclose') {
+          entered.resolve()
+          return new Promise(() => {})
+        }
+        return snapshots(current)
+      },
+    })
+    const run = await adapter.provider.start(value.request, new AbortController().signal)
+    await entered.promise
+    let settled = false
+    void run.result.then(() => { settled = true })
+    if (action === 'cancel') await run.cancel()
+    else if (action === 'dispose') await run.dispose()
+    else await adapter.dispose()
+    const result = await run.result
+    assert.equal(settled, true)
+    assert.equal(result.status, 'cancelled')
+    assert.equal(result.error.category, 'cancelled')
+    assert.deepEqual(result.output, [])
+    assert.equal(activation.disposeCalls, 1)
+  })
+}
+
+function assertPublicError(error, secret = 'private-canary') {
+  assert.ok(error instanceof KimiAcpAdapterError)
+  assert.equal(error.code, 'KIMI_ACP_AGENT_ERROR')
+  assert.equal(error.cause, undefined)
+  assert.equal(error.message.includes(secret), false)
+  assert.equal(error.stack.includes(secret), false)
+  assert.equal(JSON.stringify(error.agentError).includes(secret), false)
+  assert.ok(error.message.length < 160)
+}
+
+test('P2-7 disclosure rejection caused by abort cannot replace cancellation or leak raw errors', async () => {
+  const entered = deferred()
+  const { adapter, value } = setup({
+    execution: (input, current) => {
+      if (input.phase !== 'disclose') return snapshots(current)
+      entered.resolve()
+      return new Promise((_resolve, reject) => {
+        input.signal.addEventListener('abort', () => reject(new Error('private-canary')), { once: true })
+      })
+    },
+  })
+  const run = await adapter.provider.start(value.request, new AbortController().signal)
+  await entered.promise
+  await run.dispose()
+  const result = await run.result
+  assert.equal(result.status, 'cancelled')
+  assert.equal(result.error.category, 'cancelled')
+  assert.equal(JSON.stringify(result).includes('private-canary'), false)
+})
+
+test('P2-8 resolver and native start errors use bounded public errors without cause or secrets', async () => {
+  const resolverCase = setup({
+    execution: () => { throw new Error('private-canary') },
+  })
+  await assert.rejects(resolverCase.adapter.provider.start(resolverCase.value.request, new AbortController().signal),
+    error => { assertPublicError(error); return true })
+
+  const value = fixture()
+  const adapter = createKimiAcpAdapter({
+    subagents: { startActivation: async () => { throw new Error('private-canary') } },
+    providerId: 'kimi-acp', inferenceLocation: 'remote', resolveExecution: () => snapshots(value),
+    resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
+  })
+  await assert.rejects(adapter.provider.start(value.request, new AbortController().signal),
+    error => { assertPublicError(error); return true })
+})
+
+for (const action of ['cancel', 'dispose']) {
+  test(`P2-8 ${action} cleanup errors are normalized and still join settlement`, async () => {
+    const activation = nativeActivation({ hold: true, disposeError: new Error('private-canary') })
+    const { adapter, value } = setup({ activation })
+    const run = await adapter.provider.start(value.request, new AbortController().signal)
+    await assert.rejects(action === 'cancel' ? run.cancel() : run.dispose(),
+      error => { assertPublicError(error); return true })
+    const result = await run.result
+    assert.equal(result.status, 'cancelled')
+    assert.equal(result.cleanup, 'incomplete')
+    assert.equal(JSON.stringify(result).includes('private-canary'), false)
+  })
+}
+
+test('P2-8 plugin and disclosure failures do not expose raw causes', async () => {
+  const value = fixture()
+  const ctx = {
+    subagents: {},
+    async plugin() { throw new Error('private-canary') },
+    effect() {},
+  }
+  await assert.rejects(loadKimiAcpComposition({ ctx, nativeAcp: {}, ...isolatedHomes() }),
+    error => { assertPublicError(error); return true })
+
+  const { adapter } = setup({
+    execution: (input, current) => {
+      if (input.phase === 'disclose') throw new Error('private-canary')
+      return snapshots(current)
+    },
+  })
+  const run = await adapter.provider.start(value.request, new AbortController().signal)
+  const result = await run.result
+  assert.equal(result.status, 'failed')
+  assert.equal(result.error.category, 'unknown')
+  assert.equal(JSON.stringify(result).includes('private-canary'), false)
+})
+
+
+test('P2-7 unload joins settlement after disposal failure and still releases the native fiber', async () => {
+  const activation = nativeActivation({ hold: true, disposeError: new Error('private-canary') })
+  const value = fixture()
+  const { ctx, fibers } = compositionContext(activation)
+  const loaded = await loadKimiAcpComposition({
+    ctx, nativeAcp: {}, providerId: 'kimi-acp', ...isolatedHomes(), inferenceLocation: 'remote',
+    resolveExecution: () => snapshots(value), resolveWorkspace: () => '/trusted/resolved', resolveParent: () => ({}),
+  })
+  const run = await loaded.provider.start(value.request, new AbortController().signal)
+  await assert.rejects(loaded.dispose(), error => { assertPublicError(error); return true })
+  const result = await run.result
+  assert.equal(result.status, 'cancelled')
+  assert.equal(result.cleanup, 'incomplete')
+  assert.equal(activation.disposeCalls, 1)
+  assert.equal(fibers[0].disposeCalls, 1)
 })

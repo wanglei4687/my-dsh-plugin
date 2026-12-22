@@ -205,13 +205,14 @@ async function main() {
     const stage = await stageAcpPackage(join(directory, 'stage'))
     const names = [
       'default', 'static', 'cancel', 'deadline', 'permission', 'fresh',
-      'image', 'resource', 'model', 'effort', 'revoked', 'disclose', 'unload',
+      'image', 'resource', 'model', 'effort', 'revoked', 'disclose', 'unload', 'drift',
     ]
     chat = await startChatFixture(join(directory, 'chat-ready'))
     const fixtures = {}
     for (const name of names) {
       fixtures[name] = await makeCase(name, name === 'static' ? 'fixture/model-b' : null)
     }
+    fixtures.drift.deferMount = true
     const patch = join(directory, 'sdk-patch.json')
     await writeProbePatch(patch, Object.values(fixtures), stage)
     const cases = {}
@@ -260,6 +261,15 @@ async function main() {
           cleanup: settled.result.cleanup,
         }
       }
+
+      const driftBefore = chat.requests.length
+      const drift = await control(rpc, messages, { operation: 'drift', caseId: 'drift', provider: 'drift' })
+      assert.equal(drift.loaded, false)
+      assert.equal(drift.spawnDelta, 0)
+      assert.equal(drift.error.agentError.category, 'model-unauthorized')
+      assert.equal(drift.discovery.nativeRegistered, false)
+      assert.equal(chat.requests.length, driftBefore)
+      cases.drift = { loaded: false, spawnDelta: 0, providerRequests: 0 }
 
       await control(rpc, messages, { operation: 'start', caseId: 'cancel', provider: 'cancel', prompt: 'KIMI_HOLD' })
       await waitFor(join(directory, 'chat-ready', `${fixtures.cancel.key}-1.json`))
@@ -387,6 +397,7 @@ async function main() {
         image: 'rejected-before-spawn',
         resource: 'rejected-before-spawn',
         explicitModel: 'unsupported',
+        staticModelDrift: 'rejected-before-plugin-load',
         effort: 'invalid-request-before-spawn',
         resume: 'unsupported',
         structuredEvents: 'unsupported',
