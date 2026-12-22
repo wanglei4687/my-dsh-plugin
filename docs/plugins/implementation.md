@@ -59,6 +59,14 @@ Fresh DeepSeek V4 Pro re-review accepted the preparation after GPT-6 Luna correc
 
 The held-out corpus was not queried or scored. Denial and unsupported-value-emission strata are missing, and each direction/state cell has four clusters against the protocol's minimum of ten. A sufficiently covered freeze, executable offline scorer and independent pre-score methodology review remain required. No provider calls or production policy changes were part of the fixtures.
 
+### MEM-ANSWER-02 standalone pre-score mechanics · 22 December 2026
+
+The [coverage validator](../../dsh-memory/eval/mem-answer-02-coverage.mjs) checks declared route cells, counts each scenario once per language direction, and reports distinct cluster labels, required strata and named checkpoint controls. The [scoring components](../../dsh-memory/eval/mem-answer-02-scorer.mjs) distinguish observed emissions from credited results and bootstrap paired observations within one declared cell with the protocol seed and replicate count. They consume injected data and have no command-line entry point or corpus loader.
+
+Codex dispatched GPT-6.2 Sol for planning and independent code review and two GPT-6 Luna workers for parallel implementation from base `bfca931`. The lead finished the coverage tests and narrow review corrections. The [coverage tests](../../dsh-memory/eval/mem-answer-02-coverage.test.mjs) and [scorer tests](../../dsh-memory/eval/mem-answer-02-scorer.test.mjs) each passed 6/6 on disjoint synthetic controls. Both Sol code reviews accepted the corrected files. The exact RC4 default API check passed 992/992 repository tests on coverage main `8d01cd5`, with the installed SDK and plan checks passing. The combined worktree passed the same gate with 998/998 repository tests, installed SDK and plan checks. The detached worktree could not check 18 optional Harness checkout references.
+
+**Scoring HOLD.** The existing freeze still verifies and the score command still refuses. The held-out corpus remains unscored. Coverage checks count declared cluster labels. Independent review must establish actual scenario independence and gold validity. Additional eligible fixtures, corpus-level aggregation and paired observation production, a new stable freeze, the protocol's independent DeepSeek Pro methodology review and scoring authorization remain pending.
+
 ### First parallel evidence batch · 21 December 2026
 
 Plugin base `d114802f592f748929132c20b42837678da77ac0` on clean local `main` (11 commits ahead of the local `origin/main` reference). The lead and the three tracks used separate clean detached worktrees at that base. Live Host `Runtime.getVersion` returned `0.3.0-rc.4`; packaged CLI, `dsh-tools`, `dsh-sdk-app`, `dsh-session-query` and `dsh-session-query-sqlite` manifests matched. Shell Node was `v26.5.0`; installed Electron `44.11.5` ran probes in Node mode (`v24.22.3`). These checks identify the Host and its packages, not an external adapter or proxy.
