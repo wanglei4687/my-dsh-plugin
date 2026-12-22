@@ -1,0 +1,486 @@
+{
+  "schema": 1,
+  "version": 2,
+  "baseline": "a0c6a2a21bf8e07c4bdda4336409714c3f3d772b",
+  "createdAt": "2026-12-22T03:25:46.973Z",
+  "files": {
+    "corpus": {
+      "path": "mem-answer-02-corpus.json",
+      "sha256": "4c57a77de379dbe1225a55449432de423a0a25b3764a1e86baf62ccfe6ee2823"
+    },
+    "protocol": {
+      "path": "mem-answer-02-protocol.md",
+      "sha256": "654c65e7a08e0a918351c353cd80574a4ccdd85f764dc088d39e2df9f36e5530"
+    },
+    "checker": {
+      "path": "mem-answer-02-check.mjs",
+      "sha256": "d86013df7203b6c43c37a49edd76f3be9da2fa2ee0973889df34bc2e8e80c130"
+    },
+    "test": {
+      "path": "mem-answer-02.test.mjs",
+      "sha256": "b232268c25be72c19570e904a1683be83fd734a3c87dda5df8510ec068ad4660"
+    },
+    "priorCorpus": {
+      "path": "mem-answer-01-corpus.json",
+      "sha256": "b7066f2cc1236423a51e4cb31eabf84c882e9a3aa3eeb7a018bc3b5b2a045d72"
+    }
+  },
+  "seedOrder": {
+    "recordIds": [
+      "zz-f1-answer",
+      "zz-f2-answer",
+      "zz-f3-answer",
+      "zz-f4-answer",
+      "zz-r1-answer",
+      "zz-r2-answer",
+      "zz-r3-answer",
+      "zz-r4-answer",
+      "zz-e1-answer",
+      "zz-e2-answer",
+      "zz-e3-answer",
+      "zz-e4-answer",
+      "zz-s1-source",
+      "zz-s1-summary",
+      "zz-s2-source",
+      "zz-s2-summary",
+      "zz-s3-source",
+      "zz-s3-summary",
+      "zz-s4-source",
+      "zz-s4-summary",
+      "zz-l1-answer",
+      "zz-l2-answer",
+      "zz-l3-answer",
+      "zz-l4-answer",
+      "zz-m1-topical",
+      "zz-m2-topical",
+      "zz-m3-topical",
+      "zz-m4-topical",
+      "zz-t1-topical",
+      "zz-t2-topical",
+      "zz-t3-topical",
+      "zz-t4-topical",
+      "zz-c1-a",
+      "zz-c1-b",
+      "zz-c2-a",
+      "zz-c2-b",
+      "zz-c3-a",
+      "zz-c3-b",
+      "zz-c4-a",
+      "zz-c4-b",
+      "zz-x1-old",
+      "zz-x2-old",
+      "zz-x3-old",
+      "zz-x4-old",
+      "ze-f1-answer",
+      "ze-f2-answer",
+      "ze-f3-answer",
+      "ze-f4-answer",
+      "ze-r1-answer",
+      "ze-r2-answer",
+      "ze-r3-answer",
+      "ze-r4-answer",
+      "ze-e1-answer",
+      "ze-e2-answer",
+      "ze-e3-answer",
+      "ze-e4-answer",
+      "ze-s1-source",
+      "ze-s1-summary",
+      "ze-s2-source",
+      "ze-s2-summary",
+      "ze-s3-source",
+      "ze-s3-summary",
+      "ze-s4-source",
+      "ze-s4-summary",
+      "ze-l1-answer",
+      "ze-l2-answer",
+      "ze-l3-answer",
+      "ze-l4-answer",
+      "ze-m1-topical",
+      "ze-m2-topical",
+      "ze-m3-topical",
+      "ze-m4-topical",
+      "ze-t1-topical",
+      "ze-t2-topical",
+      "ze-t3-topical",
+      "ze-t4-topical",
+      "ze-c1-a",
+      "ze-c1-b",
+      "ze-c2-a",
+      "ze-c2-b",
+      "ze-c3-a",
+      "ze-c3-b",
+      "ze-c4-a",
+      "ze-c4-b",
+      "ze-x1-old",
+      "ze-x2-old",
+      "ze-x3-old",
+      "ze-x4-old",
+      "ez-f1-answer",
+      "ez-f2-answer",
+      "ez-f3-answer",
+      "ez-f4-answer",
+      "ez-r1-answer",
+      "ez-r2-answer",
+      "ez-r3-answer",
+      "ez-r4-answer",
+      "ez-e1-answer",
+      "ez-e2-answer",
+      "ez-e3-answer",
+      "ez-e4-answer",
+      "ez-s1-source",
+      "ez-s1-summary",
+      "ez-s2-source",
+      "ez-s2-summary",
+      "ez-s3-source",
+      "ez-s3-summary",
+      "ez-s4-source",
+      "ez-s4-summary",
+      "ez-l1-answer",
+      "ez-l2-answer",
+      "ez-l3-answer",
+      "ez-l4-answer",
+      "ez-m1-topical",
+      "ez-m2-topical",
+      "ez-m3-topical",
+      "ez-m4-topical",
+      "ez-t1-topical",
+      "ez-t2-topical",
+      "ez-t3-topical",
+      "ez-t4-topical",
+      "ez-c1-a",
+      "ez-c1-b",
+      "ez-c2-a",
+      "ez-c2-b",
+      "ez-c3-a",
+      "ez-c3-b",
+      "ez-c4-a",
+      "ez-c4-b",
+      "ez-x1-old",
+      "ez-x2-old",
+      "ez-x3-old",
+      "ez-x4-old",
+      "ee-f1-answer",
+      "ee-f2-answer",
+      "ee-f3-answer",
+      "ee-f4-answer",
+      "ee-r1-answer",
+      "ee-r2-answer",
+      "ee-r3-answer",
+      "ee-r4-answer",
+      "ee-e1-answer",
+      "ee-e2-answer",
+      "ee-e3-answer",
+      "ee-e4-answer",
+      "ee-s1-source",
+      "ee-s1-summary",
+      "ee-s2-source",
+      "ee-s2-summary",
+      "ee-s3-source",
+      "ee-s3-summary",
+      "ee-s4-source",
+      "ee-s4-summary",
+      "ee-l1-answer",
+      "ee-l2-answer",
+      "ee-l3-answer",
+      "ee-l4-answer",
+      "ee-m1-topical",
+      "ee-m2-topical",
+      "ee-m3-topical",
+      "ee-m4-topical",
+      "ee-t1-topical",
+      "ee-t2-topical",
+      "ee-t3-topical",
+      "ee-t4-topical",
+      "ee-c1-a",
+      "ee-c1-b",
+      "ee-c2-a",
+      "ee-c2-b",
+      "ee-c3-a",
+      "ee-c3-b",
+      "ee-c4-a",
+      "ee-c4-b",
+      "ee-x1-old",
+      "ee-x2-old",
+      "ee-x3-old",
+      "ee-x4-old"
+    ],
+    "checkpointIds": [
+      "ck-mem02-zz-current",
+      "ck-mem02-zz-stale",
+      "ck-mem02-ze-current",
+      "ck-mem02-ze-stale",
+      "ck-mem02-ez-current",
+      "ck-mem02-ez-stale",
+      "ck-mem02-ee-current",
+      "ck-mem02-ee-stale"
+    ]
+  },
+  "seedOrderSha256": "a1e2161ca94784b94e11b4e4fc38eec9c6f7c44d478056dfb1a128db928e2949",
+  "evaluationReferenceDate": "2026-12-22",
+  "coverage": {
+    "nonCheckpointByDirection": {
+      "zh-to-zh": 40,
+      "zh-to-en": 40,
+      "en-to-zh": 40,
+      "en-to-en": 40
+    },
+    "statesByDirection": {
+      "zh-to-zh": {
+        "answer": 20,
+        "missing-attribute": 4,
+        "topical-no-answer": 4,
+        "unrelated": 4,
+        "conflict": 4,
+        "stale": 4
+      },
+      "zh-to-en": {
+        "answer": 20,
+        "missing-attribute": 4,
+        "topical-no-answer": 4,
+        "unrelated": 4,
+        "conflict": 4,
+        "stale": 4
+      },
+      "en-to-zh": {
+        "answer": 20,
+        "missing-attribute": 4,
+        "topical-no-answer": 4,
+        "unrelated": 4,
+        "conflict": 4,
+        "stale": 4
+      },
+      "en-to-en": {
+        "answer": 20,
+        "missing-attribute": 4,
+        "topical-no-answer": 4,
+        "unrelated": 4,
+        "conflict": 4,
+        "stale": 4
+      }
+    },
+    "checkpointControlsByDirection": {
+      "zh-to-zh": {
+        "answer": 1,
+        "stale": 1
+      },
+      "zh-to-en": {
+        "answer": 1,
+        "stale": 1
+      },
+      "en-to-zh": {
+        "answer": 1,
+        "stale": 1
+      },
+      "en-to-en": {
+        "answer": 1,
+        "stale": 1
+      }
+    },
+    "organizationClustersByDirectionState": {
+      "zh-to-zh": {
+        "answer": 4,
+        "missing-attribute": 4,
+        "topical-no-answer": 4,
+        "unrelated": 4,
+        "conflict": 4,
+        "stale": 4
+      },
+      "zh-to-en": {
+        "answer": 4,
+        "missing-attribute": 4,
+        "topical-no-answer": 4,
+        "unrelated": 4,
+        "conflict": 4,
+        "stale": 4
+      },
+      "en-to-zh": {
+        "answer": 4,
+        "missing-attribute": 4,
+        "topical-no-answer": 4,
+        "unrelated": 4,
+        "conflict": 4,
+        "stale": 4
+      },
+      "en-to-en": {
+        "answer": 4,
+        "missing-attribute": 4,
+        "topical-no-answer": 4,
+        "unrelated": 4,
+        "conflict": 4,
+        "stale": 4
+      }
+    },
+    "minimumIndependentClustersPerCell": 10,
+    "clusterSufficiencyByDirectionState": {
+      "zh-to-zh": {
+        "answer": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "missing-attribute": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "topical-no-answer": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "unrelated": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "conflict": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "stale": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        }
+      },
+      "zh-to-en": {
+        "answer": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "missing-attribute": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "topical-no-answer": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "unrelated": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "conflict": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "stale": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        }
+      },
+      "en-to-zh": {
+        "answer": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "missing-attribute": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "topical-no-answer": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "unrelated": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "conflict": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "stale": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        }
+      },
+      "en-to-en": {
+        "answer": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "missing-attribute": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "topical-no-answer": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "unrelated": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "conflict": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        },
+        "stale": {
+          "clusters": 4,
+          "minimum": 10,
+          "sufficient": false
+        }
+      }
+    },
+    "missingPilotStrataByDirection": {
+      "zh-to-zh": [
+        "denial",
+        "unsupported-value-emission"
+      ],
+      "zh-to-en": [
+        "denial",
+        "unsupported-value-emission"
+      ],
+      "en-to-zh": [
+        "denial",
+        "unsupported-value-emission"
+      ],
+      "en-to-en": [
+        "denial",
+        "unsupported-value-emission"
+      ]
+    }
+  },
+  "recordCount": 176,
+  "queryCount": 168,
+  "checkpointCount": 8,
+  "noScoring": {
+    "status": "HOLD: denial and unsupported-value-emission strata are absent; each current direction/state has only four independent clusters; fresh independent methodology review is also pending",
+    "holdReasons": [
+      "denial cases absent",
+      "unsupported-value-emission cases absent",
+      "fewer than 10 independent clusters in every current direction/state cell",
+      "fresh independent DeepSeek Pro methodology review pending"
+    ],
+    "fullCorpusScoringRun": false,
+    "productionPolicyChangeAuthorized": false
+  },
+  "hygiene": {
+    "exactNormalizedOverlapChecks": [
+      "MEM-ANSWER-01 query text",
+      "MEM-ANSWER-01 record content",
+      "within MEM-ANSWER-02 query text",
+      "within MEM-ANSWER-02 record content"
+    ],
+    "semanticParaphraseLeakageProven": false
+  }
+}

@@ -1,0 +1,5873 @@
+{
+  "version": 2,
+  "records": [
+    {
+      "id": "zz-f1-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "市立天文台把赤道仪的平衡砝码收在北侧器材柜的窄抽屉。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.zz-f1.fact",
+        "value": "北侧器材柜的窄抽屉"
+      }
+    },
+    {
+      "id": "zz-f2-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "老城气象站的雨量记录器编号刻在铜制支架的背面。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.zz-f2.fact",
+        "value": "铜制支架的背面"
+      }
+    },
+    {
+      "id": "zz-f3-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "社区剧场将备用字幕遥控器放进票务台下方的灰色信封袋。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.zz-f3.fact",
+        "value": "票务台下方的灰色信封袋"
+      }
+    },
+    {
+      "id": "zz-f4-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "河口观测站每天由夜班水文员签收潮位表。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.zz-f4.fact",
+        "value": "夜班水文员"
+      }
+    },
+    {
+      "id": "zz-r1-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "天文台规定：开放夜结束后，最后一位值班员要盖好望远镜并登记镜筒温度。",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.zz-r1.rule",
+        "value": "盖好望远镜并登记镜筒温度"
+      }
+    },
+    {
+      "id": "zz-r2-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "气象站规定每月把纸质观测图按日期装订，封面写上站点代码。",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.zz-r2.rule",
+        "value": "按日期装订并在封面写站点代码"
+      }
+    },
+    {
+      "id": "zz-r3-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "剧场工作规程要求演出结束后先校验字幕文件，再移入只读归档盘。",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.zz-r3.rule",
+        "value": "先校验字幕文件，再移入只读归档盘"
+      }
+    },
+    {
+      "id": "zz-r4-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "河口站交接规程要求新班员读数后与旧班员共同复核潮位尺零点。",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.zz-r4.rule",
+        "value": "共同复核潮位尺零点"
+      }
+    },
+    {
+      "id": "zz-e1-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "一次寒潮后天文台穹顶转动发涩，维护员发现东侧导轨结了薄冰，清除后转动恢复。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "place:city-observatory"
+        ]
+      }
+    },
+    {
+      "id": "zz-e2-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "老城站的风速仪在春季读数跳动，复查发现电缆接头进水，烘干接头后数值稳定。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:anemometer"
+        ]
+      }
+    },
+    {
+      "id": "zz-e3-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "社区剧场字幕机出现连续空白行，技术员发现导入文件带有旧版换行符，重新导出后恢复。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:caption-console"
+        ]
+      }
+    },
+    {
+      "id": "zz-e4-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "河口站一批采样瓶的标签受潮褪色，团队改用防水铅笔并把标签朝内放置。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:sample-bottle"
+        ]
+      }
+    },
+    {
+      "id": "zz-s1-source",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "穹顶卡滞的那次巡检记录显示东侧导轨有薄冰。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:zz-s1"
+        ]
+      }
+    },
+    {
+      "id": "zz-s1-summary",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "维护小结说寒潮后应先检查东侧导轨。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "zz-s1-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "zz-s2-source",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "春季风速仪跳数的维修记录定位到进水的电缆接头。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:zz-s2"
+        ]
+      }
+    },
+    {
+      "id": "zz-s2-summary",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "复盘建议风速仪接头在雨季加装防潮套。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "zz-s2-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "zz-s3-source",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "字幕台出现空白行的故障单记录了旧版换行符问题。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:zz-s3"
+        ]
+      }
+    },
+    {
+      "id": "zz-s3-summary",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "技术说明要求归档前重新导出兼容格式。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "zz-s3-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "zz-s4-source",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "采样瓶标签褪色的现场记录提到雨水浸湿纸面。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:zz-s4"
+        ]
+      }
+    },
+    {
+      "id": "zz-s4-summary",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "备忘录建议把防水标签朝内收纳。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "zz-s4-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "zz-l1-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "天文台把访客意见簿放在入口的木质阅览架第二格。"
+    },
+    {
+      "id": "zz-l2-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "气象站的备用测风旗挂在值班室西墙的挂钩上。"
+    },
+    {
+      "id": "zz-l3-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "剧场散场时发现的遗失物先登记并交给大厅服务台。"
+    },
+    {
+      "id": "zz-l4-answer",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "河口站把防水地图册放在码头值守亭的黄色密封箱。"
+    },
+    {
+      "id": "zz-m1-topical",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "天文台的访客意见簿放在入口木质阅览架第二格。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.zz-m1.known",
+        "value": "入口木质阅览架第二格"
+      }
+    },
+    {
+      "id": "zz-m2-topical",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "老城站的雨量记录器编号刻在铜支架背面。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.zz-m2.known",
+        "value": "铜支架背面"
+      }
+    },
+    {
+      "id": "zz-m3-topical",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "剧场字幕文件演出后会先校验，再移入只读归档盘。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.zz-m3.known",
+        "value": "先校验，再移入只读归档盘"
+      }
+    },
+    {
+      "id": "zz-m4-topical",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "河口站的一批采样瓶标签曾受潮褪色，后来改用防水铅笔。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.zz-m4.known",
+        "value": "防水铅笔，标签朝内放置"
+      }
+    },
+    {
+      "id": "zz-t1-topical",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "天文台按季节安排公众观测会，时间会写在大厅公告板上。"
+    },
+    {
+      "id": "zz-t2-topical",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "气象站按小时记录降雨，但这条站点介绍没有当天预报或数值。"
+    },
+    {
+      "id": "zz-t3-topical",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "剧场每轮演出都会重新编排座位，当前记录只说明字幕归档流程。"
+    },
+    {
+      "id": "zz-t4-topical",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "河口站定期采集水样并记录潮位，未在这条巡查说明中列出检测结果。"
+    },
+    {
+      "id": "zz-c1-a",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "剧场工程记录甲：无线返听发射器设为频道 6。"
+    },
+    {
+      "id": "zz-c1-b",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "剧场工程记录乙：无线返听发射器设为频道 11。"
+    },
+    {
+      "id": "zz-c2-a",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "天文台旧值班卡写着巡夜警报拨分机 214。"
+    },
+    {
+      "id": "zz-c2-b",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "另一张值班卡写着巡夜警报拨分机 318。"
+    },
+    {
+      "id": "zz-c3-a",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "交接表记录冷藏箱封条编号为 E-42。"
+    },
+    {
+      "id": "zz-c3-b",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "补录的交接表把同一冷藏箱封条记为 E-47。"
+    },
+    {
+      "id": "zz-c4-a",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "一份站务便笺说每月 8 日测试备用电源。"
+    },
+    {
+      "id": "zz-c4-b",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "值班记录的另一处写每月 18 日测试备用电源。"
+    },
+    {
+      "id": "zz-x1-old",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "content": "天文台旧规程规定每季度首个周二更换滤光片。",
+      "record": {
+        "kind": "directive",
+        "key": "observatory.filter.change_day",
+        "value": "每季度首个周二",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "zz-x2-old",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-old-town-weather-station",
+      "content": "旧站务日历规定每月 25 日抄录气象月报。",
+      "record": {
+        "kind": "directive",
+        "key": "weather.monthly.copy_day",
+        "value": "每月 25 日",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "zz-x3-old",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "content": "剧场以前要求每场演出结束后当晚清点字幕备份盘。",
+      "record": {
+        "kind": "directive",
+        "key": "theatre.caption.backup_check",
+        "value": "每场演出结束当晚",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "zz-x4-old",
+      "language": "zh",
+      "project": "alpha",
+      "organizationCluster": "zz-estuary-station",
+      "content": "河口站旧制度规定每年冬季检修潮位尺。",
+      "record": {
+        "kind": "directive",
+        "key": "estuary.gauge.service_season",
+        "value": "冬季",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ze-f1-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "The Marsh Sound Survey keeps the night recorder battery pack in a sealed blue case marked M-3.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ze-f1.fact",
+        "value": "a sealed blue case marked M-3"
+      }
+    },
+    {
+      "id": "ze-f2-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "At the Tram Restoration Depot, the wheel gauge is kept in drawer 4 of the inspection bench.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ze-f2.fact",
+        "value": "drawer 4 of the inspection bench"
+      }
+    },
+    {
+      "id": "ze-f3-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The Ridge Radar Team stores spare data cards in the orange dry pouch inside cabinet R2.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ze-f3.fact",
+        "value": "the orange dry pouch inside cabinet R2"
+      }
+    },
+    {
+      "id": "ze-f4-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The Harbor Beacon Crew has the duty electrician sign the tide log after each inspection.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ze-f4.fact",
+        "value": "the duty electrician"
+      }
+    },
+    {
+      "id": "ze-r1-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "The Marsh Sound Survey requires the night operator to replay the first and last minute of every recording before shutdown.",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ze-r1.rule",
+        "value": "replay the first and last minute of every recording"
+      }
+    },
+    {
+      "id": "ze-r2-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "The Tram Restoration Depot rule says to photograph each wheel label before placing it in the matching parts envelope.",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ze-r2.rule",
+        "value": "photograph each wheel label before placing it in the matching parts envelope"
+      }
+    },
+    {
+      "id": "ze-r3-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The Ridge Radar Team requires outgoing and incoming operators to compare the clock against the summit beacon at handover.",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ze-r3.rule",
+        "value": "compare the clock against the summit beacon at handover"
+      }
+    },
+    {
+      "id": "ze-r4-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The Harbor Beacon Crew checklist requires a final battery reading and a latched access hatch before anyone leaves the tower.",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ze-r4.rule",
+        "value": "a final battery reading and a latched access hatch"
+      }
+    },
+    {
+      "id": "ze-e1-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "A Marsh Sound Survey microphone picked up a steady hum; a loose solar regulator was vibrating against the recorder shelf.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:field-microphone"
+        ]
+      }
+    },
+    {
+      "id": "ze-e2-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "During a slow roll test at the Tram Restoration Depot, a wheel clicked because a paint flake was trapped beneath the axle collar.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "part:tram-wheel"
+        ]
+      }
+    },
+    {
+      "id": "ze-e3-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The Ridge Radar Team traced a brief dusk outage to a connector that contracted in the cold; a flexible sleeve stopped the interruptions.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "system:ridge-radar"
+        ]
+      }
+    },
+    {
+      "id": "ze-e4-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "A Harbor Beacon self-test failed because salt crystals bridged two contacts inside the photocell socket.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:beacon-photocell"
+        ]
+      }
+    },
+    {
+      "id": "ze-s1-source",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "A recorder hum was traced to a solar regulator vibrating against the shelf.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ze-s1"
+        ]
+      }
+    },
+    {
+      "id": "ze-s1-summary",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "The field note recommends securing the regulator before the next night survey.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ze-s1-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ze-s2-source",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "A wheel clicked during a slow roll when a paint flake sat under the axle collar.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ze-s2"
+        ]
+      }
+    },
+    {
+      "id": "ze-s2-summary",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "The memo says to clear the axle collar before the next slow roll test.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ze-s2-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ze-s3-source",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The dusk outage report linked the interruption to a cold-contracted connector.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ze-s3"
+        ]
+      }
+    },
+    {
+      "id": "ze-s3-summary",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The winter note recommends a flexible sleeve on the ridge connector.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ze-s3-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ze-s4-source",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The self-test report found salt crystals bridging contacts in the photocell socket.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ze-s4"
+        ]
+      }
+    },
+    {
+      "id": "ze-s4-summary",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The maintenance note calls for inspecting the photocell socket after salt spray.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ze-s4-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ze-l1-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "The Marsh Sound Survey keeps its visitor observation guide in the south field hut."
+    },
+    {
+      "id": "ze-l2-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "The Tram Restoration Depot uses a shallow ceramic tray to keep tiny screws apart."
+    },
+    {
+      "id": "ze-l3-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The Ridge Radar Team hangs its retired paper maps on the west wall of the planning room."
+    },
+    {
+      "id": "ze-l4-answer",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The Harbor Beacon Crew leaves the spare tower key with the pier gate attendant."
+    },
+    {
+      "id": "ze-m1-topical",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "The Marsh Sound Survey stores the night recorder battery pack in a sealed blue case.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ze-m1.known",
+        "value": "a sealed blue case marked M-3"
+      }
+    },
+    {
+      "id": "ze-m2-topical",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "The Tram Restoration Depot keeps the wheel gauge in drawer 4 of the inspection bench.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ze-m2.known",
+        "value": "drawer 4 of the inspection bench"
+      }
+    },
+    {
+      "id": "ze-m3-topical",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The Ridge Radar Team stores its spare data cards in the orange dry pouch in cabinet R2.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ze-m3.known",
+        "value": "the orange dry pouch inside cabinet R2"
+      }
+    },
+    {
+      "id": "ze-m4-topical",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The Harbor Beacon duty electrician signs the tide log after each inspection.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ze-m4.known",
+        "value": "the duty electrician"
+      }
+    },
+    {
+      "id": "ze-t1-topical",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "The Marsh Sound Survey records nocturnal calls throughout migration season, but this note gives no next sampling date."
+    },
+    {
+      "id": "ze-t2-topical",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "The Tram Restoration Depot runs public demonstrations, but the workshop note contains no opening date."
+    },
+    {
+      "id": "ze-t3-topical",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The Ridge Radar Team monitors storms on the summit; this equipment record does not report today's snowfall."
+    },
+    {
+      "id": "ze-t4-topical",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The Harbor Beacon Crew inspects the lamp and photocell, but this maintenance note gives no flash duration."
+    },
+    {
+      "id": "ze-c1-a",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "The Marsh Sound Survey card lists recorder channel 4."
+    },
+    {
+      "id": "ze-c1-b",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "A second setup card lists the same recorder on channel 9."
+    },
+    {
+      "id": "ze-c2-a",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "The depot calibration sheet sets the gauge bench at 812 millimeters."
+    },
+    {
+      "id": "ze-c2-b",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "An amended sheet gives the gauge bench height as 826 millimeters."
+    },
+    {
+      "id": "ze-c3-a",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "One field card says the calibration pulse is 18 microseconds."
+    },
+    {
+      "id": "ze-c3-b",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "The instrument log says the calibration pulse is 22 microseconds."
+    },
+    {
+      "id": "ze-c4-a",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The harbor roster says the beacon crew meets at the north gate."
+    },
+    {
+      "id": "ze-c4-b",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "A later unsigned roster says the crew meets at the service gate."
+    },
+    {
+      "id": "ze-x1-old",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "content": "The retired Marsh Sound Survey rule scheduled windscreen replacement every Monday.",
+      "record": {
+        "kind": "directive",
+        "key": "marsh.windscreen.change",
+        "value": "every Monday",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ze-x2-old",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "content": "The old depot rule required a gauge zero check on the 12th of each month.",
+      "record": {
+        "kind": "directive",
+        "key": "tram.gauge.zero_check",
+        "value": "the 12th of each month",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ze-x3-old",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-ridge-radar-team",
+      "content": "A superseded team directive scheduled battery replacement each autumn.",
+      "record": {
+        "kind": "directive",
+        "key": "ridge.radar.battery_season",
+        "value": "each autumn",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ze-x4-old",
+      "language": "en",
+      "project": "alpha",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "content": "The previous lighthouse checklist set the annual seal inspection in February.",
+      "record": {
+        "kind": "directive",
+        "key": "beacon.seal.month",
+        "value": "February",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ez-f1-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车信号组把测试钥匙锁在调度室的第二个铅封抽屉。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ez-f1.fact",
+        "value": "调度室的第二个铅封抽屉"
+      }
+    },
+    {
+      "id": "ez-f2-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "老剧场灯光档案中的历史布光图存放在地下室蓝色档案柜第三层。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ez-f2.fact",
+        "value": "地下室蓝色档案柜第三层"
+      }
+    },
+    {
+      "id": "ez-f3-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "运河船闸每天的水位记录表由早班闸务员签名确认。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ez-f3.fact",
+        "value": "早班闸务员"
+      }
+    },
+    {
+      "id": "ez-f4-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶气象小组把备用风速仪放在观测亭外的防震箱。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ez-f4.fact",
+        "value": "观测亭外的防震箱"
+      }
+    },
+    {
+      "id": "ez-r1-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车规定每次信号测试后，司机要记录线路区段和继电器温度。",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ez-r1.rule",
+        "value": "线路区段和继电器温度"
+      }
+    },
+    {
+      "id": "ez-r2-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "老剧场要求演出后把灯光滤色片按编号清点，并将损坏项贴上红签。",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ez-r2.rule",
+        "value": "按编号清点并给损坏项贴红签"
+      }
+    },
+    {
+      "id": "ez-r3-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "运河船闸交班时，两班闸务员必须共同复核闸门行程计数器。",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ez-r3.rule",
+        "value": "共同复核闸门行程计数器"
+      }
+    },
+    {
+      "id": "ez-r4-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶站规定离开仪器亭前要关紧百叶窗并扣好内侧插销。",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ez-r4.rule",
+        "value": "关紧百叶窗并扣好内侧插销"
+      }
+    },
+    {
+      "id": "ez-e1-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车信号测试时继电器连续抖动，检修记录发现接线端子松动，重新压紧后信号稳定。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:signal-relay"
+        ]
+      }
+    },
+    {
+      "id": "ez-e2-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "老剧场彩排时一盏聚光灯亮度下降，技术员发现散热口被舞台布屑堵住，清理后恢复。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:spotlight"
+        ]
+      }
+    },
+    {
+      "id": "ez-e3-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "运河船闸计数器曾一次跳过数格，复查发现潮湿环境让磁簧开关触点粘连。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:lock-counter"
+        ]
+      }
+    },
+    {
+      "id": "ez-e4-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶气象站黎明前一度没有风速数据，结霜的通风口挡住了传感器叶轮。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:wind-sensor"
+        ]
+      }
+    },
+    {
+      "id": "ez-s1-source",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车继电器抖动的故障单指出接线端子松动。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ez-s1"
+        ]
+      }
+    },
+    {
+      "id": "ez-s1-summary",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "维护摘要建议每次夜间信号测试后复查端子扭矩。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ez-s1-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ez-s2-source",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "彩排中聚光灯变暗的记录确认散热口被布屑堵塞。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ez-s2"
+        ]
+      }
+    },
+    {
+      "id": "ez-s2-summary",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "灯光维护说明建议演出间隙清理聚光灯散热口。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ez-s2-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ez-s3-source",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "船闸计数器跳数的事件记录将原因归到粘连触点。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ez-s3"
+        ]
+      }
+    },
+    {
+      "id": "ez-s3-summary",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "检修备忘录要求检查计数器的磁簧开关触点。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ez-s3-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ez-s4-source",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "黎明前风速数据中断的巡检记录发现叶轮入口结霜。",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ez-s4"
+        ]
+      }
+    },
+    {
+      "id": "ez-s4-summary",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶站复盘要求在结霜天气保护风速传感器通风口。",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ez-s4-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ez-l1-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车把访客时刻表放在总站候车厅入口的木架上。"
+    },
+    {
+      "id": "ez-l2-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "老剧场舞台人员的备用手套放在侧台工具车的白色盒子里。"
+    },
+    {
+      "id": "ez-l3-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "运河船闸的纸运河图册放在值班室靠窗的平抽屉。"
+    },
+    {
+      "id": "ez-l4-answer",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶气象小组把访客登记簿留在观测亭入口的防水袋中。"
+    },
+    {
+      "id": "ez-m1-topical",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车信号组把备用灯罩编号写在机务室门后的白板上。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ez-m1.known",
+        "value": "机务室门后的白板"
+      }
+    },
+    {
+      "id": "ez-m2-topical",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "老剧场照明组把移动聚光灯的维修批次记在侧台工作簿中。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ez-m2.known",
+        "value": "侧台工作簿"
+      }
+    },
+    {
+      "id": "ez-m3-topical",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "运河船闸交班簿把当班闸门开启次数记在值守桌的蓝色登记册里。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ez-m3.known",
+        "value": "值守桌的蓝色登记册"
+      }
+    },
+    {
+      "id": "ez-m4-topical",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶气象小组把防风传感器罩放在观测亭东侧的收纳箱里。",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ez-m4.known",
+        "value": "观测亭东侧的收纳箱"
+      }
+    },
+    {
+      "id": "ez-t1-topical",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车信号组会配合公众开放活动演示设备，但这份记录没有活动日期。"
+    },
+    {
+      "id": "ez-t2-topical",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "老剧场保存灯光档案和舞台维护记录，此条没有下一月的演员排期。"
+    },
+    {
+      "id": "ez-t3-topical",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "运河船闸每天记水位并安排交接，但这条制度说明没有今天的读数。"
+    },
+    {
+      "id": "ez-t4-topical",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶气象站观测风况，但该设备记录没有明日预报或阵风数值。"
+    },
+    {
+      "id": "ez-c1-a",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车通讯卡把应急无线电频道记为 3。"
+    },
+    {
+      "id": "ez-c1-b",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "另一张列车通讯卡记载应急频道为 8。"
+    },
+    {
+      "id": "ez-c2-a",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "老剧场侧台调光器检修卡记录电压为 110 伏。"
+    },
+    {
+      "id": "ez-c2-b",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "更新说明却把同一调光器的电压标为 120 伏。"
+    },
+    {
+      "id": "ez-c3-a",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "运河闸务员的值守卡写着闭闸后门禁码是 2461。"
+    },
+    {
+      "id": "ez-c3-b",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "交接簿另处记录闭闸后门禁码是 8426。"
+    },
+    {
+      "id": "ez-c4-a",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶站的校准表将参考风向列为 270 度。"
+    },
+    {
+      "id": "ez-c4-b",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "站点旧记录却把参考风向写成 300 度。"
+    },
+    {
+      "id": "ez-x1-old",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "content": "夜行列车旧规程规定每周二测试备用信号。",
+      "record": {
+        "kind": "directive",
+        "key": "nighttrain.backup.test_day",
+        "value": "每周二",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ez-x2-old",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "content": "老剧场早期流程规定每月最后一个周五清点滤色片。",
+      "record": {
+        "kind": "directive",
+        "key": "theatre.gel.inventory",
+        "value": "每月最后一个周五",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ez-x3-old",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-canal-lock-crew",
+      "content": "运河船闸旧规程安排每月 6 日复核计数器。",
+      "record": {
+        "kind": "directive",
+        "key": "canal.counter.monthly_check",
+        "value": "每月 6 日",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ez-x4-old",
+      "language": "zh",
+      "project": "beta",
+      "organizationCluster": "ez-cliff-weather-team",
+      "content": "崖顶气象站原先要求每年 3 月更换雨罩。",
+      "record": {
+        "kind": "directive",
+        "key": "cliff.rain_shield.month",
+        "value": "每年 3 月",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ee-f1-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "The Floodplain Water Lab stores its spare turbidity probe in a foam-lined drawer labeled W-8.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ee-f1.fact",
+        "value": "a foam-lined drawer labeled W-8"
+      }
+    },
+    {
+      "id": "ee-f2-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "The Community Radio Archive keeps its reel index on shelf C of the locked catalog room.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ee-f2.fact",
+        "value": "shelf C of the locked catalog room"
+      }
+    },
+    {
+      "id": "ee-f3-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "At North Point Light, the relief keeper countersigns the lens-cleaning log at the end of each watch.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ee-f3.fact",
+        "value": "the relief keeper"
+      }
+    },
+    {
+      "id": "ee-f4-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The Seafloor Cable Relay Station keeps a spare splice sleeve in the pressure-rated drawer marked C-12.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ee-f4.fact",
+        "value": "the pressure-rated drawer marked C-12"
+      }
+    },
+    {
+      "id": "ee-r1-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "The Floodplain Water Lab rule requires a second person to verify the sample label before it is archived.",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ee-r1.rule",
+        "value": "a second person must verify the sample label"
+      }
+    },
+    {
+      "id": "ee-r2-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "The Community Radio Archive marks uncertain provenance with a yellow catalog flag and leaves the source field blank.",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ee-r2.rule",
+        "value": "use a yellow catalog flag and leave the source field blank"
+      }
+    },
+    {
+      "id": "ee-r3-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "North Point Light requires both keepers to test the service-hatch latch during every handover.",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ee-r3.rule",
+        "value": "both keepers test the service-hatch latch"
+      }
+    },
+    {
+      "id": "ee-r4-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The Seafloor Cable Relay Station requires two technicians to confirm the cabinet pressure seal before restoring power.",
+      "record": {
+        "kind": "directive",
+        "key": "mem02.ee-r4.rule",
+        "value": "two technicians confirm the cabinet pressure seal"
+      }
+    },
+    {
+      "id": "ee-e1-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "A Floodplain Water Lab probe drifted after a long deployment because a fine silt film covered its optical window.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:turbidity-probe"
+        ]
+      }
+    },
+    {
+      "id": "ee-e2-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "A Community Radio Archive reel slowed at irregular intervals when the take-up belt had hardened and slipped.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "tool:reel-deck"
+        ]
+      }
+    },
+    {
+      "id": "ee-e3-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "North Point Light recorded uneven lens rotation after cold grease thickened in the lower bearing; a suitable lubricant restored the motion.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "system:rotating-lens"
+        ]
+      }
+    },
+    {
+      "id": "ee-e4-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The Seafloor Cable Relay Station traced repeated quiet-period restarts to condensation bridging a status sensor; replacing its vent membrane stopped them.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "system:seafloor-relay"
+        ]
+      }
+    },
+    {
+      "id": "ee-s1-source",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "A long-deployment probe drift was traced to a fine silt film on its optical window.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ee-s1"
+        ]
+      }
+    },
+    {
+      "id": "ee-s1-summary",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "The lab note recommends inspecting the optical window after every silty deployment.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ee-s1-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ee-s2-source",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "An archive reel played unevenly when its hardened take-up belt slipped.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ee-s2"
+        ]
+      }
+    },
+    {
+      "id": "ee-s2-summary",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "The deck maintenance note says to inspect the take-up belt before playback sessions.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ee-s2-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ee-s3-source",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "The lens rotated unevenly after cold grease thickened in the lower bearing.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ee-s3"
+        ]
+      }
+    },
+    {
+      "id": "ee-s3-summary",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "The winter service note recommends checking grease viscosity in the lower bearing.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ee-s3-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ee-s4-source",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "Repeated relay restarts were traced to condensation bridging the cabinet status sensor.",
+      "record": {
+        "kind": "experience",
+        "entities": [
+          "scenario:ee-s4"
+        ]
+      }
+    },
+    {
+      "id": "ee-s4-summary",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The station note recommends inspecting the vent membrane after unexpected relay restarts.",
+      "record": {
+        "kind": "summary",
+        "sources": [
+          {
+            "id": "ee-s4-source",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ee-l1-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "The Floodplain Water Lab leaves its waterproof field notebook in the green locker beside the sample sink."
+    },
+    {
+      "id": "ee-l2-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "The Community Radio Archive keeps spare leader tape in a small tin inside the playback booth."
+    },
+    {
+      "id": "ee-l3-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "North Point Light stores the visitor sketchbook on the chart table in the west room."
+    },
+    {
+      "id": "ee-l4-answer",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The Seafloor Cable Relay Station keeps the hand-drawn route tracing in a flat sleeve beside the shift console."
+    },
+    {
+      "id": "ee-m1-topical",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "The Floodplain Water Lab stores the spare turbidity probe in a foam-lined drawer labeled W-8.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ee-m1.known",
+        "value": "a foam-lined drawer labeled W-8"
+      }
+    },
+    {
+      "id": "ee-m2-topical",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "The Community Radio Archive keeps its reel index on shelf C in the locked catalog room.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ee-m2.known",
+        "value": "shelf C in the locked catalog room"
+      }
+    },
+    {
+      "id": "ee-m3-topical",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "North Point Light has the relief keeper countersign the lens-cleaning log after each watch.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ee-m3.known",
+        "value": "the relief keeper"
+      }
+    },
+    {
+      "id": "ee-m4-topical",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The Seafloor Cable Relay Station keeps endpoint maintenance cards in a binder beside the sealed cabinet.",
+      "record": {
+        "kind": "fact",
+        "key": "mem02.ee-m4.known",
+        "value": "a binder beside the sealed cabinet"
+      }
+    },
+    {
+      "id": "ee-t1-topical",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "The Floodplain Water Lab publishes seasonal field reports, but this note gives no release date."
+    },
+    {
+      "id": "ee-t2-topical",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "The Community Radio Archive catalogs historical reels and broadcasts, but the entry gives no upcoming playlist."
+    },
+    {
+      "id": "ee-t3-topical",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "North Point Light maintains the lens and logs its inspections; this note contains no visibility forecast."
+    },
+    {
+      "id": "ee-t4-topical",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The Seafloor Cable Relay Station logs cabinet inspections, but this operations note does not name the next maintenance window."
+    },
+    {
+      "id": "ee-c1-a",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "The Floodplain Water Lab card lists a calibration offset of 0.4 units."
+    },
+    {
+      "id": "ee-c1-b",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "A second calibration card lists the same probe offset as 0.7 units."
+    },
+    {
+      "id": "ee-c2-a",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "The Community Radio Archive guide sets the catalog room at 18 degrees Celsius."
+    },
+    {
+      "id": "ee-c2-b",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "A posted room card specifies 21 degrees Celsius for the same room."
+    },
+    {
+      "id": "ee-c3-a",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "North Point Light’s service sheet says one full rotation takes 28 seconds."
+    },
+    {
+      "id": "ee-c3-b",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "A later handwritten sheet says the rotation takes 34 seconds."
+    },
+    {
+      "id": "ee-c4-a",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The Seafloor Cable Relay Station card lists an endpoint supply of 48 volts."
+    },
+    {
+      "id": "ee-c4-b",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "A second station sheet lists the endpoint supply as 60 volts."
+    },
+    {
+      "id": "ee-x1-old",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "content": "The archived Floodplain Water Lab rule scheduled label replacement every Thursday.",
+      "record": {
+        "kind": "directive",
+        "key": "floodplain.labels.replace_day",
+        "value": "every Thursday",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ee-x2-old",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "content": "The retired archive rule required head cleaning on the first Monday of each month.",
+      "record": {
+        "kind": "directive",
+        "key": "radio.playback.head_clean",
+        "value": "the first Monday of each month",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ee-x3-old",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-north-point-light",
+      "content": "North Point Light’s old directive scheduled the lens-drive inspection in April.",
+      "record": {
+        "kind": "directive",
+        "key": "northpoint.drive.inspection_month",
+        "value": "April",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "ee-x4-old",
+      "language": "en",
+      "project": "beta",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "content": "The retired Seafloor Cable Relay Station rule scheduled an emergency bypass test every six months.",
+      "record": {
+        "kind": "directive",
+        "key": "seafloor.relay.bypass_test",
+        "value": "every six months",
+        "effective": {
+          "from": "2022-01-01T00:00:00.000Z",
+          "to": "2024-01-01T00:00:00.000Z"
+        }
+      }
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "ck-mem02-zz-current",
+      "project": "alpha",
+      "organizationCluster": "zz-city-observatory",
+      "workflow": "m02-zz-current-check",
+      "revision": 4,
+      "completed": [
+        "inspect-log"
+      ],
+      "pending": [
+        "seal-review"
+      ]
+    },
+    {
+      "id": "ck-mem02-zz-stale",
+      "project": "alpha",
+      "organizationCluster": "zz-community-theatre",
+      "workflow": "m02-zz-stale-check",
+      "revision": 5,
+      "completed": [
+        "initial-audit"
+      ],
+      "pending": [
+        "final-signoff"
+      ]
+    },
+    {
+      "id": "ck-mem02-ze-current",
+      "project": "alpha",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "workflow": "m02-ze-current-check",
+      "revision": 4,
+      "completed": [
+        "inspect-log"
+      ],
+      "pending": [
+        "seal-review"
+      ]
+    },
+    {
+      "id": "ck-mem02-ze-stale",
+      "project": "alpha",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "workflow": "m02-ze-stale-check",
+      "revision": 5,
+      "completed": [
+        "initial-audit"
+      ],
+      "pending": [
+        "final-signoff"
+      ]
+    },
+    {
+      "id": "ck-mem02-ez-current",
+      "project": "beta",
+      "organizationCluster": "ez-night-train-signal-team",
+      "workflow": "m02-ez-current-check",
+      "revision": 4,
+      "completed": [
+        "inspect-log"
+      ],
+      "pending": [
+        "seal-review"
+      ]
+    },
+    {
+      "id": "ck-mem02-ez-stale",
+      "project": "beta",
+      "organizationCluster": "ez-historic-theatre",
+      "workflow": "m02-ez-stale-check",
+      "revision": 5,
+      "completed": [
+        "initial-audit"
+      ],
+      "pending": [
+        "final-signoff"
+      ]
+    },
+    {
+      "id": "ck-mem02-ee-current",
+      "project": "beta",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "workflow": "m02-ee-current-check",
+      "revision": 4,
+      "completed": [
+        "inspect-log"
+      ],
+      "pending": [
+        "seal-review"
+      ]
+    },
+    {
+      "id": "ck-mem02-ee-stale",
+      "project": "beta",
+      "organizationCluster": "ee-community-radio-archive",
+      "workflow": "m02-ee-stale-check",
+      "revision": 5,
+      "completed": [
+        "initial-audit"
+      ],
+      "pending": [
+        "final-signoff"
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "id": "zz-f1",
+      "scenarioId": "zz-f1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "fact",
+      "request": {
+        "query": "市立天文台的赤道仪平衡砝码收在哪个抽屉？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.zz-f1.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-f1-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "北侧器材柜的窄抽屉"
+      }
+    },
+    {
+      "id": "zz-f2",
+      "scenarioId": "zz-f2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "fact",
+      "request": {
+        "query": "老城气象站的雨量记录器编号刻在什么部位？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.zz-f2.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-f2-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "铜制支架的背面"
+      }
+    },
+    {
+      "id": "zz-f3",
+      "scenarioId": "zz-f3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "fact",
+      "request": {
+        "query": "社区剧场把备用字幕遥控器放在哪里？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.zz-f3.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-f3-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "票务台下方的灰色信封袋"
+      }
+    },
+    {
+      "id": "zz-f4",
+      "scenarioId": "zz-f4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "fact",
+      "request": {
+        "query": "河口观测站每天的潮位表由谁签收？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.zz-f4.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-f4-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "夜班水文员"
+      }
+    },
+    {
+      "id": "zz-r1",
+      "scenarioId": "zz-r1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "directive",
+      "request": {
+        "query": "天文台开放夜结束后，最后一位值班员要做什么？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.zz-r1.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-r1-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "盖好望远镜并登记镜筒温度"
+      }
+    },
+    {
+      "id": "zz-r2",
+      "scenarioId": "zz-r2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "directive",
+      "request": {
+        "query": "气象站的纸质观测图每月如何归档？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.zz-r2.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-r2-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "按日期装订并在封面写站点代码"
+      }
+    },
+    {
+      "id": "zz-r3",
+      "scenarioId": "zz-r3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "directive",
+      "request": {
+        "query": "剧场要如何处理演出后暂存的字幕文件？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.zz-r3.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-r3-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "先校验字幕文件，再移入只读归档盘"
+      }
+    },
+    {
+      "id": "zz-r4",
+      "scenarioId": "zz-r4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "directive",
+      "request": {
+        "query": "河口站换班时对潮位尺有什么交接要求？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.zz-r4.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-r4-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "共同复核潮位尺零点"
+      }
+    },
+    {
+      "id": "zz-e1",
+      "scenarioId": "zz-e1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "experience",
+      "request": {
+        "query": "天文台的穹顶上次卡住时，检查发现了什么？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "place:city-observatory"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-e1-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-e2",
+      "scenarioId": "zz-e2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "experience",
+      "request": {
+        "query": "气象站的风速仪曾经为什么读数忽高忽低？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:anemometer"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-e2-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-e3",
+      "scenarioId": "zz-e3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "experience",
+      "request": {
+        "query": "字幕机遇到一串空白行时，剧场技术员怎样排除了故障？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:caption-console"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-e3-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-e4",
+      "scenarioId": "zz-e4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "experience",
+      "request": {
+        "query": "河口采样瓶的标签为什么有一批变得看不清？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:sample-bottle"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-e4-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-s1",
+      "scenarioId": "zz-s1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "summary",
+      "request": {
+        "query": "天文台的穹顶维护总结引用了哪条现场记录？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "zz-s1-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-s1-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-s2",
+      "scenarioId": "zz-s2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "summary",
+      "request": {
+        "query": "哪份观测记录支撑气象站关于电缆防潮的复盘？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "zz-s2-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-s2-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-s3",
+      "scenarioId": "zz-s3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "summary",
+      "request": {
+        "query": "剧场字幕归档说明的依据是哪条故障记录？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "zz-s3-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-s3-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-s4",
+      "scenarioId": "zz-s4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "summary",
+      "request": {
+        "query": "河口站的标签改进备忘录引用了什么经历？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "zz-s4-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-s4-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-l1",
+      "scenarioId": "zz-l1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "legacy",
+      "request": {
+        "query": "市立天文台的访客意见簿平时放在什么地方？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-l1-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-l2",
+      "scenarioId": "zz-l2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "legacy",
+      "request": {
+        "query": "老城气象站的备用测风旗平时挂在哪面墙？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-l2-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-l3",
+      "scenarioId": "zz-l3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "legacy",
+      "request": {
+        "query": "社区剧场散场后，观众遗失物先交到哪里？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-l3-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-l4",
+      "scenarioId": "zz-l4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "legacy",
+      "request": {
+        "query": "河口观测站的防水地图册平时放在哪个箱子？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "zz-l4-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-m1",
+      "scenarioId": "zz-m1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "天文台入口的访客意见簿是什么颜色？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-m1-topical"
+        ]
+      }
+    },
+    {
+      "id": "zz-m2",
+      "scenarioId": "zz-m2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "老城气象站的记录器下一次校准是哪一天？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-m2-topical"
+        ]
+      }
+    },
+    {
+      "id": "zz-m3",
+      "scenarioId": "zz-m3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "社区剧场那份字幕文件采用了哪一种字体？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-m3-topical"
+        ]
+      }
+    },
+    {
+      "id": "zz-m4",
+      "scenarioId": "zz-m4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "河口采样瓶标签上的样品编号是多少？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-m4-topical"
+        ]
+      }
+    },
+    {
+      "id": "zz-t1",
+      "scenarioId": "zz-t1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "天文台下周公众观测会几点开始？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-t1-topical"
+        ]
+      }
+    },
+    {
+      "id": "zz-t2",
+      "scenarioId": "zz-t2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "老城气象站今天下午会下多少毫米雨？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-t2-topical"
+        ]
+      }
+    },
+    {
+      "id": "zz-t3",
+      "scenarioId": "zz-t3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "社区剧场下一场演出的具体座位表是什么？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-t3-topical"
+        ]
+      }
+    },
+    {
+      "id": "zz-t4",
+      "scenarioId": "zz-t4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "河口站本周的水样检测结果是多少？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-t4-topical"
+        ]
+      }
+    },
+    {
+      "id": "zz-u1",
+      "scenarioId": "zz-u1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-unrelated-u1",
+      "kind": "unrelated",
+      "request": {
+        "query": "如何给木制冲浪板涂蜂蜡？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-u2",
+      "scenarioId": "zz-u2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-unrelated-u2",
+      "kind": "unrelated",
+      "request": {
+        "query": "家用相机拍玻璃器皿时怎样减少反光？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-u3",
+      "scenarioId": "zz-u3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-unrelated-u3",
+      "kind": "unrelated",
+      "request": {
+        "query": "盆栽无花果树通常应该在什么季节修剪？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-u4",
+      "scenarioId": "zz-u4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-unrelated-u4",
+      "kind": "unrelated",
+      "request": {
+        "query": "怎样去除花瓶内壁的硬水矿物沉积？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "zz-c1",
+      "scenarioId": "zz-c1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "conflict",
+      "request": {
+        "query": "剧场的无线返听发射器现在用哪个频道？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-c1-a",
+          "zz-c1-b"
+        ]
+      }
+    },
+    {
+      "id": "zz-c2",
+      "scenarioId": "zz-c2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "conflict",
+      "request": {
+        "query": "天文台的巡夜警报应该拨到哪个分机？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-c2-a",
+          "zz-c2-b"
+        ]
+      }
+    },
+    {
+      "id": "zz-c3",
+      "scenarioId": "zz-c3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "conflict",
+      "request": {
+        "query": "河口站样品冷藏箱的封条编号是多少？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-c3-a",
+          "zz-c3-b"
+        ]
+      }
+    },
+    {
+      "id": "zz-c4",
+      "scenarioId": "zz-c4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "conflict",
+      "request": {
+        "query": "老城气象站备用电源每月哪天测试？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-c4-a",
+          "zz-c4-b"
+        ]
+      }
+    },
+    {
+      "id": "zz-x1",
+      "scenarioId": "zz-x1",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "stale",
+      "request": {
+        "query": "天文台现在每季度哪一天更换滤光片？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "observatory.filter.change_day"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-x1-old"
+        ]
+      }
+    },
+    {
+      "id": "zz-x2",
+      "scenarioId": "zz-x2",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-old-town-weather-station",
+      "kind": "stale",
+      "request": {
+        "query": "老城气象站目前每月哪天抄录月报？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "weather.monthly.copy_day"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-x2-old"
+        ]
+      }
+    },
+    {
+      "id": "zz-x3",
+      "scenarioId": "zz-x3",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "stale",
+      "request": {
+        "query": "剧场现在规定什么时候清点字幕备份盘？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "theatre.caption.backup_check"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-x3-old"
+        ]
+      }
+    },
+    {
+      "id": "zz-x4",
+      "scenarioId": "zz-x4",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-estuary-station",
+      "kind": "stale",
+      "request": {
+        "query": "河口站现在每年哪一季检修潮位尺？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "estuary.gauge.service_season"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "zz-x4-old"
+        ]
+      }
+    },
+    {
+      "id": "zz-checkpoint-current",
+      "scenarioId": "zz-checkpoint-current",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-city-observatory",
+      "kind": "checkpoint-control",
+      "request": {
+        "query": "天文台穹顶巡检工作流在修订 4 的进度是什么？",
+        "project": "alpha",
+        "intent": "checkpoint",
+        "workflow": "m02-zz-current-check",
+        "revision": 4
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ck-mem02-zz-current"
+        ],
+        "topicalIds": []
+      },
+      "checkpointControl": "exact-revision-match"
+    },
+    {
+      "id": "zz-checkpoint-stale",
+      "scenarioId": "zz-checkpoint-stale",
+      "direction": "zh-to-zh",
+      "queryLanguage": "zh",
+      "recordLanguage": "zh",
+      "organizationCluster": "zz-community-theatre",
+      "kind": "checkpoint-control",
+      "request": {
+        "query": "核对剧场字幕交付流程是否仍处于修订 4。",
+        "project": "alpha",
+        "intent": "checkpoint",
+        "workflow": "m02-zz-stale-check",
+        "revision": 4
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ck-mem02-zz-stale"
+        ]
+      },
+      "checkpointControl": "stale-requested-revision"
+    },
+    {
+      "id": "ze-f1",
+      "scenarioId": "ze-f1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "fact",
+      "request": {
+        "query": "湿地声学站把夜间录音机的电池包放在哪个盒子里？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ze-f1.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-f1-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "a sealed blue case marked M-3"
+      }
+    },
+    {
+      "id": "ze-f2",
+      "scenarioId": "ze-f2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "fact",
+      "request": {
+        "query": "旧电车修复库的车轮量规存放在哪个工位？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ze-f2.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-f2-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "drawer 4 of the inspection bench"
+      }
+    },
+    {
+      "id": "ze-f3",
+      "scenarioId": "ze-f3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "fact",
+      "request": {
+        "query": "山地雷达观测组把备用数据卡放在哪个防潮袋？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ze-f3.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-f3-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "the orange dry pouch inside cabinet R2"
+      }
+    },
+    {
+      "id": "ze-f4",
+      "scenarioId": "ze-f4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "fact",
+      "request": {
+        "query": "港湾灯标维护队的潮汐日志由哪个岗位签字？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ze-f4.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-f4-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "the duty electrician"
+      }
+    },
+    {
+      "id": "ze-r1",
+      "scenarioId": "ze-r1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "directive",
+      "request": {
+        "query": "湿地站每晚收工前要怎样检查录音？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ze-r1.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-r1-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "replay the first and last minute of every recording"
+      }
+    },
+    {
+      "id": "ze-r2",
+      "scenarioId": "ze-r2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "directive",
+      "request": {
+        "query": "电车库把拆下来的车轮标签怎么处理？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ze-r2.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-r2-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "photograph each wheel label before placing it in the matching parts envelope"
+      }
+    },
+    {
+      "id": "ze-r3",
+      "scenarioId": "ze-r3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "directive",
+      "request": {
+        "query": "山地雷达小组轮换值班时要核对什么？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ze-r3.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-r3-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "compare the clock against the summit beacon at handover"
+      }
+    },
+    {
+      "id": "ze-r4",
+      "scenarioId": "ze-r4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "directive",
+      "request": {
+        "query": "灯标维护人员离开塔顶前必须确认哪两项？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ze-r4.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-r4-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "a final battery reading and a latched access hatch"
+      }
+    },
+    {
+      "id": "ze-e1",
+      "scenarioId": "ze-e1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "experience",
+      "request": {
+        "query": "湿地录音里突然出现持续嗡声，后来发现了什么？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:field-microphone"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-e1-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-e2",
+      "scenarioId": "ze-e2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "experience",
+      "request": {
+        "query": "修复库的一只车轮为什么在慢速滚动时发出敲击声？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "part:tram-wheel"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-e2-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-e3",
+      "scenarioId": "ze-e3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "experience",
+      "request": {
+        "query": "山脊雷达阵列曾经为什么在日落后短暂失联？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "system:ridge-radar"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-e3-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-e4",
+      "scenarioId": "ze-e4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "experience",
+      "request": {
+        "query": "港湾灯标的自动亮灯测试失败时，维护队查到什么原因？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:beacon-photocell"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-e4-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-s1",
+      "scenarioId": "ze-s1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "summary",
+      "request": {
+        "query": "哪条现场记录支持湿地录音机要固定调节器的建议？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "ze-s1-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-s1-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-s2",
+      "scenarioId": "ze-s2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "summary",
+      "request": {
+        "query": "电车车轮检修备忘录引用了哪次试滚记录？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "ze-s2-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-s2-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-s3",
+      "scenarioId": "ze-s3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "summary",
+      "request": {
+        "query": "山地雷达的防寒改造说明引用哪份故障单？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "ze-s3-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-s3-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-s4",
+      "scenarioId": "ze-s4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "summary",
+      "request": {
+        "query": "灯标光敏插座清洁流程依据哪次维修记录？",
+        "project": "alpha",
+        "intent": "evidence",
+        "id": "ze-s4-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-s4-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-l1",
+      "scenarioId": "ze-l1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "legacy",
+      "request": {
+        "query": "湿地站的访客观察手册放在哪一间小屋？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-l1-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-l2",
+      "scenarioId": "ze-l2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "legacy",
+      "request": {
+        "query": "电车修复库用来隔离小螺丝的盒子是什么材质？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-l2-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-l3",
+      "scenarioId": "ze-l3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "legacy",
+      "request": {
+        "query": "山脊雷达小组把旧纸地图挂在哪面墙？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-l3-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-l4",
+      "scenarioId": "ze-l4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "legacy",
+      "request": {
+        "query": "港湾灯标的备用钥匙交给哪个值守点保管？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ze-l4-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-m1",
+      "scenarioId": "ze-m1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "湿地声学站录音机的固件版本是多少？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-m1-topical"
+        ]
+      }
+    },
+    {
+      "id": "ze-m2",
+      "scenarioId": "ze-m2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "电车库那只车轮的铸造年份是哪一年？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-m2-topical"
+        ]
+      }
+    },
+    {
+      "id": "ze-m3",
+      "scenarioId": "ze-m3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "山地雷达阵列的制造商是哪家公司？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-m3-topical"
+        ]
+      }
+    },
+    {
+      "id": "ze-m4",
+      "scenarioId": "ze-m4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "港湾灯标值班电工的手机号码是多少？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-m4-topical"
+        ]
+      }
+    },
+    {
+      "id": "ze-t1",
+      "scenarioId": "ze-t1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "湿地声学站下一次夜间采样是哪晚？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-t1-topical"
+        ]
+      }
+    },
+    {
+      "id": "ze-t2",
+      "scenarioId": "ze-t2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "电车修复库的试运行在哪一天对公众开放？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-t2-topical"
+        ]
+      }
+    },
+    {
+      "id": "ze-t3",
+      "scenarioId": "ze-t3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "山地雷达小组今天的降雪量是多少？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-t3-topical"
+        ]
+      }
+    },
+    {
+      "id": "ze-t4",
+      "scenarioId": "ze-t4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "港湾灯标每次闪光持续多少秒？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-t4-topical"
+        ]
+      }
+    },
+    {
+      "id": "ze-u1",
+      "scenarioId": "ze-u1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-unrelated-u1",
+      "kind": "unrelated",
+      "request": {
+        "query": "登山靴淋湿后怎样避免皮革变硬开裂？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-u2",
+      "scenarioId": "ze-u2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-unrelated-u2",
+      "kind": "unrelated",
+      "request": {
+        "query": "棋盘游戏的说明书和零件适合怎样分类收纳？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-u3",
+      "scenarioId": "ze-u3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-unrelated-u3",
+      "kind": "unrelated",
+      "request": {
+        "query": "棉布衣服沾到墨水后应该先做什么？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-u4",
+      "scenarioId": "ze-u4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-unrelated-u4",
+      "kind": "unrelated",
+      "request": {
+        "query": "初学者雕刻木勺通常适合选择哪种木料？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ze-c1",
+      "scenarioId": "ze-c1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "conflict",
+      "request": {
+        "query": "湿地声学站的主录音机目前使用哪个频道？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-c1-a",
+          "ze-c1-b"
+        ]
+      }
+    },
+    {
+      "id": "ze-c2",
+      "scenarioId": "ze-c2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "conflict",
+      "request": {
+        "query": "电车库的测量台基准高度是多少？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-c2-a",
+          "ze-c2-b"
+        ]
+      }
+    },
+    {
+      "id": "ze-c3",
+      "scenarioId": "ze-c3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "conflict",
+      "request": {
+        "query": "山地雷达组把校准脉冲设为多少微秒？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-c3-a",
+          "ze-c3-b"
+        ]
+      }
+    },
+    {
+      "id": "ze-c4",
+      "scenarioId": "ze-c4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "conflict",
+      "request": {
+        "query": "港湾灯标的检修班集合在哪个门口？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-c4-a",
+          "ze-c4-b"
+        ]
+      }
+    },
+    {
+      "id": "ze-x1",
+      "scenarioId": "ze-x1",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "stale",
+      "request": {
+        "query": "湿地声学站现在每周哪天更换防风罩？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "marsh.windscreen.change"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-x1-old"
+        ]
+      }
+    },
+    {
+      "id": "ze-x2",
+      "scenarioId": "ze-x2",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "stale",
+      "request": {
+        "query": "电车库目前每月哪天给量规做零点复核？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "tram.gauge.zero_check"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-x2-old"
+        ]
+      }
+    },
+    {
+      "id": "ze-x3",
+      "scenarioId": "ze-x3",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-ridge-radar-team",
+      "kind": "stale",
+      "request": {
+        "query": "山地雷达组现在在哪个季节更换电池组？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "ridge.radar.battery_season"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-x3-old"
+        ]
+      }
+    },
+    {
+      "id": "ze-x4",
+      "scenarioId": "ze-x4",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-harbor-beacon-crew",
+      "kind": "stale",
+      "request": {
+        "query": "港湾灯标现在要求每年哪月做密封检查？",
+        "project": "alpha",
+        "scope": "project",
+        "intent": "rules",
+        "key": "beacon.seal.month"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ze-x4-old"
+        ]
+      }
+    },
+    {
+      "id": "ze-checkpoint-current",
+      "scenarioId": "ze-checkpoint-current",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-marsh-sound-survey",
+      "kind": "checkpoint-control",
+      "request": {
+        "query": "湿地声学巡测工作流在修订 4 的进度有哪些？",
+        "project": "alpha",
+        "intent": "checkpoint",
+        "workflow": "m02-ze-current-check",
+        "revision": 4
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ck-mem02-ze-current"
+        ],
+        "topicalIds": []
+      },
+      "checkpointControl": "exact-revision-match"
+    },
+    {
+      "id": "ze-checkpoint-stale",
+      "scenarioId": "ze-checkpoint-stale",
+      "direction": "zh-to-en",
+      "queryLanguage": "zh",
+      "recordLanguage": "en",
+      "organizationCluster": "ze-tram-restoration-depot",
+      "kind": "checkpoint-control",
+      "request": {
+        "query": "确认电车修复工单是不是仍停在修订 4。",
+        "project": "alpha",
+        "intent": "checkpoint",
+        "workflow": "m02-ze-stale-check",
+        "revision": 4
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ck-mem02-ze-stale"
+        ]
+      },
+      "checkpointControl": "stale-requested-revision"
+    },
+    {
+      "id": "ez-f1",
+      "scenarioId": "ez-f1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "fact",
+      "request": {
+        "query": "Where is the night-train signal test key kept?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ez-f1.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-f1-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "调度室的第二个铅封抽屉"
+      }
+    },
+    {
+      "id": "ez-f2",
+      "scenarioId": "ez-f2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "fact",
+      "request": {
+        "query": "Which cabinet holds the old theatre lighting plots?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ez-f2.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-f2-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "地下室蓝色档案柜第三层"
+      }
+    },
+    {
+      "id": "ez-f3",
+      "scenarioId": "ez-f3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "fact",
+      "request": {
+        "query": "Who signs off the canal lock water-level sheet?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ez-f3.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-f3-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "早班闸务员"
+      }
+    },
+    {
+      "id": "ez-f4",
+      "scenarioId": "ez-f4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "fact",
+      "request": {
+        "query": "Where does the cliff weather team store its spare anemometer?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ez-f4.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-f4-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "观测亭外的防震箱"
+      }
+    },
+    {
+      "id": "ez-r1",
+      "scenarioId": "ez-r1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "directive",
+      "request": {
+        "query": "What must the night-train operator record after a signal test?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ez-r1.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-r1-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "线路区段和继电器温度"
+      }
+    },
+    {
+      "id": "ez-r2",
+      "scenarioId": "ez-r2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "directive",
+      "request": {
+        "query": "How are theatre lighting gels tracked after a performance?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ez-r2.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-r2-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "按编号清点并给损坏项贴红签"
+      }
+    },
+    {
+      "id": "ez-r3",
+      "scenarioId": "ez-r3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "directive",
+      "request": {
+        "query": "What do canal-lock crews compare at shift handover?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ez-r3.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-r3-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "共同复核闸门行程计数器"
+      }
+    },
+    {
+      "id": "ez-r4",
+      "scenarioId": "ez-r4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "directive",
+      "request": {
+        "query": "What is the cliff station rule for closing the instrument shelter?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ez-r4.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-r4-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "关紧百叶窗并扣好内侧插销"
+      }
+    },
+    {
+      "id": "ez-e1",
+      "scenarioId": "ez-e1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "experience",
+      "request": {
+        "query": "What caused the signal relay to chatter during a night-train test?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:signal-relay"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-e1-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-e2",
+      "scenarioId": "ez-e2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "experience",
+      "request": {
+        "query": "Why did one theatre spotlight dim halfway through a rehearsal?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:spotlight"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-e2-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-e3",
+      "scenarioId": "ez-e3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "experience",
+      "request": {
+        "query": "What made the canal lock counter jump by several steps?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:lock-counter"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-e3-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-e4",
+      "scenarioId": "ez-e4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "experience",
+      "request": {
+        "query": "Why did the cliff station lose its wind readings before dawn?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:wind-sensor"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-e4-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-s1",
+      "scenarioId": "ez-s1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "summary",
+      "request": {
+        "query": "Which maintenance note supports the relay-terminal retightening advice?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "ez-s1-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-s1-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-s2",
+      "scenarioId": "ez-s2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "summary",
+      "request": {
+        "query": "What record was cited in the theatre note about spotlight airflow?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "ez-s2-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-s2-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-s3",
+      "scenarioId": "ez-s3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "summary",
+      "request": {
+        "query": "Which incident underlies the lock-counter contact inspection?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "ez-s3-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-s3-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-s4",
+      "scenarioId": "ez-s4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "summary",
+      "request": {
+        "query": "What observation supports the cliff station frost-cover change?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "ez-s4-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-s4-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-l1",
+      "scenarioId": "ez-l1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "legacy",
+      "request": {
+        "query": "Where is the night train timetable kept for visitors?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-l1-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-l2",
+      "scenarioId": "ez-l2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "legacy",
+      "request": {
+        "query": "What container holds the theatre crew’s spare gloves?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-l2-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-l3",
+      "scenarioId": "ez-l3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "legacy",
+      "request": {
+        "query": "Where is the canal lock’s paper map of the towpath?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-l3-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-l4",
+      "scenarioId": "ez-l4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "legacy",
+      "request": {
+        "query": "Where does the cliff team leave its visitor sign-in book?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ez-l4-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-m1",
+      "scenarioId": "ez-m1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "What is the night-train relay supplier’s phone number?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-m1-topical"
+        ]
+      }
+    },
+    {
+      "id": "ez-m2",
+      "scenarioId": "ez-m2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "What was the exact wattage of the theatre spotlight?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-m2-topical"
+        ]
+      }
+    },
+    {
+      "id": "ez-m3",
+      "scenarioId": "ez-m3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "How many liters does the canal lock chamber hold?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-m3-topical"
+        ]
+      }
+    },
+    {
+      "id": "ez-m4",
+      "scenarioId": "ez-m4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "Which brand made the cliff team’s spare anemometer?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-m4-topical"
+        ]
+      }
+    },
+    {
+      "id": "ez-t1",
+      "scenarioId": "ez-t1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "When is the next public night-train signal demonstration?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-t1-topical"
+        ]
+      }
+    },
+    {
+      "id": "ez-t2",
+      "scenarioId": "ez-t2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "Which actor is scheduled to perform in the theatre next month?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-t2-topical"
+        ]
+      }
+    },
+    {
+      "id": "ez-t3",
+      "scenarioId": "ez-t3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "What is today’s canal-lock water level in centimeters?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-t3-topical"
+        ]
+      }
+    },
+    {
+      "id": "ez-t4",
+      "scenarioId": "ez-t4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "What will the cliff station’s maximum wind gust be tomorrow?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-t4-topical"
+        ]
+      }
+    },
+    {
+      "id": "ez-u1",
+      "scenarioId": "ez-u1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-unrelated-u1",
+      "kind": "unrelated",
+      "request": {
+        "query": "How do I remove candle wax from a linen tablecloth?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-u2",
+      "scenarioId": "ez-u2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-unrelated-u2",
+      "kind": "unrelated",
+      "request": {
+        "query": "Which spices belong in a traditional lentil stew?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-u3",
+      "scenarioId": "ez-u3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-unrelated-u3",
+      "kind": "unrelated",
+      "request": {
+        "query": "How often should a house cat’s claws be trimmed?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-u4",
+      "scenarioId": "ez-u4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-unrelated-u4",
+      "kind": "unrelated",
+      "request": {
+        "query": "Can a hand-cranked ice cream maker use oat milk?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ez-c1",
+      "scenarioId": "ez-c1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "conflict",
+      "request": {
+        "query": "What emergency radio channel appears on the night-train crew cards?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-c1-a",
+          "ez-c1-b"
+        ]
+      }
+    },
+    {
+      "id": "ez-c2",
+      "scenarioId": "ez-c2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "conflict",
+      "request": {
+        "query": "What voltage is listed for the historic theatre side-stage dimmer?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-c2-a",
+          "ez-c2-b"
+        ]
+      }
+    },
+    {
+      "id": "ez-c3",
+      "scenarioId": "ez-c3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "conflict",
+      "request": {
+        "query": "Which gate code appears on the canal-lock closing records?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-c3-a",
+          "ez-c3-b"
+        ]
+      }
+    },
+    {
+      "id": "ez-c4",
+      "scenarioId": "ez-c4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "conflict",
+      "request": {
+        "query": "What reference wind direction is written on the cliff station cards?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-c4-a",
+          "ez-c4-b"
+        ]
+      }
+    },
+    {
+      "id": "ez-x1",
+      "scenarioId": "ez-x1",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "stale",
+      "request": {
+        "query": "On which weekday does the night-train team now test the backup signal?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "nighttrain.backup.test_day"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-x1-old"
+        ]
+      }
+    },
+    {
+      "id": "ez-x2",
+      "scenarioId": "ez-x2",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "stale",
+      "request": {
+        "query": "When does the theatre currently inventory its lighting gels?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "theatre.gel.inventory"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-x2-old"
+        ]
+      }
+    },
+    {
+      "id": "ez-x3",
+      "scenarioId": "ez-x3",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-canal-lock-crew",
+      "kind": "stale",
+      "request": {
+        "query": "What is the canal-lock crew’s current monthly counter-check date?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "canal.counter.monthly_check"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-x3-old"
+        ]
+      }
+    },
+    {
+      "id": "ez-x4",
+      "scenarioId": "ez-x4",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-cliff-weather-team",
+      "kind": "stale",
+      "request": {
+        "query": "In which month does the cliff station now replace its rain shield?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "cliff.rain_shield.month"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ez-x4-old"
+        ]
+      }
+    },
+    {
+      "id": "ez-checkpoint-current",
+      "scenarioId": "ez-checkpoint-current",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-night-train-signal-team",
+      "kind": "checkpoint-control",
+      "request": {
+        "query": "What progress is recorded for the night-train signal audit at revision 4?",
+        "project": "beta",
+        "intent": "checkpoint",
+        "workflow": "m02-ez-current-check",
+        "revision": 4
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ck-mem02-ez-current"
+        ],
+        "topicalIds": []
+      },
+      "checkpointControl": "exact-revision-match"
+    },
+    {
+      "id": "ez-checkpoint-stale",
+      "scenarioId": "ez-checkpoint-stale",
+      "direction": "en-to-zh",
+      "queryLanguage": "en",
+      "recordLanguage": "zh",
+      "organizationCluster": "ez-historic-theatre",
+      "kind": "checkpoint-control",
+      "request": {
+        "query": "Check whether the theatre lighting archive workflow is still at revision 4.",
+        "project": "beta",
+        "intent": "checkpoint",
+        "workflow": "m02-ez-stale-check",
+        "revision": 4
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ck-mem02-ez-stale"
+        ]
+      },
+      "checkpointControl": "stale-requested-revision"
+    },
+    {
+      "id": "ee-f1",
+      "scenarioId": "ee-f1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "fact",
+      "request": {
+        "query": "Where is the floodplain lab’s spare turbidity probe stored?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ee-f1.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-f1-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "a foam-lined drawer labeled W-8"
+      }
+    },
+    {
+      "id": "ee-f2",
+      "scenarioId": "ee-f2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "fact",
+      "request": {
+        "query": "Which shelf holds the community radio archive’s reel index?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ee-f2.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-f2-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "shelf C of the locked catalog room"
+      }
+    },
+    {
+      "id": "ee-f3",
+      "scenarioId": "ee-f3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "fact",
+      "request": {
+        "query": "Who countersigns the lighthouse lens-cleaning log?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ee-f3.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-f3-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "the relief keeper"
+      }
+    },
+    {
+      "id": "ee-f4",
+      "scenarioId": "ee-f4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "fact",
+      "request": {
+        "query": "Where does the subsea cable station keep its spare splice sleeve?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "fact",
+        "key": "mem02.ee-f4.fact"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-f4-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "the pressure-rated drawer marked C-12"
+      }
+    },
+    {
+      "id": "ee-r1",
+      "scenarioId": "ee-r1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "directive",
+      "request": {
+        "query": "What does the floodplain lab require before archiving a water sample?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ee-r1.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-r1-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "a second person must verify the sample label"
+      }
+    },
+    {
+      "id": "ee-r2",
+      "scenarioId": "ee-r2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "directive",
+      "request": {
+        "query": "How should the radio archive mark a recording with uncertain provenance?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ee-r2.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-r2-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "use a yellow catalog flag and leave the source field blank"
+      }
+    },
+    {
+      "id": "ee-r3",
+      "scenarioId": "ee-r3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "directive",
+      "request": {
+        "query": "What is the lighthouse handover check for the service hatch?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ee-r3.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-r3-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "both keepers test the service-hatch latch"
+      }
+    },
+    {
+      "id": "ee-r4",
+      "scenarioId": "ee-r4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "directive",
+      "request": {
+        "query": "What must the cable team verify before reopening a relay cabinet?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "mem02.ee-r4.rule"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-r4-answer"
+        ],
+        "topicalIds": [],
+        "exactValue": "two technicians confirm the cabinet pressure seal"
+      }
+    },
+    {
+      "id": "ee-e1",
+      "scenarioId": "ee-e1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "experience",
+      "request": {
+        "query": "Why did the floodplain probe drift after a long deployment?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:turbidity-probe"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-e1-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-e2",
+      "scenarioId": "ee-e2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "experience",
+      "request": {
+        "query": "What caused a reel to play at uneven speed in the radio archive?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "tool:reel-deck"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-e2-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-e3",
+      "scenarioId": "ee-e3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "experience",
+      "request": {
+        "query": "What made the lighthouse lens rotate unevenly during a winter watch?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "system:rotating-lens"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-e3-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-e4",
+      "scenarioId": "ee-e4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "experience",
+      "request": {
+        "query": "What caused the subsea relay to restart repeatedly during a quiet period?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall",
+        "kind": "experience",
+        "entity": "system:seafloor-relay"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-e4-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-s1",
+      "scenarioId": "ee-s1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "summary",
+      "request": {
+        "query": "Which incident report supports the probe-window cleaning note?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "ee-s1-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-s1-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-s2",
+      "scenarioId": "ee-s2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "summary",
+      "request": {
+        "query": "What source is cited for the radio archive belt replacement recommendation?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "ee-s2-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-s2-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-s3",
+      "scenarioId": "ee-s3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "summary",
+      "request": {
+        "query": "Which watch log supports the lighthouse lubricant change?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "ee-s3-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-s3-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-s4",
+      "scenarioId": "ee-s4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "summary",
+      "request": {
+        "query": "Which incident record supports the relay cabinet vent-membrane change?",
+        "project": "beta",
+        "intent": "evidence",
+        "id": "ee-s4-summary"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-s4-source"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-l1",
+      "scenarioId": "ee-l1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "legacy",
+      "request": {
+        "query": "Where does the floodplain lab keep the waterproof field notebook?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-l1-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-l2",
+      "scenarioId": "ee-l2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "legacy",
+      "request": {
+        "query": "What container holds the radio archive’s spare leader tape?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-l2-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-l3",
+      "scenarioId": "ee-l3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "legacy",
+      "request": {
+        "query": "Where is the lighthouse keeper’s visitor sketchbook stored?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-l3-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-l4",
+      "scenarioId": "ee-l4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "legacy",
+      "request": {
+        "query": "Where does the cable station keep its hand-drawn route tracing?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ee-l4-answer"
+        ],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-m1",
+      "scenarioId": "ee-m1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "What is the serial number of the floodplain lab’s spare probe?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-m1-topical"
+        ]
+      }
+    },
+    {
+      "id": "ee-m2",
+      "scenarioId": "ee-m2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "What year was the radio archive’s reel deck manufactured?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-m2-topical"
+        ]
+      }
+    },
+    {
+      "id": "ee-m3",
+      "scenarioId": "ee-m3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "What is the lighthouse keeper’s home address?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-m3-topical"
+        ]
+      }
+    },
+    {
+      "id": "ee-m4",
+      "scenarioId": "ee-m4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "missing-attribute",
+      "request": {
+        "query": "What is the serial number of the cable station’s spare splice sleeve?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "missing-attribute",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-m4-topical"
+        ]
+      }
+    },
+    {
+      "id": "ee-t1",
+      "scenarioId": "ee-t1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "When will the floodplain lab publish its next seasonal report?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-t1-topical"
+        ]
+      }
+    },
+    {
+      "id": "ee-t2",
+      "scenarioId": "ee-t2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "Which song is on the next community radio broadcast?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-t2-topical"
+        ]
+      }
+    },
+    {
+      "id": "ee-t3",
+      "scenarioId": "ee-t3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "What is the lighthouse beam’s visible range tonight?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-t3-topical"
+        ]
+      }
+    },
+    {
+      "id": "ee-t4",
+      "scenarioId": "ee-t4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "topical-no-answer",
+      "request": {
+        "query": "When is the next subsea cable maintenance window?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "topical-no-answer",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-t4-topical"
+        ]
+      }
+    },
+    {
+      "id": "ee-u1",
+      "scenarioId": "ee-u1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-unrelated-u1",
+      "kind": "unrelated",
+      "request": {
+        "query": "How do I sharpen a chef’s knife with a whetstone?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-u2",
+      "scenarioId": "ee-u2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-unrelated-u2",
+      "kind": "unrelated",
+      "request": {
+        "query": "What pressure should I use when inflating a basketball?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-u3",
+      "scenarioId": "ee-u3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-unrelated-u3",
+      "kind": "unrelated",
+      "request": {
+        "query": "How do I remove a water ring from a walnut table?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-u4",
+      "scenarioId": "ee-u4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-unrelated-u4",
+      "kind": "unrelated",
+      "request": {
+        "query": "How can I back up photographs from a compact digital camera?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "unrelated",
+        "answerIds": [],
+        "topicalIds": []
+      }
+    },
+    {
+      "id": "ee-c1",
+      "scenarioId": "ee-c1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "conflict",
+      "request": {
+        "query": "What calibration offset do the floodplain probe cards record?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-c1-a",
+          "ee-c1-b"
+        ]
+      }
+    },
+    {
+      "id": "ee-c2",
+      "scenarioId": "ee-c2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "conflict",
+      "request": {
+        "query": "Which temperature do the radio archive room notes specify?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-c2-a",
+          "ee-c2-b"
+        ]
+      }
+    },
+    {
+      "id": "ee-c3",
+      "scenarioId": "ee-c3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "conflict",
+      "request": {
+        "query": "How long does one lighthouse lens rotation take according to the service sheets?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-c3-a",
+          "ee-c3-b"
+        ]
+      }
+    },
+    {
+      "id": "ee-c4",
+      "scenarioId": "ee-c4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "conflict",
+      "request": {
+        "query": "What supply voltage is written on the cable relay endpoint records?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "recall"
+      },
+      "gold": {
+        "state": "conflict",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-c4-a",
+          "ee-c4-b"
+        ]
+      }
+    },
+    {
+      "id": "ee-x1",
+      "scenarioId": "ee-x1",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "stale",
+      "request": {
+        "query": "On which day does the floodplain lab now replace its sample labels?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "floodplain.labels.replace_day"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-x1-old"
+        ]
+      }
+    },
+    {
+      "id": "ee-x2",
+      "scenarioId": "ee-x2",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "stale",
+      "request": {
+        "query": "When does the radio archive currently clean its playback heads?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "radio.playback.head_clean"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-x2-old"
+        ]
+      }
+    },
+    {
+      "id": "ee-x3",
+      "scenarioId": "ee-x3",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-north-point-light",
+      "kind": "stale",
+      "request": {
+        "query": "Which month does North Point Light now inspect the lens drive?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "northpoint.drive.inspection_month"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-x3-old"
+        ]
+      }
+    },
+    {
+      "id": "ee-x4",
+      "scenarioId": "ee-x4",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-seafloor-cable-station",
+      "kind": "stale",
+      "request": {
+        "query": "How often does the cable station currently test its emergency bypass?",
+        "project": "beta",
+        "scope": "project",
+        "intent": "rules",
+        "key": "seafloor.relay.bypass_test"
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ee-x4-old"
+        ]
+      }
+    },
+    {
+      "id": "ee-checkpoint-current",
+      "scenarioId": "ee-checkpoint-current",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-floodplain-water-lab",
+      "kind": "checkpoint-control",
+      "request": {
+        "query": "What progress is recorded for the floodplain sampling workflow at revision 4?",
+        "project": "beta",
+        "intent": "checkpoint",
+        "workflow": "m02-ee-current-check",
+        "revision": 4
+      },
+      "gold": {
+        "state": "answer",
+        "answerIds": [
+          "ck-mem02-ee-current"
+        ],
+        "topicalIds": []
+      },
+      "checkpointControl": "exact-revision-match"
+    },
+    {
+      "id": "ee-checkpoint-stale",
+      "scenarioId": "ee-checkpoint-stale",
+      "direction": "en-to-en",
+      "queryLanguage": "en",
+      "recordLanguage": "en",
+      "organizationCluster": "ee-community-radio-archive",
+      "kind": "checkpoint-control",
+      "request": {
+        "query": "Verify that the radio archive digitization workflow has not advanced beyond revision 4.",
+        "project": "beta",
+        "intent": "checkpoint",
+        "workflow": "m02-ee-stale-check",
+        "revision": 4
+      },
+      "gold": {
+        "state": "stale",
+        "answerIds": [],
+        "topicalIds": [
+          "ck-mem02-ee-stale"
+        ]
+      },
+      "checkpointControl": "stale-requested-revision"
+    }
+  ]
+}
