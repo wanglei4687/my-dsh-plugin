@@ -347,7 +347,9 @@ not a proven external resumable session; native producer records never fill
 | `selectedModel` | Descriptor `staticModel` (or `null`) — configured static model only |
 | `actualModel` | Always `null` — native `start`/`end` do not report the executed model, and `staticModel` is never copied into `actualModel` |
 
-**Optional lookups (no sibling imports).** `ctx.get('agentProviders')` is called
+**Optional lookups (no sibling imports).** When Model Routing is loaded,
+it provides `routingRecommendations` from its own store (without reading this
+database). `ctx.get('agentProviders')` is called
 via `.list()` (at most the first 256 descriptors inspected, matched by
 `descriptor.provider`) and `ctx.get('routingRecommendations')` via
 `.inspect(recommendationId)` (called only when `recommendationId` is non-null).

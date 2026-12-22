@@ -39,6 +39,31 @@ V2 semantic classification is optional for ambiguous active requests. It require
 
 For all controls, scoring weights, execution evidence, adaptive feedback and replay, see the [architecture and operations guide](../docs/plugins/operations.md#model-routing).
 
+## Recommendation inspection and execution review bridge
+
+Routing provides an optional, Host-local `routingRecommendations` service for
+Observability's external agent execution projection:
+
+- `routingRecommendations.inspect(recommendationId)` reads only this Routing
+  store's latest valid `delegation-recommendation` rows (never an Observability
+  database). `recommendationId` must be a safe identifier; invalid IDs, unknown
+  recommendations, malformed candidates, closed storage or timeout/failure all
+  resolve `null`.
+- Success resolves **only** `{ recommendationId, requestedAgent, requestedModel,
+  recommendedAgent, recommendedModel }`. `recommendedAgent`/`recommendedModel`
+  come from the recommendation's `agentRoute` (or explicit `selectedAgent`/
+  `selectedModel` fields), never from actual execution; `requestedModel` is a
+  validated string or `null` (objects/nested fields are never unwrapped).
+  `summary`, `task`, raw `route` and other private fields are never returned.
+
+The owner-only `POST /model-routing/outcome` route keeps its existing behavior:
+after `delegation-outcome` verdict persistence succeeds, if an optional
+`agentExecutionEvidence` service with `.review` is present, Routing calls
+`review({ recommendationId, outcome: verdict })` (`accepted`/`rework` unchanged)
+with a bounded 200 ms wait whose timer is cleared. Missing, throwing, rejecting
+or timing-out services never change the persisted verdict or the HTTP 200 result,
+and Routing never creates execution records itself.
+
 ## Install and configure
 
 Install the local bundle from the DSH Desktop plugin manager using the package directory or a tarball built with `npm pack`. The bundle runs V2 in shadow mode. V1 selects in configured order. See the [routing guide](../docs/plugins/operations.md#model-routing) for the effective bindings and fallback policy.

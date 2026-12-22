@@ -419,6 +419,8 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
     await importLegacy(db, legacy, insert)
     const recommendation = db.prepare(`SELECT session_id AS parent, payload FROM routing_events
       WHERE recommendation_id = ? AND kind = 'delegation-recommendation' ORDER BY seq DESC LIMIT 1`)
+    const recommendationCandidatesStmt = db.prepare(`SELECT session_id AS parent, seq, payload FROM routing_events
+      WHERE recommendation_id = ? AND kind = 'delegation-recommendation' ORDER BY seq DESC LIMIT ?`)
     return {
       insert, close: () => db.close(),
       facts: (sessionId, project, pool) => transaction(db, () => routingFacts(db, sessionId, project, pool)),
@@ -447,6 +449,13 @@ export async function openRoutingStore(databasePath, legacyPath, previousPath) {
       recommendationById(id) {
         const found = recommendation.get(id)
         return found?.parent ? { sessionId: found.parent, recommendationId: id } : null
+      },
+      recommendationCandidates(id, limit = 8) {
+        if (typeof id !== 'string' || !id) return []
+        const bounded = Number.isSafeInteger(limit) && limit >= 1 && limit <= 32 ? limit : 8
+        return recommendationCandidatesStmt.all(id, bounded).map(row => ({
+          sessionId: row.parent, seq: row.seq, payload: row.payload,
+        }))
       },
       state({ sessionId, kinds = [], limit = 200, before, halfLifeDays = 30 } = {}) {
         const params = sessionId ? [sessionId] : []

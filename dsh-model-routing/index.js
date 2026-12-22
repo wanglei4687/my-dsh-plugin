@@ -109,6 +109,39 @@ async function executionAdvice(ctx,sid) {
   } catch { return null } finally { clearTimeout(timer) }
 }
 
+const EVIDENCE_ID_RE = /^[\w.@:+-]{1,180}$/
+const EVIDENCE_MODEL_RE = /^[\w.@:+-]+(?:\/[\w.@:+-]+)*$/
+
+function evidenceId(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 180 &&
+    !value.includes('..') && EVIDENCE_ID_RE.test(value) ? value : null
+}
+
+function evidenceModel(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 180 &&
+    !value.includes('..') && EVIDENCE_MODEL_RE.test(value) ? value : null
+}
+
+async function boundedOptional(work, timeoutMs = 200) {
+  let timer
+  const timeoutToken = Symbol('timeout')
+  try {
+    const timeout = new Promise(resolve => {
+      timer = setTimeout(() => resolve(timeoutToken), timeoutMs)
+      timer.unref?.()
+    })
+    const result = await Promise.race([
+      Promise.resolve().then(work).catch(() => null),
+      timeout,
+    ])
+    return result === timeoutToken ? null : result
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function agentProviderService(ctx) {
   try {
     const service = ctx.get('agentProviders')
@@ -289,6 +322,36 @@ export function apply(ctx, raw = {}) {
       return null
     }
   }
+
+  async function inspectRecommendation(recommendationId) {
+    const id = evidenceId(recommendationId)
+    if (id === null || disposed) return null
+    const candidates = await boundedOptional(async () => {
+      const db = await store()
+      if (disposed) return null
+      return db.recommendationCandidates(id, 8)
+    }, 200)
+    if (!Array.isArray(candidates)) return null
+    for (const candidate of candidates) {
+      let payload
+      try { payload = JSON.parse(candidate?.payload) } catch { continue }
+      if (!isObject(payload)) continue
+      if (payload.recommendationId != null && payload.recommendationId !== id) continue
+      const recommendedModel = evidenceModel(payload.agentRoute?.model) ?? evidenceModel(payload.selectedModel)
+      return {
+        recommendationId: id,
+        requestedAgent: evidenceId(payload.requestedAgent),
+        requestedModel: typeof payload.requestedModel === 'string' ? evidenceModel(payload.requestedModel) : null,
+        recommendedAgent: evidenceId(payload.agentRoute?.agentId) ?? evidenceId(payload.selectedAgent),
+        recommendedModel,
+      }
+    }
+    return null
+  }
+
+  if (typeof ctx.provide === 'function')
+    ctx.effect(() => ctx.provide('routingRecommendations', { inspect: inspectRecommendation }),
+      'model-routing: recommendation inspection')
   function pair(r) {
     return r ? { provider: r.provider, model: r.model } : null
   }
@@ -515,6 +578,11 @@ export function apply(ctx, raw = {}) {
         if (!rec) return json(res, 404, { error: 'Unknown recommendationId' })
         await persist({ kind: 'delegation-outcome', recommendationId, verdict, at: new Date().toISOString(),
           sessionId: rec.sessionId })
+        let evidence
+        try { evidence = typeof ctx.get === 'function' ? ctx.get('agentExecutionEvidence') : undefined }
+        catch { evidence = undefined }
+        if (typeof evidence?.review === 'function')
+          await boundedOptional(() => evidence.review({ recommendationId, outcome: verdict }), 200)
         json(res, 200, { ok: true, recommendationId, verdict })
       } catch (error) {
         json(res, 500, { error: String(error?.message ?? error) })
