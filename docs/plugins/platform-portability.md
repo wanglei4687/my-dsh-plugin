@@ -53,7 +53,7 @@ The [Agent Provider plan](agent-provider-development-plan.md) applies the same p
 
 - **PORT-01:** bind each run and external session to trusted principal, platform, project, workspace and parent Session identities. Use begin/disclose revalidation for dispatch, result and resume; capability and authorization remain independent.
 - **PORT-02:** permit only explicitly authorized, bounded Memory retrieval under AGENT-06. No shared store or automatic write is part of runtime portability.
-- **PORT-03:** keep agent/model policy pure and separate from native dispatch. AGENT-04's `strictAgent` and existing `strictModel` are independent exact-or-null constraints; denial never reroutes.
+- **PORT-03:** keep agent/model policy pure and separate from native dispatch. AGENT-04A's `strictAgent` and existing `strictModel` are independent exact-or-null constraints; denial never reroutes.
 - **PORT-04:** keep provider catalogs, billing and credential resolution in Model Provider. Native agent authentication and isolated runtime homes belong to the agent adapter, with no ambient credential fallback.
 - **PORT-05:** pass only an authorized, bounded Context snapshot with freshness checks. An external runtime receives no general transcript or recovery capability.
 - **PORT-06:** adapt external execution events only for a demonstrated mismatch, preserving native run identity, unknown usage/model/cost and no-double-counting rules.
