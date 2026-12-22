@@ -12,6 +12,23 @@ Record the objective, allowed files, prerequisites, exclusions, deliverable and 
 
 Stop the affected item on missing authorization/prerequisites, a failed safety gate, conflicting ownership, or repeated attempts without new evidence. Continue independent authorized work. Do not weaken access controls or checks to pass verification.
 
+## Personal-use delivery defaults
+
+Apply these defaults to authorized personal-use development. Prioritize working end-to-end functionality, practical reliability, fast iteration, and maintainability. These defaults preserve roadmap admission, explicit HOLD decisions, task-specific authorization and spending gates, and all existing worktree, Git, routing, privacy, locality, cancellation, data-isolation and safety requirements.
+
+### Build the smallest sufficient solution
+
+- Start from actual requirements and a usable end-to-end result. Choose the simplest maintainable implementation that meets those requirements. Reuse supported Harness APIs, providers, tools, storage, and workflow capabilities before introducing custom implementations.
+- Avoid enterprise-grade abstractions, unnecessary infrastructure, premature scalability work, and complex multi-tenant administration. Introduce a new plugin, service, database, or shared framework only for a demonstrated functional need that existing capabilities cannot meet. Do not automatically develop new UI features.
+- When sufficient evidence already exists, implement and verify instead of repeating planning or research. Keep documentation concise and progressively disclosed, update the normative owner as implementation changes, and link to existing guidance instead of duplicating it.
+
+### Continue authorized programs
+
+- Automatically continue through eligible work packages in an authorized development program without requesting confirmation between tasks. The roadmap and explicit requests determine eligibility; do not admit unrelated features or bypass HOLD decisions.
+- Combine closely related changes into a bounded package when this reduces overhead and preserves clear ownership and verification. Verify and integrate each completed package before starting dependent work. Parallelize independent work in separate worktrees.
+- Use authorized subagents when useful without imposing a specific model requirement unless explicitly assigned. Existing delegation, routing and locality procedures still apply.
+- When a task is blocked, record the blocker and continue independent eligible work. Do not treat an optional unsupported capability as a blocker for otherwise usable functionality; record its limitation and any separate acceptance instead.
+
 ## Isolate development tasks
 
 Use one linked Git worktree per new change task, including fixes, upgrades and documentation edits. Use the roadmap ID or a short unique slug for an ad hoc request. Read-only discovery, reviews and diagnostics can run in the checkout being inspected. Resume existing work in its original checkout, including work already underway when this rule was introduced.
@@ -78,6 +95,8 @@ Use the local Harness checkout for the specific integration question and record 
 
 Assign each source domain one primary owner. Use the [task paths](README.md#task-reading-paths) when the work item does not already link the relevant sections. Start at the public interface, manifest/registration and affected tests; locate headings, symbols or matching work IDs before reading exact ranges. Read whole files when needed to establish behavior. Stop broad discovery when the relevant contract, risks and verification are known. Keep release evidence, mandatory checks and unresolved gaps in scope even when discovery is narrow.
 
+Reuse valid evidence, relevant session context, task summaries, compact handoffs, and existing artifacts before new discovery. Avoid redundant source reads, unnecessary full-repository scans, repeated tests of unchanged work, and duplicated documentation. Revalidate only observations and checks whose inputs changed. Keep handoffs and final reports compact. Preserve the soft token budgets and reassessment mechanisms below without introducing new hard limits.
+
 Estimate child input and reserved output separately before selection. These are starting ranges for the combined child budget.
 
 | Work | Estimated tokens |
@@ -109,7 +128,7 @@ For every DSH child or other dispatch governed by project routing, use the [sele
 
 Reuse child context for related follow-up work only when the host supports it, the reuse is authorized, and the context remains relevant. Apply the same routing checks on reuse and keep independent reviews isolated from implementation child context.
 
-Use focused diff review and existing checks for routine work. Require a fresh, independent, read-only reviewer for complex implementation, security or authorization, storage or migration, concurrency, native SDK integration, cross-plugin contracts, significant architecture changes, or an explicit work-package requirement. Use a separate reviewer with fresh context, even when the same model is used. For routed reviews use `task: review` and enforce any explicit endpoint assignment. If no independent reviewer is available, record the outstanding review and keep acceptance pending. The reviewer checks changed files, high-risk source ranges, acceptance criteria, and actual test evidence. Each finding gives severity, path and symbol or line range, evidence, impact, and required correction. Resolve P0/P1 findings and repeat focused review after material corrections.
+Use focused diff review and existing checks for routine work. Under the [current roadmap policy](roadmap.md#select-work), external independent review is optional for the current queue and newly admitted work and does not gate admission, integration or acceptance unless the owner explicitly makes it a current task requirement. This supersedes older forward-looking review requirements without changing dated delivery evidence. When review is used or required, use a fresh, independent, read-only reviewer with fresh context, particularly for complex implementation, security or authorization, storage or migration, concurrency, native SDK integration, cross-plugin contracts, or significant architecture changes. For routed reviews use `task: review` and enforce any explicit endpoint assignment. If a required reviewer is unavailable, record the outstanding review and keep acceptance pending. The reviewer checks changed files, high-risk source ranges, acceptance criteria, and actual test evidence. Each finding gives severity, path and symbol or line range, evidence, impact, and required correction. Resolve P0/P1 findings and repeat focused review after material corrections.
 
 ### Use available workflow tools
 
@@ -118,6 +137,8 @@ Use project-scoped Memory recall for verified decisions and constraints when aut
 Consult Observability workflow signals at phase boundaries when available. Inspect repeated failures and prior work before retrying. Use checkpoints only within the existing authorization and settings. Otherwise, keep a short handoff with work ID, completed steps, changed files, checks, blockers, and next action. On resume compare it with the current tree and revalidate pending work. See [workflow governance](plugins/operations.md#workflow-governance). Optional services can be absent during ordinary development.
 
 ## Choose the checks
+
+Prioritize functional API, protocol, integration, and regression verification. Use focused checks during implementation. At every integration boundary, run the mandatory default `api` gate with `node "$verify"`; focused checks supplement it rather than replacing it. Do not require Desktop GUI verification unless explicitly requested.
 
 ```sh
 verify=.agents/skills/dsh-plugin-dev/scripts/verify.mjs
@@ -152,7 +173,7 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 
 The two ACC-CORE-01 probes run separately from the verifier. `core-api.mjs` exercises the native child runtime, route authorization and matching Runtime, Session and Trace attempts. `core-model-switch.mjs` uses the public in-process Typert Gateway and installed Session Controller to verify a same-Session model change, an unaffected peer Session and guest denial. Both use disposable SDK profiles and scripted local adapters; neither verifies the running Desktop profile.
 
-Run the applicable source suite first for each implementation package. At cross-plugin integration run both affected suites and `all`; use `ui` for shared client work and `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
+Run the applicable source suite first for each implementation package and use focused checks during iteration. At cross-plugin integration run both affected suites before the default `api` gate. Use `ui` for shared client work and `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply; these focused scopes do not replace the integration gate. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
 
 Run `DSH_EXPECTED_VERSION=0.3.0-rc.4 node "$verify" release` for the current release target. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
 
@@ -215,9 +236,9 @@ Keep a temporary, task-scoped evidence ledger, not a second database. Each mater
 
 Reuse loaded instructions and observations only while source, runtime/SDK, configuration, authorization assumptions and acceptance criteria remain applicable. Invalidate affected rows on any change to those inputs or on contradictory evidence; refresh only the impacted observations. Give reviewers the changed ranges and evidence references so they can inspect current material independently; never reuse an implementation verdict as an independent review.
 
-For each run record date, commit and dirty-tree identifier, exact command and scope, Node and DSH/SDK versions, fixture/model identity, pass/fail/skip counts, exclusions, and remaining host checks. Keep source, isolated package, installed SDK, live Desktop, and actual provider evidence in separate fields. Do not add counts from overlapping scopes.
+For each run record date, commit and dirty-tree identifier, exact command and scope, Node and DSH/SDK versions, fixture/model identity, pass/fail/skip counts, exclusions, and remaining host checks. Keep synthetic fixture, source, isolated package, installed SDK, actual runtime/Host API, live Desktop, and live provider/service evidence in separate fields. Identify simulated adapters and fallback paths explicitly. Do not add counts from overlapping scopes.
 
-Treat dated entries as immutable history. Append a new entry and current baseline for a rerun instead of rewriting old counts. For documentation-only changes run `docs` or `plan`, inspect changed commands/examples, and run `git diff --check -- docs`. A valid link does not prove the referenced command or behavior.
+Treat dated entries as immutable history. Append a new entry and current baseline for a rerun instead of rewriting old counts. For documentation-only changes use `docs` or `plan` as focused checks, inspect changed commands/examples, and run `git diff --check -- docs`; run the default `api` gate at integration. A valid link does not prove the referenced command or behavior.
 
 For delegated work record work ID, terminal outcome and evidence source. Include requested, selected and actual endpoints and recommendation ID for routed work. Mark unavailable host evidence explicitly. Include the [budget estimates and usage records](#progressive-discovery-and-budget).
 

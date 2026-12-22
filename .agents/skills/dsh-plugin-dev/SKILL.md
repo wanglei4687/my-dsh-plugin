@@ -13,6 +13,14 @@ Apply [AGENTS.md](../../../AGENTS.md) and narrower instructions. Check Git statu
 - For a Harness release comparison or upgrade, load [dsh-harness-upgrade](../dsh-harness-upgrade/SKILL.md) once. For read-only usage analysis, use [dsh-usage-advisor](../dsh-usage-advisor/SKILL.md).
 - For a general request to continue development, select work below. A named task or component limits the selection.
 
+## Apply personal-use defaults
+
+Use the [personal-use delivery defaults](../../../docs/development.md#personal-use-delivery-defaults) throughout authorized development.
+
+- Prioritize working end-to-end functionality, practical reliability, fast iteration and maintainability. Use the simplest sufficient implementation and existing Harness capabilities before custom infrastructure.
+- Continue eligible packages in an authorized program without interim confirmation. Verify and integrate each package before dependent work; keep blockers, optional unsupported capabilities, unrelated proposals and HOLD items from stopping independent eligible work.
+- Require a demonstrated functional need for new plugins, services, databases or shared frameworks. Keep documentation concise, progressively disclosed and synchronized with implementation.
+
 ## Continue scheduled work
 
 1. Read [selection rules and queue](../../../docs/roadmap.md#select-work) and the relevant [baseline row](../../../docs/plugins/implementation.md#current-baseline). Check the first open candidate's dependencies, file ownership and exit criteria against the latest linked evidence and working tree.
@@ -39,7 +47,7 @@ Use the [workflow signals](../../../docs/plugins/operations.md#inspect-a-run) at
 
 ## Verify and integrate each task
 
-Run [applicable checks](../../../docs/development.md#choose-the-checks) from the repository root, including package gates. For skill changes run `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs docs` and exercise affected workflows. For helper changes also run `node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs`.
+Run [applicable checks](../../../docs/development.md#choose-the-checks) from the repository root, including applicable package gates. Use focused checks during implementation and the mandatory default `api` gate at integration boundaries. For skill changes run `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs docs` and exercise affected workflows. For helper changes also run `node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs`.
 
 For authorized development, [commit and merge into local `main`](../../../docs/development.md#integrate-completed-tasks) once the task passes its required checks and reviews. Apply the repository's standing authorization without asking again. Respect requests to stop before committing or merging. Read-only work ends with findings.
 
