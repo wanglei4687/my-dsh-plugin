@@ -76,6 +76,35 @@ jev: false
 # false: the selector uses only the routes below (single-point configuration).
 # true (default): intersect with the host subagent-model selection allow-list.
 respectHostAuthorization: true
+# Native DSH is implicit. External agents are disabled until explicitly enabled.
+# providerId belongs to ctx.agentProviders; provider/toolName belong to the
+# Host-native subagent dispatch tool. Neither form creates an LLM endpoint.
+agents:
+  - { id: dsh, runtime: native, enabled: true }
+  - id: codex
+    runtime: codex
+    enabled: false
+    providerId: codex
+    provider: codex-native
+    toolName: subagent_codex
+    capabilities:
+      tools: true                 # Routing declaration, not inferred from text input
+      contextWindow: 200000
+      workspaces: [workspace-a]   # authorization ceiling; discovery can only shrink it
+      operations: { effort: false }  # known unsupported, distinct from unknown
+  - id: kimi-code
+    runtime: acp                  # Discovery must report capabilities.protocol: ACP
+    enabled: false
+    providerId: kimi-acp
+    provider: kimi-acp-native
+    toolName: subagent_kimi
+    capabilities: { tools: true, contextWindow: 262144, operations: { effort: false } }
+agentAliases:
+  code: codex
+  kimi: kimi-code
+# Ordered Agent binding; eligible may use another eligible agent, none may not.
+taskAgent:
+  review: { candidates: [code, dsh], fallback: eligible }
 # A task binding is either a legacy pin — 'provider/model' or { provider, model }
 # — or a multi-candidate strategy object. A pin must still satisfy the request;
 # unpinned tasks fall back to the tier rule. A strategy object requires a
@@ -117,7 +146,23 @@ routes:
 
 ## Delegation
 
-With configured routes, the plugin registers `select_subagent_model` and adds guidance for the lead agent to call it before the native subagent tool. The input includes a short summary, task class, combined token budget, and explicit tool, image and privacy requirements. Pass the returned provider and model to DSH and prepend the returned `descriptionPrefix` to the native subagent description. The child retains this marker in its durable descriptor. The router checks the recommendation ID against its own audit record and the child's parent session, including after a plugin restart. A null route means stop delegation. The host validates the selected pair again when starting the child. This guidance depends on the lead agent calling the selector. It cannot enforce policy on independently issued DSH calls.
+With configured routes or agents, the plugin registers `select_subagent_model` and adds guidance for the lead agent to call it before delegation. The input includes a short summary, task class, combined token budget, and explicit tool, image and privacy requirements. For a native recommendation, pass the returned provider and model to DSH and prepend the returned `descriptionPrefix` to the native subagent description. The child retains this marker in its durable descriptor. The router checks the recommendation ID against its own audit record and the child's parent session, including after a plugin restart. A null route without an `agentRoute` means stop delegation. The host validates the selected pair again when starting the child. This guidance depends on the lead agent calling the selector. It cannot enforce policy on independently issued DSH calls.
+
+### Agent routing
+
+`list_available_agents` is also available when only external agents are configured. It reports each canonical ID, normalized aliases, enabled state, runtime, discovery and execution state, discovered capabilities, configured Routing capabilities, and explicit limitations. A missing Agent Provider service leaves native DSH available and reports external agents as unavailable. Discovery never registers or authorizes an agent.
+
+The selector accepts `strictAgent`, `preferredAgent`, `reasoningEffort` and `workspace` when Agent configuration is present. Agent IDs and aliases use case-insensitive, whitespace-normalized identity rules. A strict Agent is exact-or-null. A preferred Agent denied by configured or current authorization returns `reason: unauthorized` without fallback. `taskAgent` walks its candidates in order: an ordinary disabled/unavailable candidate may fall through, while a denied candidate terminates selection without later candidates or eligible pool-out. An earlier eligible selection remains valid. `fallback: eligible|none` applies only to ordinary misses. Agent and model constraints are evaluated together before model scoring, and an active empty Agent decision never enters the native model scorer.
+
+For an external recommendation, `route` is null and `agentRoute` contains `agentId`, `providerId`, `provider`, `toolName`, `runtime`, `model`, `modelSource` and `staticModel`. The descriptor's dispatch `provider` must match configuration. A non-null descriptor `staticModel` is static selection evidence: it must match a configured fixed/default declaration, and an undeclared Provider static model is returned as `fixed`. A null staticModel cannot prove a configured static/default declaration and returns `static-model-unverified`; conflicting identities return `static-model-mismatch`. These static identities are not per-call execution overrides and are never reported as actual execution. Call the returned Host-native `toolName` with its dispatch `provider`; never copy these values into LLM provider/model endpoint fields. Routing persists only the recommendation and never calls `agentExecution` or writes `delegation-executed`. External Codex and Kimi calls are one-shot. A proved static default can coexist with a dynamic allowlist: matching fixed/default requests stay static, while a different strict or preferred model becomes dynamic only when explicitModel is supported and the allowlist contains it. Dynamic model, effort and resume require explicit support.
+
+`submit` and `finalResult` must be `supported`, and real `content.text` must be `true`, before a Provider becomes available. A denied submit/finalResult is terminal as `operation-denied` for strict, preferred and the current taskAgent candidate; preferred denial reports `preferredAgentStatus: denied` with `fallbackUsed: false`. Unsupported/unknown operations and `text: false` remain ordinary unavailable outcomes. Other operations also require `supported` before becoming positive capabilities. Real content uses booleans: true/false map directly and an unknown value stays null. Image input can come from `content.image`; execution tool support must be declared under Routing `agents[].capabilities.tools` and is not inferred from text support.
+
+Unknown external effort remains `null` and rejects a requested effort as `effort-unknown`; explicit `effort: false` produces `effort-unsupported`. Unknown dynamic-model support is similarly distinct as `explicit-model-unknown`. Effort lists are bounded, validated and intersected; `true` is a wildcard input and `false` always wins.
+
+`localOnly` checks `inferenceLocation`, independently of CLI `executionLocation`. Conflicting configured/discovered locations become unknown and fail localOnly; unknown execution remains null. Configured `workspaces` are the support and authorization ceiling, and discovery can only shrink them. Duplicate provider IDs, duplicate normalized discovery keys and provider/runtime/protocol mismatches fail closed. Discovery and model authorization are checked again after asynchronous lookups.
+
+For a native Agent decision, the existing route eligibility, V1/Jev and V2 selection path remains authoritative for the concrete model. Agent preselection defers native tools/images/context/effort metadata checks to that existing `resolvePool` path, so runtime-only Host context and effort need no duplicate Routing declaration and are resolved once. Agent-terminal rejection, unresolved strictModel and closed taskAgent exhaustion still stop before metadata lookup. An unresolved strict model reports `unknown-model`, including with an empty route registry; a resolved strict target keeps its own rejection reason without being masked by another route. A null `route` and `agentRoute`, or any Host rejection, stops delegation.
 
 In V1, retrieval, formatting and summary tasks start at the cheap tier, edits at mid, and planning, review and unknown tasks at frontier. Selection can move up to the first eligible higher tier. Configuration order breaks ties. An explicit `taskModel` pin overrides the tier rule entirely: a task mapped to a specific model resolves to that model whenever it remains eligible (authorized, capable, within context), and falls back to the tier rule when it is not. A strategy object instead selects the first candidate in the configured `candidates` order that satisfies the path's hard constraints; `priority` and `ranked` both use list order in V1. When all candidates are exhausted, `fallback: eligible` runs the existing tier engine over the remaining **enabled** pool (excluding the candidate keys, so a rejected or disabled candidate never re-enters), and `fallback: none` returns null and stops delegation. The decision record's `actualStrategy` states what actually happened: `priority` for any V1 list-order selection (even a configured `ranked`), `priority`/`ranked` for V2, and `tier` for an eligible pool-out — a legacy pin that misses its target is also recorded as `tier` with `fallbackUsed: true`. The fallback enum (`eligible`/`none`) is never used as an `actualStrategy`; `none` still records the attempted candidate strategy. With the default `respectHostAuthorization: true`, only host-authorized routes qualify for delegation; with `false`, every configured route qualifies (subject to capability and context checks). Runtime context capacity and configured limits are intersected. Unknown required capabilities disqualify a route. Declare tool support and local endpoint ownership explicitly. Runtime image modality declarations take precedence over a configured positive claim.
 

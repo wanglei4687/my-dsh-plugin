@@ -337,3 +337,12 @@ test('V1 accepts design and resolves the namespaced Claude target', async t => {
   assert.deepEqual((await f.execute({ task: 'design' })).route,
     { provider: 'openrouter-anthropic', model: 'anthropic/claude-sonnet-5.5' })
 })
+
+test('shipped external Agent defaults match the shared native provider and tool composition', async () => {
+  const text = await readFile(yamlPath, 'utf8')
+  assert.match(text, /- \{ id: dsh, runtime: native, enabled: true \}/)
+  const codex = /- id: codex\n\s+runtime: codex\n\s+enabled: false\n\s+providerId: codex\n\s+provider: codex-native\n\s+toolName: subagent_codex/
+  const kimi = /- id: kimi-code\n\s+runtime: acp\n\s+enabled: false\n\s+providerId: kimi-acp\n\s+provider: kimi-acp-native\n\s+toolName: subagent_kimi/
+  assert.match(text, codex)
+  assert.match(text, kimi)
+})
