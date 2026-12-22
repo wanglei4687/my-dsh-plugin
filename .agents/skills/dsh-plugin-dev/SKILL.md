@@ -21,7 +21,7 @@ Apply [AGENTS.md](../../../AGENTS.md) and narrower instructions. Check Git statu
 
 ## Isolate changes
 
-Before the first edit for a new task, [create or resume its dedicated Git worktree](../../../docs/development.md#isolate-development-tasks). Create every new task worktree at the repository-root path `.worktree/<task-id>/`; resume an existing task in its original checkout without migrating it. Read-only reviews need no new checkout. Verify the base, task path and prerequisites. Run edits, tests and authorized children from that root. If isolation fails, preserve the original checkout and report the blocker.
+Before the first edit for a new task, [create or resume its dedicated Git worktree](../../../docs/development.md#isolate-development-tasks). Create every new task worktree at the repository-root path `.worktrees/<task-id>/`; resume an existing task in its original checkout without migrating it. Read-only reviews need no new checkout. Verify the base, task path and prerequisites. Run edits, tests and authorized children from that root. If isolation fails, preserve the original checkout and report the blocker.
 
 ## Implement and verify
 
