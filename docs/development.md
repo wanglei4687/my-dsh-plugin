@@ -134,6 +134,7 @@ node "$verify" plan
 node "$verify" all
 node "$verify" sdk
 node "$verify" release
+node scripts/acceptance/core-api.mjs
 node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 ```
 
@@ -147,6 +148,8 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 | `sdk` | Installed validators, checkout modules, synthetic services | Runs with Electron in Node mode using disposable fixtures |
 | `api` (default) | `all`, `plan`, and `sdk` | A missing installed SDK fails the gate. Record live Host API evidence separately where the work package requires it. |
 | `release` | Default `api` checks plus six isolated packages | Record every skip, exclusion, and remaining API acceptance check |
+
+The ACC-CORE-01 command launches the installed SDK in a disposable profile, using an in-process model fixture and the native child runtime. It checks route authorization and matching Runtime, Session and Trace attempts. It is a separately invoked integration probe.
 
 Run the applicable source suite first for each implementation package. At cross-plugin integration run both affected suites and `all`; use `ui` for shared client work and `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
 

@@ -1,5 +1,6 @@
 // Exercise checkout plugins with the packaged Desktop validators and synthetic host services.
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,8 +11,14 @@ const { assertSupportedJsonSchema, validateJsonSchemaValue } = await import(path
 console.log('dsh-tools',JSON.parse(readFileSync(join(sdk,'package.json'),'utf8')).version)
 const dir = mkdtempSync(join(tmpdir(),'dsh-sdk-'))
 const tools = new Map(), routes = new Map(), disposers = [], services = new Map()
+const hostEvents = new EventEmitter()
+const agentEvents = new EventEmitter()
+function listen(bus, name, listener) {
+  bus.on(name, listener)
+  return () => bus.off(name, listener)
+}
 const ctx = {
-  baseUrl:'', sessions:new Map(), on(){}, systemPrompt:{section(){},context(){}},
+  baseUrl:'', sessions:new Map(), on(name,fn){return listen(hostEvents,name,fn)}, systemPrompt:{section(){},context(){}},
   sessionProjections:{onEventChanged(){return ()=>{}}},
   get(key){return services.get(key)},
   provide(key,value){services.set(key,value);return ()=>services.delete(key)},
@@ -33,17 +40,21 @@ const ctx = {
 async function probe(path) {
   const endpoint=routes.get(path.split('?')[0])
   assert.equal(endpoint?.auth,'required',path+' missing or unprotected')
+  let owner
   for (const kind of ['owner','guest']) {
     let status, body
     await endpoint.handler(new Request('http://localhost'+path),{
       writeHead(code){status=code},end(value){body=value}
     },{principal:{kind}})
     assert.equal(status,kind==='owner'?200:403,path+' '+kind)
-    assert.ok(JSON.parse(body))
+    const value = JSON.parse(body)
+    assert.ok(value)
+    if (kind === 'owner') owner = value
   }
   console.log('PASS',path,'owner 200, guest 403')
+  return owner
 }
-const exec={agent:{session:{id:'synthetic',header:{cwd:dir}}}}
+const exec={agent:{ctx:{on(name,fn){return listen(agentEvents,name,fn)}},session:{id:'synthetic',header:{cwd:dir}}}}
 async function call(name,args) {
   const tool=tools.get(name)
   const result=await tool.execute({trigger:'explicit',...args},exec)
@@ -75,6 +86,26 @@ try {
   await call('memory_search',{query:'synthetic',mode:'keyword'})
   await call('memory_update',{id,content:'synthetic correction'})
   console.log('PASS synthetic save, search and update outputs')
+
+  const checkpoint = await call('workflow_checkpoint',{
+    action:'save',workflow:'AccCore',revision:0,pending:['ApiReview'],
+  })
+  assert.equal(checkpoint.revision,1)
+  assert.deepEqual(await call('workflow_checkpoint',{action:'read',workflow:'AccCore'}),checkpoint)
+  const detail = await probe('/memory-status/checkpoints?sessionId=synthetic&workflow=AccCore')
+  assert.equal(detail.available,true)
+  assert.equal(detail.checkpoint.revision,1)
+  assert.equal(detail.checkpoint.next,'ApiReview')
+
+  hostEvents.emit('agent/created',{agent:exec.agent})
+  agentEvents.emit('agent/inbox/claimed',{agent:exec.agent,message:{id:'fixture-user-pin',source:{kind:'user'}}})
+  const pin = await call('memory_save',{
+    content:'Use synthetic examples',scope:'global',
+    record:{kind:'directive',key:'docs.examples',value:'synthetic',pinned:true},
+  })
+  const rules = await call('memory_search',{intent:'rules',key:'docs.examples',scope:'global'})
+  assert.deepEqual(rules.rules.map(rule=>[rule.id,rule.pinned]),[[pin.id,true]])
+  console.log('PASS synthetic pinned rule and checkpoint round trip')
 } finally {
   try {for (const dispose of disposers.reverse()) await dispose()}
   finally {rmSync(dir,{recursive:true,force:true})}
