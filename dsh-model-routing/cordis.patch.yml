@@ -21,6 +21,24 @@
         shadow: true
         localOnly: false
         jev: false
+        # External routing is opt-in. providerId identifies Agent Providers;
+        # provider/toolName identify the Host-native dispatch tool, not an LLM endpoint.
+        agents:
+          - { id: dsh, runtime: native, enabled: true }
+          - id: codex
+            runtime: codex
+            enabled: false
+            providerId: codex
+            provider: codex-native
+            toolName: subagent_codex
+            capabilities: { tools: true, contextWindow: 200000, operations: { effort: false } }
+          - id: kimi-code
+            runtime: acp
+            enabled: false
+            providerId: kimi-acp
+            provider: kimi-acp-native
+            toolName: subagent_kimi
+            capabilities: { tools: true, contextWindow: 262144, operations: { effort: false } }
         modelAliases:
           deepseek-pro: deepseek-official/deepseek-v4-pro
           deepseek-flash: deepseek-official/deepseek-flash

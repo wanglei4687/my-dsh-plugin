@@ -4,12 +4,14 @@ import { homedir } from 'node:os'
 import { buildAliasIndex, defaultAuxiliaryTiers, editScope, formatTaskBinding, hasImageContent, parseTaskBinding, parseTaskTarget, enforceStrict, preflightRoute, sameEndpoint, resolveModelIdentity, taskTiers, tiers, validateConfig } from './policy.js'
 import { auxiliary, pickRoute, resolvePool, streamPool } from './auxiliary.js'
 import { openRoutingStore, routingStoragePaths } from './routing-store.js'
+import { createAgentRegistry, resolveAgentIdentity, selectAgent, validateAgentConfig } from './agent-policy.js'
 
 export const name = 'model-routing'
 export const inject = ['tools', 'systemPrompt', 'llm', 'tokenMeter', 'sessions', 'sessionProjections']
 
 // DSH persists the delegation description in the child's own descriptor before its first request.
 const tagPattern = /^\[route-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\](?:\s|$)/
+const isObject = value => value && typeof value === 'object' && !Array.isArray(value)
 
 // Resolve session titles through the optional host sessionQuery service.
 // Sessions without metadata stay identified by ID only.
@@ -107,6 +109,128 @@ async function executionAdvice(ctx,sid) {
   } catch { return null } finally { clearTimeout(timer) }
 }
 
+function agentProviderService(ctx) {
+  try {
+    const service = ctx.get('agentProviders')
+    return typeof service?.list === 'function' && typeof service?.discover === 'function' ? service : null
+  } catch { return null }
+}
+
+function agentProviderList(service) {
+  if (!service) return { status: 'unavailable', rows: [] }
+  try {
+    const rows = service.list()
+    return Array.isArray(rows) ? { status: 'available', rows } : { status: 'unknown', rows: [] }
+  } catch { return { status: 'unavailable', rows: [] } }
+}
+
+function agentProviderDescriptor(agent, list) {
+  return list.rows.find(row => row?.id === agent.providerId) ?? null
+}
+
+function agentExecutionState(descriptor) {
+  if (!descriptor || descriptor.enabled !== true || descriptor.execution === 'disabled') return 'disabled'
+  return descriptor.execution === 'requires-adapter-authorization' ? descriptor.execution : 'unknown'
+}
+
+function supportedBoolean(state) {
+  if (state === 'supported') return true
+  if (state === 'unsupported' || state === 'denied') return false
+  return undefined
+}
+
+function publicAgentCapabilities(capabilities) {
+  if (!capabilities || typeof capabilities !== 'object') return null
+  const operations = Object.fromEntries(['submit', 'finalResult', 'structuredEvents', 'cancel', 'dispose',
+    'explicitModel', 'resume', 'usage', 'cost'].map(name => [name,
+    ['supported', 'unsupported', 'unknown', 'denied'].includes(capabilities.operations?.[name])
+      ? capabilities.operations[name] : 'unknown']))
+  const content = Object.fromEntries(['text', 'image', 'resource'].map(name => [name,
+    typeof capabilities.content?.[name] === 'boolean' ? capabilities.content[name] : null]))
+  return {
+    providerId: capabilities.providerId,
+    runtime: capabilities.runtime,
+    protocol: capabilities.protocol,
+    protocolVersion: capabilities.protocolVersion,
+    operations,
+    content,
+    executionLocation: capabilities.executionLocation ?? null,
+    inferenceLocation: capabilities.inferenceLocation ?? null,
+    eventKinds: Array.isArray(capabilities.eventKinds) ? capabilities.eventKinds.filter(kind => typeof kind === 'string') : [],
+    limitations: Array.isArray(capabilities.limitations)
+      ? capabilities.limitations.filter(limitation => typeof limitation === 'string') : [],
+  }
+}
+
+function descriptorStaticModel(value) {
+  if (value === null) return null
+  if (typeof value !== 'string' || !value || value.trim() !== value || value.length > 160 || /[\u0000-\u001f\u007f]/.test(value)) {
+    return undefined
+  }
+  return value
+}
+
+function matchingAgentCapabilities(agent, descriptor) {
+  const capabilities = descriptor?.capabilities
+  if (!capabilities || capabilities.providerId !== agent.providerId) return null
+  if (agent.runtime === 'codex' && capabilities.runtime !== 'codex') return null
+  if (agent.runtime === 'acp' && (typeof capabilities.protocol !== 'string' ||
+      capabilities.protocol.toLowerCase() !== 'acp')) return null
+  return capabilities
+}
+
+async function discoverConfiguredAgent(agent, service, signal) {
+  if (!service) return { status: 'unavailable', snapshot: { available: false }, capabilities: null, execution: 'disabled' }
+  signal?.throwIfAborted()
+  try {
+    const descriptor = await service.discover(agent.providerId, signal)
+    signal?.throwIfAborted()
+    const execution = agentExecutionState(descriptor)
+    const capabilities = matchingAgentCapabilities(agent, descriptor)
+    const staticModel = descriptorStaticModel(descriptor.staticModel)
+    const providerMatches = descriptor.provider === agent.provider
+    if (!capabilities || !providerMatches || staticModel === undefined) {
+      return { status: 'unavailable', snapshot: { available: false },
+        capabilities: publicAgentCapabilities(capabilities), execution, staticModel: staticModel ?? null }
+    }
+    const operationDenied = ['submit', 'finalResult'].some(name => capabilities.operations?.[name] === 'denied')
+    if (operationDenied) {
+      return { status: 'denied', snapshot: { available: false, operationDenied: true },
+        capabilities: publicAgentCapabilities(capabilities), execution, staticModel: staticModel ?? null }
+    }
+    const ready = execution === 'requires-adapter-authorization' &&
+      capabilities.operations?.submit === 'supported' && capabilities.operations?.finalResult === 'supported' &&
+      capabilities.content?.text === true
+    if (!ready) {
+      return { status: 'unavailable', snapshot: { available: false },
+        capabilities: publicAgentCapabilities(capabilities), execution, staticModel: staticModel ?? null }
+    }
+    return {
+      status: 'available',
+      snapshot: {
+        available: true,
+        provider: descriptor.provider,
+        staticModel,
+        capabilities: {
+          images: typeof capabilities.content?.image === 'boolean' ? capabilities.content.image : undefined,
+          ...(Object.hasOwn(capabilities, 'executionLocation') ? { executionLocation: capabilities.executionLocation } : {}),
+          ...(Object.hasOwn(capabilities, 'inferenceLocation') ? { inferenceLocation: capabilities.inferenceLocation } : {}),
+          operations: {
+            explicitModel: supportedBoolean(capabilities.operations?.explicitModel),
+            resume: supportedBoolean(capabilities.operations?.resume),
+          },
+        },
+      },
+      capabilities: publicAgentCapabilities(capabilities),
+      execution,
+      staticModel,
+    }
+  } catch (error) {
+    signal?.throwIfAborted()
+    return { status: 'unavailable', snapshot: { available: false }, capabilities: null, execution: 'unknown' }
+  }
+}
+
 // A child starts a new context. Its component sum is a floor, never a discount.
 const components = ['system', 'tools', 'task', 'evidence', 'images', 'output']
 function childBudget(args) {
@@ -126,6 +250,8 @@ export function apply(ctx, raw = {}) {
   const config = { routes: [], ...raw }
   validateConfig(config)
   validateV2(config)
+  validateAgentConfig(config)
+  const agentRegistry = createAgentRegistry(config)
   const engine = config.engineVersion ?? 'v1'
   const settings = config.v2 ?? {}
   const aliases = buildAliasIndex(config.modelAliases, config.routes)
@@ -404,7 +530,67 @@ export function apply(ctx, raw = {}) {
     if (typeof sub.effect === 'function') sub.effect(registerRoutes, 'model-routing: routes')
     else registerRoutes()
   })
-  if (!config.routes.length) return
+  ctx.effect(() => ctx.tools.register({
+    name: 'list_available_agents',
+    description: 'List configured native and external delegation agents, their aliases, discovery, capabilities and dispatch limits. Discovery does not grant authorization.',
+    parameters: { type: 'object', additionalProperties: false, properties: {} },
+    output: { schema: { type: 'object' }, render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    isConcurrencySafe: () => true,
+    async execute(_args, exec) {
+      const service = agentProviderService(ctx)
+      const listed = agentProviderList(service)
+      const agents = []
+      for (const agent of agentRegistry.agents) {
+        exec.signal?.throwIfAborted()
+        const aliases = [...agentRegistry.aliases].filter(([, target]) => target.key === agent.key).map(([alias]) => alias)
+        if (agent.runtime === 'native') {
+          agents.push({ id: agent.id, aliases, runtime: agent.runtime, enabled: agent.enabled,
+            providerId: null, provider: null, toolName: agent.toolName, advisory: false,
+            discovery: agent.enabled ? 'available' : 'disabled', capability: 'route-specific',
+            execution: agent.enabled ? 'native' : 'disabled', capabilities: null,
+            limitations: agent.enabled ? [] : ['agent-disabled'] })
+          continue
+        }
+        const descriptor = agentProviderDescriptor(agent, listed)
+        let discovered = { status: 'unavailable', capabilities: null, execution: 'disabled' }
+        if (agent.enabled && service && descriptor && agentExecutionState(descriptor) === 'requires-adapter-authorization') {
+          discovered = await discoverConfiguredAgent(agent, service, exec.signal)
+        } else if (agent.enabled && service && !descriptor) {
+          discovered = { status: 'unknown', capabilities: null, execution: 'unknown' }
+        } else if (agent.enabled && descriptor) {
+          discovered = { status: 'unavailable', capabilities: null, execution: agentExecutionState(descriptor) }
+        }
+        const operations = discovered.capabilities?.operations ?? {}
+        const limitations = [...new Set([
+          ...(discovered.capabilities?.limitations ?? []), 'one-shot',
+          ...(!agent.enabled ? ['agent-disabled'] : []),
+          ...(operations.explicitModel !== 'supported' && agent.capabilities.operations?.explicitModel !== true
+            ? [operations.explicitModel === 'unknown' && discovered.capabilities ? 'explicit-model-unknown'
+              : 'explicit-model-unsupported'] : []),
+          ...(agent.capabilities.operations?.effort === undefined ? ['effort-unknown']
+            : agent.capabilities.operations?.effort === false ? ['effort-unsupported'] : []),
+          ...(operations.resume !== 'supported' && agent.capabilities.operations?.resume !== true
+            ? ['resume-unsupported'] : []),
+        ])]
+        agents.push({ id: agent.id, aliases, runtime: agent.runtime, enabled: agent.enabled,
+          providerId: agent.providerId, provider: agent.provider, toolName: agent.toolName, advisory: true,
+          staticModel: discovered.staticModel ?? null,
+          discovery: agent.enabled ? discovered.status : 'disabled',
+          capability: agent.enabled && discovered.capabilities ? 'available' : 'unknown',
+          execution: agent.enabled ? discovered.execution : 'disabled',
+          capabilities: discovered.capabilities,
+          configuredCapabilities: {
+            tools: agent.capabilities.tools === true,
+            contextWindow: agent.capabilities.contextWindow ?? null,
+            workspaces: agent.capabilities.workspaces ?? null,
+          },
+          limitations })
+      }
+      exec.signal?.throwIfAborted()
+      return { agents }
+    },
+  }))
+  if (!config.routes.length && !agentRegistry.configured) return
   ctx.effect(() => ctx.tools.register({
     name: 'select_subagent_model',
     description: 'Select an authorized concrete model for a child task before delegation. Supply its expected total context including output. Local tests alone do not require local inference. Keep mandatory localOnly restrictions. Check advisory signals before dispatch.',
@@ -426,6 +612,12 @@ export function apply(ctx, raw = {}) {
             properties: { provider: { type: 'string' }, model: { type: 'string' } } },
           { type: 'string' },
         ], description: 'Prefer this endpoint (a canonical {provider,model} or a configured alias); fall back to ordinary eligible selection when it is unavailable. Mutually exclusive with strictModel.' },
+        ...(agentRegistry.configured ? {
+          strictAgent: { type: 'string', description: 'Require this canonical agent ID or configured alias, or return no route. Mutually exclusive with preferredAgent.' },
+          preferredAgent: { type: 'string', description: 'Prefer this canonical agent ID or configured alias; fall back only to eligible authorized agents.' },
+          reasoningEffort: { type: 'string', description: 'Require this explicitly supported reasoning effort.' },
+          workspace: { type: 'string', description: 'Further restrict selection to an already authorized configured workspace.' },
+        } : {}),
         editScope: { type: 'string', enum: ['routine', 'complex'], description: 'Only for task edit or unknown. Omit for review. Use complex for coupled changes across modules or a data migration. Use routine for focused changes such as a typo or documentation update.' },
         handoff: { type: 'object', additionalProperties: false, required: components,
           description: 'Optional child token estimates per component. Include positive task and output, and positive tool or image costs when required. The sum can raise the combined budget.',
@@ -451,6 +643,13 @@ export function apply(ctx, raw = {}) {
       if (args.strictModel !== undefined && args.preferredModel !== undefined) {
         throw Error('Invalid strictModel and preferredModel are mutually exclusive')
       }
+      if (args.strictAgent !== undefined && args.preferredAgent !== undefined) {
+        throw Error('Invalid strictAgent and preferredAgent are mutually exclusive')
+      }
+      const strictAgentRequest = args.strictAgent === undefined ? null : resolveAgentIdentity(args.strictAgent, agentRegistry)
+      const preferredAgentRequest = args.preferredAgent === undefined ? null : resolveAgentIdentity(args.preferredAgent, agentRegistry)
+      if (strictAgentRequest?.error === 'invalid') throw Error('Invalid strictAgent')
+      if (preferredAgentRequest?.error === 'invalid') throw Error('Invalid preferredAgent')
       // Resolve an explicit model request (canonical object or alias string) once,
       // before selection. A malformed request is a tool error; a well-formed but
       // unresolvable request degrades to no route with a stable machine-readable reason.
@@ -503,15 +702,143 @@ export function apply(ctx, raw = {}) {
         authorizationChanged ||= initiallyAllowed.some(route => !current.some(candidate => sameEndpoint(route, candidate)))
         if (authorizationChanged) throw Error('Routing authorization changed during selection')
       }
+      const agentService = agentProviderService(ctx)
+      const initialAgentList = agentProviderList(agentService)
+      const readAgentAuthorization = () => {
+        const currentService = agentProviderService(ctx)
+        const listed = currentService === agentService ? agentProviderList(currentService) : { rows: [] }
+        return agentRegistry.agents.filter(agent => agent.runtime === 'native' ||
+          agentExecutionState(agentProviderDescriptor(agent, listed)) === 'requires-adapter-authorization').map(agent => agent.id)
+      }
+      let possibleAgents = agentRegistry.agents.filter(agent => agent.enabled && agent.authorized)
+      const taskAgentBinding = agentRegistry.taskAgent.get(args.task)
+      if (strictAgentRequest) {
+        possibleAgents = strictAgentRequest.target
+          ? possibleAgents.filter(agent => agent.id === strictAgentRequest.target.agentId) : []
+      } else if (taskAgentBinding?.fallback === 'none') {
+        const possibleKeys = new Set(taskAgentBinding.candidates.map(agent => agent.key))
+        if (preferredAgentRequest?.target) {
+          const preferredKey = agentRegistry.agents.find(agent => agent.id === preferredAgentRequest.target.agentId)?.key
+          if (preferredKey) possibleKeys.add(preferredKey)
+        }
+        possibleAgents = possibleAgents.filter(agent => possibleKeys.has(agent.key))
+      }
+      if (args.strictModel && typeof args.strictModel === 'object') {
+        possibleAgents = possibleAgents.filter(agent => agent.runtime === 'native')
+      }
+      const possibleAgentKeys = new Set(possibleAgents.map(agent => agent.key))
+      const canonicalAgentKey = id => agentRegistry.agents.find(agent => agent.id === id)?.key ?? id.toLowerCase()
+      const initiallyAuthorizedAgents = new Set(readAgentAuthorization()
+        .map(canonicalAgentKey).filter(key => possibleAgentKeys.has(key)))
+      const checkAgentAuthorization = () => {
+        const current = new Set(readAgentAuthorization().map(canonicalAgentKey))
+        for (const id of initiallyAuthorizedAgents) {
+          if (!current.has(id)) throw Error('Routing authorization changed during selection')
+        }
+      }
+      const checkAllAuthorization = () => {
+        exec.signal?.throwIfAborted()
+        checkAgentAuthorization()
+        checkAuthorization()
+      }
+      const agentDiscovery = {}
+      for (const agent of possibleAgents.filter(agent => agent.runtime !== 'native')) {
+        const descriptor = agentProviderDescriptor(agent, initialAgentList)
+        if (!agentService) agentDiscovery[agent.id] = { available: false }
+        else if (!descriptor) continue
+        else if (agentExecutionState(descriptor) !== 'requires-adapter-authorization') agentDiscovery[agent.id] = { available: false }
+        else {
+          const discovered = await discoverConfiguredAgent(agent, agentService, exec.signal)
+          agentDiscovery[agent.id] = discovered.snapshot
+          checkAllAuthorization()
+        }
+      }
+      const agentDecision = selectAgent(agentRegistry, { ...args, localOnly: locality.effective }, {
+        discovery: agentDiscovery,
+        authorizedAgents: readAgentAuthorization(),
+        authorizedModels: authorized,
+        deferNativeModelChecks: true,
+        signal: exec.signal,
+      })
+      checkAllAuthorization()
+      const selectedAgent = agentDecision.selected
+      const selectedRuntime = selectedAgent?.runtime ?? strictAgentRequest?.target?.runtime ??
+        preferredAgentRequest?.target?.runtime ?? null
+      const agentRequestMode = strictAgentRequest ? strictAgentRequest.mode ?? 'alias'
+        : preferredAgentRequest ? 'preferred' : taskAgentBinding ? 'task' : 'default'
+      const terminalAgentDecision = agentDecision.active && (!selectedAgent || selectedAgent.runtime !== 'native')
+      if (terminalAgentDecision) {
+        const agentRoute = agentDecision.agentRoute
+        const recommendationId = selectedAgent ? randomUUID() : null
+        const decisionEventId = randomUUID()
+        const diagnostics = {
+          engine: 'agent', task: args.task, inputTask: args.task,
+          requestMode: agentRequestMode,
+          requestedAgent: agentDecision.requestedAgent,
+          requestedModel: agentDecision.requestedModel,
+          selectedAgent: selectedAgent?.agentId ?? null,
+          selectedModel: agentRoute?.model ?? null,
+          runtime: selectedRuntime,
+          recommended: null,
+          agentRoute,
+          preferredAgentStatus: agentDecision.preferredAgentStatus,
+          fallbackUsed: agentDecision.fallbackUsed,
+          binding: {
+            source: taskAgentBinding ? 'task-agent' : agentRequestMode,
+            candidates: taskAgentBinding?.candidates.map(agent => agent.id) ?? [],
+            strategy: taskAgentBinding ? 'priority' : null,
+            fallback: taskAgentBinding?.fallback ?? null,
+          },
+          rejected: agentDecision.rejected,
+          candidates: { total: agentRegistry.agents.length, eligible: agentDecision.eligible.length },
+          locality,
+        }
+        const output = {
+          reason: agentDecision.reason,
+          route: null,
+          agentRoute,
+          requestedAgent: agentDecision.requestedAgent,
+          requestedModel: agentDecision.requestedModel,
+          selectedAgent: selectedAgent?.agentId ?? null,
+          selectedModel: agentRoute?.model ?? null,
+          runtime: selectedRuntime,
+          capability: agentDecision.capability,
+          effort: agentDecision.effort,
+          rejected: agentDecision.rejected,
+          preferredAgentStatus: agentDecision.preferredAgentStatus,
+          fallbackUsed: agentDecision.fallbackUsed,
+          agentRequestMode,
+          policyId, recommendationId, decisionEventId, verdict: 'pending', task: args.task,
+          summary: args.summary.slice(0, 120),
+          ...(exec.callId ? { toolCallId: exec.callId } : {}),
+          requestLocalityRequirement: locality.effective,
+          inheritanceReason: parentPolicy.inheritanceReason ?? null,
+          inheritanceSource: parentPolicy.inheritanceSource ?? null,
+          inheritedLocalityRequirement: parentPolicy.inheritedLocalityRequirement ?? null,
+          executionState: diagnostics, diagnostics,
+          ...(args.workId ? { workId: args.workId } : {}),
+        }
+        if (recommendationId) output.descriptionPrefix = '[route-' + recommendationId + ']'
+        checkAllAuthorization()
+        await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly,
+          kind: 'delegation-recommendation', ...output, requestedModel: agentDecision.requestedModel,
+          requestMode: null, agentRequestMode, sessionId: exec.agent?.session?.id ?? null }, checkAllAuthorization)
+        checkAllAuthorization()
+        publishRoutingDecision(ctx, { decisionEventId, recommendationId,
+          requestedModel: isObject(agentDecision.requestedModel) ? agentDecision.requestedModel : null,
+          route: null, reason: agentDecision.reason, sessionId: exec.agent?.session?.id })
+        return output
+      }
       let classifierDispatched = false
       const sendAuthorized = (url, options) => {
-        checkAuthorization()
+        checkAllAuthorization()
         classifierDispatched = true
         return fetch(url, options)
       }
       const rejected = []
-      const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal, undefined, rejected, checkAuthorization)
-      checkAuthorization()
+      const pool = await resolvePool(ctx, config.routes, req, authorized, exec.signal,
+        agentDecision.active ? args.reasoningEffort : undefined, rejected, checkAllAuthorization)
+      checkAllAuthorization()
       const jevLogicalId = randomUUID()
       const getKey = async () => {
         const credentials = ctx.get('credentials')
@@ -613,7 +940,7 @@ export function apply(ctx, raw = {}) {
         comparison = { mode: active ? 'active' : 'shadow', route: null, baseline: pair(decision.route),
           selection: v1Selection }
       }
-      checkAuthorization()
+      checkAllAuthorization()
       // Diagnose the task→model pin relative to the configured routes and the
       // resolved pool so the delegation detail can explain any override.
       const requestedTask = active ? comparison?.profile?.task ?? args.task : args.task
@@ -703,7 +1030,50 @@ export function apply(ctx, raw = {}) {
         candidates: { total: config.routes.length, eligible: config.routes.length - excludedTotal, excluded: exclusionCounts },
         locality,
       }
+      const nativeAgent = selectedAgent?.runtime === 'native' ? selectedAgent
+        : agentDecision.active && decision.route ? { agentId: 'dsh', runtime: 'native', capabilities: null } : null
+      const finalAgentCandidate = agentDecision.active && decision.route
+        ? agentDecision.eligible.find(candidate => candidate.route && sameEndpoint(candidate.route, decision.route)) : null
+      const finalPoolRoute = decision.route ? pool.find(route => sameEndpoint(route, decision.route)) : null
+      const finalAgentCapability = finalPoolRoute ? {
+        tools: finalPoolRoute.tools === true,
+        images: finalPoolRoute.images === true,
+        contextWindow: finalPoolRoute.contextWindow ?? null,
+        inferenceLocation: finalPoolRoute.local === true ? 'local' : 'remote',
+        executionLocation: 'local',
+        workspace: null,
+        operations: { explicitModel: true, effort: null, resume: null },
+      } : finalAgentCandidate?.capabilities ?? nativeAgent?.capabilities ?? null
+      const externalAgentRejected = agentDecision.active
+        ? agentDecision.rejected.filter(candidate => candidate.runtime !== 'native') : []
+      const combinedRejected = agentDecision.active ? [...externalAgentRejected, ...rejected] : rejected
+      if (agentDecision.active) Object.assign(diagnostics, {
+        agentRequestMode,
+        requestedAgent: agentDecision.requestedAgent,
+        requestedModel,
+        selectedAgent: nativeAgent?.agentId ?? null,
+        selectedModel: decision.route?.model ?? null,
+        runtime: nativeAgent?.runtime ?? strictAgentRequest?.target?.runtime ?? preferredAgentRequest?.target?.runtime ?? null,
+        agentRoute: null,
+        preferredAgentStatus: agentDecision.preferredAgentStatus,
+        agentFallbackUsed: agentDecision.fallbackUsed,
+        agentRejected: externalAgentRejected,
+      })
       const output = { ...(active ? { engineVersion: engine } : {}), reason: decision.reason, route: pair(decision.route), policyId, recommendationId,
+        ...(agentDecision.active ? {
+          agentRoute: null,
+          requestedAgent: agentDecision.requestedAgent,
+          requestedModel,
+          selectedAgent: nativeAgent?.agentId ?? null,
+          selectedModel: decision.route?.model ?? null,
+          runtime: nativeAgent?.runtime ?? strictAgentRequest?.target?.runtime ?? preferredAgentRequest?.target?.runtime ?? null,
+          capability: finalAgentCapability,
+          effort: decision.route ? args.reasoningEffort ?? null : null,
+          rejected: combinedRejected,
+          preferredAgentStatus: agentDecision.preferredAgentStatus,
+          fallbackUsed: agentDecision.fallbackUsed,
+          agentRequestMode,
+        } : {}),
         decisionEventId, verdict: 'pending', task: effectiveTask,
         ...(args.task !== effectiveTask ? { requestTask: args.task } : {}),
         ...(args.preferredModel !== undefined ? {
@@ -752,23 +1122,24 @@ export function apply(ctx, raw = {}) {
       }
       // The digest is capped at 120 characters here and in the persisted row;
       // the observability projection only keeps identifiers, never this text.
-      checkAuthorization()
+      checkAllAuthorization()
       await persist({ id: decisionEventId, recommendationId, localOnly: req.localOnly, kind: 'delegation-recommendation',
-        ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), rejected, requestedModel, requestMode,
+        ...output, selection, ...(comparison ? { v2: comparison, replay } : {}), rejected: combinedRejected,
+        requestedModel, requestMode, ...(agentDecision.active ? { agentRequestMode } : {}),
         preferredModel: preferredModel ? pair(preferredModel) : null,
         ...(args.preferredModel !== undefined ? {
           preferredModelStatus,
           ...(preferredModelError ? { preferredModelError } : {}),
         } : {}),
-        sessionId: exec.agent?.session?.id ?? null }, checkAuthorization)
-      checkAuthorization()
+        sessionId: exec.agent?.session?.id ?? null }, checkAllAuthorization)
+      checkAllAuthorization()
       publishRoutingDecision(ctx, { decisionEventId, recommendationId, requestedModel, route: decision.route,
         reason: decision.reason, mode: comparison?.mode, sessionId: exec.agent?.session?.id ?? null })
       return output
     },
   }))
   ctx.effect(() => ctx.systemPrompt.section({ name: 'model-routing', order: 900, interpolate: false,
-    text: 'Before delegating with subagent, call select_subagent_model with the task requirements. Set localOnly whenever the task must stay local. Pass the returned provider and model to the native subagent tool. Start its description with the exact descriptionPrefix, followed by a space and the task label. If route is null or the host rejects it, report the issue and stop delegation.' }))
+    text: 'Before delegating, call select_subagent_model with the task requirements; list_available_agents reports configured Agent capabilities. Set localOnly whenever the task must stay local. For a non-null route, pass its provider and model to the original subagent tool. For a non-null agentRoute, call the Host-native toolName with its returned provider; never use agentRoute as an LLM provider/model endpoint. External Codex and Kimi delegations are one-shot and have no per-call model, effort or resume unless that capability is explicitly supported. Start the description with the exact descriptionPrefix, followed by a space and the task label. If route and agentRoute are null, or the host rejects the dispatch, report the issue and stop delegation.' }))
 }
 
 // Bound the entire optional lookup. Late replies must never change replay facts.
