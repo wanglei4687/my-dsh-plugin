@@ -25,7 +25,7 @@ The default installed app therefore supplies the native seams but not the two ex
 | Owner | Owns | Collaboration and exclusion |
 | --- | --- | --- |
 | **Model Provider** | Model catalogs, provider APIs, billing/account metadata and credential selection | Supplies provider facts through its existing read-only boundary. It does not register agent runtimes or authorize external execution. |
-| **Model Routing** | Model and agent eligibility, strict/preferred recommendations, locality and selection evidence | AGENT-04 adds agent policy separately from model policy. It never starts a process or treats a recommendation as execution. |
+| **Model Routing** | Model and agent eligibility, strict/preferred recommendations, locality and selection evidence | AGENT-04A/04B add agent policy separately from model policy. They never start a process or treat a recommendation as execution. |
 | **Agent Provider, conditional** | Named external-runtime registration, explicit agent allowlists, execution authorization, capability discovery, trusted run binding and adapter lifecycle | Uses native `ctx.subagents`, `ctx.subprocess` and official providers where possible. It owns no model catalog, billing API, routing score, durable transcript or sibling database. |
 | **Observability** | Optional execution events, latency, reliability, usage and cost attribution with explicit coverage | Consumes bounded native and adapter metadata. Missing telemetry never changes execution; unknown usage, model and price remain unknown. |
 | **Context** | Bounded, authorized task-context preparation and freshness | Supplies an explicit snapshot through a caller-owned operation. Agent Provider never gains general session-log access. |
@@ -147,11 +147,17 @@ All implementation rows remain conditional on the previous evidence and their ro
 - **Acceptance:** Correlate native run identity, adapter events, latency, terminal status and sanitized errors. Replay duplicate, late, missing and aborted events. Keep parent and external attempts separate, deduplicate usage/cost by stable source identity, preserve unknown model/usage/price/currency/coverage and prove telemetry failure cannot change the result.
 - **Exclusions / rollback:** No raw content, second authoritative event log, automatic control or Cost Ledger admission. Disable the optional producer and remove its projection without changing existing Observability facts.
 
-### AGENT-04 · Agent Routing and `strictAgent`
+### AGENT-04A · Explicit Agent Routing
 
-- **Dependencies / ownership:** AGENT-02A and AGENT-02B accepted; `AGENT-04`. Routing policy, adapter and focused tests under `dsh-model-routing/`; no Agent Provider internals.
-- **Acceptance:** Select among explicitly authorized agent descriptors independently of model selection. Enforce allowlists, locality, capability and strict exact-or-null behavior before dispatch and after async resolution. Requested/selected/actual agent and model remain separate evidence. A null or denied route starts nothing and never falls back.
-- **Exclusions / rollback:** No production routing default/weight change, provider catalog duplication or autonomous dispatch. Restore prior Routing files and preserve `v2-shadow`.
+- **Dependencies / ownership:** AGENT-02A and AGENT-02B accepted; `AGENT-04A`. Routing policy, adapter and focused tests under `dsh-model-routing/`; no Agent Provider internals.
+- **Acceptance:** Select among explicitly authorized native DSH, Codex and Kimi ACP descriptors independently of model selection. Provide capability discovery, enabled state, aliases, `strictAgent`, `preferredAgent`, `taskAgent`, compatible model/effort selection and explicit unsupported-capability results. Enforce allowlists, locality, workspace and strict Agent/model exact-or-null behavior before dispatch and after async resolution. Extend the existing selector compatibly and keep dispatch advisory. Requested/selected/actual agent and model remain separate evidence. A null or denied route starts nothing and never falls back.
+- **Exclusions / rollback:** External Agents remain disabled or shadow-only unless the owner explicitly enables them. No production routing default/weight change, provider catalog duplication, fake LLM endpoint or autonomous dispatch. Restore prior Routing files and preserve `v2-shadow`.
+
+### AGENT-04B · Intelligent Agent Routing
+
+- **Dependencies / ownership:** AGENT-04A and AGENT-03 accepted; `AGENT-04B`. Extend existing V2 scoring, Routing storage/replay and focused tests; no separate ranking engine or cost ledger.
+- **Acceptance:** Score only eligible Agent-runtime/model combinations using task complexity, declared capabilities, context/tools, confirmed execution/review/rework, latency, context reuse, comparable cost and recent reliability. Separate unknown evidence from zero and never fabricate subscription per-token prices. Key feedback by Agent runtime and model while treating legacy records as native DSH. Preserve V1, V2 shadow and V2 active behavior; external scoring remains shadow-only until an explicit owner opt-in.
+- **Exclusions / rollback:** No automatic shadow promotion, production weight change or cross-runtime reuse of unverified feedback. Disable external scoring and retain AGENT-04A explicit selection plus the prior native V2 engine.
 
 ### AGENT-05 · Session resumption and context reuse
 
@@ -167,7 +173,7 @@ All implementation rows remain conditional on the previous evidence and their ro
 
 ### AGENT-07 · Multi-agent workflow orchestration
 
-- **Dependencies / ownership:** AGENT-03, AGENT-04 and AGENT-05 accepted; `AGENT-07`. Bounded workflow definitions and orchestration fixtures under Agent Provider.
+- **Dependencies / ownership:** AGENT-03, AGENT-04A and AGENT-05 accepted; `AGENT-07`. Bounded workflow definitions and orchestration fixtures under Agent Provider.
 - **Acceptance:** Execute a bounded graph with per-node agent/model/scope authorization, independent file ownership, deterministic result collection, concurrency/item/byte/time limits and whole-graph cancellation/cleanup. Unsupported resume or telemetry degrades only the declared optional feature; denial stops the affected graph without rerouting.
 - **Exclusions / rollback:** No central scheduler daemon, unbounded autonomous loop, shared writable worktree, production routing change or automatic durable Memory write. Disable orchestration and retain individually accepted one-shot adapters.
 
@@ -177,9 +183,9 @@ All implementation rows remain conditional on the previous evidence and their ro
 | --- | --- | --- | --- |
 | AGENT-00 → AGENT-01 | `AGENT-00`, then `AGENT-01` | Sequential | AGENT-00 supplies the gap decision; AGENT-01 freezes the contract before either adapter. |
 | AGENT-02A / AGENT-02B | `AGENT-02A`, `AGENT-02B` | Frozen AGENT-01 | Parallel with disjoint adapter/fixture ownership. Lead serializes package manifest, registration and integration. |
-| AGENT-03 / AGENT-04 / AGENT-05 | Same-named worktrees | Both adapters accepted | Parallel only while Observability, Routing and Agent Provider files stay disjoint. Existing OBS-TOOL-01 and other active owners retain their files. |
+| AGENT-04A → AGENT-03 → AGENT-04B | Same-named worktrees | Both adapters accepted, then the preceding package integrated | Default sequential delivery because Agent recommendation, execution evidence and scoring share contracts. AGENT-03/05 may overlap AGENT-04A only after the recommendation contract freezes and files stay disjoint. |
 | AGENT-06 | `AGENT-06` | Contract and trusted portability gates | Serialize shared Agent Provider files; do not disturb MEM-ANSWER-02 fixtures or its scoring HOLD. |
-| AGENT-07 | `AGENT-07` | AGENT-03/04/05 | Integrate after their evidence is on `main`; no overlapping implementation dispatch. |
+| AGENT-07 | `AGENT-07` | AGENT-03/04A/05 | Integrate after their evidence is on `main`; no overlapping implementation dispatch. |
 
 `docs/roadmap.md`, this plan, `docs/plugins/architecture.md`, `docs/plugins/platform-portability.md`, `docs/plugins/implementation.md`, shared contracts, package manifests and registration are lead-serialized. Existing worktrees, priorities and unrelated edits remain intact. Roadmap order does not create a technical dependency for independent PROMPT, Memory or OBS acceptance work.
 
