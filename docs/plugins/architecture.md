@@ -1,10 +1,68 @@
 # Component architecture and collaboration
 
-The capability observations below are from **15 December 2026 · installed runtime and local reference: DSH 0.3.0-rc.2**. See the [implementation baseline](implementation.md#current-baseline) for later installed compatibility evidence.
+The current component boundaries and contracts describe the checkout on **22 December 2026** against the [DSH 0.3.0-rc.4 verification baseline](implementation.md#current-baseline). The capability evidence ledger below retains its separate **15 December 2026 · installed runtime and local reference: DSH 0.3.0-rc.2** observation date.
 
 DSH owns the durable session log, model requests, tools, child execution, stock compaction, and Desktop composition. The six local plugins remain independently usable. Memory owns durable knowledge and checkpoints; Context owns session estimates and scoped recovery; Routing owns recommendations and feedback; Observability owns metadata projections; Model Provider and Airtable own their connector registrations. No central runtime, shared database, mandatory sibling, or second transcript is introduced.
 
 The [roadmap](../roadmap.md) schedules only supported work. The [future-capability register](future-capabilities.md) records unavailable custom-write contracts. The [implementation register](implementation.md#current-baseline) separates source, package, installed SDK, and live Desktop evidence.
+
+## Current system context
+
+The current system contains six independently installable server-side plugins. Solid arrows are authoritative requests or data flow; dashed arrows are optional metadata or advisory reads. Conditional Agent Provider, prompt optimization, Cost Ledger, Artifact Reuse, Compute, and custom compression writers are outside this current-system diagram.
+
+```mermaid
+flowchart TB
+  Actor[Lead agent and owner]
+
+  subgraph Host[DSH Host]
+    Prompt[Native prompt assembly]
+    Tools[Native tool registry]
+    Runtime[Session and child runtime]
+    Meter[Token meter and session query]
+    HTTP[Owner HTTP routes]
+  end
+
+  Memory[Memory policy and tools]
+  Context[Context estimates and recovery]
+  Routing[Routing recommendations and feedback]
+  Observability[Observability projections and advice]
+  Provider[Model Provider read-only tools]
+  Airtable[Airtable MCP registration]
+
+  MemoryDB[(Memory SQLite)]
+  RoutingDB[(Routing SQLite)]
+  ObservabilityDB[(Observability SQLite)]
+
+  Actor --> Tools
+  Memory -->|Pinned rules and guidance| Prompt
+  Meter -->|Measurements and exact reads| Context
+  Runtime -->|Model metadata and allowed routes| Routing
+  Routing -->|Recommendation and description prefix| Actor
+  Actor -->|Native child request| Runtime
+  Runtime -->|Durable and live events| Observability
+
+  Context -.->|Optional recall allowance| Memory
+  Context -.->|Optional parent-pressure hint| Routing
+  Memory -.->|Optional rendered-pin counts| Context
+  Memory -.->|Allowlisted operations| Observability
+  Context -.->|Estimated selection metadata| Observability
+  Routing -.->|Decision metadata| Observability
+  Observability -.->|Execution and health advice| Routing
+
+  Provider --> Tools
+  Airtable --> Tools
+  Memory --> MemoryDB
+  Routing --> RoutingDB
+  Observability --> ObservabilityDB
+
+  Memory -->|Route registration| HTTP
+  Context -->|Route registration| HTTP
+  Routing -->|Route registration| HTTP
+  Observability -->|Route registration| HTTP
+  HTTP -->|Owner-scoped projections| Actor
+```
+
+The current bundles register no Web clients. Owner HTTP routes remain backend contracts with explicit authentication and response allowlists. Every SQLite database is private to its owning plugin; the arrows above do not imply shared tables, transactions, or a central event store.
 
 ## Capability evidence ledger
 
@@ -25,7 +83,7 @@ Evidence came from targeted review of the installed RC2 Inspect contracts and ma
 | **HE-05** | Installed Host Inspect `session/event`, `agent/assistant-stream`, `tools/result`, `llm/stream`, `sessionTelemetry` | DSH already emits durable and live execution/usage events. The custom Observability database is a consumer, not a replacement event source. | Public Host events and telemetry services. | Continue bounded capture from native events. Do not re-instrument execution or launch a broad normalization rewrite without a reproduced mismatch. | High. Native coverage can still be delayed or incomplete. |
 | **HE-06** | Installed Host Inspect `llm` | Adapter registration, model metadata, prepared calls, and streaming already exist. | Public Host `ctx.llm`; provider adapters are configured by the profile. | Model Provider remains a read-only native-tool connector; Routing uses host model evidence rather than a custom call layer. | High. Provider catalog membership is not host authorization. |
 | **HE-07** | Installed Host Inspect `agents`; `agent/created`, `agent/disposed`, `agent/pre-step`, `agent/request-error`, and `agent/turn-stopping` | Native Agent creation, scoped registration, admission, failure, and disposal hooks define the live lifecycle around the durable Session log. | Public Host `ctx.agents` and scoped `agent.ctx` effects. | Register per-agent behavior through the documented effect/disposer pattern. No custom Agent lifecycle or parallel session registry is needed. | High. Live hook evidence and durable replay remain separate evidence layers. |
-| **HE-08** | Installed `dsh-doc` `practices.md` 34–38 and `ui-plugin.md` | Desktop extensions use React slot registrations, theme tokens, locale services, and selector-driven session data. | Public Client `ctx.slots`, theme, and locale contracts. | Keep shared UI behavior in the canonical kit and all four embedded copies synchronized. Do not add iframe/HTML dashboard infrastructure. | High. Source tests do not prove rendered Desktop behavior. |
+| **HE-08** | Installed `dsh-doc` `practices.md` 34–38 and `ui-plugin.md` | RC2 Desktop extensions used React slot registrations, theme tokens, locale services, and selector-driven session data. | Public Client `ctx.slots`, theme, and locale contracts in the reviewed RC2 runtime. | Historical host capability only. Current bundles register and package no Web clients; new client work requires fresh admission and runtime verification. Owner HTTP routes remain server-side contracts. | High for the dated RC2 observation; no current rendered Desktop behavior is claimed. |
 | **PX-01–04** | `dsh-model-provider/index.js` 14–23; `tools.js` 441–455; `dsh-airtable/index.js` 72–155 | Model Provider registers 12 read-only native tools; Airtable has one configured MCP owner and a narrow structured-result compatibility projection. | Public Host tools, credentials, MCP manager/account, and prompt services. | No connector feature work is justified. ACC-CONN-01 verifies configured ownership, credentials, anonymous catalog behavior, and redaction. | High from source and synthetic tests; live account/Desktop behavior remains open. |
 
 Paths in the first six rows are relative to `deepseek-harness/packages/`. No version divergence was detected during that RC2 review. Runtime Inspect evidence establishes mounted public contracts, while source evidence establishes behavior and limitations.
@@ -43,9 +101,51 @@ Paths in the first six rows are relative to `deepseek-harness/packages/`. No ver
 | **Agent Provider (conditional)** | External-runtime registration, explicit agent allowlists, execution authorization, capability discovery and run lifecycle | Model catalogs, provider billing, routing policy, a second transcript, or a mandatory shared runtime | The [agent plan](agent-provider-development-plan.md) requires AGENT-00 evidence before creation. Reuse native `ctx.subagents`, `ctx.subprocess` and official Codex/ACP providers; optional Context, Memory, Routing and Observability integrations remain independent. |
 | **Airtable** | One configured Airtable MCP registration, optional account guidance, and structured-result compatibility | A second owner for a host-configured namespace | Uses native MCP manager/account services and preserves downstream tool decisions. |
 
+## Intercomponent contracts
+
+### Host dependency and public-surface matrix
+
+Exported required injections gate plugin activation; scoped injections gate their corresponding registrations. Optional services are resolved through public Host or plugin service contracts and may disappear during operation. Owner routes are registered only when their Host dependencies are available.
+
+| Plugin | Required Host injection | Optional dependencies | Exposed contract surface |
+| --- | --- | --- | --- |
+| **Memory** | `tools`, `systemPrompt` | `context`, `tokenMeter`, `workflowTrace`, `userQuestions`, `sessionQuery`, `webServer` | Memory and checkpoint tools, prompt sections, `memoryPinStats`, `/memory-status/*` |
+| **Context** | `tools`, `tokenMeter`, `llm` | `sessionQuery`, `memoryPinStats`, `workflowTrace`, `toolResultPruner`, `webServer` + `sessions` | `context` service, `context_status` and conditional recovery tools, `/context-status/session` |
+| **Model Routing** | `tools`, `systemPrompt`, `llm`, `tokenMeter`, `sessions`, `sessionProjections` | `subagentModelSelection`, `credentials`, `context`, `workflowExecution`, `observabilityHealth`, `workflowTrace`, `sessionQuery`, `webServer` | `select_subagent_model`, routing prompt guidance, `/model-routing/state` and `/model-routing/outcome` |
+| **Observability** | `sessions` | `tools`, `webServer`, `sessionProjections`, `sessionProjectionCache`, `sessionQuery`, `context` | `observabilityHealth`, conditional `workflowExecution` and `workflowTrace`, advisory tools, `/observability/*` |
+| **Model Provider** | `tools` through scoped injection | `credentials` | Read-only provider account, catalog, balance, and usage tools |
+| **Airtable** | `mcpManager`, `systemPrompt`, `tools` | `mcpAccounts` | One Airtable MCP owner, optional account registration, prompt guidance, and a narrow tool-result compatibility hook |
+
+### Common contract rules
+
+1. **Identity and authorization stay at the owner.** The Host authenticates the peer and owns session identity. Each plugin resolves its own project/session scope; caller-supplied paths, project names, model aliases, or trace IDs do not grant authority. Recheck scope and authorization after asynchronous work and before disclosure or mutation.
+2. **Public surfaces are the only integration path.** Use documented `ctx.*` services, native tools/events, or owner routes. Private imports, another plugin's SQLite tables, and internal Harness helpers are not contracts.
+3. **Optional means non-blocking.** A missing or failing Context, Memory, Routing, or Observability integration returns the documented local fallback. It cannot turn denial into approval, synthesize measurements, or select a different model or agent.
+4. **Payloads are bounded and purpose-specific.** Tool schemas, service results, and route projections use allowlists. Raw prompts, memory bodies, tool arguments, credentials, and private paths do not enter telemetry. Unknown usage, price, revision, cache state, and coverage remain explicit.
+5. **Versions are independent.** Native tool JSON schemas, Workflow Trace wire versions, plugin configuration, and SQLite user versions evolve independently. A reader accepting an envelope does not prove producer delivery, persistence, execution, or billed usage.
+6. **Lifecycle is part of the contract.** Registrations and listeners return disposers. Cancellation stops new work; late responses cannot commit to a replacement session/version. Unload closes workers, writers, timers, and owned stores without changing another component's state.
+
+### Cross-plugin service contracts
+
+| ID | Provider → consumer | Input, result, and invariant | Absence, denial, or stale result |
+| --- | --- | --- | --- |
+| **CTX-01** | Context → Memory, Routing, Observability | `inspect(session[, options])` synchronously returns the current derived estimate or null. `recallBudget(session)` returns a bounded automatic-search allowance; `recallWindow(session)` returns remaining tokens and a single-use `claim(tokens)`. Claims belong to one admitted step and session generation. Estimates are not provider usage, delivery proof, or a child budget. | Memory retains ordinary character limits or omits adaptive retrieval as documented; Routing omits the pressure hint; Observability omits live Context. Invalid/stale snapshots and claims return null/false without widening scope. |
+| **MEM-01** | Memory → Context | `memoryPinStats.inspect(session)` returns only included/omitted counts for the latest rendered pin block matching session, cwd, and version. It exposes no rule text and cannot search or mutate Memory. | Null means unavailable. Counts disappear on scope/version mismatch and never prove prompt delivery or model adherence. |
+| **OBS-TRACE-01** | Observability → Memory, Context, Routing | `workflowTrace.ingest(event)` accepts versioned, size-bounded, allowlisted metadata and resolves permitted trace correlation. `{accepted:true}` means accepted or buffered, not durable. The detailed envelope and privacy rules live in the [Trace contract](../trace-contract.md). | Missing service, rejection, queue saturation, or exceptions leave the producer's functional result unchanged. Disabled capture leaves the service absent. |
+| **OBS-EXEC-01** | Observability → Routing | `workflowExecution.inspect(sessionId)` returns sanitized advisory workflow usage for the same session. Routing bounds the asynchronous read and may attach it under `advice.usage`. | Null, timeout, or failure omits advice. It cannot relax eligibility, locality, strict selection, budget, or authorization. |
+| **OBS-HEALTH-01** | Observability → Routing | `observabilityHealth.snapshot({provider, model, windowMinutes})` returns bounded historical endpoint-health evidence for an approved candidate. | Invalid input, unavailable history, timeout, or excessive candidate count produces no health adjustment. Missing evidence is not a failure or an authorization decision. |
+| **ROUTE-HOST-01** | Routing → lead agent → DSH Host | `select_subagent_model` returns an eligible provider/model or null, plus recommendation identity and an exact description prefix when available. The lead passes that pair and prefix to the native subagent tool. The Host reauthorizes and owns child creation and binding. | Null, changed authorization, or Host rejection stops that dispatch. Recommendation, requested child model, configured child, assistant-message execution, terminal outcome, and owner verdict remain separate evidence states. |
+| **HTTP-01** | Memory, Context, Routing, Observability → owner | Routes require the documented owner/authenticated peer, validate methods and queries, bind responses to the requested scope/version, and return explicit allowlisted projections. Agent-facing tools and owner routes have separate disclosure envelopes. | 401/403 never falls back to cached or anonymous protected data. Missing optional services return the documented unavailable/empty projection; unexpected failures do not expose raw errors. |
+| **CONN-01** | Model Provider → Host tools and provider APIs | Public catalog reads are anonymous. Protected reads resolve the operation-specific credential, bind it to the current credential-source epoch, enforce deadlines/cancellation, and normalize only documented fields. | Missing or denied credentials initiate no protected request and never fall back to an ambient key after service denial. Model Provider has no direct Routing, Memory, or Observability control path. |
+| **CONN-02** | Airtable → Host MCP manager and tools | A host-configured `airtable` namespace remains the sole owner. Otherwise the plugin registers one configured MCP owner and optional account guidance. Its post-execute hook projects only its own empty structured-result compatibility case and otherwise calls `next()`. | Existing configured ownership disables duplicate registration. Connector failure does not alter another plugin's tools, storage, routing, or approval policy. |
+
+### Storage and transaction contract
+
+Memory, Routing, and Observability each own a separate SQLite schema, migration path, retention policy, and backup/rollback procedure. Context keeps derived session state rather than a second transcript. Cross-component reads use the services above; there are no distributed transactions or foreign writes. A trace accepted event, a SQLite commit, a Host flush, and model delivery are different receipts and must be reported separately.
+
 ### Platform portability
 
-The [adapter design](platform-portability.md) keeps DSH registration, credential resolution, event translation and lifecycle in the host boundary. Each domain retains its own policy and storage. PORT-02 (including the Git binding fix) delivered the first host-free parity fixture for explicit project-scoped Memory search; PORT-03 separated Routing policy from Host resolution and dispatch. [PORT-04 and PORT-05](implementation.md#phase-3-delivery-and-verification) delivered plugin-local Provider and Context interfaces with isolated RC4 evidence. None of these results establishes second-host or live Desktop acceptance. Automatic injection, child binding, original recovery and UI still require their own host capabilities.
+The [adapter design](platform-portability.md) keeps DSH registration, credential resolution, event translation and lifecycle in the host boundary. Each domain retains its own policy and storage. PORT-02 (including the Git binding fix) delivered the first host-free parity fixture for explicit project-scoped Memory search; PORT-03 separated Routing policy from Host resolution and dispatch. [PORT-04 and PORT-05](implementation.md#phase-3-delivery-and-verification) delivered plugin-local Provider and Context interfaces with isolated RC4 evidence. None of these results establishes second-host or live Desktop acceptance. Automatic injection, child binding, and original recovery still require their own host capabilities.
 
 The [compute boundary](compute-engine-proposal.md#independent-compute-interface) is separate from the platform adapter. Each domain owns authorization, input selection and publication. An optional backend can replace a bounded calculation without changing platform registration, storage ownership or public tool contracts.
 
@@ -80,13 +180,182 @@ Each plugin owns its schema and migration lifecycle. Exchange bounded values thr
 
 ## Request and continuity flow
 
-1. DSH assembles the request from durable session events and registered prompt/tool providers. Memory contributes bounded pins through native prompt contracts; other memories require a search.
-2. Context measures the current session through tokenMeter and retains only derived snapshots. Automatic Memory search can consume a previously measured allowance; it cannot retroactively budget text already assembled.
-3. Routing resolves an eligible recommendation against host authorization, locality, capabilities, and budget. DSH alone starts and configures the child. The assistant-message source supplies execution evidence; owner verdict is separate.
-4. Observability consumes native durable/live events and optional metadata. Missing or delayed telemetry leaves Memory, Context, Routing, and the connectors usable.
-5. A workflow checkpoint stores compact project progress in Memory. A fresh lead session uses [`workflow_checkpoint` with `action: "list"`](operations.md#resume-a-task) to discover current-project workflows, reads the current revision, and revalidates source and tests before continuing.
+The diagrams below describe current paths. Optional integrations never become mandatory siblings or authorize a fallback around denial.
 
-See [request budgeting](operations.md#automatic-search-budget), [execution evidence](operations.md#execution-feedback-and-replay), [workflow resumption](operations.md#resume-a-task), and the [trace contract](../trace-contract.md) for operational details.
+### Request assembly and Memory recall
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Host as DSH Host
+  participant Memory as Memory
+  participant DB as Memory SQLite
+  participant Agent as Lead agent
+  participant Context as Context
+  participant Embed as Embedding endpoint
+  participant Trace as Workflow Trace
+
+  Host->>Memory: Render scoped pinned rules during native assembly
+  Memory->>DB: Resolve project/global scope and effective pins
+  DB-->>Memory: Authorized active directives
+  Memory-->>Host: Bounded pin block and prompt guidance
+  Note over Host,Memory: Other records require a search. A rendered block is not delivery evidence.
+
+  Agent->>Memory: memory_search with explicit or automatic trigger
+  opt Adaptive automatic search
+    Memory->>Context: inspect(session) and recallWindow(session)
+    Context-->>Memory: Synchronous allowance or null
+  end
+  alt Semantic or hybrid search
+    Memory->>Embed: Query text and configured embedding identity
+    Embed-->>Memory: Query vector or failure
+  end
+  Memory->>DB: Scoped keyword, semantic, or hybrid retrieval
+  DB-->>Memory: Ranked authorized records
+  opt Shared metered allowance
+    Memory->>Context: claim(rendered result tokens)
+    Context-->>Memory: Accepted or rejected
+  end
+  Memory-->>Agent: Bounded results or documented truncation
+  Memory-->>Trace: Optional allowlisted memory.completed metadata
+  Host->>Host: Assemble the next request in native message roles
+```
+
+Memory owns trigger validation, automatic-write switches, suggestion approval, embedding identity, record mutation, and checkpoint revision checks. Context can reduce an automatic result's allowance; it cannot enable recall/writes or retrieve Memory content. Embedding and selected model endpoints are separate data-egress decisions. See [request budgeting](operations.md#automatic-search-budget).
+
+### Context measurement and scoped recovery
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Host as DSH Host
+  participant Context as Context
+  participant Memory as Memory
+  participant Agent as Agent or owner route
+  participant Trace as Workflow Trace
+
+  Host->>Context: agent/pre-step with session, model selection, and signal
+  Context->>Host: tokenMeter measurement and llm model limits
+  Host-->>Context: Durable-session estimate and model metadata
+  opt Read-only preview requested
+    Context->>Host: Read scoped toolResultPruner data
+    Context->>Context: Run the single preview planner
+  end
+  opt Rendered-pin counts requested
+    Context->>Memory: memoryPinStats.inspect(session)
+    Memory-->>Context: Included/omitted counts or null
+  end
+  Context-->>Host: Continue native admission without a history write
+  Context-->>Trace: Optional V2 estimate with verified=false
+
+  Agent->>Context: context_status, context_search, or context_read
+  Context->>Host: Equivalent sessionQuery exact/surface reads when available
+  Host-->>Context: Session events and replacement evidence
+  Context->>Context: Recheck session, version, lineage, ownership, and bounds
+  Context-->>Agent: Allowlisted status, search page, or untrusted original text
+```
+
+Stock compaction remains Host-owned. Context recovery reads an original; it does not restore the visible surface, commit a plan, flush a transaction, or prove delivery. See [native compression architecture](#native-compression-architecture).
+
+### Delegation and execution evidence
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Agent as Lead agent
+  participant Routing as Model Routing
+  participant Host as DSH Host
+  participant Context as Context
+  participant Obs as Observability
+  participant DB as Routing SQLite
+  participant Child as Native child
+  participant Owner as Owner
+
+  Agent->>Routing: select_subagent_model(task, budget, constraints)
+  Routing->>Host: Resolve model metadata and allowedRoutes()
+  Routing->>Context: Optional inspect(parent session)
+  Routing->>Obs: Optional bounded execution/health advice
+  Routing->>Routing: Apply strict/preferred, locality, capability, and budget policy
+  Routing->>DB: Persist recommendation and exact policy inputs
+  Routing-->>Obs: Optional routing.decided metadata
+  Routing-->>Agent: route or null, recommendationId, descriptionPrefix, advice
+
+  alt Null route or authorization changed
+    Agent->>Agent: Stop that dispatch and report the constraint
+  else Eligible route returned
+    Agent->>Host: Native subagent request with exact pair and prefix
+    Host->>Host: Reauthorize route and bind child configuration
+    Host->>Child: Start and execute the delegated task
+    Child-->>Host: Assistant messages and terminal lifecycle
+    Host-->>Routing: Durable child/execution evidence
+    Host-->>Obs: Native session, model, tool, and child events
+    Routing->>DB: Record execution facts separately from recommendation
+    opt Owner verdict
+      Owner->>Routing: POST /model-routing/outcome with recommendation ID
+      Routing->>DB: Persist Accepted or Needs rework
+    end
+  end
+```
+
+A matching model identity does not prove successful completion, and a verdict does not rewrite the recorded execution endpoint. Missing Observability advice or trace ingestion never changes route eligibility. See [execution evidence](operations.md#execution-feedback-and-replay).
+
+### Observability ingestion and query
+
+```mermaid
+flowchart LR
+  Host[Native durable and live Host events] --> Capture[Session and Trace capture]
+  Memory[Memory producer] --> Ingest[workflowTrace.ingest]
+  Context[Context producer] --> Ingest
+  Routing[Routing producer] --> Ingest
+  Ingest --> Validate{Version, size, identity, and allowlist valid}
+  Validate -->|No| Reject[Reject or retain bounded coverage metadata]
+  Validate -->|Yes| Correlate[Resolve session, trace, span, and deduplication identity]
+  Capture --> Writer[Bounded writer]
+  Correlate --> Queue[Bounded pending and write queues]
+  Queue --> Writer
+  Writer --> DB[(Observability SQLite)]
+  Owner[Authenticated owner] --> Routes[Owner query routes]
+  Routes --> Guard{Principal and query valid}
+  Guard -->|No| Deny[400, 403, or 405 as documented]
+  Guard -->|Yes| Read[Bounded projections and opaque cursors]
+  Read --> DB
+  Writer -. Failure or missing coverage .-> Unknown[Explicit unknown or incomplete evidence]
+```
+
+Ingest acceptance is not a durability receipt. Native Session and Workflow Trace projections retain different identities and settlement vocabularies. Observability does not own execution control; advisory health/usage reaches Routing only through the explicit contracts above. See the [Trace contract](../trace-contract.md) and [attempt reconciliation](operations.md#model-attempt-reconciliation).
+
+### Checkpoint continuity
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Lead as Fresh lead session
+  participant Memory as Memory
+  participant DB as Memory SQLite
+  participant Source as Current source and tests
+
+  Lead->>Memory: workflow_checkpoint action=list
+  Memory->>Memory: Resolve trusted current project and lead scope
+  Memory->>DB: List bounded active workflow rows
+  DB-->>Memory: Stored workflow rows
+  Memory-->>Lead: Workflow names, counts, next labels, and revalidate=true
+  Lead->>Memory: Read one workflow
+  Memory->>DB: Fetch labels and current revision
+  DB-->>Memory: Stored checkpoint and revision
+  Memory-->>Lead: Allowlisted checkpoint payload and revision
+  Lead->>Source: Revalidate files, Git state, and test evidence
+  Source-->>Lead: Current observations
+  Lead->>Memory: Save complete replacement with the read revision
+  alt Revision matches
+    Memory->>DB: Replace checkpoint atomically
+    DB-->>Memory: Committed revision
+    Memory-->>Lead: Saved revision
+  else Revision is stale
+    Memory-->>Lead: Conflict; read and reconcile before retrying
+  end
+```
+
+A checkpoint is compact project progress, not a transcript or authorization to replay historical commands. See [workflow resumption](operations.md#resume-a-task).
 
 ## Native compression architecture
 

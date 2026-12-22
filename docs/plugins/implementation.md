@@ -21,6 +21,12 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Architecture contracts and runtime-flow documentation · 22 December 2026
+
+Base `29fd1264002e5e04a3067dfc10b4833db567516b`, detached `architecture-contracts` worktree, documentation only. The [component architecture](architecture.md) now separates the current RC4 system from dated RC2 capability evidence; adds a six-plugin Host dependency/public-surface matrix, common identity/version/lifecycle rules, nine cross-plugin service and connector contracts, and explicit storage/transaction boundaries; and supplies six Mermaid diagrams for system context, Memory recall, Context recovery, delegation, Observability, and checkpoint continuity. The handbook names architecture as the owner of these contracts and flows, and the Trace contract links to the intercomponent section. The stale RC2 Web-client recommendation is marked historical because current bundles register no Web clients.
+
+Source review covered all six plugin `index.js` registration/injection surfaces, `dsh-context/status.js`, `dsh-context/README.md` optional integrations, `docs/trace-contract.md`, and the matching Operations contracts. Fifteen source assertions confirmed the documented service providers/consumers and absent Web-client registrations; six Mermaid blocks passed declaration/structure checks. `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs docs` passed 36 documents, 1,071 links, 612 anchors, and whitespace checks; the detached checkout left 22 optional Harness references unverified. No Mermaid CLI was installed, so diagram semantics received focused manual review rather than renderer execution. No production source, configuration, live profile, or provider behavior changed.
+
 ### UI configuration and development-plan removal · 22 December 2026
 
 Base `829a9f3cc03f7c792844371281bf0645bc46f570`, detached `remove-ui-config-plans` worktree, Node `v26.5.0`, installed DSH `0.3.0-rc.4`. Memory, Context, Routing and Observability no longer register, export or pack their Web clients. The UI design document, roadmap UI follow-up, PORT-09 UI package, Desktop/UI acceptance procedure and dedicated `ui` verification scope are removed. The release matrix rejects `client.js` in every package; backend source, owner routes, client source tests and dated UI delivery evidence remain available.
