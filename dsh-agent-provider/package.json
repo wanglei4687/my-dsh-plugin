@@ -13,5 +13,9 @@
   },
   "files": ["index.js", "adapters", "contracts", "cordis.patch.yml", "README.md"],
   "scripts": { "test": "node --test test/*.test.js" },
+  "dependencies": {
+    "@deepseek-ai/dsh-subagent-codex": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-subagent-acp": "0.3.0-rc.4"
+  },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }
