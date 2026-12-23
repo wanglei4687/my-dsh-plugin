@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Main-flow-first development skill policy · 23 December 2026
+
+**Skill and contributor-policy change only.** Base `f1093948ad6045d560134ec6fe4067e95fc49658`, detached `SKILL-MAIN-FLOW` worktree. The [development skill](../../.agents/skills/dsh-plugin-dev/SKILL.md#triage-problems-by-main-flow-impact) now requires a working primary end-to-end flow before optional enhancements while preserving existing contracts and named extension seams.
+
+The [development procedure](../development.md#triage-issues-by-main-flow-impact) separates non-blocking issues from main-flow blockers. Non-blocking observations are recorded for separate later evaluation and admission without stopping or expanding the current task. A blocker is recorded with evidence, impact, options and a recommendation; affected work pauses for explicit owner confirmation before a repair, workaround or scope change. Bounded read-only diagnosis and independent eligible work remain available. No production source, runtime configuration or roadmap package changed.
+
+Verification: focused `docs` and `plan` checks passed, and the default `api` gate passed **1350/1350** repository tests plus documentation and installed RC4 SDK probes with zero failures, timeouts or skips. The workflow walkthrough applied the rule to AGENT-02C: ordinary static one-shot delegation is the primary flow; richer metadata, Memory and orchestration remain separate extensions. The detached worktree left 22 optional Harness references unverified because it has no nested checkout. Existing local Memory and Model Provider dependency installations were copied into the task worktree before verification.
+
 ### Agent functional-first replanning · 23 December 2026
 
 **Planning change only; AGENT-02C admitted at source and disposable-Host scope.** Base `7b229a7e8137aa2922fac8e783e0826ef94d1b40`, detached `AGENT-PLAN-USABLE` worktree. The [Agent Provider plan](agent-provider-development-plan.md#functional-first-decision) now identifies the ordinary static-configuration gap: the accepted shared runtime probe supplies trusted resolver functions through a custom Loader, while normal plugin loading does not. Both neutral adapters require those functions at composition time.

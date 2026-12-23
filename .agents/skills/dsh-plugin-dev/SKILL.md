@@ -17,9 +17,18 @@ Apply [AGENTS.md](../../../AGENTS.md) and narrower instructions. Check Git statu
 
 Use the [personal-use delivery defaults](../../../docs/development.md#personal-use-delivery-defaults) throughout authorized development.
 
-- Prioritize working end-to-end functionality, practical reliability, fast iteration and maintainability. Use the simplest sufficient implementation and existing Harness capabilities before custom infrastructure.
-- Continue eligible packages in an authorized program without interim confirmation. Verify and integrate each package before dependent work; keep blockers, optional unsupported capabilities, unrelated proposals and HOLD items from stopping independent eligible work.
+- Define the primary end-to-end flow and make it work before optional enhancements. Use the simplest sufficient implementation and existing Harness capabilities before custom infrastructure.
+- Preserve existing public contracts and narrow extension seams needed by named follow-ups. Do not build speculative frameworks or let optional features delay the primary flow.
+- Continue eligible packages in an authorized program without interim confirmation, except for the owner-confirmation rule for main-flow blockers below. Verify and integrate each package before dependent work; keep unrelated blockers, optional unsupported capabilities, unrelated proposals and HOLD items from stopping independent eligible work.
 - Require a demonstrated functional need for new plugins, services, databases or shared frameworks. Keep documentation concise, progressively disclosed and synchronized with implementation.
+
+## Triage problems by main-flow impact
+
+Follow the [main-flow issue procedure](../../../docs/development.md#triage-issues-by-main-flow-impact) during both design and implementation.
+
+- **Non-blocking issue:** the primary flow and its acceptance remain intact. Record the observation, evidence, affected scope and possible follow-up in the task evidence or handoff, then continue the primary flow. Evaluate and admit the follow-up separately before repairing, refactoring or extending anything for it.
+- **Main-flow blocker:** the primary path cannot work, its required contract/authorization changes, or its acceptance fails. Record the evidence, impact, options and a recommendation; pause the affected design/development and obtain explicit owner confirmation before implementing a repair, workaround or scope change.
+- Use bounded read-only diagnosis to establish impact. Keep records task-scoped; add roadmap work only after separate evaluation and admission. Resume the blocked work only after the owner's decision is recorded.
 
 ## Continue scheduled work
 

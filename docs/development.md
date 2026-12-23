@@ -18,16 +18,25 @@ Apply these defaults to authorized personal-use development. Prioritize working 
 
 ### Build the smallest sufficient solution
 
-- Start from actual requirements and a usable end-to-end result. Choose the simplest maintainable implementation that meets those requirements. Reuse supported Harness APIs, providers, tools, storage, and workflow capabilities before introducing custom implementations.
+- Start from actual requirements and a usable end-to-end result. Define the primary flow and its minimum acceptance in the design or task contract, then make that flow work before optional enhancements. Choose the simplest maintainable implementation that meets those requirements. Reuse supported Harness APIs, providers, tools, storage, and workflow capabilities before introducing custom implementations.
+- Preserve existing public contracts and the narrow extension seams needed by named follow-ups. Do not build speculative frameworks or implement optional features ahead of the primary flow.
 - Avoid enterprise-grade abstractions, unnecessary infrastructure, premature scalability work, and complex multi-tenant administration. Introduce a new plugin, service, database, or shared framework only for a demonstrated functional need that existing capabilities cannot meet. Do not automatically develop new UI features.
 - When sufficient evidence already exists, implement and verify instead of repeating planning or research. Keep documentation concise and progressively disclosed, update the normative owner as implementation changes, and link to existing guidance instead of duplicating it.
 
+### Triage issues by main-flow impact
+
+Apply this procedure to design and development. Use bounded read-only diagnosis when the impact is not yet established.
+
+- **Issue does not affect the primary flow:** Record the observed fact, evidence, affected scope and possible follow-up in the temporary task evidence or handoff. Continue the primary flow without repairing, refactoring or extending for that issue. Evaluate the recorded issue later and obtain separate roadmap admission before executing its follow-up.
+- **Issue blocks the primary flow:** This includes a primary path that cannot work, a required contract or authorization change, or failed primary acceptance. Record the evidence, impact, available options and a recommendation. Pause the affected design/development and ask the owner for a decision before implementing a repair, workaround or scope expansion. Resume only after recording the owner's decision.
+- Keep issue records task-scoped and separate from authorization. Independent eligible work may continue when it does not execute the blocked correction or weaken the primary flow's gates.
+
 ### Continue authorized programs
 
-- Automatically continue through eligible work packages in an authorized development program without requesting confirmation between tasks. The roadmap and explicit requests determine eligibility; do not admit unrelated features or bypass HOLD decisions.
+- Automatically continue through eligible work packages in an authorized development program without requesting confirmation between tasks, except when a main-flow blocker requires the owner decision above. The roadmap and explicit requests determine eligibility; do not admit unrelated features or bypass HOLD decisions.
 - Combine closely related changes into a bounded package when this reduces overhead and preserves clear ownership and verification. Verify and integrate each completed package before starting dependent work. Parallelize independent work in separate worktrees.
 - Use authorized subagents when useful without imposing a specific model requirement unless explicitly assigned. Existing delegation, routing and locality procedures still apply.
-- When a task is blocked, record the blocker and continue independent eligible work. Do not treat an optional unsupported capability as a blocker for otherwise usable functionality; record its limitation and any separate acceptance instead.
+- When a task is blocked, record the blocker, pause an affected main-flow correction pending its required owner decision, and continue only independent eligible work. Do not treat an optional unsupported capability as a blocker for otherwise usable functionality; record its limitation and any separate acceptance instead.
 
 ## Isolate development tasks
 
