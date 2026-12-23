@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### PROMPT-02 offline Messages adapter · 23 December 2026
+
+**Accepted at offline synthetic loopback scope; real quality and actual Token/cost remain HOLD.** Base `e84c1fc1ee4ced08394dca365074d11c539f2812`, detached `PROMPT-02-ADAPTER` worktree. The [delivery record](../evidence/prompt-02-adapter.md) covers the new [adapter](../../scripts/prompt-eval/prospective-messages-adapter.mjs) and [loopback suite](../../scripts/prompt-eval/prospective-messages-adapter.test.mjs). The adapter maps frozen prospective requests to an exact Messages wire body and validates response ID, deployed snapshot, effective effort, normalized usage, cost receipt and cold/warm cache evidence. It accepts synthetic plans only and restricts HTTP to a disposable numeric-loopback server.
+
+The existing driver retains its independent `real-adapter-unavailable` stop. SSE envelope/payload mismatches, errors, tool activity, unsafe termination, missing or conflicting evidence and duplicate provider IDs fail closed. Warm persistence and attribution require explicit bound evidence. Malformed review text remains available for independent safety review while the existing driver performs its bounded schema-invalid retry.
+
+Focused adapter tests passed **47/47** and the related Prompt/metadata suites passed **180/180**. The default `api` gate passed **1350/1350** repository tests plus documentation, plan and installed RC4 SDK probes; the focused Prompt count is separate. The detached worktree left 22 optional Harness references unverified. Host-native `kimi-code/k3.1-pro` performed feasibility and implementation; a fresh `pro-max` review drove corrections and final re-review accepted with no remaining P0/P1/P2. No real inference, deployed provider/cache contract, credential, live profile or production configuration was exercised. Owner approval of the prospective protocol and a trusted deployed provider adapter remain required before any real run.
+
 ### AGENT-04B Agent V2 shadow scoring · 23 December 2026
 
 **Accepted and integrated on local `main` at commit `915b906d85887ee7235368355fb414ae0c414d5c`.** Base `df2716ad12bee4c1cacbbe15df0acb03406248a4`. The [delivery evidence record](../evidence/agent-routing.md) separates predecessor, worktree and final main results. Independent review found one P1 identity-key collision and two P2 preference/context-reuse defects; all were corrected and the targeted re-review reported no remaining P0/P1/P2. The review also confirmed that `taskAgent + fallback:none + v2-active` retains its external `agentRoute` rather than entering native model routing.
