@@ -6,14 +6,17 @@ Import contracts from `@local/dsh-agent-provider/contracts` and shared compositi
 
 ## Shared Host-local composition
 
-`cordis.patch.yml` loads the shared entry with both `codex` and `kimi-acp` explicitly disabled. No Codex/ACP provider module, external process, account, runtime home or credential is resolved while every entry is disabled.
+`cordis.patch.yml` loads the shared entry with both `codex` and `kimi-acp` explicitly configured as `execution: host` and `enabled: false`. Disabled entries resolve no official provider module, mount no native provider and start no external process or account, runtime home or credential resolution.
 
-Static JSON/YAML configuration is an `agents` object keyed by exact provider ID:
+Enabled entries load the official packages `@deepseek-ai/dsh-subagent-codex` and `@deepseek-ai/dsh-subagent-acp`. Both are declared as exact package runtime `dependencies` at `0.3.0-rc.4` in `package.json`, so an ordinary bundle installation resolves them through standard Node package resolution. Host enablement needs no manual native-package staging, custom Loader, `nativeModules` overrides or trusted composition options.
+
+Static JSON/YAML configuration is an `agents` object keyed by exact provider ID. Each entry accepts `execution: 'host' | 'neutral'`; an omitted `execution` defaults to `neutral` for programmatic compatibility, and the shipped patch sets `execution: host` explicitly. Ordinary static Host enablement is sufficient on its own:
 
 ```yaml
 agents:
   codex:
     adapter: codex
+    execution: host
     enabled: true
     nativeConfig:
       providerName: codex-native
@@ -23,6 +26,7 @@ agents:
       inferenceLocation: remote
   kimi-acp:
     adapter: kimi-acp
+    execution: host
     enabled: true
     adapterOptions:
       nativeProviderName: kimi-acp-native
@@ -38,27 +42,29 @@ agents:
         KIMI_CODE_HOME: /authorized/isolated/kimi-code
 ```
 
-Configuration accepts JSON/YAML values only. Codex supports `nativeConfig`, `mountNative` and adapter options for `runtime`, `version`, `protocolVersion`, `inferenceLocation`, `capabilitiesOverride` and `staticModel`. Its permission mode is always `never`; when mounting, the adapter attests the actual registered native provider and static model. Kimi adapter options are `nativeProviderName`, `command`, `env`, `homeAuthorization`, `disposeEofGraceMs`, `disposeGraceMs`, `staticModel` and `inferenceLocation`. Its permission is always `reject`, and the two distinct absolute homes must exactly match the explicit owner authorization. No ambient environment or caller-selected workspace path is forwarded.
+Configuration accepts JSON/YAML values only, and `enabled` must be an explicit boolean. In `host` mode each enabled entry mounts only its official native provider and exposes advisory discovery; it does not construct a neutral adapter and requires no `trusted` resolvers. In `neutral` mode the entry constructs the neutral `agent-provider/v1` adapter and retains the trusted programmatic execution boundary below.
 
-Enabled entries resolve the fixed official package names `@deepseek-ai/dsh-subagent-codex` and `@deepseek-ai/dsh-subagent-acp`. A trusted Host-local caller can instead supply module objects through `nativeModules` and authorization/workspace/session resolvers through `trusted` in `createAgentProviderComposition({ctx,config,nativeModules,trusted})` or the third argument to `apply(ctx,config,options)`. These options are intentionally outside static configuration. `trusted` is keyed by exact agent ID:
+Codex supports `nativeConfig` (`providerName`, `permissionMode`, `model`), `mountNative` (default `true`; `false` uses a pre-registered native provider in neutral mode) and adapter options for `runtime`, `version`, `protocolVersion`, `inferenceLocation`, `capabilitiesOverride` and `staticModel`. Its permission mode is always `never` (`nativeConfig.permissionMode` rejects any other value); when mounting, the composition attests the actual registered native provider and static model. `nativeConfig.model` selects the fixed static model (`null` or omitted selects the native default); `adapterOptions.staticModel` is the matching advisory label and must agree with `nativeConfig.model` when native mounting is active. Kimi adapter options are `nativeProviderName` (default `kimi-acp-native`), `command` (default `kimi`), `env`, `homeAuthorization`, `disposeEofGraceMs`, `disposeGraceMs`, `staticModel` and `inferenceLocation`. Its permission is always `reject`, and `env.HOME` and `env.KIMI_CODE_HOME` must be two distinct absolute isolated directories that exactly match the explicit owner `homeAuthorization` (`decision: allow`, `owner` and matching `HOME`/`KIMI_CODE_HOME`). Kimi `staticModel` (default `null`, the native default model) is validated against that isolated configuration. No ambient environment or caller-selected workspace path is forwarded by static configuration.
+
+The neutral programmatic path is separate from Host enablement. For `neutral` entries, a trusted Host-local caller supplies module objects through `nativeModules` and authorization/workspace/session resolvers through `trusted` in `createAgentProviderComposition({ctx,config,nativeModules,trusted})` or the third argument to `apply(ctx,config,options)`. These options are intentionally outside static configuration and are not required by Host-mode entries. `trusted` is keyed by exact agent ID:
 
 - Codex: `resolveSnapshots`, `resolveWorkspace`, `resolveParent` or `parent`, optional pre-registered-provider `nativeAttestation`, and testable `now`/`createRunId`.
 - Kimi ACP: `resolveExecution`, `resolveWorkspace`, `resolveParent`, and testable `clock`/`createRunId`.
 
-These trusted functions are the only route for trusted snapshots, resolved workspace paths and native parent objects. Discovery does not call them and grants no execution authority. The adapters still run the frozen begin, accepted-run, result and disclosure authorization gates for every execution.
+In neutral mode these trusted functions are the route for trusted snapshots, resolved workspace paths and native parent objects. Discovery in either mode does not call them and grants no execution authority. Neutral adapters still run the frozen begin, accepted-run, result and disclosure authorization gates for every execution.
 
 ### Enable the native delegation tools
 
-The YAML above is the minimal two-agent enablement policy: set `enabled: true` and supply the required trusted resolvers through composition options. With the default `codex-native` and `kimi-acp-native` provider names shown there, the bundled native tool rows need no override. A custom Codex `nativeConfig.providerName` or Kimi `adapterOptions.nativeProviderName` requires a native patch that overrides the corresponding tool row's `provider` binding to the same name.
+Host delegation uses the ordinary static YAML above with `execution: host` and `enabled: true` — no composition options or custom Loader are needed. With the default `codex-native` and `kimi-acp-native` provider names shown there, the bundled native tool rows need no override. A custom Codex `nativeConfig.providerName` or Kimi `adapterOptions.nativeProviderName` requires a native patch that overrides the corresponding tool row's `provider` binding to the exact same name (and the matching Routing `agents[].provider` binding).
 
 `cordis.patch.yml` also inserts two Host-owned `@deepseek-ai/dsh-tool-subagent` instances:
 
 - `provider: codex-native`, `toolName: subagent_codex`;
 - `provider: kimi-acp-native`, `toolName: subagent_kimi`.
 
-Both use `maxDepth: provider-managed` and leave `modelSelection` and `modelDiscovery` disabled. While their external agents are disabled, the providers do not exist, so the native tools remain absent without process or account side effects. When enabled, the Host owns each tool and managed activation. A successful tool call returns an activation acknowledgement; the later completion notice carries the external run's final result.
+Both use `maxDepth: provider-managed` and leave `modelSelection` and `modelDiscovery` disabled by default. While their external agents are disabled, the native providers are not mounted, so the native tools remain absent without process or account side effects. When enabled in Host mode, the Host tools and official native providers own the parent Session, caller workspace, managed activation, external process/run lifecycle and final response delivery. A successful tool call returns an activation acknowledgement; the later completion notice carries the external run's final text to the same parent Session.
 
-Codex and Kimi ACP are one-shot: neither accepts follow-up messages or resume, and neither supports per-call model or effort selection. Codex permission remains `never`; Kimi permission remains `reject`. Real-account authentication and execution are not verified by this package's composition tests.
+For Host-mode entries `agentExecution.start` and `agentExecution.control` are unsupported and never fall back to an adapter run. Host external capabilities are one-shot text input with final completion: `submit` and `finalResult` (text content) only, no per-call explicit model or reasoning effort selection, no follow-up messages or session resume, and no structured event stream, usage or cost facts. Codex permission remains `never`; Kimi permission remains `reject`. Real-account login or subscription use, paid endpoints, production routing and live Desktop profile acceptance are not verified by this package or its loopback composition tests.
 
 ## Public Host-local services
 
@@ -66,13 +72,14 @@ The root entry provides two independent services; it does not require Routing, O
 
 `agentProviders` is advisory discovery:
 
-- `list()` returns frozen descriptors `{id,adapter,runtime,provider,staticModel,enabled,advisory:true,execution,fallback:'none'}` for enabled and disabled configured IDs. `runtime` comes from the loaded provider for enabled entries; disabled entries use their adapter's default. `provider` is the native `ctx.subagents` registry name. `staticModel` is the fixed configuration validated during enabled composition: Codex uses `nativeConfig.model` when mounted or the trusted `nativeAttestation.model` for a pre-registered provider; Kimi uses `adapterOptions.staticModel`. Native defaults and disabled entries report `null`. This field is neither a provider-reported nor an actual executed model. `execution` is `requires-adapter-authorization` or `disabled`.
-- `discover(id, signal)` returns that descriptor plus validated `capabilities` for the exact enabled ID. Unknown and disabled IDs fail closed. Capabilities are data only and never authorize a start.
+- `list()` returns frozen descriptors `{id,adapter,runtime,provider,staticModel,enabled,advisory:true,execution,executionMode,fallback:'none'}` for enabled and disabled configured IDs. `executionMode` is the resolved `host` or `neutral` mode (`neutral` when `execution` was omitted). `execution` is the legacy readiness field: `requires-adapter-authorization` for every enabled entry (Host or neutral) and `disabled` for disabled entries; it is advisory readiness metadata and never grants execution authority. `runtime` comes from the loaded provider for enabled entries; disabled entries use their adapter's default. `provider` is the native `ctx.subagents` registry name. `staticModel` is the fixed configuration validated during enabled composition: Codex uses `nativeConfig.model` when mounted or the trusted `nativeAttestation.model` for a pre-registered neutral provider; Kimi uses `adapterOptions.staticModel`. Native defaults and disabled entries report `null`. This field is neither a provider-reported nor an actual executed model.
+- `discover(id, signal)` returns that descriptor plus validated `capabilities` for the exact enabled ID. Host-mode discovery reflects the mounted official native provider's one-shot text/final-completion surface without constructing a neutral adapter. Unknown and disabled IDs fail closed. Capabilities are data only and never authorize a start.
 
-`agentExecution` is the execution boundary:
+`agentExecution` is the neutral execution boundary; Host-mode delegation uses the Host tools instead:
 
-- `start(id, request, signal)` requires `request.agentId === id` and delegates only to that exact enabled adapter. Unknown, disabled, mismatched or disposed selections reject without trying another provider.
-- `control(id, {action:'cancel'|'dispose',run,runId})` requires the exact run object returned by this service's `start`, registered in a composition-local `WeakMap` with its provider and run ID. It then applies the frozen run-control decision before invoking cancellation or disposal. Clones, relabelled runs, cross-agent objects and run-ID mismatches return `{ok:false,error,fallback:'none'}` without invoking a run closure.
+- For enabled `host` entries, `start` and `control` report `unsupported` (`fallback: 'none'`) without invoking a provider, constructing a neutral adapter or starting a run.
+- For `neutral` entries, `start(id, request, signal)` requires `request.agentId === id` and delegates only to that exact enabled adapter. Unknown, disabled, mismatched or disposed selections reject without trying another provider.
+- For `neutral` entries, `control(id, {action:'cancel'|'dispose',run,runId})` requires the exact run object returned by this service's `start`, registered in a composition-local `WeakMap` with its provider and run ID. It then applies the frozen run-control decision before invoking cancellation or disposal. Clones, relabelled runs, cross-agent objects and run-ID mismatches return `{ok:false,error,fallback:'none'}` without invoking a run closure.
 
 Both services fail closed when their composition is disposed. Root disposal and Cordis unload share one idempotent cleanup transaction that awaits every accepted adapter composition, including active startup/run settlement and native fiber teardown, plus both possibly asynchronous service disposers. Both disposers are attempted; any adapter or service-removal failure produces one fixed `cleanup` error after cleanup finishes. A partial configuration, load or service-registration failure awaits the same rollback before rejecting. The original startup error is rethrown only after successful cleanup; any rollback failure instead exposes the fixed `cleanup` error. A fresh mount creates fresh providers and services.
 
@@ -307,4 +314,4 @@ npm test --prefix dsh-agent-provider
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs agent-provider
 ```
 
-`createContractFixtures()` supplies synthetic valid objects for conformance tests. The adapters retain only the opaque record returned by `acceptAgentRun`, supply fresh trusted clocks and locality/authorization revisions, call `acceptAgentResult` before releasing results, validate emitted events, enforce event stream bounds, apply disclosure projection flags, and compose native cancellation, deadline and cleanup evidence. Shared composition tests use fake Host/native modules only; real provider authentication, external protocol execution and live acceptance remain the separate AGENT-02A/02B evidence.
+`createContractFixtures()` supplies synthetic valid objects for conformance tests. The adapters retain only the opaque record returned by `acceptAgentRun`, supply fresh trusted clocks and locality/authorization revisions, call `acceptAgentResult` before releasing results, validate emitted events, enforce event stream bounds, apply disclosure projection flags, and compose native cancellation, deadline and cleanup evidence. Shared composition tests use fake Host/native modules only; external protocol execution against loopback endpoints was separately probed under AGENT-02A/02B, while real account authentication and live endpoint acceptance remain unverified here and belong to the separate conditional AGENT-02D gate.

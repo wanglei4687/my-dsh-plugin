@@ -5,9 +5,11 @@
         agents:
           codex:
             adapter: codex
+            execution: host
             enabled: false
           kimi-acp:
             adapter: kimi-acp
+            execution: host
             enabled: false
     - id: agent-provider-codex-tool
       name: '@deepseek-ai/dsh-tool-subagent'
