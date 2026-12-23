@@ -1,8 +1,8 @@
 # External Agent Provider development plan
 
-**22 December 2026 · Architecture and verification plan · Implementation conditional**
+**23 December 2026 · Functional-first architecture and verification plan**
 
-The [roadmap](../roadmap.md#external-agent-integration) owns admission and status. This plan owns the proposed Agent Provider boundary, platform-neutral contracts, security invariants and acceptance mapping. It does not deliver a plugin or authorize production execution, provider spending, live-profile changes, automatic Memory writes or production Routing changes.
+The [roadmap](../roadmap.md#external-agent-integration) owns admission and status. This plan owns the Agent Provider boundary, platform-neutral contracts, security invariants and acceptance mapping. The next package makes the accepted one-shot Host tools usable through ordinary static configuration. It does not authorize production execution, provider spending, live-profile changes, automatic Memory writes or production Routing changes.
 
 ## Decision and native baseline
 
@@ -18,7 +18,20 @@ The planning review used local Harness tag `dsh-v0.3.0-rc.4` at `22a53e17f6b4c38
 | [`dsh-subagent-acp`](../../deepseek-harness/packages/subagent/subagent-acp/README.md) | Generic ACP client using `@agentclientprotocol/sdk` `1.4.0`: fresh command per run, `initialize` → `session/new` → `session/prompt`, `session/cancel`, auto-answered permissions, final `agent_message_chunk` text and managed cleanup. It advertises no model/preset/schema/depth start capabilities and discards non-text prompt blocks and non-message updates. | The provider did not resolve from the default app tree; the ACP SDK resolved at `1.4.0` as an installed dependency. Source contains a keyless mock agent and lifecycle tests; no Kimi runtime was launched. | AGENT-02B starts with this provider and `kimi acp`. Extend it only for a verified protocol or policy gap. |
 | [Kimi Code ACP](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp.html) | Current official documentation declares the core methods used by Harness plus `session/load`, `session/resume`, `session/set_model`, structured `session/update` kinds and permission requests. Documentation establishes protocol compatibility to verify, not Harness support for those extensions. | `kimi --version` returned `2.10.1`. No ACP handshake, prompt, credential or user session was accessed. Exact installed-CLI compatibility and synthetic end-to-end behavior remain AGENT-00 acceptance. | Core submission is a native-composition candidate. Resume, explicit per-call model selection and structured events need explicit adapter capabilities and tests. |
 
-The default installed app therefore supplies the native seams but not the two external-provider packages. This is an installation/composition gap, not evidence that a new execution engine is needed. Existing Observability already consumes native subagent lifecycle events; existing Routing selects models only through `strictModel` and has no `strictAgent` or external-runtime eligibility policy.
+The default installed app therefore supplies the native seams but not the two external-provider packages. This is an installation/composition gap, not evidence that a new execution engine is needed. Existing Observability already consumes native subagent lifecycle events; Routing now has accepted Agent-aware selection through AGENT-04A/04B.
+
+## Functional-first decision
+
+The [shared composition evidence](../evidence/agent-compose.md) proves real Codex and Kimi one-shot execution through Host-owned tools, but its Loader supplies trusted resolver functions through the root `apply()` third argument. Ordinary plugin loading supplies only static configuration. Both accepted neutral adapters require trusted resolvers at composition time, so merely changing their shipped `enabled` values cannot produce a usable installation.
+
+AGENT-02C closes that specific gap with two explicitly separated paths:
+
+- **Host path:** static JSON/YAML mounts the official native providers and existing `subagent_codex`/`subagent_kimi` tools. The Host supplies the live parent, caller workspace, activation lifecycle and final completion notice. Routing only discovers and selects; it never executes.
+- **Neutral service path:** `agentExecution.start()`/`control()` retains the accepted trusted-resolver and authorization contract. It is an optional programmatic path, not a prerequisite for Host-native delegation.
+
+The shipped configuration selects the Host path while keeping both external Agents disabled. The neutral path remains available to existing trusted Host-local compositions. No caller-supplied path, synthetic principal, new permission mode or replacement process manager is introduced.
+
+The first usable result is deliberately narrow: after explicit enablement and native package availability, a user can discover an Agent, select it, start one self-contained text task, receive its final completion notice and unload it cleanly. Real-account/provider use is a separate AGENT-02D decision. Session continuity, Memory retrieval, dynamic model/effort, richer telemetry and workflows follow only after this basic path works.
 
 ## Ownership and composition
 
@@ -114,7 +127,7 @@ Error classification preserves `denied`, `agent-unauthorized`, `model-unauthoriz
 
 ## Work packages and rollback
 
-All implementation rows remain conditional on the previous evidence and their roadmap status. Every package uses its named detached worktree and the default `api` check plus its focused acceptance. GUI validation is not required.
+Delivered rows retain their dated acceptance. Future rows require the evidence and roadmap status named in each package. Every new package uses its named detached worktree and the default `api` check plus its focused acceptance. GUI validation is not required.
 
 ### AGENT-00 · Native Codex and Kimi ACP feasibility
 
@@ -159,15 +172,29 @@ All implementation rows remain conditional on the previous evidence and their ro
 - **Acceptance:** Score only eligible Agent-runtime/model combinations using task complexity, declared capabilities, context/tools, confirmed execution/review/rework, latency, context reuse, comparable cost and recent reliability. Separate unknown evidence from zero and never fabricate subscription per-token prices. Key feedback by Agent runtime and model while treating legacy records as native DSH. Preserve V1, V2 shadow and V2 active behavior; external scoring remains shadow-only until an explicit owner opt-in.
 - **Exclusions / rollback:** No automatic shadow promotion, production weight change or cross-runtime reuse of unverified feedback. Disable external scoring and retain AGENT-04A explicit selection plus the prior native V2 engine.
 
+### AGENT-02C · Usable native-tool composition
+
+- **Dependencies / ownership:** Accepted shared Agent Provider composition and AGENT-04A; `AGENT-02C`. Own `dsh-agent-provider/index.js`, `package.json`, `cordis.patch.yml`, `README.md`, focused package tests and at most one new Host-path composition module with its tests; `docs/plugins/operations.md` enablement guidance; a bounded `scripts/acceptance/agent-native-*.mjs` probe and its evidence. Preserve the accepted Codex/Kimi neutral adapters and contracts unless a reproduced integration defect requires a separately admitted edit.
+- **Work:** Declare the reviewed official Codex and ACP provider packages as exact runtime dependencies so an ordinary isolated bundle installation resolves them without custom staging. Add an explicit per-Agent `execution: 'host' | 'neutral'` composition choice. Default to `neutral` for programmatic compatibility, and set `host` in the shipped default-disabled patch. In Host mode, mount only the official native provider and expose advisory discovery; do not construct the neutral adapter or require `trusted` resolvers. `agentExecution.start()` and `control()` report unsupported for Host-mode entries without fallback. Reuse existing static model, explicit Kimi isolated-home/homeAuthorization, permission and native provider/tool-name validation. Keep Routing's existing selector and Host tools unchanged unless a focused reproduction identifies a concrete defect.
+- **Acceptance:** Ordinary `apply(ctx, config)` with no composition options mounts each enabled Agent independently. Disabled entries resolve no provider module and start no process. `list_available_agents` and `agentProviders.discover()` report the enabled provider and explicit one-shot/model/effort/resume limitations. The existing selector returns the correct `agentRoute`; the corresponding Host tool starts in the caller's current disposable workspace, returns its activation acknowledgement and later delivers the exact final text to the same parent. Run Codex and Kimi separately and concurrently against existing local loopback fixtures. Missing native packages fail with bounded diagnostics and no partial provider/tool registration; unsupported neutral calls and denied selections start nothing. Unload removes providers, tools and services with quiescent processes. Existing neutral-mode contract and adapter suites pass unchanged. An isolated package installation resolves both official providers without a custom Loader or manual package staging. Run focused Agent Provider/Routing tests, `node scripts/release-matrix.mjs agent-provider`, the real disposable Host probe and the default `api` gate.
+- **Exclusions / rollback:** No real account, paid endpoint, live profile, persistent enablement, custom protocol client, new Host tool, automatic Memory access, resume or routing-policy change. Disable the affected Agent or restore the Host-path composition and shipped patch; disposable homes/worktrees need no data rollback.
+
+### AGENT-02D · Owner-authorized real endpoint smoke
+
+- **Dependencies / ownership:** Accepted AGENT-02C plus explicit owner selection of the target profile, external runtime, account/credential source, model and spend limit; `AGENT-02D`. Own only a bounded acceptance probe, its dated evidence and the corresponding operations note. No production source edits.
+- **Work:** After the disposable loopback path is accepted, run one minimal self-contained text task per owner-selected runtime. Record loaded bundle/provider/CLI revisions, requested and selected Agent, static model evidence, activation/final completion, workspace boundary and cleanup. Keep unavailable actual model, usage and cost fields unknown. Restore the pre-probe enablement state unless the owner explicitly requests persistent opt-in.
+- **Acceptance:** A real final response reaches the initiating Session, only the authorized workspace/home is used, no unapproved provider or permission fallback occurs, and disposal leaves no owned process. Report real endpoint evidence separately from source and disposable SDK results. Any missing account, credential, spend or live-profile authorization leaves this package pending without blocking AGENT-02C delivery.
+- **Exclusions / rollback:** No benchmark, quality claim, broad account survey, production route/weight change or automatic persistent enablement. Stop the run and restore the previous opt-in state; do not delete external account data.
+
 ### AGENT-05 · Session resumption and context reuse
 
-- **Dependencies / ownership:** AGENT-02A and AGENT-02B accepted; `AGENT-05`. Agent Provider session-reference, resume adapter and focused fixtures.
+- **Dependencies / ownership:** Accepted AGENT-02C, AGENT-02A and AGENT-02B; `AGENT-05`. Agent Provider session-reference, resume adapter and focused fixtures. Before admission, identify whether the accepted Host one-shot tool or the neutral service will carry continuation; do not imply that the existing Host external tool has gained resume support.
 - **Acceptance:** Bind opaque external session references to the full trusted scope and revision. Prove fresh-session isolation, authorized Kimi resume/load behavior, bounded replay, stale/cross-owner denial and unsupported Codex resume. Revalidate before every resumed prompt and result disclosure; cancellation and unload clean up only owned resources.
 - **Exclusions / rollback:** No second transcript, whole-history export, arbitrary session ID acceptance or automatic Memory save. Disable resume and retain one-shot behavior; delete only disposable external sessions.
 
 ### AGENT-06 · Authorized cross-agent Memory
 
-- **Dependencies / ownership:** AGENT-01 plus trusted PORT-01/PORT-02 gates and current Memory policy; `AGENT-06`. Explicit Memory retrieval adapter and host-free fixtures, serialized with any overlapping Agent Provider session files.
+- **Dependencies / ownership:** Accepted AGENT-02C and AGENT-01 plus trusted PORT-01/PORT-02 gates and current Memory policy; `AGENT-06`. Explicit Memory retrieval adapter and host-free fixtures, serialized with any overlapping Agent Provider files.
 - **Acceptance:** An owner-authorized operation supplies bounded project-scoped results with begin/disclose revalidation and recipient egress policy. Denial, revocation, stale scope and remote-inference restrictions disclose nothing. No execution path writes Memory automatically.
 - **Exclusions / rollback:** No shared database, automatic recall/write, production ranking/policy change or bypass of PORT-07's trusted-identity blocker. Remove the optional read adapter and rerun baseline Memory denial checks.
 
@@ -183,8 +210,11 @@ All implementation rows remain conditional on the previous evidence and their ro
 | --- | --- | --- | --- |
 | AGENT-00 → AGENT-01 | `AGENT-00`, then `AGENT-01` | Sequential | AGENT-00 supplies the gap decision; AGENT-01 freezes the contract before either adapter. |
 | AGENT-02A / AGENT-02B | `AGENT-02A`, `AGENT-02B` | Frozen AGENT-01 | Parallel with disjoint adapter/fixture ownership. Lead serializes package manifest, registration and integration. |
-| AGENT-04A → AGENT-03 → AGENT-04B | Same-named worktrees | Both adapters accepted, then the preceding package integrated | Default sequential delivery because Agent recommendation, execution evidence and scoring share contracts. AGENT-03/05 may overlap AGENT-04A only after the recommendation contract freezes and files stay disjoint. |
-| AGENT-06 | `AGENT-06` | Contract and trusted portability gates | Serialize shared Agent Provider files; do not disturb MEM-ANSWER-02 fixtures or its scoring HOLD. |
+| AGENT-04A → AGENT-03 → AGENT-04B | Same-named worktrees | Delivered | Preserve the integrated recommendation, evidence and shadow-scoping baseline. |
+| AGENT-02C | `AGENT-02C` | Shared composition and AGENT-04A accepted | Next implementation package. Serialize Agent Provider composition, shipped patch, operations guidance and acceptance evidence. |
+| AGENT-02D | `AGENT-02D` | AGENT-02C accepted plus explicit real-run authorization | Independent owner-authorized smoke; its pending state does not block AGENT-05 preparation. |
+| AGENT-05 | `AGENT-05` | AGENT-02C accepted and continuation surface named | Resume work starts only after the basic Host path is usable; serialize all overlapping Agent Provider files. |
+| AGENT-06 | `AGENT-06` | AGENT-02C, contract and trusted portability gates | Serialize shared Agent Provider files; do not disturb MEM-ANSWER-02 fixtures or its scoring HOLD. |
 | AGENT-07 | `AGENT-07` | AGENT-03/04A/05 | Integrate after their evidence is on `main`; no overlapping implementation dispatch. |
 
 `docs/roadmap.md`, this plan, `docs/plugins/architecture.md`, `docs/plugins/platform-portability.md`, `docs/plugins/implementation.md`, shared contracts, package manifests and registration are lead-serialized. Existing worktrees, priorities and unrelated edits remain intact. Roadmap order does not create a technical dependency for independent PROMPT, Memory or OBS acceptance work.
