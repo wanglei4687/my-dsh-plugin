@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Minimum-necessary development skill policy · 23 December 2026
+
+**Skill policy update incorporating the owner's existing documentation edit.** Base `0ebd165c5724ea39f2aa0ebe1274fe90c85e8fdd`; resumed in the main checkout because `docs/development.md` already contained the owner's uncommitted minimum-necessary system design addition. The owner committed that documentation separately as `a961218` during this task. The unrelated `personal-use-feedback` worktree and its test edit were preserved.
+
+The [development skill](../../.agents/skills/dsh-plugin-dev/SKILL.md#use-minimum-necessary-system-design) now makes KISS, YAGNI and reuse-first an explicit design and diff-review gate. It fixes the selection order as native Harness capability → existing plugin/public interface → minimal existing-component extension → justified independent component. It also requires a single authoritative owner for facts, policies and operations, and minimizes dependencies, runtime components, abstractions, change surface and operational steps without weakening required safety, correctness or acceptance. The principles do not authorize new refactoring. No production source, runtime configuration or roadmap package changed.
+
+Verification: focused `docs` and `plan` checks passed with 43 documents, 1,162 links, 648 anchors and zero unverified references. The default `api` gate passed **1350/1350** repository tests plus documentation, plan and installed RC4 SDK probes with zero failures, timeouts or skips. The workflow walkthrough confirmed that AGENT-02C follows the required order by reusing Host execution and official adapters with one bounded composition extension. Other skills inherit this single policy through the project instructions rather than receiving duplicate copies.
+
 ### Main-flow-first development skill policy · 23 December 2026
 
 **Skill and contributor-policy change only.** Base `f1093948ad6045d560134ec6fe4067e95fc49658`, detached `SKILL-MAIN-FLOW` worktree. The [development skill](../../.agents/skills/dsh-plugin-dev/SKILL.md#triage-problems-by-main-flow-impact) now requires a working primary end-to-end flow before optional enhancements while preserving existing contracts and named extension seams.

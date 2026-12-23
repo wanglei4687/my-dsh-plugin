@@ -20,7 +20,20 @@ Use the [personal-use delivery defaults](../../../docs/development.md#personal-u
 - For each authorized initiative, identify the normal entry point, essential operations and integrations, observable end result, and mandatory acceptance. Use the simplest sufficient implementation and existing Harness capabilities. Deliver and verify working slices in dependency order until the primary flow passes.
 - Preserve existing public contracts and narrow extension seams needed by named follow-ups. Do not build speculative frameworks or let optional features delay the primary flow.
 - Verify and integrate each package before dependent work. Once the primary flow passes its required acceptance, move to the next eligible major initiative in the authorized program. Continue without interim confirmation while the roadmap order, dependencies and authorization allow it. Keep deferred enhancements and HOLD items out of implementation.
-- Require a demonstrated functional need for new plugins, services, databases or shared frameworks. Keep documentation concise, progressively disclosed and synchronized with implementation.
+- Apply [minimum necessary system design](../../../docs/development.md#build-the-smallest-sufficient-solution) as a design and diff-review gate. These principles do not authorize refactoring. Keep documentation concise, progressively disclosed and synchronized with implementation.
+
+## Use minimum necessary system design
+
+Choose the first option that satisfies the authorized primary flow and its mandatory acceptance:
+
+1. Reuse native Harness capabilities.
+2. Reuse existing plugins and their public interfaces.
+3. Make the smallest sufficient extension to an existing component.
+4. Add an independent component only after recording the concrete unmet need and why the preceding options cannot meet it.
+
+Apply KISS, YAGNI and reuse-first. Keep one authoritative owner for each fact, policy and operation; avoid duplicate storage, state, APIs and synchronization. Minimize third-party dependencies, runtime components, abstraction layers, changed files/interfaces, configuration knobs, deployment steps and maintenance work. Prefer direct composition over a speculative framework.
+
+Preserve required authorization, data integrity, functional correctness, cancellation, failure handling, regression tests and acceptance evidence. Record non-blocking simplification opportunities under main-flow triage instead of executing unrelated cleanup.
 
 ## Triage problems by main-flow impact
 
