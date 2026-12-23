@@ -18,7 +18,7 @@ Use the shared [project rules](../../../AGENTS.md) and [development checks](../.
 [Create or resume the upgrade worktree](../../../docs/development.md#isolate-development-tasks) before editing. Run the checks there and use the [integration handoff](../../../docs/development.md#integrate-completed-tasks).
 
 - Evaluate each `engines.dsh` range with the installed compatibility evaluator. Preserve verified older support. Update only necessary ranges, the [compatibility baseline](../../../scripts/desktop-compatibility.test.mjs), exact release command in the development guide, current register target and other active pins. Preserve dated evidence.
-- Reproduce incompatibilities in focused tests and repair affected integrations. Preserve authorization, locality, redaction, persistence and offline behavior. Keep pre-existing failures visible.
+- Use focused checks to reproduce incompatibilities in the affected installed-SDK paths. Apply [main-flow issue triage](../../../docs/development.md#triage-issues-by-main-flow-impact). Record optional improvements for later admission. If an incompatibility blocks a required path or gate, pause that work and its dependents and present the evidence and options. Apply the correction after the owner explicitly confirms it. Preserve authorization, locality, redaction, persistence and offline behavior.
 - Run focused suites first. Set `target` to the exact requested version and run from the repository root with disposable fixtures.
 
 ```sh
