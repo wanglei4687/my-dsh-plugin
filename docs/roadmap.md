@@ -8,11 +8,13 @@ The [architecture and capability ledger](plugins/architecture.md#capability-evid
 
 ## Select work
 
-Choose the first open item whose dependencies are satisfied. Deliver one item at a time unless independent owners can work in parallel without sharing files. File ownership is exclusive for the duration of an item. Stop and amend the item if it needs a missing host contract, a wider file scope, or weaker authorization, privacy, eligibility, or safety checks.
+Choose the first **Active** primary-flow item whose dependencies are satisfied. Deliver one item at a time unless independent owners can work in parallel without sharing files. File ownership is exclusive for the duration of an item. When a primary flow is accepted, prefer another eligible initiative's primary flow over optional refinement of the completed one. If no Active item qualifies, report the exact missing evidence or owner decision; do not select a waiting, conditional or historical row as a substitute.
 
-Status is explicit throughout this document. **Active** work is authorized and executable now; **proposed** work requires admission into the active queue; **conditional** work additionally requires its named evidence gate; **blocked** work lacks a required public contract or authorization; and **delivered** work has dated evidence rather than remaining implementation scope. Execution order is not a hard technical dependency: each package must state its actual dependencies separately.
+Status is explicit throughout this document. **Active** work is authorized and executable now; **proposed** work requires admission into the active queue; **conditional** work additionally requires its named evidence gate; **blocked** work lacks a required public contract or authorization; **HOLD/NO-GO** records an explicit decision not to proceed; and **delivered/accepted** work has dated evidence at its recorded scope. Execution order is not a hard technical dependency: each package must state its actual dependencies separately.
 
 For the current queue and newly admitted work, the only required verification gate is the default `api` scope: `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs`. External independent review is optional and does not gate admission, integration or acceptance. This supersedes forward-looking independent-review requirements in active rows and prospective protocols; dated delivery evidence remains unchanged. Owner approval and task-specific authorization, privacy, eligibility, safety and spend gates remain explicit and are not satisfied by the API check alone.
+
+Apply [main-flow-first delivery, minimum necessary system design and issue triage](development.md#personal-use-delivery-defaults). Stop and record a main-flow blocker for an owner decision before repairing it. Record non-blocking findings for separate evaluation instead of expanding the active package.
 
 Keep the current defaults during development: Context `observe`, Memory automatic writes off, Routing `v2-shadow`, and no production compression writer. Use synthetic fixtures and disposable profiles. Do not change live routing weights, production model configuration, or the running Desktop profile as a side effect of a work item.
 
@@ -20,26 +22,44 @@ Current source evidence and remaining acceptance are summarized in the [implemen
 
 ## Current work and prerequisites
 
-The owner set the following development order. Each item retains its own evidence and authorization gates. This queue governs new work. The numbered rows in the next section preserve earlier batch references.
+This is the current decision point. The specialized sections below retain detailed contracts, historical scope and conditional gates; only an Active row here authorizes the next general development task.
 
-| Order | Work | Status and exit evidence |
+### Active primary flow
+
+| Work | Primary flow and minimum acceptance | Deferred extensions |
 | --- | --- | --- |
-| 1 | **VERIFY-API-01** · API acceptance framework · **Delivered** | [Verification record](plugins/implementation.md#verify-api-01-api-acceptance-framework--22-december-2026). Default verification runs the source, plan, and installed SDK checks in Node mode. Release also exercises the six isolated packages. GUI observations are optional. Scope: project verifier and tests, development and skill guidance, this roadmap, and the implementation record. |
-| 2 | **ACC-CORE-01** · Core API integration acceptance · **Accepted** | Disposable RC4 Host API integration and installed-SDK fixture coverage. The [native child](plugins/implementation.md#acc-core-01-disposable-rc4-host-api-acceptance--22-december-2026) and the [same-Session model switch](plugins/implementation.md#acc-core-01-same-session-model-switch--22-december-2026) use local scripted adapters. |
-| 3 | **OBS-TOOL-01** · External tool registration and error contract | Source accepted. Identify the actual external registration, scope and deployed versions. Exercise the [disposable-preset matrix](evidence/obs-tool-01-registration.md) and verify structured errors and their observed classification. OBS-PREVENT-01 still depends on this evidence. |
-| 4 | **AGENT-00** · P0 · Native Codex and Kimi ACP feasibility and API verification · **Accepted** | [Native runtime evidence and admission decision](plugins/implementation.md#agent-00-native-codex-and-kimi-acp-feasibility--22-december-2026) support a thin policy/integration plugin while retaining native execution and official adapters. Focused Codex/Kimi loopback probes, remediation, independent review and the default `api` gate pass. |
-| 5 | **AGENT-01** · P0 · Execution and authorization contracts · **Accepted** | [Frozen host-neutral contracts](plugins/implementation.md#agent-01-execution-and-authorization-contracts--22-december-2026) passed 80/80 focused tests, independent security review and the default `api` gate. |
-| 6 | **AGENT-02A/02B** · P0 · Codex and Kimi ACP adapters · **Accepted** | [Codex](plugins/implementation.md#agent-02a-codex-adapter--23-december-2026) and [Kimi](plugins/implementation.md#agent-02b-kimi-acp-adapter--23-december-2026) adapters passed 123/123 and 146/146 package tests, real isolated runtime probes, independent re-review and the default `api` gate. [Shared composition](plugins/implementation.md#shared-agent-provider-composition-and-runtime-acceptance--23-december-2026) and [real native runtime evidence](evidence/agent-compose.md) integrated `dsh-agent-provider` as the seventh plugin. External agents remain disabled by default; production opt-in and live accounts stay outside acceptance. |
-| 7 | **AGENT-02C** · P0 · Usable native-tool composition · **Active** | Close the ordinary static-configuration gap before adding more Agent capabilities. Reuse Host-owned parent/workspace resolution and completion delivery, keep external Agents disabled by default, and prove one-shot Codex and Kimi calls through `list_available_agents` → `select_subagent_model` → `subagent_codex`/`subagent_kimi` without a custom Loader or trusted third argument. Follow the [functional-first package contract](plugins/agent-provider-development-plan.md#agent-02c--usable-native-tool-composition). Real accounts and persistent production enablement remain under AGENT-02D. |
-| 8 | **PROMPT-02** · Real-model quality and Token consumption | Offline mechanics, a synthetic Messages loopback adapter and real-run preparation delivered. The prospective plan, sequential synthetic driver, independent budget ledger and cluster scorer cover frozen identities, retries, cache attestation, actual usage/cost reconciliation, blind review and GO/HOLD gates. The [offline adapter evidence](evidence/prompt-02-adapter.md) verifies frozen wire mapping and fail-closed evidence at synthetic scope. Real execution remains unavailable without a trusted deployed provider adapter. Approve and freeze the [prospective protocol](evidence/prompt-prospective-protocol.md), including eligible endpoints, sample, budget and stop rules, before confirming quality and actual Token use. PROMPT-04 retains its own admission gates. AGENT-00 adds no technical dependency to this independent acceptance work. |
-| 9 | **MEM-ANSWER-02** · Expanded Memory recall quality · **Preparation accepted; scoring HOLD** | [Version 3 prospective freeze and evidence](plugins/implementation.md#mem-answer-02-version-3-prospective-freeze--22-december-2026) adds the required strata and ten independent clusters per protected direction/state/Q0 cell, plus corpus aggregation and paired observations. Earlier [prospective](plugins/implementation.md#mem-answer-02-prospective-preparation--22-december-2026) and [standalone mechanics](plugins/implementation.md#mem-answer-02-standalone-pre-score-mechanics--22-december-2026) freezes remain immutable. The default `api` check and independent methodology review pass. Full-corpus scoring remains HOLD pending explicit owner authorization; production policy changes require separate evidence and admission. AGENT-00 adds no technical dependency to this work or its HOLD. |
-| 10 | **CG-01** · Cost Ledger admission and development | Close the [CG-01-PRE admission gates](evidence/cg-01-pre.md#admission-decision) before admitting production implementation. HOLD pending those gates. |
+| **AGENT-02C** · P0 · Usable native-tool composition · **Active** | Use ordinary static configuration and normally installed official providers to prove `list_available_agents` → `select_subagent_model` → `subagent_codex`/`subagent_kimi` → final completion → clean unload in disposable Codex and Kimi runtimes. Reuse Host parent/workspace/lifecycle ownership; no custom Loader or trusted third argument. Follow the [bounded package contract](plugins/agent-provider-development-plan.md#agent-02c--usable-native-tool-composition). | Real endpoints (AGENT-02D), resume (AGENT-05), Memory (AGENT-06), richer telemetry and workflows (AGENT-07) remain conditional. External Agents stay disabled by default. |
+
+### Waiting for evidence or an owner decision
+
+These rows are visible for handoff and replanning. They do not authorize execution.
+
+| Work | Status | Exact re-entry condition |
+| --- | --- | --- |
+| **OBS-TOOL-01** · External `compress` acceptance | Source accepted; external acceptance **Blocked** | Identify the active owner, deployed adapter/proxy versions and a safe disposable preset, then exercise the [registration and error matrix](evidence/obs-tool-01-registration.md). |
+| **OBS-PREVENT-01** · Caller recovery guidance | **Blocked** | OBS-TOOL-01 external acceptance must pass first; keep the existing [recovery boundaries](#next-development-batch). |
+| **PROMPT-02** · Real-model quality and Token use | Offline scope accepted; real quality **HOLD** | A trusted deployed provider/cache adapter plus owner approval of the [prospective protocol](evidence/prompt-prospective-protocol.md), including endpoint, corpus, sample, budget and stop rules. PROMPT-04 remains separately gated. |
+| **MEM-ANSWER-02** · Expanded recall scoring | Preparation accepted; scoring **HOLD** | Explicit owner scoring authorization for the [stable v3 freeze](plugins/implementation.md#mem-answer-02-version-3-prospective-freeze--22-december-2026). Production policy changes require separate evidence and admission. |
+| **CG-01** · Cost Ledger | **HOLD / NO-GO now** | Close [G4–G7 evidence gates](evidence/cg-01-pre.md#admission-decision), then obtain the explicit G8 roadmap admission; do not implement the Ledger from the PRE fixtures. |
+| **AGENT-02D** · Real endpoint smoke | **Conditional** | Accepted AGENT-02C plus owner-approved profile, runtime, account/credential source, model and spend limit. Its pending state does not block offline preparation of later Agent work. |
+
+### Delivered baseline
+
+The [current implementation baseline](plugins/implementation.md#current-baseline) is the compact capability summary. The following accepted foundations remain in force and are not open work:
+
+- Verification and disposable acceptance: **VERIFY-API-01**, **ACC-CORE-01**, **ACC-CONN-01**.
+- Agent foundation: **AGENT-00**, **AGENT-01**, **AGENT-02A/02B**, **AGENT-03**, **AGENT-04A/04B** and the shared Agent Provider composition.
+- The [historical batch rows](#next-development-batch) preserve other delivered or evaluated packages, exact ownership and dated exit evidence. Select no new work from a delivered row.
+
+### Deferred evaluation
+
+Non-blocking findings stay in task evidence or handoff until separately evaluated and admitted. The specialized [Agent](#external-agent-integration), [Memory](#proposed-memory-recall-direction), [cost/Artifact](#proposed-cost-governance-and-artifact-reuse-direction), [Prompt](#proposed-prompt-optimization-direction), [platform](#platform-portability) and [compute](#compute-engine-delivery-order) sections retain their own evidence gates. They do not create a parallel automatic work queue.
 
 The [RC4 preflight](plugins/implementation.md#acc-core-01-rc4-preflight--21-december-2026) supplies the source and installed-SDK baseline. The [first parallel evidence batch](plugins/implementation.md#first-parallel-evidence-batch--21-december-2026) supplies exploratory evidence for OBS, Context and Prompt. The synthetic Context recovery profile leaves frequent eligible revision reuse unverified, so a cache experiment remains outside this queue.
 
 ## Next development batch
 
-The numbers below preserve historical batch references. Select the next action from [current work and prerequisites](#current-work-and-prerequisites). Delivered and evaluated rows record their accepted scope and any remaining evidence.
+This is a historical scope and evidence table, despite its retained heading. The numbers preserve earlier batch references and inbound links. Select work only from [current work and prerequisites](#current-work-and-prerequisites); delivered and evaluated rows record their accepted scope and remaining evidence without authorizing follow-up work.
 
 | Order | Work | Deliverable | Exit decision |
 | --- | --- | --- | --- |

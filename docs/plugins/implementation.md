@@ -22,6 +22,16 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### PLAN-SYNC-07 primary-flow roadmap consolidation · 23 December 2026
+
+**Planning and navigation change only.** Base `b737badb686d1b7ddfad61f811da03889e4171d6`, detached `PLAN-SYNC-07` worktree. The [current roadmap queue](../roadmap.md#current-work-and-prerequisites) now separates the sole Active primary flow, waiting items, delivered foundations and deferred evaluation. Existing work IDs, section anchors, detailed contracts and dated evidence remain available.
+
+**AGENT-02C** remains the only Active general development item, with ordinary static one-shot Host delegation as its primary flow. OBS-TOOL-01/OBS-PREVENT-01, PROMPT-02, MEM-ANSWER-02, CG-01 and AGENT-02D retain their existing blockers or HOLD/conditional gates. AGENT-05/06/07, compute, platform and other proposed work remain subject to their specialized evidence gates; none is admitted by this consolidation.
+
+Selection now skips delivered/historical rows and prefers another eligible initiative's primary flow after acceptance instead of automatically polishing the completed initiative. Non-blocking findings still require separate evaluation and admission; main-flow blockers still require an explicit owner decision. No production source, runtime configuration or acceptance requirement changed.
+
+Verification: focused `plan` and the default `api` gate passed **1350/1350** repository tests, documentation and installed RC4 SDK probes with zero failures, timeouts or skips. The plan check retained 34 scheduled packages and 18 native acceptance IDs. Documentation checked 43 documents, 1,139 links and 648 anchors; 22 optional Harness references were unverified only in the detached worktree. Existing local Memory and Model Provider dependencies were copied into the isolated worktree before verification. Manual diff review confirmed that no waiting or historical item became Active.
+
 ### Minimum-necessary development skill policy · 23 December 2026
 
 **Skill policy update incorporating the owner's existing documentation edit.** Base `0ebd165c5724ea39f2aa0ebe1274fe90c85e8fdd`; resumed in the main checkout because `docs/development.md` already contained the owner's uncommitted minimum-necessary system design addition. The owner committed that documentation separately as `a961218` during this task. The unrelated `personal-use-feedback` worktree and its test edit were preserved.
