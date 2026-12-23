@@ -13,22 +13,22 @@ Apply [AGENTS.md](../../../AGENTS.md) and narrower instructions. Check Git statu
 - For a Harness release comparison or upgrade, load [dsh-harness-upgrade](../dsh-harness-upgrade/SKILL.md) once. For read-only usage analysis, use [dsh-usage-advisor](../dsh-usage-advisor/SKILL.md).
 - For a general request to continue development, select work below. A named task or component limits the selection.
 
-## Apply personal-use defaults
+## Deliver primary flows first
 
 Use the [personal-use delivery defaults](../../../docs/development.md#personal-use-delivery-defaults) throughout authorized development.
 
-- Define the primary end-to-end flow and make it work before optional enhancements. Use the simplest sufficient implementation and existing Harness capabilities before custom infrastructure.
+- For each authorized initiative, identify the normal entry point, essential operations and integrations, observable end result, and mandatory acceptance. Use the simplest sufficient implementation and existing Harness capabilities. Deliver and verify working slices in dependency order until the primary flow passes.
 - Preserve existing public contracts and narrow extension seams needed by named follow-ups. Do not build speculative frameworks or let optional features delay the primary flow.
-- Continue eligible packages in an authorized program without interim confirmation, except for the owner-confirmation rule for main-flow blockers below. Verify and integrate each package before dependent work; keep unrelated blockers, optional unsupported capabilities, unrelated proposals and HOLD items from stopping independent eligible work.
+- Verify and integrate each package before dependent work. Once the primary flow passes its required acceptance, move to the next eligible major initiative in the authorized program. Continue without interim confirmation while the roadmap order, dependencies and authorization allow it. Keep deferred enhancements and HOLD items out of implementation.
 - Require a demonstrated functional need for new plugins, services, databases or shared frameworks. Keep documentation concise, progressively disclosed and synchronized with implementation.
 
 ## Triage problems by main-flow impact
 
-Follow the [main-flow issue procedure](../../../docs/development.md#triage-issues-by-main-flow-impact) during both design and implementation.
+Apply the [main-flow issue procedure](../../../docs/development.md#triage-issues-by-main-flow-impact) to findings from design, implementation, review, verification and integration.
 
-- **Non-blocking issue:** the primary flow and its acceptance remain intact. Record the observation, evidence, affected scope and possible follow-up in the task evidence or handoff, then continue the primary flow. Evaluate and admit the follow-up separately before repairing, refactoring or extending anything for it.
-- **Main-flow blocker:** the primary path cannot work, its required contract/authorization changes, or its acceptance fails. Record the evidence, impact, options and a recommendation; pause the affected design/development and obtain explicit owner confirmation before implementing a repair, workaround or scope change.
-- Use bounded read-only diagnosis to establish impact. Keep records task-scoped; add roadmap work only after separate evaluation and admission. Resume the blocked work only after the owner's decision is recorded.
+- **Non-blocking issue.** The primary flow and mandatory acceptance remain intact. Record the observation, evidence, affected scope, why it can wait and the possible follow-up. Continue the primary flow. Defer optional quality, reliability, performance, token or cost work to separate evaluation and roadmap admission.
+- **Main-flow blocker.** The primary path is unusable, a required dependency or authorization is missing, or mandatory acceptance fails or remains unverified after diagnosis. Record the affected step and gate, evidence, options with trade-offs, and a recommendation. Pause the affected work and its dependents. Obtain explicit owner confirmation before applying a repair, workaround or scope change. Continue independent eligible work.
+- Use bounded read-only diagnosis to establish impact. Keep findings in task evidence or the handoff. Record the owner's decision before resuming and rerun the affected acceptance checks after the approved correction.
 
 ## Continue scheduled work
 
@@ -48,7 +48,7 @@ Work directly on the current host. Follow [delegation and independent review](..
 
 ## Recover from failed or repeated work
 
-Use the [workflow signals](../../../docs/plugins/operations.md#inspect-a-run) at phase boundaries when available. Reuse a current result. If calls repeat or a child stalls, the lead can refresh `workflow_status({})`. Check coverage before drawing conclusions. With missing telemetry, use the current command results and working tree. Keep unrelated authorized work moving.
+Use the [workflow signals](../../../docs/plugins/operations.md#inspect-a-run) at phase boundaries when available. Reuse a current result. If calls repeat or a child stalls, the lead can refresh `workflow_status({})`. Check coverage before drawing conclusions. With missing telemetry, use the current command results and working tree. Recover from call or setup errors when the retry stays within the authorized verification path. Apply main-flow triage before any retry that would implement a blocker correction or change a required gate.
 
 - On `inspectLoops`, inspect the failing operation. Stop identical invalid calls. Retry only after a relevant correction or new evidence. For an unknown reason, inspect the exit status and a bounded, sanitized diagnostic. A successful tool return alone cannot confirm a command or write succeeded.
 - For a failed read or search, verify the root, path and current line range. For a missing or ambiguous edit anchor, reread the affected region and select a unique match. For an unavailable service, check the registered Host or client surface. Check the active compression contract before retrying and respect breaker or no-gain results.
