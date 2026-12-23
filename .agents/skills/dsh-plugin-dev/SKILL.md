@@ -26,7 +26,7 @@ Use the [personal-use delivery defaults](../../../docs/development.md#personal-u
 
 Apply the [main-flow issue procedure](../../../docs/development.md#triage-issues-by-main-flow-impact) to findings from design, implementation, review, verification and integration.
 
-- **Non-blocking issue.** The primary flow and mandatory acceptance remain intact. Record the observation, evidence, affected scope, why it can wait and the possible follow-up. Continue the primary flow. Defer optional quality, reliability, performance, token or cost work to separate evaluation and roadmap admission.
+- **Non-blocking issue.** The primary flow and mandatory acceptance remain intact. Record the symptom, available evidence, affected scope and why it can wait in the handoff. Finish the flow and close the package when its required checks pass. If the owner later encounters the issue in normal use, use the reported steps and impact to evaluate a separate repair. Optional polish, performance and cost improvements follow the same admission process.
 - **Main-flow blocker.** The primary path is unusable, a required dependency or authorization is missing, or mandatory acceptance fails or remains unverified after diagnosis. Record the affected step and gate, evidence, options with trade-offs, and a recommendation. Pause the affected work and its dependents. Obtain explicit owner confirmation before applying a repair, workaround or scope change. Continue independent eligible work.
 - Use bounded read-only diagnosis to establish impact. Keep findings in task evidence or the handoff. Record the owner's decision before resuming and rerun the affected acceptance checks after the approved correction.
 
