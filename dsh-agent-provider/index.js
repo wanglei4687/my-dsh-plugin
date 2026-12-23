@@ -1,4 +1,5 @@
 import { createCodexComposition } from './adapters/codex.js'
+import { createHostComposition } from './adapters/host.js'
 import { loadKimiAcpComposition } from './adapters/kimi-acp.js'
 import {
   decideRunControl,
@@ -11,7 +12,7 @@ export const name = 'agent-provider'
 export const inject = ['subagents']
 
 const ADAPTERS = new Set(['codex', 'kimi-acp'])
-const COMMON_KEYS = ['enabled', 'adapter', 'adapterOptions']
+const COMMON_KEYS = ['enabled', 'adapter', 'adapterOptions', 'execution']
 const CODEX_KEYS = [...COMMON_KEYS, 'mountNative', 'nativeConfig']
 const CODEX_OPTION_KEYS = [
   'runtime', 'version', 'protocolVersion', 'inferenceLocation', 'capabilitiesOverride', 'staticModel',
@@ -82,6 +83,13 @@ function normalizeConfig(config) {
     assertKeys(source, source.adapter === 'codex' ? CODEX_KEYS : COMMON_KEYS, `config.agents.${id}`)
     const optionKeys = source.adapter === 'codex' ? CODEX_OPTION_KEYS : KIMI_OPTION_KEYS
     assertKeys(source.adapterOptions, optionKeys, `config.agents.${id}.adapterOptions`)
+    const execution = source.execution === undefined ? 'neutral' : source.execution
+    if (!['host', 'neutral'].includes(execution)) {
+      throw configurationError(`config.agents.${id}.execution must be host or neutral`)
+    }
+    if (execution === 'host' && source.adapter === 'codex' && source.mountNative === false) {
+      throw configurationError(`config.agents.${id}.mountNative must be true in Host mode`)
+    }
     if (source.adapter === 'codex') {
       if (source.mountNative !== undefined && typeof source.mountNative !== 'boolean') {
         throw configurationError(`config.agents.${id}.mountNative must be boolean`)
@@ -101,6 +109,7 @@ function normalizeConfig(config) {
     }
     normalized.set(id, {
       ...source,
+      execution,
       adapterOptions: { ...source.adapterOptions },
       ...(source.nativeConfig ? { nativeConfig: { ...source.nativeConfig } } : {}),
     })
@@ -140,6 +149,15 @@ async function nativeModule(nativeModules, adapter) {
 }
 
 async function loadAgent(ctx, id, spec, nativeModules, trusted) {
+  if (spec.execution === 'host') {
+    const composition = await createHostComposition({
+      ctx,
+      id,
+      spec,
+      nativeModule: await nativeModule(nativeModules, spec.adapter),
+    })
+    return { composition, staticModel: composition.staticModel }
+  }
   const options = { ...spec.adapterOptions, ...trustedOptions(trusted, id, spec.adapter) }
   if (spec.adapter === 'codex') {
     const mountNative = spec.mountNative ?? true
@@ -253,6 +271,7 @@ export async function createAgentProviderComposition({
         : spec.adapterOptions.nativeProviderName ?? `${id}-native`,
       staticModel: loaded.get(id)?.staticModel ?? null,
       enabled: spec.enabled,
+      executionMode: spec.execution,
       advisory: true,
       execution: spec.enabled ? 'requires-adapter-authorization' : 'disabled',
       fallback: 'none',
@@ -292,6 +311,9 @@ export async function createAgentProviderComposition({
     const agentExecution = Object.freeze({
       async start(id, request, signal) {
         const entry = select(id, 'start')
+        if (entry.spec.execution === 'host') {
+          throw serviceError('unsupported', 'start', 'execution', 'unsupported')
+        }
         if (request?.agentId !== id) {
           throw serviceError('agent-unauthorized', 'start', 'agentId', 'mismatch')
         }
@@ -303,6 +325,13 @@ export async function createAgentProviderComposition({
       async control(id, { action, run, runId } = {}) {
         const operation = action === 'cancel' ? 'cancel' : 'dispose'
         const entry = select(id, operation)
+        if (entry.spec.execution === 'host') {
+          return {
+            ok: false,
+            error: serviceError('unsupported', operation, 'execution', 'unsupported').agentError,
+            fallback: 'none',
+          }
+        }
         const registered = run !== null && (typeof run === 'object' || typeof run === 'function')
           ? runs.get(run)
           : undefined
