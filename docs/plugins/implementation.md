@@ -23,6 +23,12 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### VAL-03 Memory evaluation readiness · 24 December 2026
+
+Base `015272d944e98bb9f9763e715f4a41261373684d`, detached `VAL-03` worktree; `kimi-code/k3.2-flash` executed existing read-only checks with no source changes. All deterministic Memory evaluation tests passed 102/102, including MEM-ANSWER-02 focused suites 38/38. Both v3 and v2 `verify`/`validate` commands returned `ok`; v3 corpus SHA-256 `1aa697630c5f58f21bd34e8a8b351cf1d5473f9798d5a3a16d4f0370dc446966` and seed-order SHA-256 `4fa2affbb86333e76580697a12f679f60385f599b06eb5d7c17631ecc0a357f5` matched the frozen manifest. The 324-record/352-query split, 28 direction/state/Q0 cells, denial and unsupported-value strata and separate checkpoints passed coverage controls.
+
+Both v3 score invocations, including an attempted flag, exited 2 before scoring with `SCORE BLOCKED`; v2 also refused. No replay, full-corpus scoring, embedding/provider inference, database or production-policy change occurred. The existing score command is a hard-coded refusal rather than a gated runner, and semantic/paraphrase independence remains unproven by lexical checks. All prior quality HOLDs remain. The [program ledger](../evidence/val-program.md#val-03-memory-evaluation-readiness) records the scoring decision request and a VAL-06 finding that focused `memory` verification omits deterministic eval tests.
+
 ### VAL-02 development efficiency validation · 24 December 2026
 
 Base `aca1af5717da9724f80f52f70b31d0f434f2873e`, detached `VAL-02` worktree; `kimi-code/k3.2-flash` performed read-only validation. Helper tests passed 30/30, Prompt tests 188/188 and owner-scoped task-efficiency/PROMPT-03 tests 12/12. Frozen CTX-P07 development and held-out plan IDs reproduced exactly as `96063ab97078da5fcde23f7820ee775a52bab61e625ad533e3cd27c9ff3f16a3` and `7b46838a36e6cc62347d89d100d776e4509f3f0dabd320b69972fb5a79ad5453`, with 96 jobs each.
