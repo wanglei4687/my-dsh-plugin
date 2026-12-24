@@ -6,6 +6,8 @@
           codex:
             adapter: codex
             enabled: true
+            nativeConfig:
+              model: gpt-6.2-sol
           kimi-code:
             adapter: kimi-code
             enabled: true
