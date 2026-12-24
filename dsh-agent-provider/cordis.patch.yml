@@ -8,9 +8,19 @@
             enabled: true
           kimi-code:
             adapter: kimi-code
-            enabled: false
+            enabled: true
             adapterOptions:
               nativeProviderName: kimi-acp-native
+              command: kimi
+              inferenceLocation: remote
+              env:
+                HOME: /Users/lei/.dsh/kimi-isolated/home
+                KIMI_CODE_HOME: /Users/lei/.dsh/kimi-isolated/kimi-code
+              homeAuthorization:
+                decision: allow
+                owner: lei@local
+                HOME: /Users/lei/.dsh/kimi-isolated/home
+                KIMI_CODE_HOME: /Users/lei/.dsh/kimi-isolated/kimi-code
     - id: agent-provider-codex-tool
       name: '@deepseek-ai/dsh-tool-subagent'
       config:
