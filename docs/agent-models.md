@@ -129,3 +129,11 @@ this external adapter.
 - Codex model and effort can be selected per call. Kimi model and effort remain config-time only.
 - Codex defaults come from `nativeConfig.model` or `~/.codex/config.toml`; Kimi defaults come from
   the isolated home `config.toml`.
+
+## Execution trace
+
+Both adapters emit a metadata-only execution trace keyed by their own run UUID
+(`nativeRunId`). Observability buffers and attaches it to the Host run when
+`agentTrace.enabled` is on, and the owner can inspect it through
+`GET /observability/agent-trace`. The frozen event shape, bounds and privacy
+rules are in the [metadata trace contract](trace-contract.md#9-external-agent-metadata-trace).

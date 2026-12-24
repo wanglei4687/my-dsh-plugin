@@ -115,3 +115,72 @@ Both routes require authenticated owner access and GET. Results use no-store cac
 Both support `limit` from 1 to 100, default 50. Treat cursors as opaque. List cursors track update time and trace ID. Detail cursors page **events only**. The detail result includes at most 500 spans. `moreSpans` signals truncation without a span cursor. Reset pagination on filter changes.
 
 A non-owner receives 403, an unsupported method 405, invalid query fields 400 and a missing trace 404. Writer unavailability can return 503. See [Observability](plugins/operations.md#observability) for diagnostics and [development checks](development.md) for integration testing.
+
+## 9. External agent metadata trace
+
+The Codex and Kimi Code adapters can emit a metadata-only execution trace for
+their external runs. It is a separate, bounded in-memory path; it is not a
+Workflow Trace event kind and does not change the Workflow Trace schema. The
+Observability plugin provides it only when `agentTrace.enabled` is true (code
+default off; the bundle enables it). Missing, unloaded or throwing Observability
+must leave the adapter result, stop reason and cancellation unchanged.
+
+The normalized event is exactly this shape:
+
+```json
+{
+  "nativeRunId": "6f1c2b4a-7d5e-4f3a-9b8c-1d2e3f4a5b6c",
+  "seq": 1,
+  "kind": "command",
+  "itemId": "item-1",
+  "phase": "completed",
+  "status": "completed",
+  "ts": 1797042600000
+}
+```
+
+| Field | Constraint |
+| --- | --- |
+| `nativeRunId` | Adapter-minted run UUID; correlation key, not the Host `runId` |
+| `seq` | Monotonic nonnegative safe integer per `nativeRunId`, starting at 1 on the producer path |
+| `kind` | `reasoning`, `toolCall`, `command` or `fileChange` |
+| `itemId` | Opaque provider item or tool-call identifier, at most 128 UTF-8 bytes (truncated) |
+| `phase` | `started` or `completed` |
+| `status` | Optional on `completed`: `completed`, `failed` or `declined` |
+| `ts` | Nonnegative epoch milliseconds |
+
+No text, reasoning content, command, path, arguments, result or preview field is
+part of the event. Observability normalization rejects any content-bearing or
+unknown key before touching run state. Producers may emit at most 200 events per
+run; overflow increments a bounded drop counter, and an oversized `itemId` is
+truncated and counted. The `inspect` result reports `dropped` and `truncated`.
+
+Codex maps `reasoning` items to `reasoning`, `commandExecution` to `command`,
+`fileChange` to `fileChange`, and tool-call item types such as `toolCall`,
+`mcpToolCall`, `dynamicToolCall`, `collabAgentToolCall`, `webSearch` and
+`imageView` to `toolCall`. Both `item/started` and `item/completed` are
+captured, reusing the wire's thread/turn validation and early-notification
+replay; declined items keep `status: "declined"`. Kimi Code emits `reasoning`
+for contiguous `agent_thought_chunk` blocks and folds `tool_call` /
+`tool_call_update` by `toolCallId`; ACP `execute` maps to `command`,
+`edit`/`delete`/`move` to `fileChange`, `think` to `reasoning` and other kinds
+to `toolCall`.
+
+Observability ingests events by `nativeRunId`. Events that arrive before Host
+`subagent/start` are held in a bounded pending buffer; external
+`subagent/start` attaches the Host `runId`, parent `sessionId` and provider to
+that trace, and `subagent/end` closes it. Pending entries that never attach,
+ended entries past retention, and excess runs are swept or evicted under fixed
+bounds. Duplicate events (same sequence, kind, item, phase and status) are
+idempotent; events are returned ordered by `seq` even when they arrive out of
+order.
+
+The owner reads the trace in-process through `ctx.get('agentTrace')?.inspect({ nativeRunId })`
+(or `{ runId }`) and through the authenticated owner route
+`GET /observability/agent-trace?nativeRunId=<id>` (optional `runId`, `limit`
+1–200, default 200). The result contains `available`, `nativeRunId`, `runId`,
+`sessionId`, `provider`, `status` (`pending`, `running` or `ended`), timestamps,
+ordered `events`, `eventCount`, `more`, `dropped` and `truncated`. A non-owner
+receives 403, an unsupported method 405, invalid query fields 400 and a missing
+trace 404. The trace never enters parent-model context, tools or Workflow Trace
+storage.

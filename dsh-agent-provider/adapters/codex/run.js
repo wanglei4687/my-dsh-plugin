@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path'
 import { settleRunResult, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
 
 import { CodexWire } from './wire.js'
+import { createMetadataTrace } from '../trace.js'
 
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
 
@@ -83,6 +84,7 @@ export async function startCodexRun(request, spec) {
   if (request.signal.aborted) {
     throw new Error('codex: request was aborted before app-server startup')
   }
+  const id = randomUUID()
 
   let child
   try {
@@ -97,7 +99,14 @@ export async function startCodexRun(request, spec) {
     throw new CodexRunFailure({ stage: 'initialize', category: 'unknown' }, thrown(error))
   }
 
-  const wire = new CodexWire(child.stdout, child.stdin, spec.model, spec.effort)
+  const trace = spec.observe === undefined && spec.onTraceOverflow === undefined
+    ? null
+    : createMetadataTrace({
+      nativeRunId: id,
+      observe: spec.observe,
+      onOverflow: count => spec.onTraceOverflow?.(id, count),
+    })
+  const wire = new CodexWire(child.stdout, child.stdin, spec.model, spec.effort, trace)
   const onStderr = chunk => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
     try {
@@ -229,7 +238,7 @@ export async function startCodexRun(request, spec) {
   })
 
   return subprocessRunHandle({
-    id: randomUUID(),
+    id,
     result,
     signal: request.signal,
     onAbort,

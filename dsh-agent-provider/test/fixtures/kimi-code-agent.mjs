@@ -18,6 +18,7 @@ const chunk = text => notify('session/update', {
     content: { type: 'text', text },
   },
 })
+const sessionUpdate = update => notify('session/update', { sessionId, update })
 
 function beginPrompt(id) {
   promptId = id
@@ -73,6 +74,52 @@ function beginPrompt(id) {
     case 'mid-prompt-exit':
       chunk('partial process text')
       setImmediate(() => process.exit(7))
+      break
+    case 'trace':
+      sessionUpdate({
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'CANARY_THOUGHT' },
+      })
+      sessionUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'tool-1',
+        kind: 'execute',
+        status: 'in_progress',
+        title: 'CANARY_TOOL_TITLE',
+        rawInput: 'CANARY_RAW_INPUT',
+      })
+      sessionUpdate({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'tool-1',
+        status: 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: 'CANARY_TOOL_OUTPUT' } }],
+      })
+      sessionUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'tool-2',
+        kind: 'edit',
+        status: 'pending',
+        title: 'CANARY_EDIT_TITLE',
+      })
+      sessionUpdate({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'tool-2',
+        status: 'failed',
+      })
+      sessionUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'tool-3',
+        kind: 'read',
+        status: 'pending',
+        title: 'CANARY_READ_TITLE',
+      })
+      sessionUpdate({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'tool-3',
+        status: 'failed',
+      })
+      chunk('trace answer')
+      respond(id, { stopReason: 'end_turn' })
       break
     case 'cancel':
       chunk('partial cancellation text')

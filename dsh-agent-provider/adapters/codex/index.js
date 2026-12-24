@@ -8,6 +8,11 @@ import {
   DEFAULT_DISPOSE_GRACE_MS,
   startCodexRun,
 } from './run.js'
+import {
+  recordAgentTraceEvent,
+  recordAgentTraceOverflow,
+  resolveAgentTraceService,
+} from '../trace.js'
 
 export const name = 'agent-provider-codex'
 export const inject = ['subagents', 'subprocess']
@@ -85,6 +90,7 @@ class CodexProvider {
     }
     const model = request.agentOptions?.model ?? this.config.model
     const effort = request.agentOptions?.reasoningEffort
+    const hasTrace = resolveAgentTraceService(this.ctx) !== undefined
     return startCodexRun(request, {
       cwd,
       ...model === undefined ? {} : { model },
@@ -92,6 +98,10 @@ class CodexProvider {
       env: this.config.env,
       disposeGraceMs: this.config.disposeGraceMs,
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
+      ...(hasTrace ? {
+        observe: event => recordAgentTraceEvent(this.ctx, event),
+        onTraceOverflow: (nativeRunId, count) => recordAgentTraceOverflow(this.ctx, nativeRunId, count),
+      } : {}),
       onError: (error, stopReason) => {
         this.ctx.logger.warn(
           `codex "${this.name}": child run failed (${stopReason}): ${error.message}`,

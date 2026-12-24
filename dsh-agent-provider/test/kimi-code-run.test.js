@@ -72,7 +72,9 @@ async function observed(promise, message) {
   }
 }
 
-async function startRun(scenario, { signal = new AbortController().signal } = {}) {
+async function startRun(scenario, {
+  signal = new AbortController().signal, observe, onTraceOverflow,
+} = {}) {
   const handle = fixtureHandle(scenario)
   const request = { prompt: [{ type: 'text', text: 'fixture task' }], cwd: process.cwd(), signal }
   let spawnSpec
@@ -88,6 +90,8 @@ async function startRun(scenario, { signal = new AbortController().signal } = {}
       spawnSpec = value
       return handle
     },
+    ...(observe === undefined ? {} : { observe }),
+    ...(onTraceOverflow === undefined ? {} : { onTraceOverflow }),
   }
   const run = await startKimiCodeRun(request, spec)
   assert.deepEqual(spawnSpec, {
@@ -236,4 +240,41 @@ test('local cancellation settles aborted, notifies the agent, and disposes to si
   }
   assert.deepEqual(await handle.done, { exitCode: 0, signal: null })
   assert.equal(handle.terminateCalls, 0)
+})
+
+test('metadata trace captures Kimi reasoning and folded tool calls without content', async () => {
+  const events = []
+  const { handle, run } = await startRun('trace', { observe: event => events.push(event) })
+  const result = await run.result
+  await run.dispose()
+  await handle.done.catch(() => {})
+
+  assert.equal(result.stopReason, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'trace answer' }])
+  assert.deepEqual(events.map(event => [event.kind, event.itemId, event.phase, event.status]), [
+    ['reasoning', 'reasoning-1', 'started', undefined],
+    ['reasoning', 'reasoning-1', 'completed', 'completed'],
+    ['command', 'tool-1', 'started', undefined],
+    ['command', 'tool-1', 'completed', 'completed'],
+    ['fileChange', 'tool-2', 'started', undefined],
+    ['fileChange', 'tool-2', 'completed', 'failed'],
+    ['toolCall', 'tool-3', 'started', undefined],
+    ['toolCall', 'tool-3', 'completed', 'failed'],
+  ])
+  assert.deepEqual(events.map(event => event.seq), [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.ok(events.every(event => event.nativeRunId === run.id))
+  assert.equal(JSON.stringify(events).includes('CANARY'), false)
+})
+
+test('a missing, throwing or rejecting Kimi trace observer never changes the run result', async () => {
+  const baseline = await settle('trace')
+  const throwing = await settle('trace', { observe() { throw new Error('observability down') } })
+  const rejecting = await settle('trace', {
+    observe: () => Promise.reject(new Error('observability down')),
+    onTraceOverflow() { throw new Error('overflow down') },
+  })
+  for (const { result } of [baseline, throwing, rejecting]) {
+    assert.equal(result.stopReason, 'completed')
+    assert.deepEqual(result.output, [{ type: 'text', text: 'trace answer' }])
+  }
 })

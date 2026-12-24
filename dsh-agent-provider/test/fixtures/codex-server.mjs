@@ -12,6 +12,7 @@ const agentMessage = (text, phase) => ({
   text, phase, moderation: null, memoryCitation: null, delivery: null, questions: null,
 })
 const itemCompleted = item => notify('item/completed', { threadId: THREAD_ID, turnId: TURN_ID, item })
+const itemStarted = item => notify('item/started', { threadId: THREAD_ID, turnId: TURN_ID, item })
 const turnCompleted = (status, error = null) => notify('turn/completed', {
   threadId: THREAD_ID,
   turn: { id: TURN_ID, clientTurnId: null, rootTurnId: TURN_ID, items: [], status, error },
@@ -21,6 +22,23 @@ const pendingApprovals = new Map()
 let threadParams
 
 function beginTurn(id, params) {
+  if (scenario === 'trace-early') {
+    notify('turn/started', {
+      threadId: THREAD_ID,
+      turn: { id: TURN_ID, clientTurnId: null, rootTurnId: TURN_ID, items: [], status: 'inProgress', error: null },
+    })
+    itemStarted({ type: 'reasoning', id: 'early-reasoning', summary: ['CANARY_REASONING_EARLY'] })
+    itemCompleted({ type: 'reasoning', id: 'early-reasoning', summary: ['CANARY_REASONING_EARLY'], status: 'completed' })
+    respond(id, {
+      turn: {
+        id: TURN_ID, clientTurnId: null, rootTurnId: TURN_ID,
+        items: [], status: 'inProgress', error: null,
+      },
+    })
+    itemCompleted(agentMessage('early trace answer', 'final_answer'))
+    turnCompleted('completed')
+    return
+  }
   respond(id, {
     turn: {
       id: TURN_ID, clientTurnId: null, rootTurnId: TURN_ID,
@@ -101,6 +119,27 @@ function beginTurn(id, params) {
     }
     case 'mid-turn-exit':
       setTimeout(() => process.exit(7), 20)
+      break
+    case 'trace':
+      itemStarted({ type: 'reasoning', id: 'reasoning-1', summary: ['CANARY_REASONING_SUMMARY'] })
+      itemCompleted({ type: 'reasoning', id: 'reasoning-1', summary: ['CANARY_REASONING_SUMMARY'], status: 'completed' })
+      itemStarted({ type: 'commandExecution', id: 'command-1', command: 'CANARY_COMMAND', commandActions: [] })
+      itemCompleted({
+        type: 'commandExecution', id: 'command-1', command: 'CANARY_COMMAND',
+        aggregatedOutput: 'CANARY_COMMAND_OUTPUT', status: 'completed',
+      })
+      itemStarted({ type: 'fileChange', id: 'file-1', changes: [{ path: 'CANARY_PATH', diff: 'CANARY_DIFF' }] })
+      itemCompleted({
+        type: 'fileChange', id: 'file-1', changes: [{ path: 'CANARY_PATH', diff: 'CANARY_DIFF' }],
+        status: 'declined',
+      })
+      itemStarted({ type: 'mcpToolCall', id: 'tool-1', tool: 'CANARY_TOOL', arguments: 'CANARY_ARGS' })
+      itemCompleted({
+        type: 'mcpToolCall', id: 'tool-1', tool: 'CANARY_TOOL', arguments: 'CANARY_ARGS',
+        result: 'CANARY_TOOL_RESULT', status: 'failed',
+      })
+      itemCompleted(agentMessage('trace answer', 'final_answer'))
+      turnCompleted('completed')
       break
     case 'cancel':
       break

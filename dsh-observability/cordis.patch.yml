@@ -21,6 +21,8 @@
           budgetMiB: 256
           maxEventBytes: 16384
           staleSpanGraceMs: 300000
+        agentTrace:
+          enabled: true
         pricing:
           - provider: deepseek-official
             model: deepseek-v4-pro

@@ -7,6 +7,8 @@ import { createWriter } from './writer.js'
 import { createTraceCapture } from './capture-trace.js'
 import { agentExecutionSettings, createAgentExecutionEvidence } from './agent-execution.js'
 import { attachNativeAgentExecution } from './native-agent-execution.js'
+import { agentTraceSettings, createAgentTrace, isTraceIdentifier } from './agent-trace.js'
+import { attachNativeAgentTrace } from './native-agent-trace.js'
 
 export const name = 'local-observability'
 export const inject = ['sessions']
@@ -111,6 +113,21 @@ function traceQuery(url, view) {
   }
   return { view, from, to:Date.now(), status, sessionId, cursor, limit }
 }
+function agentTraceQuery(url) {
+  const p = url.searchParams
+  const nativeRunId = p.get('nativeRunId') ?? undefined
+  const runId = p.get('runId') ?? undefined
+  if (nativeRunId === undefined && runId === undefined) throw Error('Invalid filter')
+  if (nativeRunId !== undefined && !isTraceIdentifier(nativeRunId)) throw Error('Invalid nativeRunId')
+  if (runId !== undefined && !isTraceIdentifier(runId)) throw Error('Invalid runId')
+  const limit = p.has('limit') ? Number(p.get('limit')) : 200
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw Error('Invalid limit')
+  return {
+    ...(nativeRunId === undefined ? {} : { nativeRunId }),
+    ...(runId === undefined ? {} : { runId }),
+    limit,
+  }
+}
 // Labels reach the browser through JSON only; strip control characters and HTML
 // delimiters so a future renderer can never treat stored text as markup.
 function sanitize(value) {
@@ -170,6 +187,7 @@ export function apply(ctx, raw = {}) {
   const traceConfig = traceSettings(raw.workflowTrace)
   const execution = executionSettings(raw.execution)
   const agentExecutionConfig = agentExecutionSettings(raw.agentExecution)
+  const agentTraceConfig = agentTraceSettings(raw.agentTrace)
   const config = settings(raw, ctx.baseUrl), writer = createWriter({ ...config, execution, trace:traceConfig })
   if (typeof ctx.provide === 'function') ctx.effect(() => ctx.provide('observabilityHealth', {
     async snapshot({provider,model,windowMinutes=60}={}) {
@@ -206,6 +224,24 @@ export function apply(ctx, raw = {}) {
     if (typeof ctx.provide === 'function')
       ctx.effect(() => ctx.provide('agentExecutionEvidence', evidence), 'observability: agent execution evidence')
     ctx.effect(() => attachNativeAgentExecution(ctx, evidence), 'observability: native agent execution producer')
+  }
+  let agentTrace
+  if (agentTraceConfig.enabled) {
+    agentTrace = createAgentTrace()
+    if (typeof ctx.provide === 'function') {
+      ctx.effect(() => ctx.provide('agentTrace', Object.freeze({
+        record: event => agentTrace.record(event),
+        recordOverflow: (nativeRunId, count) => agentTrace.recordOverflow(nativeRunId, count),
+        inspect: query => agentTrace.inspect(query),
+      })), 'observability: agent trace')
+    }
+    ctx.effect(() => {
+      const off = attachNativeAgentTrace(ctx, agentTrace)
+      return () => {
+        off()
+        agentTrace.dispose()
+      }
+    }, 'observability: native agent trace lifecycle')
   }
   if (execution.enabled) {
     async function inspect(sid) {
@@ -299,6 +335,27 @@ export function apply(ctx, raw = {}) {
 
   const hostVersion = version()
   ctx.inject(['webServer'], sub => {
+    if (agentTraceConfig.enabled) {
+      sub.effect(() => sub.webServer.register({
+        kind:'exact', path:'/observability/agent-trace', auth:'required',
+        handler:async (req,res,peer) => {
+          function reply(code,body) {
+            res.writeHead(code,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'})
+            res.end(JSON.stringify(sanitize(body)))
+          }
+          if (peer?.principal?.kind !== 'owner') return reply(403,{error:'Owner access required'})
+          if (req.method !== 'GET') return reply(405,{error:'GET required'})
+          let query
+          try { query = agentTraceQuery(new URL(req.url,'http://localhost')) }
+          catch { return reply(400,{error:'Invalid filters'}) }
+          try {
+            const result = await agentTrace.inspect(query)
+            if (!result?.available) return reply(404,{error:'Trace not found'})
+            return reply(200,result)
+          } catch { return reply(503,{error:'Trace temporarily unavailable'}) }
+        },
+      }), 'observability: agent-trace')
+    }
     if (traceConfig.enabled) for (const view of ['traces','trace']) {
       sub.effect(() => sub.webServer.register({
         kind:'exact', path:'/observability/'+view, auth:'required',

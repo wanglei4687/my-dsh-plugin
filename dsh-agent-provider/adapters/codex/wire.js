@@ -106,6 +106,19 @@ function thrown(value) {
   return value instanceof Error ? value : new Error(String(value))
 }
 
+const TRACE_ITEM_KINDS = new Map([
+  ['reasoning', 'reasoning'],
+  ['commandExecution', 'command'],
+  ['fileChange', 'fileChange'],
+  ['toolCall', 'toolCall'],
+  ['mcpToolCall', 'toolCall'],
+  ['dynamicToolCall', 'toolCall'],
+  ['collabAgentToolCall', 'toolCall'],
+  ['webSearch', 'toolCall'],
+  ['imageView', 'toolCall'],
+])
+const TRACE_STATUSES = new Set(['completed', 'failed', 'declined'])
+
 function abortError(signal) {
   return signal.reason instanceof Error
     ? signal.reason
@@ -144,13 +157,15 @@ export class CodexWire {
   #failure
   #diagnosticOrder = 0
   #observationOrder = 0
+  #trace
   #pendingDiagnostic
   #inputEnded = false
   #terminalObserved = false
   #closed = false
 
-  constructor(input, output, model, effort) {
+  constructor(input, output, model, effort, trace) {
     this.#input = input
+    this.#trace = trace ?? null
     this.#transport = new JsonRpcLineTransport(input, output)
     void this.#fatal.promise.catch(() => {})
     this.#transport.onRequest((method, params) => this.#handleServerRequest(method, params))
@@ -386,6 +401,26 @@ export class CodexWire {
     return false
   }
 
+  // Metadata-only observation. Item text, commands, paths and arguments are
+  // never read here, and an observation failure never changes the turn.
+  #observeTraceItem(item, phase) {
+    if (this.#trace === null) return
+    try {
+      const kind = TRACE_ITEM_KINDS.get(item.type)
+      if (kind === undefined) return
+      const itemId = typeof item.id === 'string' ? item.id : null
+      if (itemId === null || itemId.length === 0) return
+      if (phase === 'completed') {
+        const status = TRACE_STATUSES.has(item.status) ? item.status : undefined
+        this.#trace.emit({ kind, itemId, phase, ...(status === undefined ? {} : { status }) })
+      } else {
+        this.#trace.emit({ kind, itemId, phase })
+      }
+    } catch {
+      // Trace observation cannot change the run result.
+    }
+  }
+
   #handleServerRequest(method, params) {
     try {
       switch (method) {
@@ -445,33 +480,8 @@ export class CodexWire {
       }
       return
     }
-    if (method === 'item/completed') {
-      const threadId = string(params.threadId, 'item/completed thread id')
-      if (threadId !== this.#threadId) return
-      const id = string(params.turnId, 'item/completed turn id')
-      if (this.#turnId === undefined) {
-        if (this.#turnCompleted !== undefined) {
-          this.#observePendingTurnId(id)
-          this.#earlyTurnNotifications.push({ method, params, order: this.#nextObservationOrder() })
-        }
-        return
-      }
-      if (id !== this.#turnId) return
-      const item = object(params.item, 'item/completed item')
-      if (this.#recordDeclinedItem(item, order)) return
-      if (item.type !== 'agentMessage') return
-      const text = typeof item.text === 'string'
-        ? item.text
-        : (() => { throw new Error('codex: app-server returned an invalid agent message') })()
-      if (item.phase === 'final_answer') {
-        this.#lastFinalAnswer = text
-      } else if (item.phase === 'partial_answer') {
-        this.#lastPartialAnswer = text
-      } else if (item.phase === null) {
-        this.#lastUnphasedAnswer = text
-      } else if (item.phase !== 'commentary') {
-        throw new Error(`codex: app-server returned an unknown agent message phase ${JSON.stringify(item.phase)}`)
-      }
+    if (method === 'item/started' || method === 'item/completed') {
+      this.#handleItemNotification(method, params, order)
       return
     }
     if (method !== 'turn/completed') return
@@ -492,5 +502,39 @@ export class CodexWire {
       throw new Error(`codex: app-server returned invalid terminal turn status ${String(turn.status)}`)
     }
     turnCompleted.resolve({ params, order: order ?? this.#nextObservationOrder() })
+  }
+
+  #handleItemNotification(method, params, order) {
+    const threadId = string(params.threadId, `${method} thread id`)
+    if (threadId !== this.#threadId) return
+    const id = string(params.turnId, `${method} turn id`)
+    if (this.#turnId === undefined) {
+      if (this.#turnCompleted !== undefined) {
+        this.#observePendingTurnId(id)
+        this.#earlyTurnNotifications.push({ method, params, order: this.#nextObservationOrder() })
+      }
+      return
+    }
+    if (id !== this.#turnId) return
+    const item = object(params.item, `${method} item`)
+    if (method === 'item/started') {
+      this.#observeTraceItem(item, 'started')
+      return
+    }
+    this.#observeTraceItem(item, 'completed')
+    if (this.#recordDeclinedItem(item, order)) return
+    if (item.type !== 'agentMessage') return
+    const text = typeof item.text === 'string'
+      ? item.text
+      : (() => { throw new Error('codex: app-server returned an invalid agent message') })()
+    if (item.phase === 'final_answer') {
+      this.#lastFinalAnswer = text
+    } else if (item.phase === 'partial_answer') {
+      this.#lastPartialAnswer = text
+    } else if (item.phase === null) {
+      this.#lastUnphasedAnswer = text
+    } else if (item.phase !== 'commentary') {
+      throw new Error(`codex: app-server returned an unknown agent message phase ${JSON.stringify(item.phase)}`)
+    }
   }
 }

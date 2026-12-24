@@ -13,6 +13,9 @@ import {
   subprocessRunHandle,
 } from '@deepseek-ai/dsh-subagent'
 
+import { createMetadataTrace } from '../trace.js'
+import { createKimiTrace } from './trace.js'
+
 export const DEFAULT_DISPOSE_EOF_GRACE_MS = 6_000
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
 
@@ -160,6 +163,14 @@ export async function startKimiCodeRun(request, spec) {
     throw new Error('kimi-code: request was aborted before the ACP child started')
   }
   const id = randomUUID()
+  const trace = spec.observe === undefined && spec.onTraceOverflow === undefined
+    ? null
+    : createMetadataTrace({
+      nativeRunId: id,
+      observe: spec.observe,
+      onOverflow: count => spec.onTraceOverflow?.(id, count),
+    })
+  const kimiTrace = trace === null ? null : createKimiTrace(trace)
 
   let child
   try {
@@ -223,6 +234,14 @@ export async function startKimiCodeRun(request, spec) {
   const clientApp = createAcpClientApp({ name: 'dsh-agent-provider-kimi-code' })
     .onNotification(methods.client.session.update, ({ params }) => {
       const update = params.update
+      if (update.sessionUpdate === 'agent_thought_chunk') {
+        kimiTrace?.reasoningChunk()
+      } else {
+        // A non-reasoning update closes the open reasoning block, if any.
+        kimiTrace?.closeReasoning()
+        if (update.sessionUpdate === 'tool_call') kimiTrace?.toolCall(update)
+        else if (update.sessionUpdate === 'tool_call_update') kimiTrace?.toolCallUpdate(update)
+      }
       if (update.sessionUpdate === 'agent_message_chunk') {
         fold.pushText(acpContentText(update.content))
       }
@@ -340,12 +359,14 @@ export async function startKimiCodeRun(request, spec) {
         ])
         const stopReason = acpStopReason(promptResult.stopReason)
         diagnostic = terminalFailure(promptResult.stopReason, latestPermission)
+        kimiTrace?.closeReasoning()
         return {
           output: collectOutput(),
           ...(diagnostic === undefined ? {} : { diagnostic }),
           stopReason,
         }
       } catch (error) {
+        kimiTrace?.closeReasoning()
         if (!flags.cancelled) {
           const outcome = await observeProcessOutcome(request.signal)
           const facts = outcome === undefined

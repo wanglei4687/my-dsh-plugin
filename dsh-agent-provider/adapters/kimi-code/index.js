@@ -10,6 +10,11 @@ import {
   kimiCodeConfigurationFailure,
   startKimiCodeRun,
 } from './run.js'
+import {
+  recordAgentTraceEvent,
+  recordAgentTraceOverflow,
+  resolveAgentTraceService,
+} from '../trace.js'
 
 export const name = 'agent-provider-kimi-code'
 export const inject = ['subagents', 'subprocess']
@@ -96,6 +101,7 @@ class KimiCodeProvider {
       this.ctx.logger.warn(`kimi-code "${this.name}": child start failed: %o`, error)
       throw failure
     }
+    const hasTrace = resolveAgentTraceService(this.ctx) !== undefined
     return startKimiCodeRun(request, {
       cwd,
       command: this.config.command,
@@ -105,6 +111,10 @@ class KimiCodeProvider {
       disposeEofGraceMs: this.config.disposeEofGraceMs,
       disposeGraceMs: this.config.disposeGraceMs,
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
+      ...(hasTrace ? {
+        observe: event => recordAgentTraceEvent(this.ctx, event),
+        onTraceOverflow: (nativeRunId, count) => recordAgentTraceOverflow(this.ctx, nativeRunId, count),
+      } : {}),
       onError: (error, stopReason) => {
         this.ctx.logger.warn(
           `kimi-code "${this.name}": child run failed (${stopReason}): ${error.message}`,

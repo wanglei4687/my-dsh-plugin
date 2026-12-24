@@ -29,7 +29,9 @@ function fixtureHandle(scenario) {
   }
 }
 
-async function startRun(scenario, { model, effort, signal = new AbortController().signal } = {}) {
+async function startRun(scenario, {
+  model, effort, signal = new AbortController().signal, observe, onTraceOverflow,
+} = {}) {
   const handle = fixtureHandle(scenario)
   const request = { prompt: [{ type: 'text', text: 'fixture task' }], cwd: process.cwd(), signal }
   const spec = {
@@ -39,6 +41,8 @@ async function startRun(scenario, { model, effort, signal = new AbortController(
     env: {},
     disposeGraceMs: 500,
     spawn: () => handle,
+    ...(observe === undefined ? {} : { observe }),
+    ...(onTraceOverflow === undefined ? {} : { onTraceOverflow }),
   }
   return { handle, run: await startCodexRun(request, spec), request }
 }
@@ -141,4 +145,62 @@ test('local cancellation settles as aborted and tears the child down', async () 
   assert.equal(result.stopReason, 'aborted')
   await run.dispose()
   await handle.done.catch(() => {})
+})
+
+test('metadata trace captures codex items with only the frozen fields and no content', async () => {
+  const events = []
+  const { handle, run } = await startRun('trace', { observe: event => events.push(event) })
+  const result = await run.result
+  await run.dispose()
+  await handle.done.catch(() => {})
+
+  assert.equal(result.stopReason, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'trace answer' }])
+  assert.deepEqual(events.map(event => [event.kind, event.itemId, event.phase, event.status]), [
+    ['reasoning', 'reasoning-1', 'started', undefined],
+    ['reasoning', 'reasoning-1', 'completed', 'completed'],
+    ['command', 'command-1', 'started', undefined],
+    ['command', 'command-1', 'completed', 'completed'],
+    ['fileChange', 'file-1', 'started', undefined],
+    ['fileChange', 'file-1', 'completed', 'declined'],
+    ['toolCall', 'tool-1', 'started', undefined],
+    ['toolCall', 'tool-1', 'completed', 'failed'],
+  ])
+  assert.deepEqual(events.map(event => event.seq), [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.ok(events.every(event => event.nativeRunId === run.id))
+  for (const event of events) {
+    const keys = Object.keys(event)
+    assert.ok(keys.every(key => ['nativeRunId', 'seq', 'kind', 'itemId', 'phase', 'status', 'ts'].includes(key)))
+    assert.equal(typeof event.ts, 'number')
+  }
+  assert.equal(JSON.stringify(events).includes('CANARY'), false)
+})
+
+test('metadata trace reuses the wire early-notification replay', async () => {
+  const events = []
+  const { handle, run } = await startRun('trace-early', { observe: event => events.push(event) })
+  const result = await run.result
+  await run.dispose()
+  await handle.done.catch(() => {})
+
+  assert.equal(result.stopReason, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'early trace answer' }])
+  assert.deepEqual(events.map(event => [event.kind, event.itemId, event.phase, event.status]), [
+    ['reasoning', 'early-reasoning', 'started', undefined],
+    ['reasoning', 'early-reasoning', 'completed', 'completed'],
+  ])
+  assert.equal(JSON.stringify(events).includes('CANARY'), false)
+})
+
+test('a missing, throwing or rejecting trace observer never changes the run result', async () => {
+  const baseline = await settle('trace')
+  const throwing = await settle('trace', { observe() { throw new Error('observability down') } })
+  const rejecting = await settle('trace', {
+    observe: () => Promise.reject(new Error('observability down')),
+    onTraceOverflow() { throw new Error('overflow down') },
+  })
+  for (const result of [baseline, throwing, rejecting]) {
+    assert.equal(result.stopReason, 'completed')
+    assert.deepEqual(result.output, [{ type: 'text', text: 'trace answer' }])
+  }
 })
