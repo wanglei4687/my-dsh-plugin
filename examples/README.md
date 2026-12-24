@@ -1,13 +1,11 @@
 # Example prompts
 
-These examples follow the [PROMPT-01 offline registry contract](../scripts/prompt-eval/registry.mjs).
-They are source-managed, immutable fragments for the prompt-optimization direction; they do not authorize runtime adoption or inference.
+These examples collect source-managed prompt fragments used across the DSH plugin ecosystem.
+They serve as references for the prompt-optimization direction and for understanding each component's agent-facing contract; they do not authorize runtime adoption or inference.
 
-## Files
+## Registry example
 
-- `prompt-registry-v1.json` — a complete registry with bilingual task templates, model profiles, and task-model overrides.
-
-## Contract summary
+- `prompt-registry-v1.json` — a complete registry following the [PROMPT-01 offline registry contract](../scripts/prompt-eval/registry.mjs), with bilingual task templates, model profiles, and task-model overrides.
 
 A registry has a top-level `revision` plus three collections:
 
@@ -15,8 +13,13 @@ A registry has a top-level `revision` plus three collections:
 - **profiles**: endpoint-scoped presentation style (`concise` or `direct`).
 - **overrides**: optional task + endpoint + profile combination that replaces the profile presentation for that binding.
 
-The renderer returns `candidate` only when the binding matches an admitted template and profile, authorization is current, and the byte budget is sufficient; otherwise it returns `baseline` or `deny`.
+Load it with `compileRegistry` from `scripts/prompt-eval/registry.mjs`; see `scripts/prompt-eval/registry.test.mjs` for runnable examples.
 
-## Usage
+## Component prompt examples
 
-Load the registry with `compileRegistry` from `scripts/prompt-eval/registry.mjs` and pass a request containing `admitted`, `current`, and `maxBytes` snapshots. See `scripts/prompt-eval/registry.test.mjs` for runnable examples.
+The `components/` directory captures the actual prompt text each plugin registers through the Host `systemPrompt` service or exposes as capability metadata:
+
+- `components/model-routing.md` — delegation guidance for `select_subagent_model` and Agent-aware routing.
+- `components/memory.md` — durable-memory contract, scope rules, and configuration-dependent lines.
+- `components/airtable.md` — dynamic Airtable MCP connection-state guidance and usage limits.
+- `components/agent-provider.md` — adapter capability descriptions and limitations (no `systemPrompt` section).
