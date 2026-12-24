@@ -24,9 +24,25 @@ Current source evidence and remaining acceptance are summarized in the [implemen
 
 This is the current decision point. The specialized sections below retain detailed contracts, historical scope and conditional gates; only an Active row here authorizes the next general development task.
 
+### Active optimization program
+
+**DSH-OPT-04** is owner-admitted against DSH `0.4.0-alpha.1`. Execute at most two disjoint implementation packages concurrently, integrate each verified package into local `main` before starting dependents, and keep the assigned fresh independent reviews as acceptance gates. The lead owns roadmap, development-guide and implementation-register updates; implementation children own only their listed source paths.
+
+| Work | Status and dependencies | File ownership and minimum exit |
+| --- | --- | --- |
+| **OPT-01** · Dead UI removal | **Active** | Four unpacked plugin `client.js` files, their UI tests, `scripts/ui/`, and verifier references. Remove unregistered browser-only code; run affected suites, helper self-tests and default `api`. |
+| **OPT-02** · Small compatibility cleanup | **Active** | Model Provider forwarding/parameter cleanup, Memory's old-Host pre-step fallback, and Routing's deprecated projection read. Run affected suites and default `api`. |
+| **OPT-03** · Canonical model settlement | **Active after OPT-01** | Observability capture/trace modules and tests. Reproduce stream-only usage divergence, share one settlement projection, compare native `tokenUsage`, pass Observability, `core-api`, fresh `pro-max` review and default `api`. |
+| **OPT-04** · Host-only Agent Provider | **Active after OPT-01** | Agent Provider source/contracts/tests/README and its acceptance fixtures. Remove the neutral execution API and adapters while preserving Host discovery, permissions and isolation; pass Agent/Routing/Observability, `agent-native`, fresh `pro-max` review and exact release. |
+| **OPT-05** · Native Context projections | **Active after OPT-03** | Context pressure/composition source and tests. Reuse `contextBreakdown`, gate any pressure fast path on measured parity and cold-route fallbacks, preserve authorized recovery/no writes, and pass Context/SDK plus default `api`. |
+| **OPT-06** · Bounded Routing metadata concurrency | **Active after OPT-04** | Routing pool resolution and tests. Preserve ordering, strict denial, cancellation and call counts; pass Routing, `core-api`, fresh `pro-max` review and default `api`. |
+| **OPT-07** · Memory async experiment placement | **Conditional after OPT-02** | Memory async-search integration/package/eval paths. Requires evidence that no active shadow experiment would be interrupted; preserve synchronous results, automatic-write defaults and deterministic evaluations. |
+| **OPT-08** · Provider lifecycle and credential-source binding | **Proposed after OPT-02** | Model Provider registration/credential modules and tests. Requires separate admission; preserve mount/rotation/revocation denial and pass fresh `pro-max` security review. |
+| **OPT-09** · Final optimization release | **Active after all admitted dependencies** | Lead-owned integration and evidence. Run exact DSH `0.4.0-alpha.1` release on local `main`, record actual results and remove verified task worktrees. |
+
 ### Latest accepted primary flow
 
-No general development item is Active. The accepted AGENT-02C row records its delivery and does not authorize a follow-up.
+The accepted AGENT-02C row records its delivery and does not authorize a follow-up.
 
 | Work | Primary flow and minimum acceptance | Deferred extensions |
 | --- | --- | --- |
