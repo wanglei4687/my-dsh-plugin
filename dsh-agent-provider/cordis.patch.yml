@@ -5,7 +5,7 @@
         agents:
           codex:
             adapter: codex
-            enabled: false
+            enabled: true
           kimi-acp:
             adapter: kimi-acp
             enabled: false
