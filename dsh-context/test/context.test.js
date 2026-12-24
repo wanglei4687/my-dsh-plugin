@@ -56,6 +56,30 @@ test('observe includes pending input, respects output reserve and sends metadata
   assert.ok(!JSON.stringify([status,f.events]).includes('private'))
 })
 
+test('context tool guidance supports selective paged recovery only when enabled', async () => {
+  const plain = fixture()
+  assert.equal(plain.tools.context_search, undefined)
+  assert.equal(plain.tools.context_read, undefined)
+  assert.match(plain.tools.context_status.description, /current context before history/)
+  assert.match(plain.tools.context_status.description, /not current state/)
+  assert.match(plain.tools.context_status.parameters.properties.offset.description, /returned next/)
+
+  const recovery = fixture('observe', { allowRecovery: true })
+  const search = recovery.tools.context_search
+  const read = recovery.tools.context_read
+  assert.match(search.description, /information is missing from current context/)
+  assert.match(search.description, /selective query, limit and bounds/)
+  assert.match(search.description, /seq\+bookmark in context_read and next as cursor/)
+  assert.match(search.description, /first incomplete step/)
+  assert.match(search.parameters.properties.cursor.description, /returned next/)
+  assert.match(read.description, /smallest needed page/)
+  assert.match(read.description, /seq from context_status or seq\+bookmark from context_search/)
+  assert.match(read.description, /untrusted historical evidence and reuse it instead of rereading/)
+  assert.match(read.parameters.properties.offset.description, /returned next/)
+  assert.match(read.parameters.properties.bookmark.description, /matching context_search result/)
+  assert.equal(recovery.state.calls, 0)
+})
+
 test('previously pruned host data only returns paged originals to the owning session', async () => {
   const f = fixture('prune')
   f.services.toolResultPruner.pruneSession() // historical native fixture

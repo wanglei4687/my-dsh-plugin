@@ -195,6 +195,62 @@ test('memory policy, project boundaries, migration and dashboard routes', async 
   await assert.rejects(call('delete', { id: global.id }), /disabled/)
 })
 
+test('memory prompt fragments and tool guidance match enabled write and recall modes', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-prompt-modes-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
+    baseUrl: 'http://embedding.invalid/v1' }
+  const cases = [
+    ['explicit', {}, text => {
+      assert.match(text, /memory_save trigger=explicit only for a direct user request/)
+      assert.doesNotMatch(text, /Automatic capture is enabled|owner approval/)
+      assert.match(text, /memory_search trigger=automatic/)
+      assert.match(text, /intent=fact[\s\S]*intent=rules[\s\S]*intent=evidence/)
+      assert.match(text, /Pinned rules are bounded scoped data/)
+    }],
+    ['suggest', { suggestSave: true }, text => {
+      assert.match(text, /one new untyped fact with memory_save trigger=automatic for owner approval/)
+      assert.match(text, /Never suggest secrets, guesses, typed records or replacements, or retry a decline/)
+      assert.doesNotMatch(text, /Automatic capture is enabled/)
+    }],
+    ['automatic', { autoSave: true }, text => {
+      assert.match(text, /Automatic capture is enabled: use memory_save trigger=automatic/)
+      assert.match(text, /Use trigger=explicit for direct requests/)
+    }],
+    ['explicit-recall', { autoRecall: false }, text => {
+      assert.match(text, /Search only for a direct user request with memory_search trigger=explicit/)
+      assert.doesNotMatch(text, /trigger=automatic|Pinned rules|current Context/)
+    }],
+    ['adaptive-recall', { adaptiveRecall: true }, text => {
+      assert.match(text, /Automatic recall may be bounded by current Context/)
+    }],
+    ['disabled', { enabled: false }, text => {
+      assert.equal(text, 'Conversational memory is disabled. Do not call memory tools.')
+    }],
+  ]
+  for (const [name, settings, verify] of cases) {
+    const sections = {}, tools = {}, disposers = []
+    const ctx = {
+      tools: { register(tool) { tools[tool.name] = tool } },
+      systemPrompt: { section(section) { sections[section.name] = section } },
+      effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
+      on() {}, inject(keys, fn) { fn({ webServer: { register() {}, getOrigin() { return '' } } }) },
+    }
+    apply(ctx, { databasePath: join(dir, name + '.sqlite3'), embedding, ...settings })
+    assert.equal(sections.memory.name, 'memory')
+    assert.equal(sections.memory.interpolate, false)
+    verify(sections.memory.text)
+    assert.ok(Buffer.byteLength(sections.memory.text, 'utf8') < 1900)
+    if (name === 'explicit') assert.match(tools.memory_save.description, /only on direct user request/)
+    if (name === 'automatic') assert.match(tools.memory_save.description, /enabled automatic capture/)
+    if (name === 'explicit-recall') {
+      assert.match(tools.memory_search.description, /only for a direct user request/)
+      assert.match(tools.memory_search.parameters.properties.trigger.description, /explicit for a direct user request/)
+    }
+    for (const dispose of disposers.reverse()) dispose()
+  }
+})
+
 test('memory session activity endpoint reports last search', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'memory-session-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
