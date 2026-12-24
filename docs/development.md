@@ -72,7 +72,7 @@ Reuse an observation only while every input material to its conclusion remains a
 
 1. Confirm the work ID, task root, base and integration target. Inspect Git status, staged/unstaged changes, untracked files and commits reachable from `main`; never merge two work IDs because they share a component or Git common directory.
 2. Match the handoff's completed steps and changed files to actual commits and the working tree. Preserve valid completed work and mark disagreements or unknown outcomes open.
-3. Revalidate only evidence whose inputs changed. Keep mandatory integration verification fresh: focused evidence from a task worktree does not replace the required checks after integration.
+3. Revalidate only evidence whose inputs changed. For a clean fast-forward integration, valid task evidence may satisfy the same checks after integration only when the committed content, relevant contracts/dependencies, fixtures/configuration and runtime environment are equivalent. Otherwise rerun the affected checks. Task-specific requirements for fresh integration evidence always remain mandatory.
 4. Continue from the first incomplete step. Do not restart planning, discovery, implementation or completed checks solely because the session, model or context window changed. Retry a failed operation only after a relevant correction or new evidence.
 
 Use the existing task evidence or authorized checkpoint for this state. No additional persistent task-state service is required.
@@ -140,7 +140,7 @@ git -C "$task_dir" status --short --branch
 1. **Confirm acceptance.** Check the final diff against task ownership and the required checks and reviews. Apply [main-flow issue triage](#triage-issues-by-main-flow-impact) to findings and failures; obtain owner confirmation before implementing repairs for blockers, then rerun affected checks after authorized corrections. A missing or failed required result blocks integration. Record deferred findings, optional exclusions and separately scheduled live acceptance without claiming they passed.
 2. **Commit only the verified change.** Recheck both worktree roots, tips, staged and unstaged changes, and untracked files. Inspect all task commits since the recorded base. Stage only task paths or hunks, inspect the staged diff and run `git diff --cached --check`. Stop if unrelated staged changes would enter the commit. Reuse existing task commits on resume.
 3. **Integrate locally.** Locate the checkout of `main` with `git worktree list --porcelain`. Confirm the branch and a clean target. Record its tip as `<main-sha>`. If the task tip is already reachable, skip the merge. Inspect every incoming commit with `git log <main-sha>..<task-sha>` and the incoming changes with `git diff <main-sha>...<task-sha>`, including any commits inherited from the task base. Stop if the range includes unrelated or unverified work. Recheck both tips before merging and repeat the inspection if either changed. Prefer `git merge --ff-only <task-sha>`. If histories diverged, inspect both sides and use a normal merge only for compatible changes. Stop on ambiguous ownership or conflicts. Preserve local work without stashing, resetting or rewriting history.
-4. **Verify the result.** Run `git merge-base --is-ancestor <task-sha> main`, inspect the target diff from its previous tip and rerun affected checks in the main checkout. Repeat required review for material integration changes. If verification fails, report the merge and the failure separately and pause dependent tasks. Resume from the failed step after correction.
+4. **Verify the result.** Run `git merge-base --is-ancestor <task-sha> main`, inspect the target diff from its previous tip, confirm the integrated content and clean working tree, and check for unexpected integration differences. For a clean fast-forward, reuse complete pre-integration evidence when relevant committed content, contracts/dependencies, fixtures/configuration and runtime requirements are equivalent. Rerun affected verification after conflict resolution, new interacting changes, dependency/runtime changes, incomplete or stale evidence, or when a task-specific gate requires a fresh run. Repeat required review for material integration changes. Do not repeat the complete API suite after every small integration. If verification fails, report the merge and the failure separately and pause dependent tasks. Resume from the failed step after correction.
 5. **Remove the task worktree.** After required checks pass on `main`, work from the main checkout and recheck the registered task path, current task tip and its reachability from `main`. If cleanup already removed the task path, verify the recorded tip is reachable and the path is absent from the worktree list before marking cleanup complete. Check `git status --porcelain=v1 --untracked-files=all --ignored=matching` in the task worktree. Remove only when staged, unstaged and untracked work is clear, any ignored files are confirmed disposable, and no active task or process still needs the directory. Inspect ignored directories before treating their contents as disposable. Honor any request to keep it. Use `git worktree remove <task-path>` without force and confirm removal with `git worktree list`. If a check is inconclusive or removal fails, keep the worktree and report the blocker.
 
 Report the task ID, worktree path and cleanup status, base and task SHAs, local main SHA, checks, review and remaining acceptance. Distinguish pending, committed, merged and verified states. Pushing, branch operations and cleanup of unrelated worktrees require separate authorization.
@@ -236,11 +236,63 @@ Consult Observability workflow signals at phase boundaries when available. Inspe
 
 ## Choose the checks
 
-Prioritize functional API, protocol, integration, and regression verification. Use focused checks during implementation, including the primary end-to-end path and its required failure/authorization boundaries. At every integration boundary, run the mandatory default `api` gate with `node "$verify"`; focused checks supplement it rather than replacing it. Do not add optional benchmark, quality or UX campaigns merely because an improvement is possible. Triage failed required checks under the owner-confirmation rule; never downgrade a required check to a deferred improvement. Do not require Desktop GUI verification unless explicitly requested.
+Select the smallest verification level that proves the affected primary flow and mandatory acceptance. Change impact and task-specific gates control the level; changed-file count alone does not. Every level includes relevant functional regressions, applicable syntax/schema/configuration checks, and staged/unstaged whitespace checks. Missing, unavailable, skipped and unverified results remain visible and never count as passes. Do not add optional benchmark, quality or UX campaigns merely because an improvement is possible, and do not require Desktop GUI verification unless explicitly requested.
+
+### Verification levels
+
+| Level | Default application | Required verification |
+| --- | --- | --- |
+| **Level 1 — Fast** | Documentation and Skills, simple configuration, routine fixes, small features, localized code, development helpers and example synchronization | Relevant focused tests and primary-flow regression; applicable docs/schema/configuration and Git checks. Unrelated plugin suites, SDK checks, complete API verification and independent Agent review are not required. Integration may proceed when the applicable Fast checks pass. |
+| **Level 2 — Affected Integration** | Cross-plugin or public/tool contracts, complex features, shared dependencies, storage/migration, concurrency/lifecycle, routing and authorization | Affected component suites, direct dependents/interfaces, required contract/integration checks, applicable SDK/Host verification, and risk-specific failure/recovery checks. Expand only enough to bound and prove the affected primary flow. |
+| **Level 3 — Full** | Harness upgrades, major architecture, broad or uncertain impact, release preparation, significant dependency upgrades, integrated major-batch regression and explicit full-verification requests | Preserve the complete `api` and `release` procedures below. Full verification is never the automatic default for an ordinary localized task. |
+
+Use `api` when impact cannot be reliably bounded. An explicit work-package acceptance gate always wins over the default level. Automated inspection and recommendations create no authorization and cannot waive that gate.
+
+| Change type | Minimum verification |
+| --- | --- |
+| README and examples | Relevant docs and example checks |
+| Skills and development documentation | Docs checks and the affected workflow exercise |
+| Development helpers | Focused helper tests |
+| Model configuration | Schema, model-reference and affected configuration tests |
+| Routine bug fix | Reproduction and relevant regression |
+| Localized function | Relevant unit or contract tests |
+| Ordinary feature | Functional primary-flow and focused regression tests |
+| Cross-plugin contract | Affected component and interface integration tests |
+| Host API | Relevant SDK and Host contract verification |
+| Database migration | Migration, recovery and data-integrity verification |
+| Security or authorization | Relevant denial, isolation and authorization tests |
+| Harness upgrade | Full API, SDK and release verification |
+| Major release | Complete required release verification |
+
+For a failed mandatory focused check, establish whether it is caused by the current change, an environment limitation or a pre-existing problem. Keep uncertain outcomes open and follow [main-flow issue triage](#triage-issues-by-main-flow-impact). An unrelated failure may be deferred only with evidence that it does not invalidate this task's required acceptance; never weaken a required gate because it fails.
+
+### Change-aware selection
 
 ```sh
 verify=.agents/skills/dsh-plugin-dev/scripts/verify.mjs
+node "$verify" fast
+node "$verify" affected
+node "$verify" inspect
+node "$verify" inspect --base HEAD~1
+node "$verify" fast --base HEAD~1
+node "$verify" affected --component agent-provider
+node "$verify" fast --component memory
+node "$verify" fast --test .agents/skills/dsh-plugin-dev/scripts/verify.test.mjs
+node "$verify" prompt
+node "$verify" helpers
+```
+
+`fast` and `affected` inspect staged and unstaged paths relative to `HEAD`, relevant untracked files, and renamed/deleted paths. `--base <revision>` adds the explicit ancestor-to-current committed range, so a clean working tree with committed task changes still receives verification. Without changed paths, these scopes stop and require `--base`, `--component` or `--test`; a clean tree alone proves nothing. Repeat `--component` or use a comma-separated list. Explicit `--component`/`--test` selection overrides automatic file mapping when that mapping is insufficient, but does not reduce mandatory task acceptance.
+
+The selector reuses component ownership and a deliberately small direct-dependent map: Observability changes add Context and Routing consumers; Agent Provider changes add Routing; shared Platform Contracts changes add all seven plugins and the contract suite. Routing, storage/migration, authorization and public contract paths select Affected Integration. Multiple affected components select Affected Integration even when `fast` was requested. Unknown or ambiguous paths select complete `api`. Explicit `affected` expands direct dependents; explicit `fast` stays within the named scope unless automatic risk escalation applies. No source dependency graph or persistent orchestration state is built.
+
+`fast` runs only selected component/helper/Prompt suites and applicable docs/plan checks. `affected` adds direct dependents and SDK checks for mapped Host/tool contract paths. `prompt` runs `scripts/prompt-eval/*.test.mjs`; `helpers` runs deterministic Skill and root development-helper tests. Existing explicit component commands retain their behavior. Bare `verify.mjs` and explicit `api` remain the same comprehensive gate; neither is redefined as a reduced scope.
+
+### Existing explicit scopes and comprehensive gates
+
+```sh
 node "$verify"
+node "$verify" api
 node "$verify" context
 node "$verify" airtable
 node "$verify" model-provider
@@ -249,7 +301,6 @@ node "$verify" memory
 node "$verify" routing
 node "$verify" observability
 node "$verify" plan
-node "$verify" inspect
 node "$verify" all
 node "$verify" sdk
 node "$verify" release
@@ -263,15 +314,17 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 | Single plugin | Its source tests, including relevant tools and owner routes | Reproduce the old failure where practical and test the public tool or handler |
 | `docs` | Local links, anchors, JSON examples, fences, and whitespace | Review commands, external references, and diagrams manually |
 | `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, review requirements, and evidence manually |
-| `inspect` | Read-only Git changed-file/component detection, Active/Waiting work and dependency status, linked-evidence consistency and focused-check recommendations | JSON evidence remains `unverified`; recommendations create no authorization and never replace the default `api` gate |
+| `inspect` | Read-only Git changed-file/component detection, Active/Waiting work and dependency status, linked-evidence consistency and risk-based recommendations | JSON evidence remains `unverified`; recommendations create no authorization and never waive mandatory acceptance |
 | `all` | Seven source suites, deterministic platform contracts and Memory evaluations, and E1 when present | Inspect skips and untracked dependencies |
 | `sdk` | Installed validators, checkout modules, synthetic services | Runs with Electron in Node mode using disposable fixtures |
 | `api` (default) | `all`, `plan`, and `sdk` | A missing installed SDK fails the gate. Record live Host API evidence separately where the work package requires it. |
 | `release` | Default `api` checks plus seven isolated packages | Record every skip, exclusion, and remaining API acceptance check |
 
+Successful test execution uses Node's native spec reporter with captured output and prints only scope, selected suites, total/passed/failed/skipped/unverified counts, duration and final outcome. Failed commands retain their complete test names, assertions, source references, stacks and diagnostics, and preserve nonzero exit status.
+
 The two ACC-CORE-01 probes run separately from the verifier. `core-api.mjs` exercises the native child runtime, route authorization and matching Runtime, Session and Trace attempts. `core-model-switch.mjs` uses the public in-process Typert Gateway and installed Session Controller to verify a same-Session model change, an unaffected peer Session and guest denial. Both use disposable SDK profiles and scripted local adapters; neither verifies the running Desktop profile.
 
-Run the applicable source suite first for each implementation package and use focused checks during iteration. Focused `memory` runs both production Memory tests and every deterministic `dsh-memory/eval/*.test.mjs` suite; live Ollama/provider evaluations remain separate. At cross-plugin integration run both affected suites before the default `api` gate. Use `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply; these focused scopes do not replace the integration gate. Run helper self-tests when changing the helpers. Use the release procedure for release acceptance.
+Run the applicable source suite first for each implementation package and use focused checks during iteration. Focused `memory` runs both production Memory tests and every deterministic `dsh-memory/eval/*.test.mjs` suite; live Ollama/provider evaluations remain separate. Use `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply. Use the release procedure for release acceptance.
 
 Run `DSH_EXPECTED_VERSION=0.4.0-alpha.1 node "$verify" release` for the current release target. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
 
@@ -336,7 +389,7 @@ Reuse loaded instructions and observations only while source, runtime/SDK, confi
 
 For each run record date, commit and dirty-tree identifier, exact command and scope, Node and DSH/SDK versions, fixture/model identity, pass/fail/skip counts, exclusions, and remaining host checks. Keep synthetic fixture, source, isolated package, installed SDK, actual runtime/Host API, live Desktop, and live provider/service evidence in separate fields. Identify simulated adapters and fallback paths explicitly. Do not add counts from overlapping scopes.
 
-Treat dated entries as immutable history. Append a new entry and current baseline for a rerun instead of rewriting old counts. For documentation-only changes use `docs` or `plan` as focused checks, inspect changed commands/examples, and run `git diff --check -- docs`; run the default `api` gate at integration. A valid link does not prove the referenced command or behavior.
+Treat dated entries as immutable history. Append a new entry and current baseline for a rerun instead of rewriting old counts. For documentation-only changes use `docs` or `plan`, inspect changed commands/examples, and run `git diff --check -- docs`; no plugin suite or complete API gate is required unless the task explicitly adds one. Reuse existing handoffs, Git identities and verification rows without creating a persistent test-result cache or evidence database. A valid link does not prove the referenced command or behavior.
 
 For delegated work record work ID, terminal outcome and evidence source. Include requested, selected and actual endpoints and recommendation ID for routed work. Mark unavailable host evidence explicitly. Include the [budget estimates and usage records](#progressive-discovery-and-budget).
 

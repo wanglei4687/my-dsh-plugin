@@ -127,7 +127,7 @@ Error classification preserves `denied`, `agent-unauthorized`, `model-unauthoriz
 
 ## Work packages and rollback
 
-Delivered rows retain their dated acceptance. Future rows require the evidence and roadmap status named in each package. Every new package uses its named detached worktree and the default `api` check plus its focused acceptance. GUI validation is not required.
+Delivered rows retain their dated acceptance. Future rows require the evidence and roadmap status named in each package. Every new package uses its named detached worktree and the applicable risk-based verification level plus its focused acceptance; explicit package gates still control. GUI validation is not required.
 
 ### AGENT-00 · Native Codex and Kimi ACP feasibility
 

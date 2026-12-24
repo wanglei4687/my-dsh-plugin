@@ -119,7 +119,7 @@ The first audit must distinguish supported native prompt registration, model-awa
 
 ## Continuous optimization and final consolidation
 
-The adopted development flow is: classify authorization → establish compact task context → select the task reading profile → optionally render a generic task fragment or role handoff → execute the smallest authorized primary flow → record evidence → use deterministic `inspect` recommendations → run focused and default `api` checks → integrate and reverify. Resume reconciles the existing handoff and continues from the first incomplete step.
+The adopted development flow is: classify authorization → establish compact task context → select the task reading profile → optionally render a generic task fragment or role handoff → execute the smallest authorized primary flow → record evidence → use deterministic `inspect` recommendations → run the applicable risk-based Fast, Affected Integration or Full checks → integrate and reverify or reuse valid equivalent evidence. Resume reconciles the existing handoff and continues from the first incomplete step.
 
 Sanitized evidence may suggest eliminating repeated reads, reusing valid work, revising a task template, proposing an evaluation-only model delta, improving verification focus or avoiding delegation with excessive overhead. A suggestion needs repeated observed evidence in a comparable scope, explicit token/cost/quality coverage and a quality guardrail. Implement only an offline candidate with its own version and reproducible comparison; missing or conflicting coverage produces HOLD. Do not automatically promote prompts, change production policy, switch models, write Memory or rewrite Skills from runtime feedback.
 

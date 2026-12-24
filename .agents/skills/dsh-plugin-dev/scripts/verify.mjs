@@ -1,14 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 const DEFAULT_SCOPE = 'api'
 export const SCOPES = [
   DEFAULT_SCOPE,
+  'fast', 'affected',
   'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider', 'agent-provider',
-  'docs', 'plan', 'all', 'sdk', 'release', 'inspect',
+  'docs', 'plan', 'prompt', 'helpers', 'all', 'sdk', 'release', 'inspect',
 ]
 export const SOURCE_PLUGINS = Object.freeze([
   'memory', 'context', 'routing', 'observability', 'agent-provider',
@@ -23,20 +24,111 @@ const componentPaths = Object.freeze([
   ['dsh-airtable/', 'airtable'],
   ['dsh-model-provider/', 'model-provider'],
   ['scripts/prompt-eval/', 'prompt-eval'],
+  ['platform-contracts/', 'platform-contracts'],
+  ['experiments/e1/', 'e1'],
   ['.agents/skills/dsh-plugin-dev/scripts/', 'helpers'],
 ])
+
+const allComponents = Object.freeze([
+  ...SOURCE_PLUGINS, 'airtable', 'model-provider', 'prompt-eval', 'platform-contracts', 'e1', 'helpers',
+])
+const selectableComponents = new Set([...allComponents, 'prompt', 'docs', 'plan'])
+const directDependents = Object.freeze({
+  observability: ['context', 'routing'],
+  'agent-provider': ['routing'],
+  'platform-contracts': [...SOURCE_PLUGINS, 'airtable', 'model-provider'],
+})
+
+function isHelperPath(path) {
+  return path.startsWith('.agents/skills/dsh-plugin-dev/scripts/') ||
+    (path.startsWith('scripts/') && !path.startsWith('scripts/prompt-eval/') &&
+      !path.startsWith('scripts/acceptance/') && path !== 'scripts/release-matrix.mjs')
+}
+
+function isAffectedPath(path) {
+  return path.startsWith('dsh-model-routing/') ||
+    path.startsWith('platform-contracts/') ||
+    /(?:^|\/)(?:contracts?|migrations?)(?:\/|\.)/.test(path) ||
+    /(?:^|\/)(?:database|storage-sqlite|writer|writer-worker|migrate-[^/]+)\.(?:js|mjs)$/.test(path) ||
+    /(?:^|\/)(?:package\.json|cordis\.patch\.yml)$/.test(path) ||
+    /(?:^|\/)(?:tools|direct-tools)\.js$/.test(path) ||
+    /(?:auth|authoriz|permission|credential|security)/i.test(path)
+}
+
+function needsSdk(path) {
+  return path.startsWith('platform-contracts/') ||
+    /(?:^|\/)contracts?\//.test(path) ||
+    /(?:^|\/)(?:cordis\.patch\.yml|tools\.js|direct-tools\.js)$/.test(path)
+}
+
+function expandDependents(components) {
+  const expanded = new Set(components)
+  for (const component of components) {
+    for (const dependent of directDependents[component] ?? []) expanded.add(dependent)
+  }
+  return allComponents.filter(component => expanded.has(component))
+}
 
 export function recommendVerification(files) {
   const paths = [...new Set(files)].sort()
   const components = componentPaths.filter(([prefix]) => paths.some(path => path.startsWith(prefix)))
     .map(([, component]) => component)
-  const focused = new Set(components.filter(component => !['prompt-eval', 'helpers'].includes(component)))
-  if (paths.some(path => path === 'AGENTS.md' || path.endsWith('.md') || path.startsWith('examples/'))) focused.add('docs')
-  if (paths.some(path => ['docs/roadmap.md', 'docs/plugins/implementation.md', 'docs/plugins/prompt-optimization-development-plan.md'].includes(path))) focused.add('plan')
+  for (const path of paths) {
+    if (isHelperPath(path) && !components.includes('helpers')) components.push('helpers')
+  }
+  const recognized = new Set(componentPaths.flatMap(([prefix]) =>
+    paths.filter(path => path.startsWith(prefix))))
+  const unknownPaths = paths.filter(path => {
+    if (recognized.has(path) || isHelperPath(path)) return false
+    return !(path === 'AGENTS.md' || path === 'README.md' || path === 'LICENSE' ||
+      path.endsWith('.md') || path.startsWith('docs/') || path.startsWith('examples/') ||
+      path.startsWith('.agents/skills/') || path === '.gitignore')
+  })
+  const affectedComponents = expandDependents(components)
+  const runtimeComponents = components.filter(component => !['helpers', 'e1'].includes(component))
+  const crossComponent = runtimeComponents.length > 1
+  const shared = components.includes('platform-contracts')
+  const affected = crossComponent || shared || paths.some(isAffectedPath)
+  const integration = !paths.length ? null : unknownPaths.length ? 'api' : affected ? 'affected' : 'fast'
+  const selected = integration === 'affected' ? affectedComponents : components
+  const focused = new Set(selected.filter(component => !['prompt-eval', 'helpers'].includes(component)))
+  if (paths.some(path => path === 'AGENTS.md' || path === 'README.md' || path.endsWith('.md') ||
+      path.startsWith('docs/') || path.startsWith('examples/') || path.startsWith('.agents/skills/'))) {
+    focused.add('docs')
+  }
+  if (paths.some(path => ['docs/roadmap.md', 'docs/plugins/implementation.md',
+    'docs/plugins/prompt-optimization-development-plan.md'].includes(path))) focused.add('plan')
   const commands = []
-  if (components.includes('helpers')) commands.push('node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs')
-  if (components.includes('prompt-eval')) commands.push('node --test scripts/prompt-eval/*.test.mjs')
-  return { components, focused: [...focused].sort(), commands, integration: 'api' }
+  if (components.includes('helpers')) commands.push('node .agents/skills/dsh-plugin-dev/scripts/verify.mjs helpers')
+  if (components.includes('prompt-eval')) commands.push('node .agents/skills/dsh-plugin-dev/scripts/verify.mjs prompt')
+  const reasons = []
+  if (unknownPaths.length) reasons.push('unknown paths require the comprehensive API scope')
+  if (crossComponent) reasons.push('cross-component changes require affected integration')
+  if (shared) reasons.push('shared contracts require all direct consumers')
+  if (!affected && components.includes('routing')) reasons.push('routing changes require affected integration')
+  if (!paths.length) reasons.push('no changed files; select a base revision or explicit component/test scope')
+  return {
+    components,
+    affectedComponents,
+    focused: [...focused].sort(),
+    commands,
+    integration,
+    unknownPaths,
+    requiresSdk: integration === 'affected' && paths.some(needsSdk),
+    reason: reasons.join('; ') || (integration === 'affected' ? 'risk-sensitive paths require affected integration' : 'focused changes use fast verification'),
+  }
+}
+
+export function canReuseIntegrationEvidence({
+  cleanFastForward = false,
+  contentEquivalent = false,
+  inputsUnchanged = false,
+  environmentApplicable = false,
+  evidenceComplete = false,
+  taskRequiresFresh = false,
+} = {}) {
+  return cleanFastForward && contentEquivalent && inputsUnchanged && environmentApplicable &&
+    evidenceComplete && !taskRequiresFresh
 }
 
 function extractDependencyIds(text) {
@@ -58,6 +150,7 @@ function extractDependencyIds(text) {
 
 export function inspectRoadmap(markdown) {
   const section = [
+    '### Active testing optimization program\n',
     '### Active real-world validation and evidence program\n',
     '### Active optimization program\n',
     '### Active context and prompt program\n',
@@ -94,35 +187,60 @@ export function inspectRoadmap(markdown) {
   return { work, inconsistencies }
 }
 
-export function createInspection({ revision, changedFiles, roadmap }) {
+export function createInspection({ revision, changedFiles, roadmap, base = null }) {
   const verification = recommendVerification(changedFiles)
   return {
     revision,
+    base,
     changedFiles: [...new Set(changedFiles)].sort(),
     ...verification,
     roadmap: inspectRoadmap(roadmap),
     evidence: {
       status: 'unverified',
-      affected: verification.components,
-      reason: changedFiles.length ? 'Changed inputs require the recommended focused and integration checks' : 'Inspection does not validate runtime, dependencies, fixtures or test outcomes',
-      note: 'Recommendations do not create authorization or replace mandatory acceptance',
+      affected: verification.affectedComponents,
+      reason: changedFiles.length ? 'Changed inputs require the recommended focused and integration checks' : 'A clean tree does not establish verification; select a task base, commit range or explicit scope',
+      note: 'Recommendations do not create authorization, waive task-specific acceptance or replace mandatory gates',
     },
   }
 }
 
-function collectInspection(root) {
-  const git = args => {
-    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
-    const outcome = classifyChildResult(result)
-    if (outcome.kind !== 'passed') throw Error(`git ${args.join(' ')}: ${outcome.message}`)
-    return result.stdout.trim()
+function gitOutput(root, args) {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+  const outcome = classifyChildResult(result)
+  if (outcome.kind !== 'passed') {
+    const detail = (result.stderr ?? '').trim()
+    throw Error(`git ${args.join(' ')}: ${detail || outcome.message}`)
+  }
+  return result.stdout.trim()
+}
+
+function gitLines(root, args) {
+  const output = gitOutput(root, args)
+  return output ? output.split('\n') : []
+}
+
+export function collectChangedFiles(root, { base } = {}) {
+  let resolvedBase = null
+  const committed = []
+  if (base) {
+    resolvedBase = gitOutput(root, ['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`])
+    const ancestor = spawnSync('git', ['merge-base', '--is-ancestor', resolvedBase, 'HEAD'], { cwd: root })
+    if (ancestor.error) throw Error(`git merge-base: ${ancestor.error.message}`)
+    if (ancestor.status !== 0) throw Error(`Verification base is not an ancestor of HEAD: ${base}`)
+    committed.push(...gitLines(root, ['diff', '--name-only', '--no-renames', resolvedBase, 'HEAD']))
   }
   const changed = [
-    ...git(['diff', '--name-only', 'HEAD']).split('\n'),
-    ...git(['ls-files', '--others', '--exclude-standard']).split('\n'),
-  ].filter(Boolean)
+    ...committed,
+    ...gitLines(root, ['diff', '--name-only', '--no-renames', 'HEAD']),
+    ...gitLines(root, ['ls-files', '--others', '--exclude-standard']),
+  ]
+  return { base: resolvedBase, files: [...new Set(changed.filter(Boolean))].sort() }
+}
+
+function collectInspection(root, options = {}) {
+  const changed = collectChangedFiles(root, options)
   return createInspection({
-    revision: git(['rev-parse', 'HEAD']), changedFiles: changed,
+    revision: gitOutput(root, ['rev-parse', 'HEAD']), base: changed.base, changedFiles: changed.files,
     roadmap: readFileSync(join(root, 'docs/roadmap.md'), 'utf8'),
   })
 }
@@ -154,24 +272,48 @@ export function classifyChildResult(child, timeoutMs = DEFAULT_TIMEOUT_MS) {
   return { kind: 'passed', message: '' }
 }
 
+function testCount(output, name) {
+  const prefix = `ℹ ${name} `
+  return output.split('\n').filter(row => row.startsWith(prefix))
+    .reduce((total, row) => total + Number(row.slice(prefix.length).trim()), 0)
+}
+
 function createRunner(timeoutMs) {
-  const state = { failures: [], skipped: [], unverified: [] }
+  const state = {
+    failures: [], skipped: [], unverified: [], suites: [],
+    tests: { total: 0, passed: 0, failed: 0, skipped: 0, unverified: 0 },
+    durationMs: 0,
+  }
 
   function run(label, bin, args, env = process.env, options = {}) {
-    const capture = options.capture === true
-    console.log('\n--- ' + label + ' ---')
-    const spawnOptions = {
-      stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
-      env,
+    const started = Date.now()
+    const childEnv = { ...env }
+    delete childEnv.NODE_TEST_CONTEXT
+    const child = spawnSync(bin, args, {
+      cwd: options.cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: childEnv,
       timeout: timeoutMs,
-    }
-    if (capture) spawnOptions.encoding = 'utf8'
-    const child = spawnSync(bin, args, spawnOptions)
-    if (capture) {
-      if (child.stdout) process.stdout.write(child.stdout)
-      if (child.stderr) process.stderr.write(child.stderr)
-    }
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    })
+    const durationMs = Date.now() - started
+    state.durationMs += durationMs
     const outcome = classifyChildResult(child, timeoutMs)
+    const stdout = typeof child.stdout === 'string' ? child.stdout : ''
+    const stderr = typeof child.stderr === 'string' ? child.stderr : ''
+    if (options.test) {
+      const report = stdout + '\n' + stderr
+      state.suites.push(...(options.suites ?? [label]))
+      state.tests.total += testCount(report, 'tests')
+      state.tests.passed += testCount(report, 'pass')
+      state.tests.failed += testCount(report, 'fail') + testCount(report, 'cancelled')
+      state.tests.skipped += testCount(report, 'skipped') + testCount(report, 'todo')
+    }
+    if (outcome.kind !== 'passed') {
+      if (stdout) process.stdout.write(stdout)
+      if (stderr) process.stderr.write(stderr)
+    }
     if (outcome.kind === 'timeout') {
       const message = 'TIMEOUT ' + label + ': ' + outcome.message
       console.error(message)
@@ -184,10 +326,13 @@ function createRunner(timeoutMs) {
       const message = 'UNAVAILABLE ' + label + ': ' + outcome.message
       console.error(message)
       state.failures.push({ label, kind: 'unavailable', message: outcome.message })
-    } else if (capture && typeof child.stdout === 'string' &&
-        child.stdout.includes('Passed with unverified references')) {
-      const match = child.stdout.match(/Passed with unverified references: (\d+)/)
-      state.unverified.push({ label, count: match ? Number(match[1]) : null })
+    } else {
+      console.log(`OK ${label} (${(durationMs / 1000).toFixed(3)}s)`)
+      if (stdout.includes('Passed with unverified references')) {
+        const match = stdout.match(/Passed with unverified references: (\d+)/)
+        const count = match ? Number(match[1]) : null
+        state.unverified.push({ label, count })
+      }
     }
     return outcome
   }
@@ -195,7 +340,7 @@ function createRunner(timeoutMs) {
   return { run, state }
 }
 
-function printSummary(mode, state) {
+function printSummary(mode, state, requestedMode = mode) {
   const labels = kind => state.failures.filter(failure => failure.kind === kind)
     .map(failure => failure.label)
   const failed = labels('failed')
@@ -204,11 +349,19 @@ function printSummary(mode, state) {
   const unverified = state.unverified.map(entry =>
     entry.label + (entry.count === null ? '' : ' (' + entry.count + ' unverified references)'))
   console.log('\n--- Summary ---')
+  console.log('Scope: ' + mode + (requestedMode === mode ? '' : ` (requested ${requestedMode})`))
+  const displayedSuites = state.suites.slice(0, 8)
+  const remainingSuites = state.suites.length - displayedSuites.length
+  console.log('Selected suites: ' + (state.suites.length ? displayedSuites.join(', ') +
+    (remainingSuites > 0 ? `, … ${remainingSuites} more` : '') : 'checks only'))
+  console.log(`Tests: ${state.tests.total} total, ${state.tests.passed} passed, ${state.tests.failed} failed, ` +
+    `${state.tests.skipped} skipped, ${state.tests.unverified} unverified`)
+  console.log('Duration: ' + (state.durationMs / 1000).toFixed(3) + 's')
   console.log('Failed: ' + (failed.length ? failed.join(', ') : 'none'))
   console.log('Timed out: ' + (timedOut.length ? timedOut.join(', ') : 'none'))
   console.log('Unavailable: ' + (unavailable.length ? unavailable.join(', ') : 'none'))
-  console.log('Skipped: ' + (state.skipped.length ? state.skipped.join(', ') : 'none'))
-  console.log('Unverified: ' + (unverified.length ? unverified.join(', ') : 'none'))
+  console.log('Skipped checks: ' + (state.skipped.length ? state.skipped.join(', ') : 'none'))
+  console.log('Unverified checks: ' + (unverified.length ? unverified.join(', ') : 'none'))
   console.log('Live Host API evidence, optional GUI observations, and native E01-E18 cases are tracked separately.')
   if (state.failures.length) {
     process.exitCode = 1
@@ -223,19 +376,30 @@ export function collectTestSuites(mode, root = process.cwd()) {
   const full = mode === 'all' || mode === DEFAULT_SCOPE || mode === 'release'
   const suites = []
   const skipped = []
-  function tests(dir, pattern) {
-    const paths = readdirSync(join(root, dir)).filter(name => pattern.test(name)).sort()
+  function tests(dir, pattern, required = true) {
+    const directory = join(root, dir)
+    if (!required && !existsSync(directory)) return
+    const paths = readdirSync(directory).filter(name => pattern.test(name)).sort()
       .map(name => join(dir, name))
-    if (!paths.length) throw Error('No tests in ' + dir)
+    if (!paths.length && required) throw Error('No tests in ' + dir)
     suites.push(...paths)
+  }
+  if (mode === 'prompt' || mode === 'prompt-eval') tests('scripts/prompt-eval', /\.test\.mjs$/)
+  if (mode === 'helpers') {
+    tests('.agents/skills/dsh-plugin-dev/scripts', /\.test\.mjs$/)
+    tests('scripts', /\.test\.mjs$/)
+  }
+  if (mode === 'platform-contracts') tests('platform-contracts/test', /\.test\.mjs$/)
+  if (mode === 'e1') {
+    if (existsSync(join(root, 'experiments/e1/test'))) tests('experiments/e1/test', /\.test\.mjs$/)
+    else skipped.push('E1 experiments (experiments/e1/test absent)')
   }
   for (const id of plugins) {
     if (!full && mode !== id) continue
     const dir = id === 'routing' ? 'dsh-model-routing' : 'dsh-' + id
     if (id === 'memory') {
       suites.push(dir + '/test-memory-policy.mjs')
-      // Deterministic Memory evaluations only; live Ollama/provider scripts
-      // in dsh-memory/eval are not *.test.mjs and stay outside verify.mjs.
+      // Deterministic Memory evaluations only; live inference stays outside verify.mjs.
       tests('dsh-memory/eval', /\.test\.mjs$/)
     }
     tests(dir + '/test', /\.test\.js$/)
@@ -248,27 +412,114 @@ export function collectTestSuites(mode, root = process.cwd()) {
     if (existsSync(join(root, 'experiments/e1/test'))) tests('experiments/e1/test', /\.test\.mjs$/)
     else skipped.push('E1 experiments (experiments/e1/test absent)')
   }
-  return { suites, skipped }
+  return { suites: [...new Set(suites)], skipped }
+}
+
+export function parseArguments(argv) {
+  const mode = argv.length ? argv[0] : DEFAULT_SCOPE
+  if (!SCOPES.includes(mode)) throw Error('Expected one scope: ' + SCOPES.join(' | '))
+  const options = { mode, base: null, components: [], tests: [] }
+  for (let index = 1; index < argv.length; index++) {
+    const flag = argv[index]
+    if (!['--base', '--component', '--test'].includes(flag) || index + 1 >= argv.length) {
+      throw Error('Expected one scope with optional --base <revision>, --component <id>, or --test <path>')
+    }
+    const value = argv[++index]
+    if (flag === '--base') {
+      if (options.base !== null) throw Error('--base may be supplied only once')
+      options.base = value
+    } else if (flag === '--component') {
+      options.components.push(...value.split(',').filter(Boolean))
+    } else {
+      options.tests.push(value)
+    }
+  }
+  if (options.base !== null && !['fast', 'affected', 'inspect'].includes(mode)) {
+    throw Error('--base is available only for fast, affected, or inspect')
+  }
+  if ((options.components.length || options.tests.length) && !['fast', 'affected'].includes(mode)) {
+    throw Error('--component and --test are available only for fast or affected')
+  }
+  return options
+}
+
+function normalizeTest(root, path) {
+  const absolute = resolve(root, path)
+  const normalized = relative(root, absolute)
+  if (!normalized || normalized.startsWith('..' + sep) || normalized === '..' || isAbsolute(normalized)) {
+    throw Error('Explicit tests must be inside the repository: ' + path)
+  }
+  if (!/\.test\.(?:js|mjs)$/.test(normalized) || !existsSync(absolute) || !statSync(absolute).isFile()) {
+    throw Error('Explicit test is not an existing .test.js or .test.mjs file: ' + path)
+  }
+  return normalized.split(sep).join('/')
+}
+
+export function selectedVerification(options, changed, root) {
+  const explicit = options.components.length > 0 || options.tests.length > 0
+  const recommendation = recommendVerification(changed)
+  if (!explicit && !changed.length) {
+    throw Error('No changed files; use --base <revision>, --component <id>, or --test <path>')
+  }
+  const components = options.components.map(component => component === 'prompt' ? 'prompt-eval' : component)
+  for (const component of components) {
+    if (!selectableComponents.has(component)) throw Error('Unknown component: ' + component)
+  }
+  const tests = options.tests.map(path => normalizeTest(root, path))
+  if (explicit) {
+    const effectiveMode = options.mode === 'fast' && components.some(component =>
+      ['routing', 'platform-contracts'].includes(component)) ? 'affected' : options.mode
+    const expanded = effectiveMode === 'affected' ? expandDependents(components) : components
+    return {
+      effectiveMode,
+      components: expanded,
+      tests,
+      docs: expanded.includes('docs') || expanded.includes('plan'),
+      plan: expanded.includes('plan'),
+      sdk: effectiveMode === 'affected' && components.includes('platform-contracts'),
+    }
+  }
+  const effectiveMode = recommendation.integration === 'api' ? 'api' :
+    recommendation.integration === 'affected' ? 'affected' : options.mode
+  const selectedComponents = effectiveMode === 'affected' ? recommendation.affectedComponents : recommendation.components
+  return {
+    effectiveMode,
+    components: selectedComponents,
+    tests,
+    docs: recommendation.focused.includes('docs') || recommendation.focused.includes('plan'),
+    plan: recommendation.focused.includes('plan'),
+    sdk: effectiveMode === 'affected' && recommendation.requiresSdk,
+  }
 }
 
 function main() {
   const root = resolve(import.meta.dirname, '../../../..')
-  const mode = process.argv.length === 2 ? DEFAULT_SCOPE : process.argv[2]
-  if (process.argv.length > 3 || !SCOPES.includes(mode)) {
-    console.error('Expected one scope: ' + SCOPES.join(' | '))
-    process.exit(2)
-  }
+  let options
   let timeoutMs
   try {
+    options = parseArguments(process.argv.slice(2))
     timeoutMs = parseTimeoutMs(process.env)
   } catch (error) {
     console.error(error.message)
     process.exit(2)
   }
   process.chdir(root)
-  if (mode === 'inspect') {
+  let changed = { base: null, files: [] }
+  if (['fast', 'affected', 'inspect'].includes(options.mode)) {
     try {
-      console.log(JSON.stringify(collectInspection(root), null, 2))
+      changed = collectChangedFiles(root, options)
+    } catch (error) {
+      console.error('Unavailable change inspection: ' + error.message)
+      process.exitCode = 1
+      return
+    }
+  }
+  if (options.mode === 'inspect') {
+    try {
+      console.log(JSON.stringify(createInspection({
+        revision: gitOutput(root, ['rev-parse', 'HEAD']), base: changed.base, changedFiles: changed.files,
+        roadmap: readFileSync(join(root, 'docs/roadmap.md'), 'utf8'),
+      }), null, 2))
     } catch (error) {
       console.error('Unavailable inspection: ' + error.message)
       process.exitCode = 1
@@ -276,8 +527,31 @@ function main() {
     return
   }
   const { run, state } = createRunner(timeoutMs)
+  let mode = options.mode
+  let selection = null
+  if (mode === 'fast' || mode === 'affected') {
+    try {
+      selection = selectedVerification(options, changed.files, root)
+      mode = selection.effectiveMode
+    } catch (error) {
+      console.error(error.message)
+      process.exit(2)
+    }
+  }
   const api = mode === DEFAULT_SCOPE || mode === 'release'
-  const { suites, skipped } = collectTestSuites(mode, root)
+  let suites = []
+  let skipped = []
+  if (selection && mode !== 'api') {
+    for (const component of selection.components) {
+      const collected = collectTestSuites(component, root)
+      suites.push(...collected.suites)
+      skipped.push(...collected.skipped)
+    }
+    suites.push(...selection.tests)
+    suites = [...new Set(suites)]
+  } else {
+    ;({ suites, skipped } = collectTestSuites(mode, root))
+  }
   for (const entry of skipped) {
     console.warn('SKIP E1: experiments/e1/test absent')
     state.skipped.push(entry)
@@ -285,18 +559,19 @@ function main() {
   if (suites.length) {
     const env = { ...process.env }
     delete env.DSH_ISOLATED_PLUGIN
-    run('Repository tests', process.execPath, ['--test', ...suites], env)
+    run('Repository tests', process.execPath, ['--test', '--test-reporter=spec', ...suites], env, { test: true, suites })
   }
-  if (mode === 'docs' || mode === 'plan' || api) {
-    run('Documentation', process.execPath, [join(import.meta.dirname, 'check-docs.mjs')],
-      process.env, { capture: true })
+  if (mode === 'docs' || mode === 'plan' || api || selection?.docs) {
+    run('Documentation', process.execPath, [join(import.meta.dirname, 'check-docs.mjs')], process.env)
   }
-  if (mode === 'plan' || api) {
-    run('Plan', process.execPath, [join(import.meta.dirname, 'check-plan.mjs')],
-      process.env, { capture: true })
+  if (mode === 'plan' || api || selection?.plan) {
+    run('Plan', process.execPath, [join(import.meta.dirname, 'check-plan.mjs')], process.env)
   }
-  if (mode === 'release') run('Isolated packages', process.execPath, ['scripts/release-matrix.mjs'])
-  if (mode === 'sdk' || api) {
+  if (mode === 'release') {
+    run('Isolated packages', process.execPath, ['scripts/release-matrix.mjs'], process.env,
+      { test: true, suites: ['isolated plugin packages'] })
+  }
+  if (mode === 'sdk' || api || selection?.sdk) {
     const app = resolve(process.env.DSH_APP || '/Applications/DeepSeek Harness.app')
     const electron = join(app, 'Contents/MacOS/DeepSeek Harness')
     const env = { ...process.env, DSH_APP: app }
@@ -307,7 +582,9 @@ function main() {
       state.failures.push({ label: 'Installed SDK', kind: 'unavailable', message })
       state.skipped.push('Installed SDK probes')
     } else {
-      run('Host package compatibility', process.execPath, ['--test', 'scripts/desktop-compatibility.test.mjs'], env)
+      run('Host package compatibility', process.execPath,
+        ['--test', '--test-reporter=spec', 'scripts/desktop-compatibility.test.mjs'], env,
+        { test: true, suites: ['scripts/desktop-compatibility.test.mjs'] })
       const probes = [
         ['Installed SDK validators', join(import.meta.dirname, 'sdk-smoke.mjs'), app],
         ['Context tools', 'dsh-context/test/sdk.mjs'],
@@ -322,7 +599,7 @@ function main() {
   }
   run('Working tree whitespace', 'git', ['diff', '--check'])
   run('Staged whitespace', 'git', ['diff', '--cached', '--check'])
-  printSummary(mode, state)
+  printSummary(mode, state, options.mode)
 }
 
 function isMain() {
