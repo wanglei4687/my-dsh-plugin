@@ -19,6 +19,7 @@ const definitions = [
     hostPackages: ['dsh-tools','dsh-credentials','schemastery'] },
   { id: 'routing', source: 'dsh-model-routing' },
   { id: 'observability', source: 'dsh-observability' },
+  { id: 'agent-provider', source: 'dsh-agent-provider', required: ['adapters/host.js'] },
 ]
 const selected = requested.length
   ? definitions.filter(item => requested.includes(item.id))

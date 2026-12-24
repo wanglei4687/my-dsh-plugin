@@ -318,7 +318,7 @@ async function installPackedPlugin(directory) {
     try {
       return execFileSync('npm', args, {
         cwd, env: npm.env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8',
-        timeout: 300_000, maxBuffer: 4 * 1024 * 1024,
+        timeout: 900_000, maxBuffer: 4 * 1024 * 1024,
       })
     } catch (error) {
       const failure = new Error(`AGENT-NATIVE npm ${step} failed (exitStatus: ${Number.isInteger(error?.status) ? error.status : 'unknown'}; stderrBytes: ${Buffer.byteLength(error?.stderr ?? '')})`)
@@ -347,7 +347,7 @@ async function installPackedPlugin(directory) {
   assert.equal(packed.length, 1)
   const tarball = join(packDirectory, packed[0].filename)
   const files = packed[0].files.map(file => file.path)
-  for (const required of ['index.js', 'package.json', 'cordis.patch.yml', 'adapters/codex.js', 'adapters/kimi-acp.js']) {
+  for (const required of ['index.js', 'package.json', 'cordis.patch.yml', 'adapters/host.js', 'adapters/codex.js', 'adapters/kimi-acp.js']) {
     assert.ok(files.includes(required), `packed plugin is missing ${required}`)
   }
   assert.equal(files.some(file => file.startsWith('test/')), false)
@@ -383,6 +383,41 @@ async function restoreMissingPackages(installDirectory) {
     const present = join(installDirectory, 'node_modules', name)
     const missing = `${present}.agent-native-missing`
     if (!existsSync(present) && existsSync(missing)) await rename(missing, present)
+  }
+}
+
+async function runMissingPackageCase({ directory, installDirectory, patch, nativePackagePaths, missingName, responses, chat }) {
+  await restoreMissingPackages(installDirectory)
+  const present = nativePackagePaths[missingName]
+  await rename(present, `${present}.agent-native-missing`)
+  try {
+    const sdkHome = join(directory, missingName.includes('codex') ? 'sdk-home-missing-codex' : 'sdk-home-missing-acp')
+    await mkdir(sdkHome, { recursive: true })
+    const requestsBefore = responses.requests.length + chat.requests.length
+    const sdk = await runComposeSdk({
+      directory, patch, env: scrubbedEnv(sdkHome), timeoutMs: 60_000, inspectTimeoutMs: 30_000,
+    }, async (rpc, messages) => {
+      const disabled = await control(rpc, messages, {
+        operation: 'snapshot', caseId: `${missingName}-disabled`,
+      })
+      assert.equal(disabled.services.agentProviders, true)
+      assert.equal(disabled.services.agentExecution, true)
+      assert.equal(disabled.processCount, 0)
+      assert.equal(disabled.lifecycleCount, 0)
+      const failed = await control(rpc, messages, {
+        operation: 'enable', caseId: `${missingName}-missing`,
+      })
+      assertMissingPackage(failed)
+      return { failed }
+    })
+    assert.equal(responses.requests.length + chat.requests.length, requestsBefore)
+    assertPublicSafe(sdk.value, sdk.messages, sdk.stderr)
+    assert.equal(JSON.stringify(sdk.messages).includes(ambientKey), false)
+    return { package: missingName, processes: 0, lifecycle: 0, providerRequests: 0, cleanShutdown: true }
+  } finally {
+    if (!existsSync(present) && existsSync(`${present}.agent-native-missing`)) {
+      await rename(`${present}.agent-native-missing`, present)
+    }
   }
 }
 
@@ -570,7 +605,7 @@ async function main() {
     const kimiVersion = checkedVersion(kimi, ['--version'], {
       cwd: directory, env: kimiEnv, encoding: 'utf8', timeout: 10_000,
     }).trim()
-    assert.equal(kimiVersion, '2.10.1')
+    assert.equal(kimiVersion, '2.10.2')
 
     const nativePackagePaths = Object.fromEntries([
       '@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-acp',
@@ -596,20 +631,7 @@ async function main() {
       assert.equal(responses.requests.length + chat.requests.length, 0)
       cases.disabled = { providers: 0, tools: 0, processes: 0, lifecycle: 0, nativePackagesPresent: false }
 
-      const missingCodex = await control(rpc, messages, { operation: 'enable', caseId: 'missing-codex' })
-      assertMissingPackage(missingCodex)
-      const codexPath = nativePackagePaths['@deepseek-ai/dsh-subagent-codex']
-      await rename(`${codexPath}.agent-native-missing`, codexPath)
-      const missingAcp = await control(rpc, messages, { operation: 'enable', caseId: 'missing-acp' })
-      assertMissingPackage(missingAcp)
-      const acpPath = nativePackagePaths['@deepseek-ai/dsh-subagent-acp']
-      await rename(`${acpPath}.agent-native-missing`, acpPath)
-      assert.equal(responses.requests.length + chat.requests.length, 0)
-      cases.missingPackages = {
-        attempts: 2, partialProviders: 0, partialTools: 0, partialServices: 0,
-        processes: 0, lifecycle: 0, providerRequests: 0,
-      }
-
+      await restoreMissingPackages(installation.installDirectory)
       const enabled = await control(rpc, messages, { operation: 'enable', caseId: 'enable' })
       assert.equal(enabled.hostFailure, undefined)
       assert.deepEqual(enabled.snapshot.providers, { 'codex-native': true, 'kimi-acp-native': true })
@@ -888,6 +910,19 @@ async function main() {
       }
     })
     supervisorProof = sdk.cleanup
+    const missingPackageCases = []
+    for (const missingName of ['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-acp']) {
+      missingPackageCases.push(await runMissingPackageCase({
+        directory, installDirectory: installation.installDirectory, patch,
+        nativePackagePaths, missingName, responses, chat,
+      }))
+    }
+    cases.missingPackages = {
+      attempts: missingPackageCases.length, sdkRuntimes: missingPackageCases.length,
+      partialProviders: 0, partialTools: 0, partialServices: 0,
+      processes: 0, lifecycle: 0, providerRequests: 0,
+      cleanShutdowns: missingPackageCases.filter(entry => entry.cleanShutdown).length,
+    }
     assertPublicSafe(cases, sdk.value, sdk.messages, sdk.stderr)
     assert.equal(JSON.stringify(sdk.messages).includes(ambientKey), false)
     assert.equal(JSON.stringify(sdk.messages).includes('AGENT00_AMBIENT_MUST_BE_SCRUBBED'), false)

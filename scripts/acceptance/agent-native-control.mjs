@@ -83,7 +83,7 @@ export async function apply(ctx, config) {
       name: 'agent-native-root-fixture',
       inject: ['subagents'],
       async apply(childCtx) {
-        return rootPlugin.apply(childCtx, structuredClone(rootConfig))
+        await rootPlugin.apply(childCtx, structuredClone(rootConfig))
       },
     }, {})
   }
