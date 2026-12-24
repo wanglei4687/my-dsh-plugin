@@ -4,7 +4,7 @@ Start at the repository root with [AGENTS.md](../AGENTS.md) and the [project ski
 
 ## Documentation ownership
 
-Use the [ownership map](README.md#authoritative-documents) to update the normative owner, not its consumers. This guide owns development procedures; the skill routes tasks. Keep work IDs and section URLs stable where practical; when moving evidence, keep the original headings, update inbound links, and register the new location without rewriting the observations.
+Use the [ownership map](README.md#authoritative-documents) to update the normative owner, not its consumers. Repository instructions own authorization and safety; the project skill classifies and routes work; specialized Skills own their task procedures; this guide owns shared development procedures; the roadmap alone schedules work; and the implementation register records evidence. Load specialized Skills and detailed sections only when the task needs them. Task context, handoffs and prompt fragments inherit these rules and cannot expand authorization, waive a gate or create a new work item. Keep work IDs and section URLs stable where practical; when moving evidence, keep the original headings, update inbound links, and register the new location without rewriting the observations.
 
 ## Scope the task
 
