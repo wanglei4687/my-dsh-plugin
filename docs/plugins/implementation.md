@@ -23,6 +23,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### VAL-05 Observability attribution validation · 24 December 2026
+
+Base `dbac934a2df22c578266edbc3f29e948e1fd935f`, detached `VAL-05` worktree; `kimi-code/k3.2-flash` ran existing fixtures with no source changes. Observability passed 227/227 through both its package suite and focused verifier. Settlement/Trace tests passed 32/32, external Agent tests 41/41, failure/cost/retry tests 60/60, metadata/efficiency/usage tests 16/16 and CG-01-PRE 27/27; these focused counts overlap the full suite and are not additive.
+
+`node scripts/acceptance/core-api.mjs` passed against installed DSH `0.4.0-alpha.1` with a synthetic adapter: SDK, Session and Trace each matched eight attempts (seven complete, one `RATE_LIMIT` failure), native token buckets reconciled across four Sessions, reopen preserved parity, the authorized native child used the requested/selected/bound/executed route, and the unauthorized route emitted no child call. Owner/scope denial, duplicate/conflict withholding, unknown-versus-zero usage/cost and external Agent `actualModel`/session/usage/cost nullability passed their source controls.
+
+The first task default `api` run passed 1,038/1,039 repository tests but hit the previously observed transient `storage-unavailable` in the external-execution exclusion test. The focused file immediately passed 26/26 and the full default `api` rerun passed 1,039/1,039 with all SDK/plan checks; no source or assertion changed. Evidence is limited to source and disposable installed-SDK fixtures; no real billing, live profile, private trace, provider call or external `compress` invocation occurred. External compress acceptance, OBS-PREVENT-01 and CG-01 remain gated. Their concise owner requests are in the [program ledger](../evidence/val-program.md#val-05-observability-attribution).
+
 ### VAL-04 Prompt Benchmark readiness · 24 December 2026
 
 Base `05c423296ad60d8248b86af5e8192c85a60adf0e`, detached `VAL-04` worktree; `kimi-code/k3.1-pro` performed read-only offline validation. The combined Prompt/PROMPT-03 suite passed 194/194 (188 Prompt plus six metadata tests), with zero failures or skips. Frozen PROMPT-02 development/held-out plan IDs `fa6e507ea42d741bf961971d80428bdd4fc58b2fa196a490b42048eb6a281a75` and `dc886747b9bb0405559ce8f83ad2959ca0af0fadc26d742c16bd8f9c842231d7` reproduced with 64 jobs each; CTX-P07 IDs and 96-job splits also reproduced.
