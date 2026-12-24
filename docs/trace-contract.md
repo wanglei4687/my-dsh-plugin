@@ -166,6 +166,18 @@ for contiguous `agent_thought_chunk` blocks and folds `tool_call` /
 `edit`/`delete`/`move` to `fileChange`, `think` to `reasoning` and other kinds
 to `toolCall`.
 
+The Host exposes only two lifecycle hooks for an external run: the Cordis
+events `subagent/start` and `subagent/end` (plus `subagent/provider-added` and
+`subagent/provider-removed`). `subagent/start` carries `SubagentRunInfo`
+(`runId`, `provider`, `parentSessionId`, `id`, `local`), and `subagent/end`
+adds `stopReason` and `lastAssistantMessage`. Neither the returned `SubagentRun`
+(`id`, `result`, `dispose`) nor `SubagentResult` (`output`, `diagnostic`,
+`stopReason`) exposes a progress or event callback, so there is no Host-level
+hook for intermediate reasoning or tool calls. Each adapter therefore captures
+its own execution events (Codex `item/started`/`item/completed`, Kimi Code ACP
+`session/update`) and uses `subagent/start`/`subagent/end` only to attach the
+Host `runId` and terminal state to the metadata trace.
+
 Observability ingests events by `nativeRunId`. Events that arrive before Host
 `subagent/start` are held in a bounded pending buffer; external
 `subagent/start` attaches the Host `runId`, parent `sessionId` and provider to
