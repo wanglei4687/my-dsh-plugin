@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### CTX-P03 generic task prompt templates · 24 December 2026
+
+**Delivered at offline deterministic registry scope.** Base `b84ff1283aea5ac8f1eb6164e83907df837cb525`, detached `ctx-p03-task-templates` worktree, Node `v26.5.0`. `task-registry-v1` adds eight source-managed generic templates for planning, implementation, review, debugging, verification, documentation, research and resume. Each `<task>-v1` record defines intent, required context, execution, scope, expected output and completion criteria. `compileTaskRegistry` extends the existing offline registry module with strict validation, immutable compiled data, exact UTF-8 budgets and additive fragments; no model override is required.
+
+Unknown tasks, unsupported variants and insufficient budgets return baseline decisions without replacement text. Task content cannot enter a fragment, and the existing `compileRegistry`, `validReviewResponse`, frozen PROMPT-00 bytes and PROMPT-02 benchmark contracts remain unchanged. No Host registration, request interception, runtime dependency or automatic system-prompt replacement was added.
+
+Focused Prompt tests passed **179/179**, including five new generic-renderer tests and all existing registry, benchmark, prospective driver/scorer and synthetic adapter controls. Focused `plan` passed 44 documents, 1,143 links and 649 anchors. The first default `api` run had one unrelated Observability `storage-unavailable` failure; the affected suite then passed **26/26**, and a full rerun passed **1033/1033** repository tests plus plan and installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts or skips. The detached worktree reports 22 optional Harness source references as unverified. No real inference, provider spending, live profile or Desktop process was used.
+
 ### CTX-P02 standard task context · 24 December 2026
 
 **Delivered at static host-independent contract scope.** Base `f458d686eec607b5d6a11044a878bc062d96fd94`, detached `ctx-p02-task-context` worktree, Node `v26.5.0`. The development guide now owns the five Project, Component, Task, Execution and Evidence/handoff layers, a compact task record covering identity, type, objective, authorization, file scope, exclusions, dependencies, references, baselines, acceptance, evidence, status, deferred findings, decisions and next action, plus a lightweight interruption handoff.

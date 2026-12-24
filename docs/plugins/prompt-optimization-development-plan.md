@@ -25,6 +25,12 @@ Keep project authorization, Skills procedures, task context, prompt policy, Mode
 
 PROMPT-00 through PROMPT-03 remain delivered at their recorded scopes. CTX work extends them additively and never rewrites dated evidence or frozen benchmarks. PROMPT-02 real quality remains HOLD; PROMPT-04 and PROMPT-05 remain conditional.
 
+## Generic task templates
+
+The [generic registry](../../scripts/prompt-eval/task-templates.mjs) at `task-registry-v1` defines planning, implementation, review, debugging, verification, documentation, research and resume templates. Each record is owned by `prompt-policy`, has an immutable `<task>-v1` version, and defines intent, required context, execution guidance, scope restrictions, expected output and completion criteria. The [existing registry module](../../scripts/prompt-eval/registry.mjs) exports `compileTaskRegistry` to validate and render these records as additive UTF-8 fragments; `compileRegistry` and the frozen review contract remain separate and compatible.
+
+Generic selection needs only a declared task type and byte budget, with no endpoint or model override. An unknown task, unsupported variant or insufficient budget returns a baseline decision without replacement text. Compiled records are isolated from later source edits, and task content cannot enter the static fragment. Project authorization, Skills procedures, task context and model adaptation stay outside this renderer. These templates are offline artifacts and do not register Host prompt sections, intercept requests or replace native assembly.
+
 ## Motivation and baseline
 
 Repeated system and task prompts merit measured optimization when a model's failure rate, instruction adherence, tool use, answer quality or total successful-task cost differs materially from the common baseline. Avoid maintaining a full prompt per model and task. Do not assume model-family performance or prescribe prompts for named providers without comparable evidence.
