@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### CTX-P08 Observability and task-efficiency feedback · 24 December 2026
+
+**Delivered at owner-scoped test-local offline scope.** Base `12513ee7e8c172adab91b4db9fcfa5499f697b2b`, detached `ctx-p08-efficiency` worktree, Node `v26.5.0`. The new projection invokes PROMPT-03 owner/attempt validation before reading task records, then correlates stable work IDs with canonical attempt sequences. It carries task type, context profile, effort, prompt versions, requested/selected/reported endpoints, final task outcome, acceptance, retry/tool failures, token coverage and price coverage through strict whitelists.
+
+Task outcomes remain separate from attempt outcomes. Exact duplicates count once; conflicting tasks, attempt links, attempts and usage withhold affected values; ambiguous cross-work-ID links receive no attribution. Unknown token fields and unpriced attempts stay unknown. Optional empty telemetry is nonblocking, foreign records are ignored, denial precedes task/link reads, and content canaries do not escape. The usage advisor accepts only explicitly supplied sanitized exports at this test-local scope and remains read-only.
+
+Focused task/PROMPT-03 tests passed **12/12** and the complete Observability suite passed **227/227** after copying the existing ignored Memory/Provider dependencies into the detached checkout. Focused `plan` passed 44 documents and 1,154 links. The default `api` gate passed **1039/1039** repository tests plus installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts or skips. No production capture, schema, persistence, runtime route, live profile, provider call or real inference changed.
+
 ### CTX-P07 joint Skills, context and prompt evaluation · 24 December 2026
 
 **Delivered at deterministic synthetic process scope; all quality and efficiency decisions remain HOLD.** Base `141f7b45415822a24b39c38461234eee16df5e36`, detached `ctx-p07-process-eval` worktree, Node `v26.5.0`. `process-eval-v1` binds to the frozen PROMPT-02 `basePlanId` and expands each baseline job into A–D plus skills-only and context-only controls. A and B retain identical baseline prompt bytes; C adds the generic review template; D adds only `evaluation-delta-v1`. Legacy schedules remain at 64 jobs and four arms.

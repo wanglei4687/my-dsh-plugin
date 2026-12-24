@@ -19,7 +19,7 @@ Keep project authorization, Skills procedures, task context, prompt policy, Mode
 | CTX-P05 | [Evidence reuse/invalidation and reconciled recovery](../development.md#evidence-reuse-and-task-recovery) | Evidence ledger, Git identity and existing handoffs/checkpoints |
 | CTX-P06 | [Deterministic inspection and verification recommendations](../development.md#choose-the-checks) | `verify.mjs`, `check-docs.mjs`, `check-plan.mjs`, `sdk-smoke.mjs` |
 | CTX-P07 | Reproducible process-level candidate comparisons with synthetic/real separation | PROMPT-02 fixtures, schedules, driver, scorer and adapters |
-| CTX-P08 | Bounded task/attempt correlation and efficiency coverage | PROMPT-03 metadata, Session/Span/Trace identities and usage advisor |
+| CTX-P08 | Bounded [task/attempt correlation and efficiency coverage](../../dsh-observability/test/helpers/task-efficiency.js) | PROMPT-03 metadata, Session/Span/Trace identities and usage advisor |
 | CTX-P09 | Compact role handoffs and bounded evaluation-only host/model adaptation | Existing native and external Agent contracts; runtime rollout remains PROMPT-04 |
 | CTX-P10 | Consolidated guidance and justified offline suggestions only | Sanitized evidence; automatic optimization remains PROMPT-05 |
 
@@ -93,6 +93,12 @@ Synthetic mechanics always return HOLD and establish no quality, token or cost i
 ## Evidence contract and rollout
 
 For supported attempt identities publish only bounded, owner-scoped metadata: task ID, template/profile/override and registry revisions, selection reason, requested/selected/actual endpoint (where trusted), output contract version and outcome; use existing Observability attempt/correlation/usage semantics. No credentials, prompt bytes, raw responses, retrieved text, tool arguments or private hashes. Missing telemetry stays unknown and does not interrupt execution. Use existing schemas where possible; any new metadata requires a separate contract and tests.
+
+### Task efficiency correlation
+
+The [test-local task-efficiency projection](../../dsh-observability/test/helpers/task-efficiency.js) calls the PROMPT-03 owner-scoped projection before reading task records. It correlates stable work IDs to canonical Session attempt sequence identities and carries bounded task type, context profile, supported effort, template/profile/override versions, requested/selected/reported endpoints, final task outcome, acceptance, retry/tool-failure counts, token coverage and price coverage. Final task outcome and acceptance remain separate from attempt outcomes.
+
+Identical duplicate deliveries count once. Conflicting task values, attempt links or usage withhold the affected measurement; an attempt linked to multiple work IDs is attributed to neither. Unknown token fields have explicit unknown-attempt counts and unpriced attempts remain unpriced. Missing optional tasks or links return an empty nonblocking projection. The schema excludes raw prompts, responses, retrieved Memory, credentials, tool arguments and private content hashes by construction. Production capture, persistence and runtime routes remain separately gated.
 
 The first audit must distinguish supported native prompt registration, model-aware binding, missing capability, and internal-only implementation. If no supported hook exists for a selected task, leave runtime adoption blocked; continue host-free evaluation only. Never patch Harness internals to manufacture compatibility. No production route, provider call, model profile change, write compression, Memory write, or automatic feedback loop follows from this document.
 
