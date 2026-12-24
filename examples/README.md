@@ -30,4 +30,4 @@ The `conversations/` directory shows how the lead agent, Model Routing, Memory, 
 
 - `conversations/plan-and-implement.md` — DeepSeek Pro plans, DeepSeek Flash implements; Routing selects each model and Context checks pressure between phases.
 - `conversations/memory-assisted-workflow.md` — a project convention is saved in one session and recalled in a fresh session before a scoped edit.
-- `conversations/external-agent-delegation.md` — the lead discovers Codex through Agent Provider, receives an `agentRoute` from Routing, and dispatches through the Host-native `subagent_codex` tool.
+- `conversations/external-agent-delegation.md` — after explicit default-disabled opt-in, the lead runs `list_available_agents` → strict `select_subagent_model` → `subagent_codex` or `subagent_kimi` → same-parent/workspace final completion, with no-route/denial stops, unknown actual model/usage/cost, and clean opt-out.

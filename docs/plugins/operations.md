@@ -11,6 +11,7 @@ The operational and tool behavior reference for Memory, Model Routing and Observ
 | Read costs or diagnose an Observability run | [Observability](#observability), [cost interpretation](#interpret-costs), [capture](#capture-and-storage), [trace contract](../trace-contract.md); the [usage summary](#usage-summary-tool) is a separate read surface |
 | Resume a task or diagnose a repeated failure | [Workflow governance](#workflow-governance), [resume](#resume-a-task), [reliability design](#tool-and-model-reliability); read the [dated sample](#evidence-and-counting-rules) only for reproduction or reconciliation |
 | Investigate retrieval quality or endpoint comparisons | [Memory comparison](#compare-retrieval-channels) or [Routing replay](#compare-endpoint-health-offline); distinguish procedures from dated samples |
+| Run offline evaluation or development-tool readiness checks | [Memory verification](#memory-verification), [offline readiness and tooling checks](#offline-readiness-and-tooling-checks) |
 
 ## Memory
 
@@ -408,7 +409,18 @@ The exact lookup received manually specified keys. This checks attribute isolati
 
 ### Memory verification
 
-Run `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs memory` from the repository root for the canonical plugin and whitespace checks. To run only the Node tests, use `node --test dsh-memory/test-memory-policy.mjs dsh-memory/test/*.test.js`. The suites exercise tool policy, migration and lineage, dashboard permissions, loaded-record filtering and trace publication.
+Run `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs memory` from the repository root for `dsh-memory/test-memory-policy.mjs`, every `dsh-memory/test/*.test.js` suite, every deterministic `dsh-memory/eval/*.test.mjs` suite, and staged/unstaged whitespace checks. Live Ollama/provider evaluation entry points are not `*.test.mjs` files and stay outside this scope. To run only the production Memory Node tests, use `node --test dsh-memory/test-memory-policy.mjs dsh-memory/test/*.test.js`. The production suites exercise tool policy, migration and lineage, dashboard permissions, loaded-record filtering and trace publication.
+
+For read-only frozen Memory evaluation readiness, run these from the repository root:
+
+```sh
+node dsh-memory/eval/mem-answer-02-v3-check.mjs verify
+node dsh-memory/eval/mem-answer-02-v3-check.mjs validate
+node dsh-memory/eval/mem-answer-02-check.mjs verify
+node dsh-memory/eval/mem-answer-02-check.mjs validate
+```
+
+Each command prints JSON with `ok: true` on the frozen assets. Do not run `emit` or `freeze` during readiness checks because they rewrite frozen files. The `score` mode of both [the v3 checker](../../dsh-memory/eval/mem-answer-02-v3-check.mjs) and [the v2 checker](../../dsh-memory/eval/mem-answer-02-check.mjs) is a hard-coded refusal that prints `SCORE BLOCKED` and exits with status `2`; no CLI flag overrides it. Readiness success establishes frozen identity, split/coverage and denial/strata structure only: lexical overlap checks do not prove semantic or paraphrase independence, and MEM-ANSWER-02 scoring plus prior real-replay quality decisions remain on HOLD pending separate owner authorization and required review. See [VAL-03 readiness boundaries](implementation.md#val-03-memory-evaluation-readiness--24-december-2026).
 
 `node dsh-memory/test-e2e.mjs` and `node dsh-memory/test/eval-zh.mjs` are service-dependent integration checks outside the isolated gate. Both use temporary SQLite data and require a running embedding service. The E2E script expects the bundled model on local Ollama at `127.0.0.1:11434`; the Chinese evaluation defaults to the same service and supports its documented environment overrides. Its startup probe exits with status 2 when the service or model is unavailable. Record these results separately from offline source tests.
 
@@ -1128,7 +1140,7 @@ workflowTrace:
 
 Use an absolute database path or a path starting with `~/`. Session retention accepts 1–3650 days. The profile comes from the host base URL with a Desktop fallback. Keep `__legacy__` and `~legacy` reserved. Trace export must remain disabled. Reload the plugin after changing the effective configuration.
 
-`agentExecution.enabled` (code default `false`, also off in the shipped bundle) is independent of `execution.enabled` and `workflowTrace.enabled`. Turning it on provides `agentExecutionEvidence` and attaches the native external subagent producer, adding `kind = 'agent-execution'` spans to the existing database without new tables or migrations. It changes no native session, overview or cost aggregation. See [external agent routing and execution](#external-agent-routing-and-execution) for fields, correlation and limitations.
+`agentExecution.enabled` (code default `false`, also off in the shipped bundle) is independent of `execution.enabled` and `workflowTrace.enabled`. Turning it on provides `agentExecutionEvidence` and attaches the native external subagent producer, adding `kind = 'agent-execution'` spans to the existing database without new tables or migrations. It changes no native session, overview or cost aggregation. In-process `agentExecutionEvidence.inspect(query)` requires at least one of `runId`, `recommendationId` or `sessionId`, accepts only those three keys plus `limit` (integer 1–100, default 50), and rejects unknown keys or invalid identifiers. This service interface does not replace HTTP owner authorization: Observability owner routes return 403 without an owner principal. Duplicate source identities deduplicate, conflicting values are marked partial rather than summed twice, and unknown-only usage or cost stays `null` rather than zero. See [external agent routing and execution](#external-agent-routing-and-execution) for fields, correlation and limitations.
 
 With `execution.enabled` on, the lead can call `workflow_status` for aggregate advice even with trace capture off. See [workflow settings](#configure-observability) for warning thresholds, repeat detection and checkpoint guidance. Turning off Workflow Trace removes its ingest service and read routes; it does not delete previously persisted events or restore dropped ones. Re-enabling can expose retained rows subject to retention and storage cleanup. Memory and Routing continue to work independently.
 
@@ -1287,6 +1299,28 @@ Add `workflow=<slug>` to fetch one detail on demand. The same session envelope c
 A successful response with `available: false` carries one of `disabled`, `session-unavailable` or `project-unavailable`. Missing, child and changed sessions use the same unavailable response. Invalid or repeated query parameters return 400. Non-owner access returns 403 before scope resolution, other methods return 405, and read failures return a bare 500. All replies are private and non-cacheable. Clear cached summaries and details on denial and retry with a fresh owner read.
 
 This is a read-only display contract over existing project checkpoints. Git worktrees sharing a common Git directory also share existing project checkpoint identity. Labels are historical evidence that requires fresh source verification. They carry no worktree, commit, dirty-state or task-completion proof. Resume, source verification and ownership of new checkpoint writes retain the tool workflow above.
+
+## Offline readiness and tooling checks
+
+### Prompt benchmark offline readiness
+
+Run the deterministic Prompt benchmark, registry, prospective plan/driver, synthetic loopback adapter and scorer suites from the repository root:
+
+```sh
+node --test scripts/prompt-eval/*.test.mjs
+```
+
+The source-managed offline registry example is [examples/prompt-registry-v1.json](../../examples/prompt-registry-v1.json), loaded through `compileRegistry` from [registry.mjs](../../scripts/prompt-eval/registry.mjs) as shown in the [registry example notes](../../examples/README.md#registry-example).
+
+For prospective driver mechanics, `createProspectivePlan(input)` from [prospective-plan.mjs](../../scripts/prompt-eval/prospective-plan.mjs) validates and freezes a plan, and `runProspectivePlan(plan, { transport, cacheAttestation })` requires both functions in its second argument (optional `signal`, `now`/`clock` and ID sources are also supported). Runnable synthetic fixtures use `prospectivePlan({ approved: true })` and the deterministic transport and cache-attestation helpers exercised in [prospective-driver.test.mjs](../../scripts/prompt-eval/prospective-driver.test.mjs). The driver stops with `stopReason: "authorization"` before dispatch if any `plan.authorization` flag is false, stops before unaffordable token or cost reservations, and retries only transport-retryable outcomes or the first schema-invalid response within `maxAttempts`.
+
+A plan with `evidenceKind: "real"` always stops with `real-adapter-unavailable` before transport, producing zero attempts and zero transport calls. `createProspectiveMessagesAdapter({ url })` requires a disposable numeric `http://127.0.0.1:<port>` URL without credentials, query or fragment and serves only synthetic loopback controls; even its direct real-plan calls refuse before HTTP or cache dispatch. It does not provide the trusted deployed-provider chain from provider response ID to exact request digest, deployed revision and effective effort, normalized usage, cache namespace/persistence proof and source-bound cost. PROMPT-02 real quality and runtime rollout therefore remain on HOLD and unexecuted; these offline tests establish mechanics only, not real model quality or token/cache/cost savings.
+
+### Read-only development inspection and static efficiency workflow
+
+Run `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs inspect` from the repository root. It reads Git revision, tracked changes relative to `HEAD` (staged or unstaged) and untracked non-ignored files plus [roadmap.md](../roadmap.md), and prints JSON containing `changedFiles`, `components`, `focused` recommendations, `roadmap.work` (including five-column VAL rows and legacy Active/Waiting rows, scoped statuses, resolved dependency statuses and linked implementation evidence), `roadmap.inconsistencies`, and `evidence.status: "unverified"`. Exit code 0 means the inspection itself ran, not that the recommended checks or deliverables passed; recommendations create no authorization and never replace the default `api` gate.
+
+The validated static development-efficiency workflow is Skill/classification and authorization → compact task context → progressive reading → optional bounded offline templates or role handoffs → evidence-aware recovery → focused checks and the default verification gate. Reproduced frozen plan IDs and synthetic A–D or single-variable comparisons validate plan/scorer mechanics only; they do not measure real model quality, token, latency, cache or cost improvements, and task-efficiency projection remains test-local. See [VAL-02 findings](implementation.md#val-02-development-efficiency-validation--24-december-2026) and [VAL-06 tooling scope](implementation.md#val-06-development-tooling-maintenance--24-december-2026).
 
 ## Tool and model reliability
 
