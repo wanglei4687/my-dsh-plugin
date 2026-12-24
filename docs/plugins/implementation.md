@@ -23,6 +23,12 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### VAL-01 External Agent offline acceptance · 24 December 2026
+
+Base `136347906a9ea21e3cb21c82f466724bc5b92ed8`, detached `VAL-01` worktree; `kimi-code/k3.2-flash` executed existing fixtures with no source changes. Agent Provider passed 16/16 and Routing 308/308. `node scripts/acceptance/agent-native.mjs` passed against DSH `0.4.0-alpha.1`, Kimi `2.10.2` and Codex `0.153.4`: six ordinary-static Host runs produced six exact same-parent/workspace completions, six matched lifecycle pairs and six quiescent process ranges; strict model/effort and unsupported tool-field denial caused no activity, missing packages rolled back, permission modes held and unload rejected later calls.
+
+Requested and statically selected Agent/model identities matched the fixture configuration; actual provider-side model identity, usage and cost remain unknown by contract. The auxiliary `agent-compose.mjs` probe did not reach SDK startup because a fresh-cache 115.7 MB Codex package download stalled in isolated npm staging. Its orphan was stopped and disposable root removed. This duplicates the accepted primary-flow coverage and remains a non-blocking auxiliary evidence gap; no retry or production repair was made. No real account, inference, spending, live profile or Desktop modification occurred. See the [program ledger](../evidence/val-program.md#val-01-external-agent-acceptance) for the AGENT-02D decision request.
+
 ### VAL-00 real-world validation program admission · 24 December 2026
 
 Base `e8e3a6e941486955d7bd5a09677f8a2b168a7dfd`, detached `VAL-00` worktree. The owner admitted VAL-00 through VAL-07 for static, offline, deterministic, documentation and maintenance work. The [program evidence ledger](../evidence/val-program.md) reuses the completed baseline inspection and maps each package to delivered work IDs without reopening OPT-01–OPT-09 or CTX-P01–CTX-P10.

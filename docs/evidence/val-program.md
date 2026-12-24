@@ -13,3 +13,11 @@ The admission maps VAL-01 to AGENT-00/01/02A/02B/02C and OPT-04, VAL-02 to CTX-P
 Validation results and conditional owner requests are appended below as each package completes. Real inference, provider spending, live-profile changes, runtime rollout and existing HOLD/NO-GO decisions remain outside the Active scope.
 
 Focused `plan` passed 46 documents, 1,171 links, 667 anchors, 20 JSON examples and 28 checked commands. The default `api` gate passed 1,039/1,039 repository tests, one Host compatibility test and all installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts, unavailable results or skips. The detached checkout left 22 optional Harness references unverified.
+
+## VAL-01 External Agent acceptance
+
+**Delivered at disposable offline scope.** Agent Provider passed 16/16 and Routing 308/308. The current `agent-native.mjs` probe passed six Codex/Kimi ordinary-static loopback completions with exact parent/workspace binding, matched lifecycle pairs, permission and selection denial, missing-package rollback, clean unload and quiescent processes. DSH `0.4.0-alpha.1`, Kimi `2.10.2`, Codex `0.153.4` and both official subagent packages `0.4.0-alpha.1` were identified. No fixture or production file changed.
+
+The selected static model matches the wire fixture, while provider-side `actualModel`, usage and cost remain unknown. Cancellation/deadline evidence remains with AGENT-02A/02B. The auxiliary `agent-compose.mjs` run stopped before SDK startup when its fresh-cache 115.7 MB npm download stalled; this is a non-blocking auxiliary gap because the current primary probe passed the same Host-only flow. No identical retry was made.
+
+**AGENT-02D owner decision — remains Conditional.** Missing: approved disposable profile, runtime(s), named account/credential source and authorized home, exact static model per runtime, remote-inference approval, hard run/token/spend cap and stop rule, and restore/persistence choice. Recommended option: begin with one runtime in a copied disposable profile and credential home, run one minimal no-tool text task with an owner-set hard cap, then restore `enabled: false` and all prior configuration. Alternative: approve both runtimes with the same controls. Live Desktop/profile use requires separate explicit approval.
