@@ -34,7 +34,7 @@
             capabilities: { tools: true, contextWindow: 200000, operations: { effort: false } }
           - id: kimi-code
             runtime: acp
-            enabled: false
+            enabled: true
             providerId: kimi-code
             provider: kimi-acp-native
             toolName: subagent_kimi
