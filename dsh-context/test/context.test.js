@@ -540,31 +540,26 @@ test('Context tab handles missing estimates, invalidation and optional service f
   assert.deepEqual((await web(f)).body,{sessionId:'s1',available:false})
 })
 
-test('Context owner budget classifies one host measurement and preserves its total',async()=>{
+test('Context owner budget reuses one host measurement and the native breakdown',async()=>{
   const f=fixture()
   f.session.surface.nodes=[1,3,5,7,8]
-  const kinds=['system/message','user/message','assistant/message','tool/result','other/message']
-  const prices=[100,200,300,400,500]
-  f.session.eventAt=seq=>({type:kinds[f.session.surface.nodes.indexOf(seq)],data:{text:'private'}})
-  let measurements=0
-  f.ctx.tokenMeter.measure=()=>{
-    measurements++
-    return {logRevision:10,totalTokens:1800,surfaceTokens:1500,baseline:{kind:'usage',usage:{private:1}},
-      nodes:prices.map((tokens,i)=>({seq:f.session.surface.nodes[i],tokens}))}
-  }
+  f.ctx.tokenMeter.measure=()=>({logRevision:10,totalTokens:1800,surfaceTokens:1500,
+    baseline:{kind:'usage',usage:{private:1}},nodes:[]})
+  f.ctx.sessionProjections={getProjections:()=>({asOfSeq:10,values:{contextBreakdown:{
+    systemTokens:100,toolsTokens:200,messageTokens:1200,
+  }}})}
   await f.run()
   const {body}=await web(f)
   assert.equal(body.tokens,1900)
-  assert.deepEqual(body.composition,{source:'host-token-meter',basis:'usage',scannedNodes:5,totalNodes:5,
-    system:100,conversation:500,toolResults:400,other:500,unscannedSurface:0,pending:100,unattributed:300})
-  assert.equal(measurements,1)
+  assert.deepEqual(body.composition,{source:'host-context-breakdown',basis:'usage',
+    system:100,tools:200,messages:1200,pending:100,surfaceTokens:1500,measuredTokens:1800})
   assert.doesNotMatch(JSON.stringify(body),/private|logRevision|"seq"/)
   assert.equal((await f.status()).composition,undefined)
   f.session.requestHeader().config.maxTokens=3000
   assert.equal((await web(f)).body.composition,undefined)
 })
 
-test('Context bounds composition work and drops mismatched measurements without dropping pressure',async()=>{
+test('Context uses bounded native composition and drops cursor mismatches without dropping pressure',async()=>{
   const f=fixture()
   const nodes=Array.from({length:260},(_,seq)=>({seq,tokens:1}))
   f.session.surface.nodes=nodes.map(node=>node.seq)
@@ -573,18 +568,29 @@ test('Context bounds composition work and drops mismatched measurements without 
   f.session.eventAt=()=>{reads++;return {type:'tool/result'}}
   const measured={logRevision:260,totalTokens:270,surfaceTokens:260,baseline:{kind:'estimated'},nodes}
   f.ctx.tokenMeter.measure=()=>measured
+  f.ctx.sessionProjections={getProjections:()=>({asOfSeq:260,values:{contextBreakdown:{
+    systemTokens:0,toolsTokens:0,messageTokens:260,
+  }}})}
   await f.run()
-  assert.equal(reads,256)
+  assert.equal(reads,0)
   const {composition}= (await web(f)).body
-  assert.equal(composition.unscannedSurface,4)
-  assert.equal(composition.toolResults,256)
-  for (const patch of [{logRevision:259},{surfaceTokens:271},{nodes:nodes.slice(1)},{baseline:null}]) {
+  assert.deepEqual(composition,{source:'host-context-breakdown',basis:'estimated',
+    system:0,tools:0,messages:260,pending:100,surfaceTokens:260,measuredTokens:270})
+  for (const patch of [{logRevision:259},{baseline:null}]) {
     f.ctx.tokenMeter.measure=()=>({...measured,...patch})
     await f.run()
     const {body}=await web(f)
     assert.equal(body.tokens,370)
     assert.equal(body.composition,undefined)
+    assert.equal(reads,0)
   }
+  f.ctx.tokenMeter.measure=()=>measured
+  f.ctx.sessionProjections.getProjections=()=>({asOfSeq:259,values:{contextBreakdown:{
+    systemTokens:0,toolsTokens:0,messageTokens:260,
+  }}})
+  await f.run()
+  assert.equal((await web(f)).body.composition,undefined)
+  assert.equal(reads,0)
 })
 
 test('Context history stays bounded, ordered and outside the tool result',async()=>{

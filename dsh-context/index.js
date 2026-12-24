@@ -8,7 +8,7 @@ import { ownedRecoverableIds, readExactEvent } from './engine/access.js'
 import { randomUUID } from 'node:crypto'
 
 export const name = 'context'
-export const inject = ['tools', 'tokenMeter', 'llm']
+export const inject = ['tools', 'tokenMeter', 'llm', 'sessionProjections']
 
 const count = n => Number.isSafeInteger(n) && n >= 0
 const output = { schema: { type: 'object' }, render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }] }
@@ -192,35 +192,20 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     }
     if (!count(total)) throw Error('Invalid estimate')
     if (!includeComposition) return total
-    return { total, composition: optional(() => inputComposition(access, measurement, total - hostTokens)) }
+    return { total, composition: optional(() => nativeComposition(session, access, measurement, total - hostTokens)) }
   }
 
-  // Limit attribution work. The host meter is already read once for pressure.
-  // Event kinds classify whole messages, without reading message bodies.
-  function inputComposition(access, measurement, pending) {
-    const { nodes, surfaceTokens, totalTokens, baseline, logRevision } = measurement
-    const surface = access.surface?.nodes
-    if (!Array.isArray(nodes) || nodes.length !== surface?.length || logRevision !== access.seq ||
-        !count(surfaceTokens) || surfaceTokens > totalTokens ||
-        !['none','estimated','usage'].includes(baseline?.kind)) return
-    const buckets = { system:0, conversation:0, toolResults:0, other:0 }
-    const start = Math.max(0,nodes.length-256)
-    let classifiedTokens = 0
-    for (let i=start; i<nodes.length; i++) {
-      const node = nodes[i]
-      if (!count(node?.seq) || node.seq !== surface[i] || !count(node.tokens)) return
-      const type = access.eventAt(node.seq)?.type
-      if (typeof type !== 'string') return
-      const category = type === 'system/message' ? 'system' : type === 'tool/result' ? 'toolResults'
-        : type === 'user/message' || type === 'assistant/message' ? 'conversation' : 'other'
-      classifiedTokens += node.tokens
-      if (!count(classifiedTokens) || classifiedTokens > surfaceTokens) return
-      buckets[category] += node.tokens
-    }
-    if (!start && classifiedTokens !== surfaceTokens) return
-    return { basis:baseline.kind, scannedNodes:nodes.length-start, totalNodes:nodes.length,
-      ...buckets, unscannedSurface:surfaceTokens-classifiedTokens, pending,
-      unattributed:totalTokens-surfaceTokens }
+  function nativeComposition(session, access, measurement, pending) {
+    const snapshot = optional(() => ctx.sessionProjections.getProjections(session, ['contextBreakdown']))
+    const value = snapshot?.values.contextBreakdown
+    if (!value || snapshot.asOfSeq !== access.seq || measurement.logRevision !== access.seq ||
+      !['none','estimated','usage'].includes(measurement.baseline?.kind) || !count(pending) ||
+      ![value.systemTokens,value.toolsTokens,value.messageTokens,measurement.totalTokens].every(count)) return
+    const surfaceTokens = value.systemTokens + value.toolsTokens + value.messageTokens
+    if (!count(surfaceTokens)) return
+    return { source:'host-context-breakdown', basis:measurement.baseline.kind,
+      system:value.systemTokens, tools:value.toolsTokens, messages:value.messageTokens,
+      pending, surfaceTokens, measuredTokens:measurement.totalTokens }
   }
 
   ctx.on('agent/pre-step', async ({ agent, modelSelection, signal, turn }, next) => {
