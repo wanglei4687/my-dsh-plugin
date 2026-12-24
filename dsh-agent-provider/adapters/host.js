@@ -185,7 +185,7 @@ export async function createHostComposition({ ctx, id, spec, nativeModule } = {}
   let version
   let staticModel
 
-  if (spec.adapter === 'codex') {
+  if (spec.adapter !== 'kimi-acp') {
     staticModel = spec.nativeConfig?.model ?? null
     validateStaticModel(staticModel)
     if (options.staticModel !== undefined && options.staticModel !== staticModel) {
@@ -199,7 +199,11 @@ export async function createHostComposition({ ctx, id, spec, nativeModule } = {}
     }
     runtime = options.runtime ?? 'codex'
     version = options.version ?? '0.1.0'
-    capabilities = codexCapabilities(id, options)
+    capabilities = codexCapabilities(id, {
+      ...options,
+      protocolVersion: options.protocolVersion ??
+        (spec.adapter === 'codex-latest' ? '0.180.0' : '0.153.4'),
+    })
   } else {
     staticModel = options.staticModel ?? null
     validateStaticModel(staticModel)

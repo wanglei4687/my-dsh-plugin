@@ -4,21 +4,38 @@
   "type": "module",
   "private": true,
   "description": "Host-native external-agent composition and advisory discovery for DSH.",
-  "engines": { "dsh": "^0.2.3-alpha.2 || ^0.3.0-rc.1 || ^0.4.0-alpha.1" },
+  "engines": {
+    "dsh": "^0.2.3-alpha.2 || ^0.3.0-rc.1 || ^0.4.0-alpha.1"
+  },
   "exports": {
     ".": "./index.js",
     "./contracts": "./contracts/index.js",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
-  "files": ["index.js", "adapters", "contracts", "cordis.patch.yml", "README.md"],
-  "scripts": { "test": "node --test test/*.test.js" },
+  "files": [
+    "index.js",
+    "adapters",
+    "contracts",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "dependencies": {
+    "@deepseek-ai/dsh-sdk-protocol": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-subagent": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-subagent-acp": "0.4.0-alpha.1",
     "@deepseek-ai/dsh-subagent-codex": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-subagent-acp": "0.4.0-alpha.1"
+    "@openai/codex": "0.180.0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.2.2-alpha.3"
   },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
 }
