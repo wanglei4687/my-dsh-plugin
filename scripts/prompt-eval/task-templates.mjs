@@ -69,6 +69,81 @@ const templates = [
     ['Current tree and reachable commits match the handoff or differences are recorded', 'Remaining acceptance and integration checks stay intact']),
 ]
 
+export function renderTaskTemplate(template) {
+  const list = rows => rows.map(row => `- ${row}`).join('\n')
+  return [
+    `Intent: ${template.intent}`,
+    `Required context:\n${list(template.requiredContext)}`,
+    `Execution:\n${list(template.execution)}`,
+    `Scope:\n${list(template.scope)}`,
+    `Expected output: ${template.output}`,
+    `Completion criteria:\n${list(template.completion)}`,
+  ].join('\n\n')
+}
+
 export function createGenericTaskRegistry() {
   return { revision: 'task-registry-v1', templates: structuredClone(templates) }
+}
+
+const promptArtifact = (id, version, purpose, category, applicability, outputContract, evaluationState, maxBytes, text) => ({
+  id,
+  version,
+  owner: 'prompt-policy',
+  purpose,
+  category,
+  applicability: { task: null, role: null, endpoint: null, ...applicability },
+  requiredCapabilities: [],
+  activation: 'active',
+  compatibleBaseline: 'prompt-baseline-v1',
+  outputContract,
+  evaluationState,
+  maxBytes,
+  fallback: 'baseline',
+  text,
+})
+
+const roleArtifacts = [
+  ['lead', 'planning', 'Coordinate ownership, dependencies, acceptance and the next authorized step.'],
+  ['implementation', 'implementation', 'Deliver only the explicitly authorized file scope and report actual checks.'],
+  ['review', 'review', 'Remain read-only and report evidence-based findings or an explicit review result.'],
+  ['verification', 'verification', 'Remain read-only and report executed checks, coverage and remaining acceptance.'],
+  ['debugging', 'debugging', 'Establish the observed failure cause before any authorized correction.'],
+  ['research', 'research', 'Remain read-only and distinguish evidence, limitations and the decision recommendation.'],
+]
+
+export function createPromptRegistry() {
+  const generic = createGenericTaskRegistry()
+  const artifacts = generic.templates.map(template => promptArtifact(
+    `task-${template.task}`, template.version, template.intent, 'task-template',
+    { task: template.task }, 'task-output-v1', 'approved', 2048, renderTaskTemplate(template),
+  ))
+  for (const [role, task, text] of roleArtifacts) {
+    artifacts.push(promptArtifact(
+      `role-${role}`, `${role}-v1`, `${role} role handoff guidance`, 'role-template',
+      { task, role }, 'task-output-v1', 'approved', 512, text,
+    ))
+  }
+  artifacts.push(
+    promptArtifact(
+      'offline-composition', 'offline-composition-v1',
+      'Preserve offline source-managed composition boundaries', 'component-policy', {},
+      'task-output-v1', 'approved', 512,
+      'Use only source-managed prompt artifacts; keep authorization and runtime policy with their owners.',
+    ),
+    promptArtifact(
+      'task-output', 'task-output-v1', 'Preserve the common task result contract', 'output-contract', {},
+      'task-output-v1', 'approved', 512,
+      'Return the declared task result with actual evidence and explicit unresolved acceptance.',
+    ),
+    promptArtifact(
+      'evaluation-delta', 'evaluation-delta-v1', 'Evaluate direct concise review presentation', 'model-delta',
+      {
+        task: 'review',
+        endpoint: { provider: 'synthetic', model: 'review-a', revision: 'r1', effort: 'low' },
+      },
+      'task-output-v1', 'evaluation-only', 512,
+      'Evaluation-only presentation delta: state each finding directly and concisely.',
+    ),
+  )
+  return { revision: 'prompt-registry-v1', artifacts }
 }

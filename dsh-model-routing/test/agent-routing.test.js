@@ -168,6 +168,18 @@ test('legacy tool schema and output stay inactive across all engines', async t =
   }
 })
 
+test('routing prompt owns route binding and prefix use without task handoff guidance', async t => {
+  const f = await fixture(t, externalOnly())
+  assert.match(f.ctx.prompt, /select_subagent_model/)
+  assert.match(f.ctx.prompt, /list_available_agents/)
+  assert.match(f.ctx.prompt, /localOnly/)
+  assert.match(f.ctx.prompt, /non-null route[\s\S]*non-null agentRoute/)
+  assert.match(f.ctx.prompt, /exact descriptionPrefix, a space and the task label/)
+  assert.match(f.ctx.prompt, /route and agentRoute are null[\s\S]*stop delegation/)
+  assert.doesNotMatch(f.ctx.prompt, /work_id|output_contract|full parent history/)
+  assert.ok(Buffer.byteLength(f.ctx.prompt, 'utf8') < 650)
+})
+
 test('list_available_agents exposes aliases, states, dispatch identity and explicit one-shot limits', async t => {
   const f = await fixture(t, externalOnly([codexAgent, { ...kimiAgent, enabled: false }], {
     agentAliases: { code: 'codex', kimi: 'kimi-code' },

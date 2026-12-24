@@ -204,7 +204,7 @@ Give the child a self-contained objective, allowed files, constraints, verified 
 
 ### Compact role handoffs
 
-The [offline role-handoff renderer](../scripts/prompt-eval/role-handoffs.mjs) accepts only `role`, `work`, `objective`, `allowedFiles`, `references`, `evidence`, `acceptance`, `nextAction` and `maxBytes`. It reuses the matching generic task template and rejects model/host assignments, parent conversations, accessors and invalid scopes. The caller derives file scope from the authorized task context; rendering a handoff grants no authorization.
+The [offline role-handoff renderer](../scripts/prompt-eval/role-handoffs.mjs) accepts only `role`, `work`, `objective`, `allowedFiles`, `references`, `currentState`, `evidence`, `constraints`, `acceptance`, `nextAction`, `outputContract` and `maxBytes`. It renders the eleven contracted snake_case fields, reuses the matching generic task template and rejects model/host/routing assignments, parent conversations, accessors and invalid scopes. The caller derives file scope from the authorized task context; rendering a handoff grants no authorization.
 
 | Role | Generic task | Required result |
 | --- | --- | --- |
@@ -212,6 +212,7 @@ The [offline role-handoff renderer](../scripts/prompt-eval/role-handoffs.mjs) ac
 | Implementation | Implementation | Bounded changed files, behavior and actual checks |
 | Review | Review | Read-only findings with evidence or an explicit review result |
 | Verification | Verification | Actual command outcomes, coverage and remaining acceptance |
+| Debugging | Debugging | Reproduction, confirmed cause or hypotheses and the authorized next step |
 | Research | Research | Evidence-based findings, limitations and a decision recommendation |
 
 Review, verification and research handoffs require an empty edit scope; implementation requires explicit allowed files. Use direct execution for routine work when delegation adds overhead. Model selection remains with the authorized Host and Routing procedures below, never with the reusable handoff.

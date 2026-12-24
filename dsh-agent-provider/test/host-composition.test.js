@@ -575,7 +575,8 @@ test('prompt handoff guidance registers once with required fields and disposes c
   assert.equal(Number.isFinite(section.order), true)
   assert.equal(section.text, PROMPT_HANDOFF_GUIDANCE)
 
-  const headings = ['Objective', 'Relevant files', 'Current state', 'Constraints', 'Acceptance', 'Task']
+  const headings = ['work_id', 'role', 'objective', 'allowed_files', 'relevant_references', 'current_state',
+    'verified_evidence', 'constraints', 'acceptance', 'next_action', 'output_contract']
   let lastIndex = -1
   for (const heading of headings) {
     const index = section.text.indexOf(heading)
@@ -584,7 +585,7 @@ test('prompt handoff guidance registers once with required fields and disposes c
   }
   for (const fragment of [
     'subagent_codex', 'subagent_kimi', 'prompt', 'verbatim',
-    'only task-needed information', 'ordinary prompts',
+    'only task-needed values', 'ordinary prompts',
     'descriptionPrefix', 'tool description', 'cwd',
     'project trees', 'full parent history',
   ]) {

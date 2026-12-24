@@ -18,10 +18,10 @@ const KIMI_OPTION_KEYS = [
 export const PROMPT_HANDOFF_SECTION_NAME = 'agent-provider:prompt-handoff'
 export const PROMPT_HANDOFF_GUIDANCE = [
   'When delegating to subagent_codex or subagent_kimi, write any structured handoff directly into the tool prompt argument; adapters forward prompt verbatim.',
-  'Use these headings in order when a handoff needs structure: Objective, Relevant files, Current state, Constraints, Acceptance, then Task.',
-  'Include only task-needed information and keep ordinary prompts unchanged when no handoff is needed.',
-  'Keep Routing\'s exact descriptionPrefix in the tool description (followed by a space and a short task label), never moved into the handoff.',
-  'Rely on the existing caller cwd and cite task-relevant file paths rather than serializing project trees or full parent history; external calls are one-shot and run to completion under the same parent.',
+  'When structure helps, use these fields in order: work_id, role, objective, allowed_files, relevant_references, current_state, verified_evidence, constraints, acceptance, next_action, output_contract.',
+  'Include only task-needed values and accessible evidence references; keep ordinary prompts unchanged when no handoff is needed.',
+  'Keep Routing\'s exact descriptionPrefix in the tool description, never in the handoff or other routing parameters.',
+  'Use the existing caller cwd and task-relevant path citations instead of project trees or full parent history. Do not assume shared history or continuation; external calls remain one-shot under the same parent.',
 ].join('\n')
 
 function deepFreeze(value) {

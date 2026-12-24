@@ -1,5 +1,7 @@
 // Offline evaluation contract. The caller supplies both authorization snapshots.
 import { Buffer } from 'node:buffer'
+import { renderTaskTemplate } from './task-templates.mjs'
+export { createPromptRegistry } from './task-templates.mjs'
 
 const presentations = Object.freeze({
   en: Object.freeze({
@@ -121,15 +123,7 @@ export function compileTaskRegistry(input) {
     const template = templates.get(task)
     if (!template) return { decision: 'baseline', reason: 'unregistered' }
     if (variant !== 'generic') return { decision: 'baseline', reason: 'variant' }
-    const list = rows => rows.map(row => `- ${row}`).join('\n')
-    const contribution = [
-      `Intent: ${template.intent}`,
-      `Required context:\n${list(template.requiredContext)}`,
-      `Execution:\n${list(template.execution)}`,
-      `Scope:\n${list(template.scope)}`,
-      `Expected output: ${template.output}`,
-      `Completion criteria:\n${list(template.completion)}`,
-    ].join('\n\n')
+    const contribution = renderTaskTemplate(template)
     const bytes = Buffer.byteLength(contribution, 'utf8')
     if (!Number.isSafeInteger(maxBytes) || maxBytes < bytes || maxBytes > 4096) {
       return { decision: 'baseline', reason: 'budget' }
@@ -138,6 +132,156 @@ export function compileTaskRegistry(input) {
       decision: 'candidate', reason: 'generic', contribution, bytes,
       registry: revision, task, template: template.version, contract: 'task-template-v1',
     }
+  }
+}
+
+const promptCategories = Object.freeze([
+  'component-policy', 'task-template', 'role-template', 'output-contract', 'model-delta',
+])
+const promptRoles = Object.freeze({
+  lead: 'planning',
+  implementation: 'implementation',
+  review: 'review',
+  verification: 'verification',
+  debugging: 'debugging',
+  research: 'research',
+})
+const promptArtifactFields = [
+  'id', 'version', 'owner', 'purpose', 'category', 'applicability', 'requiredCapabilities',
+  'activation', 'compatibleBaseline', 'outputContract', 'evaluationState', 'maxBytes', 'fallback', 'text',
+]
+const promptRequestFields = ['task', 'role', 'capabilities', 'endpoint', 'baseline', 'evaluation', 'maxBytes']
+const promptVersion = value => id(value) && /-v[1-9][0-9]*$/.test(value)
+const nullableId = value => value === null || id(value)
+const dataArray = (value, limit, validate, allowEmpty = true) => {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      value.length > limit || !allowEmpty && value.length === 0 ||
+      Reflect.ownKeys(value).length !== value.length + 1) return false
+  return value.every((item, index) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+    return descriptor?.enumerable === true && Object.hasOwn(descriptor, 'value') && validate(item)
+  })
+}
+const uniqueTextList = (value, limit, allowEmpty = true) =>
+  dataArray(value, limit, id, allowEmpty) && new Set(value).size === value.length
+const promptApplicability = value => keys(value, 'task', 'role', 'endpoint') &&
+  (value.task === null || genericTasks.includes(value.task)) && nullableId(value.role) &&
+  (value.role === null || Object.hasOwn(promptRoles, value.role)) &&
+  (value.endpoint === null || endpoint(value.endpoint))
+
+function validPromptArtifact(row) {
+  if (!keys(row, ...promptArtifactFields) || !id(row.id) || !promptVersion(row.version) ||
+      !id(row.owner) || !boundedText(row.purpose, 256) || !promptCategories.includes(row.category) ||
+      !promptApplicability(row.applicability) || !uniqueTextList(row.requiredCapabilities, 16) ||
+      row.activation !== 'active' && row.activation !== 'inactive' || !id(row.compatibleBaseline) ||
+      !id(row.outputContract) || !['approved', 'evaluation-only', 'draft', 'retired'].includes(row.evaluationState) ||
+      !Number.isSafeInteger(row.maxBytes) || row.maxBytes < 1 || row.maxBytes > 4096 ||
+      row.fallback !== 'baseline' || typeof row.text !== 'string' || row.text.trim().length === 0 ||
+      Buffer.byteLength(row.text, 'utf8') > row.maxBytes) return false
+  const { task, role, endpoint: binding } = row.applicability
+  if (row.category === 'component-policy') {
+    return task === null && role === null && binding === null && row.evaluationState === 'approved'
+  }
+  if (row.category === 'task-template') {
+    return task !== null && role === null && binding === null && row.evaluationState === 'approved'
+  }
+  if (row.category === 'role-template') {
+    return role !== null && promptRoles[role] === task && binding === null && row.evaluationState === 'approved'
+  }
+  if (row.category === 'output-contract') {
+    return binding === null && (role === null || promptRoles[role] === task) && row.evaluationState === 'approved'
+  }
+  return task !== null && role === null && binding !== null && row.evaluationState === 'evaluation-only'
+}
+
+function deepFreeze(value) {
+  for (const nested of Object.values(value)) {
+    if (nested !== null && typeof nested === 'object' && !Object.isFrozen(nested)) deepFreeze(nested)
+  }
+  return Object.freeze(value)
+}
+
+const promptBaseline = reason => Object.freeze({ decision: 'baseline', reason })
+
+export function compilePromptRegistry(input) {
+  if (!keys(input, 'revision', 'artifacts') || !id(input.revision) ||
+      !dataArray(input.artifacts, 64, validPromptArtifact, false)) {
+    throw new TypeError('Invalid prompt registry')
+  }
+  const artifacts = input.artifacts.map(row => deepFreeze(structuredClone(row)))
+  const ids = new Set()
+  const selectors = new Set()
+  const tasks = new Map()
+  for (const row of artifacts) {
+    if (ids.has(row.id)) throw new TypeError('Conflicting prompt artifact ids')
+    ids.add(row.id)
+    if (row.category === 'task-template') tasks.set(row.applicability.task, row)
+    if (row.category === 'task-template' || row.category === 'role-template' || row.category === 'model-delta') {
+      const { task, role, endpoint: binding } = row.applicability
+      const selector = JSON.stringify([row.category, task, role, binding && endpointKey(binding)])
+      if (selectors.has(selector)) throw new TypeError('Conflicting prompt artifact selectors')
+      selectors.add(selector)
+    }
+  }
+  for (const row of artifacts) {
+    if (row.category !== 'role-template' && row.category !== 'model-delta') continue
+    const template = tasks.get(row.applicability.task)
+    if (!template || template.compatibleBaseline !== row.compatibleBaseline ||
+        template.outputContract !== row.outputContract) {
+      throw new TypeError('Incompatible prompt artifact reference')
+    }
+  }
+  const revision = input.revision
+
+  return function render(request) {
+    if (!keys(request, ...promptRequestFields) || !id(request.task) || !nullableId(request.role) ||
+        request.role !== null && !id(request.role) || !uniqueTextList(request.capabilities, 32) ||
+        request.endpoint !== null && !endpoint(request.endpoint) || !id(request.baseline) ||
+        typeof request.evaluation !== 'boolean') return promptBaseline('request')
+    if (!Number.isSafeInteger(request.maxBytes) || request.maxBytes < 0 || request.maxBytes > 4096) {
+      return promptBaseline('budget')
+    }
+    if (!tasks.has(request.task)) return promptBaseline('unregistered')
+    if (request.role !== null && !artifacts.some(row => row.category === 'role-template' &&
+        row.applicability.task === request.task && row.applicability.role === request.role)) {
+      return promptBaseline('unregistered')
+    }
+    const selected = artifacts.filter(row => {
+      const { task, role } = row.applicability
+      return (task === null || task === request.task) && (role === null || role === request.role) &&
+        (row.evaluationState !== 'evaluation-only' || request.evaluation)
+    })
+    for (const row of selected) {
+      if (row.activation !== 'active') return promptBaseline('activation')
+      if (row.evaluationState === 'draft' || row.evaluationState === 'retired') {
+        return promptBaseline('evaluation')
+      }
+      if (row.compatibleBaseline !== request.baseline) return promptBaseline('compatibility')
+      if (!row.requiredCapabilities.every(capability => request.capabilities.includes(capability))) {
+        return promptBaseline('capabilities')
+      }
+      if (row.applicability.endpoint !== null &&
+          (request.endpoint === null || endpointKey(row.applicability.endpoint) !== endpointKey(request.endpoint))) {
+        return promptBaseline('binding')
+      }
+    }
+    if (new Set(selected.map(row => row.outputContract)).size !== 1) return promptBaseline('contract')
+    selected.sort((a, b) => {
+      const category = promptCategories.indexOf(a.category) - promptCategories.indexOf(b.category)
+      return category || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    })
+    const contribution = selected.map(row => row.text).join('\n\n')
+    const bytes = Buffer.byteLength(contribution, 'utf8')
+    if (bytes > request.maxBytes || bytes > 4096) return promptBaseline('budget')
+    return deepFreeze({
+      decision: 'candidate',
+      reason: 'composed',
+      registry: revision,
+      artifacts: selected.map(row => ({ id: row.id, version: row.version, category: row.category })),
+      outputContract: selected[0].outputContract,
+      contribution,
+      bytes,
+    })
   }
 }
 
