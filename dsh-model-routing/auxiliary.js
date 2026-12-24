@@ -5,26 +5,48 @@ import { checkResolvedRoute, estimateRequestTokens, planRoute, preflightRoute, s
 // Resolve only routes already permitted to receive this request. When a
 // `rejected` array is supplied, each skipped candidate records the first
 // failure reason so the caller can surface why no route was eligible.
+const METADATA_CONCURRENCY = 4
+
 export async function resolvePool(ctx, routes, req, authorized, signal, effort, rejected, checkAuthorization) {
-  const pool = []
-  for (const r of routes) {
-    signal?.throwIfAborted()
-    const skip = reason => rejected?.push({ provider: r.provider, model: r.model, reason })
-    const preflight = preflightRoute(r, req, authorized)
-    if (preflight) { skip(preflight); continue }
-    checkAuthorization?.()
-    let info
-    try {
-      info = await ctx.llm.resolveModelInfo(r.provider, r.model, signal)
-    } catch {
+  const outcomes = new Array(routes.length)
+  let next = 0
+  async function worker() {
+    while (true) {
+      const index = next++
+      if (index >= routes.length) return
       signal?.throwIfAborted()
-      skip('metadata-unavailable')
-      continue
+      const route = routes[index]
+      const preflight = preflightRoute(route, req, authorized)
+      if (preflight) {
+        outcomes[index] = { reason: preflight }
+        continue
+      }
+      checkAuthorization?.()
+      let info
+      try {
+        info = await ctx.llm.resolveModelInfo(route.provider, route.model, signal)
+      } catch {
+        signal?.throwIfAborted()
+        outcomes[index] = { reason: 'metadata-unavailable' }
+        continue
+      }
+      const { candidate, reason } = checkResolvedRoute(route, req, info, effort)
+      if (reason) outcomes[index] = { reason }
+      else {
+        if (req.withProfile) candidate.runtimeProfile = providerProfile(info)
+        outcomes[index] = { candidate }
+      }
     }
-    const { candidate, reason } = checkResolvedRoute(r, req, info, effort)
-    if (reason) { skip(reason); continue }
-    if (req.withProfile) candidate.runtimeProfile = providerProfile(info)
-    pool.push(candidate)
+  }
+  const workers = Array.from({ length: Math.min(METADATA_CONCURRENCY, routes.length) }, worker)
+  const settled = await Promise.allSettled(workers)
+  const failure = settled.find(result => result.status === 'rejected')
+  if (failure) throw failure.reason
+  const pool = []
+  for (const [index, outcome] of outcomes.entries()) {
+    const route = routes[index]
+    if (outcome.candidate) pool.push(outcome.candidate)
+    else rejected?.push({ provider: route.provider, model: route.model, reason: outcome.reason })
   }
   return pool
 }
