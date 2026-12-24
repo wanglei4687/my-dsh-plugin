@@ -20,7 +20,7 @@ Keep project authorization, Skills procedures, task context, prompt policy, Mode
 | CTX-P06 | [Deterministic inspection and verification recommendations](../development.md#choose-the-checks) | `verify.mjs`, `check-docs.mjs`, `check-plan.mjs`, `sdk-smoke.mjs` |
 | CTX-P07 | Reproducible process-level candidate comparisons with synthetic/real separation | PROMPT-02 fixtures, schedules, driver, scorer and adapters |
 | CTX-P08 | Bounded [task/attempt correlation and efficiency coverage](../../dsh-observability/test/helpers/task-efficiency.js) | PROMPT-03 metadata, Session/Span/Trace identities and usage advisor |
-| CTX-P09 | Compact role handoffs and bounded evaluation-only host/model adaptation | Existing native and external Agent contracts; runtime rollout remains PROMPT-04 |
+| CTX-P09 | Compact [role handoffs](../../scripts/prompt-eval/role-handoffs.mjs) and bounded evaluation-only host/model adaptation | Existing native and external Agent contracts; runtime rollout remains PROMPT-04 |
 | CTX-P10 | Consolidated guidance and justified offline suggestions only | Sanitized evidence; automatic optimization remains PROMPT-05 |
 
 PROMPT-00 through PROMPT-03 remain delivered at their recorded scopes. CTX work extends them additively and never rewrites dated evidence or frozen benchmarks. PROMPT-02 real quality remains HOLD; PROMPT-04 and PROMPT-05 remain conditional.
@@ -64,6 +64,21 @@ Use additive, versioned fragments rather than duplicating entire prompts:
 Model adaptation cannot override instruction precedence, task scope, mandatory verification, privacy, output schema, tool capabilities, locality or strict endpoint selection. Treat user strings, retrieved text and tool results as data; never use them to register templates or change policy. Prefer explicit task IDs from the owning caller; unknown task, model, alias or profile selects the unchanged baseline, not a guessed variant. Only canonical, trusted endpoint metadata (provider/model/revision and supported effort where known) may select a variant. Revalidate binding at use time; if the endpoint changes or is unknown, use the unchanged approved baseline or stop if the Host requires denial. A policy fallback never grants an execution fallback.
 
 Proposed minimum input: trusted scope and capability, declared task ID, canonical authorized endpoint, effort when supported, baseline template/version, registry revision and bounded token budget. Proposed output: baseline or candidate decision, template/profile/override versions, bounded owned contribution, contract version, reason and estimated token delta. An unavailable or invalid contribution leaves native assembly unchanged; an authorization failure follows native denial. Do not return an already assembled conversation, call a model, alter provider settings, or publish raw content to telemetry.
+
+## Multi-host execution and model adaptation
+
+Task templates, task context and [role handoffs](../../scripts/prompt-eval/role-handoffs.mjs) are host independent. Direct execution is the default for routine work. Delegate only when authorized, materially useful and supported by the current Host; each child receives a bounded objective, exclusive file scope, relevant references/evidence and acceptance rather than the parent conversation. Required unavailable review or routing remains pending without model substitution.
+
+| Host | Existing supported execution surface | Static/offline boundary |
+| --- | --- | --- |
+| DeepSeek Harness | Repository instructions and Skills, native prompt assembly, direct work and authorized native child tools | Preserve Host lifecycle, native Routing/locality and prompt ownership; no internal patches or global interception |
+| Codex | Host-native controls where available; existing Agent Provider Host-native Codex composition when explicitly enabled and authorized | External Agents remain default-disabled; static handoffs and synthetic fixtures establish no real account or endpoint acceptance |
+| Kimi Code | Host-native controls where available; existing Agent Provider Host-native Kimi ACP composition when explicitly enabled and authorized | Preserve owner-bound isolated homes and permissions; static compatibility establishes no live execution evidence |
+| Other compatible hosts | Only an existing supported interface with explicit authorization and applicable identity/capability evidence | Unknown capabilities use direct offline work or remain pending; no portability claim from a mock |
+
+Evaluation-only model deltas may change wording, output presentation, concision or supported tool-use guidance. They must not alter instruction precedence, task authorization, output contract, mandatory acceptance, tool permissions, locality, model selection, Memory policy or compression policy. `process-eval-v1` candidate D keeps the C endpoint, tools, rubric and generic template fixed and adds only `evaluation-delta-v1`. Unknown or stale bindings retain the approved baseline.
+
+Runtime integration remains PROMPT-04: it requires PROMPT-02 verified real-quality GO, accepted PROMPT-03/applicable metadata, a supported installed Host hook, trusted task/endpoint binding and explicit rollout authorization. A default-off owner-scoped pilot must separately verify precedence, cancellation, endpoint changes, native assembly equivalence, baseline fallback, owner isolation and exact rollback. None of those runtime gates is satisfied by static handoffs or synthetic evaluation.
 
 ## Registry and version control
 

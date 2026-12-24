@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### CTX-P09 multi-host and model-specific adaptation · 24 December 2026
+
+**Delivered at static/offline scope; PROMPT-04 runtime rollout remains conditional.** Base `a804a6beb14830ea05a8faca74f6d8cf716b4a2b`, detached `ctx-p09-adaptation` worktree, Node `v26.5.0`. The offline renderer provides lead, implementation, review, verification and research handoffs by reusing generic task templates. Strict inputs exclude host/model assignments and parent conversations, enforce bounded references/evidence/acceptance, require explicit implementation scope and keep review/verification/research read-only.
+
+The prompt plan records the existing DSH, Codex and Kimi Host-native execution surfaces and their evidence limits without hardcoding model assignments. Candidate D tests prove `evaluation-delta-v1` preserves C's endpoint, tools, rubric and generic output contract. Unknown bindings and unavailable runtime capabilities retain baseline or remain pending; no real Host execution is claimed.
+
+Prompt tests passed **188/188**, including four new handoff/adaptation groups after correcting one renderer invocation error. Representative handoffs rendered at 877–973 bytes with no model/host assignment. Focused `plan` passed 44 documents and 1,158 links. The default `api` gate passed **1039/1039** repository tests plus installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts or skips. No provider call, real inference, production route, live profile, Desktop process or runtime prompt integration was used.
+
 ### CTX-P08 Observability and task-efficiency feedback · 24 December 2026
 
 **Delivered at owner-scoped test-local offline scope.** Base `12513ee7e8c172adab91b4db9fcfa5499f697b2b`, detached `ctx-p08-efficiency` worktree, Node `v26.5.0`. The new projection invokes PROMPT-03 owner/attempt validation before reading task records, then correlates stable work IDs with canonical attempt sequences. It carries task type, context profile, effort, prompt versions, requested/selected/reported endpoints, final task outcome, acceptance, retry/tool failures, token coverage and price coverage through strict whitelists.

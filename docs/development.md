@@ -195,6 +195,20 @@ Delegate only when authorized and useful. On hosts without a required routing se
 
 Give the child a self-contained objective, allowed files, constraints, verified references, and acceptance criteria. Request a compact report with a task-specific format and length target within the reserved output. Ask for changed files and check outcomes for implementation, evidence and conclusions for investigation, or findings for review. Include blockers and unresolved checks when applicable. Keep the complete parent conversation, private payloads, and recovery IDs out of the handoff. Assign disjoint file scopes for parallel edits.
 
+### Compact role handoffs
+
+The [offline role-handoff renderer](../scripts/prompt-eval/role-handoffs.mjs) accepts only `role`, `work`, `objective`, `allowedFiles`, `references`, `evidence`, `acceptance`, `nextAction` and `maxBytes`. It reuses the matching generic task template and rejects model/host assignments, parent conversations, accessors and invalid scopes. The caller derives file scope from the authorized task context; rendering a handoff grants no authorization.
+
+| Role | Generic task | Required result |
+| --- | --- | --- |
+| Lead | Planning | Integration decision, dependencies, acceptance and next action |
+| Implementation | Implementation | Bounded changed files, behavior and actual checks |
+| Review | Review | Read-only findings with evidence or an explicit review result |
+| Verification | Verification | Actual command outcomes, coverage and remaining acceptance |
+| Research | Research | Evidence-based findings, limitations and a decision recommendation |
+
+Review, verification and research handoffs require an empty edit scope; implementation requires explicit allowed files. Use direct execution for routine work when delegation adds overhead. Model selection remains with the authorized Host and Routing procedures below, never with the reusable handoff.
+
 For every DSH child or other dispatch governed by project routing, use the [selector contract](plugins/operations.md#from-delegation-to-recommendation) and apply these additional checks.
 
 1. Resolve effective Model Routing, `llm-pi-ai`, and host `allowedModels` configuration to canonical provider/model IDs without editing production configuration.
