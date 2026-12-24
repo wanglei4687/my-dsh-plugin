@@ -1,6 +1,6 @@
 # DSH plugin handbook
 
-Navigation for the seven local plugins. Start with [repository instructions](../AGENTS.md) and the [development skill](../.agents/skills/dsh-plugin-dev/SKILL.md). Follow only the links needed for the task, not every guide below.
+Navigation for the seven local plugins. Start with [repository instructions](../AGENTS.md) and the [development skill](../.agents/skills/dsh-plugin-dev/SKILL.md). Follow only the links needed for the task, not every guide below. For authorized development, establish [compact task context](development.md#standard-task-context), select a reading path, optionally use the existing offline task template or role handoff, then follow deterministic inspection and required verification.
 
 ## Authoritative documents
 

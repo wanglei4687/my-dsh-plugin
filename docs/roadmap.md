@@ -1,6 +1,6 @@
 # Development roadmap
 
-**23 December 2026 · [Current release verification target](plugins/implementation.md#current-baseline)**
+**24 December 2026 · [Current release verification target](plugins/implementation.md#current-baseline)**
 
 This is the sole executable development backlog for the seven local plugins and the owner-authorized evaluation, evidence and compute packages. Existing plugin items target supported in-process Host contracts; verify the [runtime and SDK baseline](plugins/implementation.md#current-baseline) before relying on a version-specific contract. Compute items remain development-only until their separate native and integration gates pass.
 
@@ -55,7 +55,7 @@ The owner admitted the static Skills, task-context, offline template, determinis
 | **CTX-P07** · Joint Skills, context and prompt evaluation | **Delivered at offline synthetic scope; quality HOLD** | Additive offline evaluation fixtures, driver/scorer and tests. [Delivery evidence](plugins/implementation.md#ctx-p07-joint-skills-context-and-prompt-evaluation--24-december-2026). |
 | **CTX-P08** · Observability and task-efficiency feedback | **Delivered at test-local offline scope** | Test-local owner-scoped projections and focused tests plus read-only usage guidance. [Delivery evidence](plugins/implementation.md#ctx-p08-observability-and-task-efficiency-feedback--24-december-2026). |
 | **CTX-P09** · Multi-host and model-specific adaptation | **Delivered at static/offline scope; runtime conditional** | Host-independent handoffs and evaluation-only deltas. [Delivery evidence](plugins/implementation.md#ctx-p09-multi-host-and-model-specific-adaptation--24-december-2026). |
-| **CTX-P10** · Continuous optimization and final consolidation | **Active after applicable earlier CTX packages** | Lead-owned workflow documentation, evidence and justified offline suggestions only. Preserve historical evidence and PROMPT-05 admission; run final applicable integration checks. |
+| **CTX-P10** · Continuous optimization and final consolidation | **Delivered at static/offline scope** | Lead-owned workflow documentation and evidence; no justified prompt/model candidate yet. [Final delivery evidence](plugins/implementation.md#ctx-p10-continuous-optimization-and-final-consolidation--24-december-2026). |
 
 ### Latest accepted primary flow
 
