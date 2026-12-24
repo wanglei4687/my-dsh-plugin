@@ -23,6 +23,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### VAL-07 examples and operational documentation · 24 December 2026
+
+Base `fbf23b6ebdf918534e6c546013233f24248dc69b`, detached `VAL-07` worktree; `kimi-code/k3.2-flash` applied the example-sync Skill and lead reviewed the resulting source/example contract. The existing external-Agent conversation now uses exact Host-native discovery, strict selection, description-prefix dispatch, same-parent/workspace completion, denial/no-route stops, optional evidence inspection and clean opt-out. It removes unsupported selector/tool fields and personal paths, labels illustrative output, and preserves default-disabled and unknown actual-model/usage/cost boundaries. The existing example index summary was updated in place.
+
+Operations now cover focused deterministic Memory eval checks and frozen manifest/score refusal, owner-scoped external-Agent evidence queries, synthetic Prompt driver/adapter readiness, current VAL inspection and static efficiency limitations. Lead review removed a stale forward-looking independent-review requirement from the scoring guidance; current owner authorization and HOLD gates remain.
+
+Focused `docs` passed 46 documents, 1,198 links, 687 anchors and 20 JSON examples; `plan`, Memory 205/205, Prompt 188/188, frozen v3/v2 verification and 17 example JSON blocks passed. `inspect` reported zero inconsistencies. The detached checkout left 22 optional Harness references unverified. No production source, live profile, provider call, inference or scoring occurred. Two unrelated legacy native-route examples retain outdated selector shapes as a non-blocking separately admitted cleanup candidate. See the [program ledger](../evidence/val-program.md#val-07-examples-and-operational-documentation).
+
 ### VAL-06 development tooling maintenance · 24 December 2026
 
 Base `916eefff4fa46c1bf127a7df9d59e4d209f0d01c`, detached `VAL-06` worktree; `kimi-code/k3.2-flash` implemented two reproduced verifier corrections and lead diff review approved the bounded change. Roadmap inspection now recognizes the five-column VAL table alongside legacy Active/Waiting tables, normalizes priority/scoped statuses, resolves VAL dependencies and checks delivery evidence in the correct ownership cell. Focused Memory verification now includes every deterministic `dsh-memory/eval/*.test.mjs` once, while live evaluation runners remain excluded.

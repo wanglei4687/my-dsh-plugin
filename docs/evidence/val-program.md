@@ -63,3 +63,11 @@ The existing Messages adapter is synthetic-only. The missing trusted chain is pr
 **Delivered.** The existing verifier now parses both the five-column VAL table and legacy Active/Waiting tables, including priorities, scoped statuses, range dependencies and delivery evidence. Focused `memory` runs all deterministic eval tests exactly once alongside production Memory tests; live evaluation entry points remain excluded. No parallel tooling was added.
 
 Helper tests passed 32/32 and focused Memory passed 205/205. Actual inspection reported 33 intended rows and zero inconsistencies after adding the VAL-00–VAL-05 and OPT-09 implementation-register links. The development guide now records the focused Memory behavior. VAL-04 and VAL-05 demonstrated no additional maintenance defect.
+
+## VAL-07 examples and operational documentation
+
+**Delivered.** Updated the existing external-Agent conversation and its index entry with the exact default-disabled discovery → strict selection → Host-native dispatch → same-parent/workspace completion → optional evidence → clean opt-out flow. The example uses synthetic identities, exact public arguments, explicit denial/no-route stops and illustrative-output labels. It preserves unknown actual model/session/usage/cost and all conditional gates.
+
+Operations now describe deterministic Memory eval/frozen checks and score refusal, owner-scoped Agent evidence queries, synthetic Prompt adapter limits, current VAL inspection and static efficiency evidence. Focused `docs` passed 46 documents, 1,198 links, 687 anchors and 20 JSON examples; `plan`, Memory 205/205, Prompt 188/188 and 17 example JSON blocks passed. No new example document or registry change was needed.
+
+**Deferred non-blocking documentation finding:** `plan-and-implement.md` and `memory-assisted-workflow.md` retain legacy native-route selector shapes (`budget`, and one `taskModel` argument). They belong to different workflows and were not changed under this package's smallest-sync scope; a future documentation cleanup requires separate admission.
