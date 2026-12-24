@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { apply, createAgentProviderComposition } from '../index.js'
-import { CODEX_ADAPTER_LIMITATIONS } from '../adapters/codex.js'
+import { CODEX_ADAPTER_LIMITATIONS } from '../adapters/host.js'
 import { validateAgentCapabilities } from '../contracts/index.js'
 
 const KIMI_LIMITATIONS = [
@@ -14,7 +14,7 @@ const KIMI_LIMITATIONS = [
   'Explicit model, resume, structured events, usage and cost are unsupported.',
   'The selected model is null for a native default unless staticModel is configured.',
 ]
-const HOST_LIMITATIONS = ['host-owned-execution', 'neutral-service-unsupported']
+const HOST_LIMITATIONS = ['host-owned-execution']
 const OPERATIONS = {
   submit: 'supported',
   finalResult: 'supported',
@@ -69,12 +69,12 @@ function createFakeCordis({ failProvide, failProviderLookup = false } = {}) {
           })
         },
         getProvider() {
-          if (failProviderLookup) throw new Error('neutral native attestation must not be read')
+          if (failProviderLookup) throw new Error('native provider lookup must not be read')
           return null
         },
         async startActivation() {
           activations += 1
-          throw new Error('Host composition must not use neutral activation')
+          throw new Error('Host composition must not use direct activation')
         },
       },
       effect(register) {
@@ -161,14 +161,12 @@ function hostConfig() {
       'codex-host': {
         enabled: true,
         adapter: 'codex',
-        execution: 'host',
         nativeConfig: { permissionMode: 'never' },
         adapterOptions: { inferenceLocation: 'remote' },
       },
       'kimi-host': {
         enabled: true,
         adapter: 'kimi-acp',
-        execution: 'host',
         adapterOptions: { ...isolatedHomes(), inferenceLocation: 'remote' },
       },
     },
@@ -182,46 +180,33 @@ function hostModules() {
   }
 }
 
-function unsupportedError(operation) {
-  return {
-    category: 'unsupported',
-    operation,
-    retryable: false,
-    details: [{ field: 'execution', reason: 'unsupported' }],
-  }
-}
-
-test('disabled Host entries perform no module, trusted-resolver, activation or static-home work', async () => {
+test('disabled Host entries perform no module, activation or static-home work', async () => {
   const env = createFakeCordis()
   const config = {
     agents: {
-      codex: { enabled: false, adapter: 'codex', execution: 'host' },
+      codex: { enabled: false, adapter: 'codex' },
       kimi: {
         enabled: false,
         adapter: 'kimi-acp',
-        execution: 'host',
         adapterOptions: {
           staticModel: 'fixture/never-read',
           env: { HOME: '/missing', KIMI_CODE_HOME: '/missing-kimi' },
           homeAuthorization: { decision: 'deny' },
         },
       },
-      legacy: { enabled: false, adapter: 'codex' },
+      defaultHost: { enabled: false, adapter: 'codex' },
     },
   }
   const nativeModules = {
     get codex() { throw new Error('disabled Codex import must not resolve') },
     get 'kimi-acp'() { throw new Error('disabled Kimi import must not resolve') },
   }
-  const trusted = new Proxy({}, {
-    get() { throw new Error('disabled trusted options must not resolve') },
-  })
-  const composition = await createAgentProviderComposition({ ctx: env.ctx, config, nativeModules, trusted })
+  const composition = await createAgentProviderComposition({ ctx: env.ctx, config, nativeModules })
   const descriptors = composition.agentProviders.list()
   assert.deepEqual(descriptors.map(entry => [entry.id, entry.executionMode, entry.execution, entry.staticModel]), [
     ['codex', 'host', 'disabled', null],
     ['kimi', 'host', 'disabled', null],
-    ['legacy', 'neutral', 'disabled', null],
+    ['defaultHost', 'host', 'disabled', null],
   ])
   assert.equal(env.providers.size, 0)
   assert.equal(env.activations, 0)
@@ -231,12 +216,8 @@ test('disabled Host entries perform no module, trusted-resolver, activation or s
 test('Host discovery mounts only native providers and preserves exact one-shot capabilities', async () => {
   const env = createFakeCordis({ failProviderLookup: true })
   const modules = hostModules()
-  const trusted = new Proxy({}, {
-    get() { throw new Error('Host mode must not read trusted neutral resolvers') },
-    getOwnPropertyDescriptor() { throw new Error('Host mode must not inspect trusted neutral resolvers') },
-  })
   const composition = await createAgentProviderComposition({
-    ctx: env.ctx, config: hostConfig(), nativeModules: modules, trusted,
+    ctx: env.ctx, config: hostConfig(), nativeModules: modules,
   })
   assert.equal(env.providers.size, 2)
   assert.deepEqual(composition.agentProviders.list().map(entry => [
@@ -339,7 +320,7 @@ test('invalid Host homes, static model drift and Codex model conflicts fail befo
     const kimi = fakeNativeModule('kimi')
     await assert.rejects(createAgentProviderComposition({
       ctx: env.ctx,
-      config: { agents: { kimi: { enabled: true, adapter: 'kimi-acp', execution: 'host', adapterOptions } } },
+      config: { agents: { kimi: { enabled: true, adapter: 'kimi-acp', adapterOptions } } },
       nativeModules: { 'kimi-acp': kimi },
     }))
     assert.equal(kimi.calls.mounts, 0)
@@ -356,7 +337,6 @@ test('invalid Host homes, static model drift and Codex model conflicts fail befo
         codex: {
           enabled: true,
           adapter: 'codex',
-          execution: 'host',
           nativeConfig: { model: 'fixture/actual', permissionMode: 'never' },
           adapterOptions: { staticModel: 'fixture/conflict' },
         },
@@ -368,51 +348,26 @@ test('invalid Host homes, static model drift and Codex model conflicts fail befo
   assert.equal(env.providers.size, 0)
 })
 
-test('Host execution service calls are unsupported before validation and invoke no run or provider', async () => {
+test('Host composition exposes discovery only and denies unknown or disabled discovery', async () => {
   const env = createFakeCordis()
   const modules = hostModules()
   const config = hostConfig()
-  config.agents.disabled = { enabled: false, adapter: 'codex', execution: 'host' }
+  config.agents.disabled = { enabled: false, adapter: 'codex' }
   const composition = await createAgentProviderComposition({ ctx: env.ctx, config, nativeModules: modules })
-  for (const id of ['codex-host', 'kimi-host']) {
-    await assert.rejects(composition.agentExecution.start(id, null), error => {
-      assert.equal(error.name, 'AgentProviderServiceError')
-      assert.equal(error.code, 'unsupported')
-      assert.deepEqual(error.agentError, unsupportedError('start'))
-      return true
-    })
-  }
-  let controls = 0
-  const run = {
-    async cancel() { controls += 1 },
-    async dispose() { controls += 1 },
-  }
-  for (const [id, action, operation] of [
-    ['codex-host', 'cancel', 'cancel'],
-    ['kimi-host', 'dispose', 'dispose'],
-    ['kimi-host', 'unknown', 'dispose'],
-  ]) {
-    assert.deepEqual(await composition.agentExecution.control(id, { action, run, runId: 'forged' }), {
-      ok: false,
-      error: unsupportedError(operation),
-      fallback: 'none',
-    })
-  }
-  await assert.rejects(composition.agentExecution.start('unknown', {}),
+  assert.equal(composition.agentExecution, undefined)
+  assert.equal(env.services.has('agentExecution'), false)
+  await assert.rejects(composition.agentProviders.discover('unknown'),
     error => error.agentError.category === 'agent-unauthorized')
-  await assert.rejects(composition.agentExecution.start('disabled', {}),
-    error => error.agentError.category === 'denied')
   await assert.rejects(composition.agentProviders.discover('disabled'),
     error => error.agentError.category === 'denied')
-  assert.equal(controls, 0)
   assert.equal(env.activations, 0)
   assert.equal(modules.codex.calls.starts, 0)
   assert.equal(modules['kimi-acp'].calls.starts, 0)
   await composition.dispose()
 })
 
-test('invalid execution and unsafe native modes fail before official provider loading', async () => {
-  for (const [execution, mountNative] of [['HOST', undefined], [null, undefined], [1, undefined], ['host', false]]) {
+test('legacy execution fields and unsafe native modes fail before official provider loading', async () => {
+  for (const extra of [{ execution: 'host' }, { execution: 'neutral' }, { mountNative: false }, { mountNative: true }]) {
     const env = createFakeCordis()
     let imports = 0
     const nativeModules = {
@@ -422,7 +377,7 @@ test('invalid execution and unsafe native modes fail before official provider lo
       ctx: env.ctx,
       config: {
         agents: {
-          codex: { enabled: true, adapter: 'codex', execution, mountNative },
+          codex: { enabled: true, adapter: 'codex', ...extra },
         },
       },
       nativeModules,
@@ -443,7 +398,7 @@ test('invalid execution and unsafe native modes fail before official provider lo
     })
     await assert.rejects(createAgentProviderComposition({
       ctx: env.ctx,
-      config: { agents: { agent: { enabled: true, adapter, execution: 'host', ...options } } },
+      config: { agents: { agent: { enabled: true, adapter, ...options } } },
       nativeModules,
     }))
     assert.equal(imports, 0)
@@ -528,7 +483,7 @@ test('a later Host startup failure rolls back earlier native mounts without serv
 test('service registration rollback awaits native fiber teardown and is idempotent', async () => {
   const gate = deferred()
   let teardownFinished = false
-  const env = createFakeCordis({ failProvide: 'agentExecution' })
+  const env = createFakeCordis({ failProvide: 'agentProviders' })
   const modules = hostModules()
   modules.codex = fakeNativeModule('codex', {
     async onUnload() {
@@ -545,7 +500,7 @@ test('service registration rollback awaits native fiber teardown and is idempote
   assert.equal(settled, false)
   assert.equal(modules.codex.calls.unmounts, 1)
   gate.resolve()
-  await assert.rejects(pending, /fixture provide failure: agentExecution/)
+  await assert.rejects(pending, /fixture provide failure: agentProviders/)
   assert.equal(teardownFinished, true)
   assert.equal(modules.codex.calls.unmounts, 1)
   assert.equal(modules['kimi-acp'].calls.unmounts, 1)

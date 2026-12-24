@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url'
 
 export const name = 'agent-compose-control'
-export const inject = ['agents', 'subagents', 'subprocess', 'tools']
+export const inject = ['subagents', 'subprocess', 'tools']
 
 const TOOL_NAMES = ['subagent_codex', 'subagent_kimi']
 const PROVIDER_NAMES = ['codex-native', 'kimi-acp-native']
@@ -55,55 +55,6 @@ export async function apply(ctx, config) {
   }
   ctx.effect(() => () => { ctx.subprocess.spawn = originalSpawn })
 
-  function bindingFor(request) {
-    const id = request.agentId
-    const workspace = id === 'codex' ? config.workspaces.codex : config.workspaces.kimi
-    return {
-      bindingId: request.workspaceBinding?.bindingId ?? `binding-${id}`,
-      revision: request.workspaceBinding?.revision ?? 'binding-1',
-      platform: { name: 'agent-compose-host', instanceId: 'agent-compose-instance', generation: '1' },
-      principal: { issuer: 'agent-compose-host', subjectId: 'agent-compose-owner', profileId: 'sdk' },
-      project: { originInstanceId: 'agent-compose-instance', key: `project-${id}` },
-      workspace: { id: request.workspaceBinding?.workspaceId ?? `workspace-${id}`, normalizedPath: workspace },
-      parentSession: {
-        id: request.parentSessionBinding?.id ?? 'missing-parent',
-        revision: request.parentSessionBinding?.revision ?? 'parent-1',
-      },
-    }
-  }
-
-  function snapshotsFor(request) {
-    const binding = bindingFor(request)
-    const authorization = {
-      bindingId: binding.bindingId, operation: 'agent.execute', decision: 'allow', revision: 'authorization-1',
-    }
-    return {
-      binding,
-      authorization,
-      agentAuthorization: {
-        strictAgent: request.agentId, state: 'supported', authorizationRevision: authorization.revision,
-      },
-      modelAuthorization: {
-        strictModel: request.model, state: 'supported', authorizationRevision: authorization.revision,
-      },
-      localityPolicy: {
-        execution: { location: 'local', state: 'supported' },
-        inference: { location: 'remote', state: 'supported' },
-        authorizationRevision: authorization.revision,
-      },
-    }
-  }
-
-  function trustedFor(id) {
-    return {
-      ...(id === 'codex' ? { resolveSnapshots: ({ request }) => snapshotsFor(request) } : {
-        resolveExecution: ({ request }) => snapshotsFor(request),
-      }),
-      resolveWorkspace: ({ binding }) => binding.workspace.normalizedPath,
-      resolveParent: ({ request }) => ctx.agents.get(request.parentSessionBinding.id),
-    }
-  }
-
   async function mountRoot(enabled) {
     const rootConfig = enabled ? config.enabledConfig : {
       agents: {
@@ -111,14 +62,11 @@ export async function apply(ctx, config) {
         'kimi-acp': { adapter: 'kimi-acp', enabled: false },
       },
     }
-    const trusted = enabled ? {
-      codex: trustedFor('codex'), 'kimi-acp': trustedFor('kimi-acp'),
-    } : {}
     rootFiber = await ctx.plugin({
       name: 'agent-compose-root-fixture',
       inject: ['subagents'],
       async apply(childCtx) {
-        await rootPlugin.apply(childCtx, rootConfig, { trusted })
+        await rootPlugin.apply(childCtx, rootConfig)
       },
     }, {})
   }

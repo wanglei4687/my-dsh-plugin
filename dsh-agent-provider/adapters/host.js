@@ -6,11 +6,19 @@ import {
   utf8ByteLength,
   validateAgentCapabilities,
 } from '../contracts/index.js'
-import { createCodexCapabilities } from './codex.js'
+
+export const CODEX_ADAPTER_LIMITATIONS = Object.freeze([
+  'text-only',
+  'instance-static-or-default-model',
+  'no-per-call-model-or-effort',
+  'no-resume',
+  'no-structured-events',
+  'no-usage-or-cost',
+  'fresh-ephemeral-thread-per-run',
+])
 
 const HOST_LIMITATIONS = Object.freeze([
   'host-owned-execution',
-  'neutral-service-unsupported',
 ])
 const KIMI_LIMITATIONS = Object.freeze([
   'Generic ACP accepts text prompts and returns final text only.',
@@ -77,6 +85,57 @@ function checkedCapabilities(capabilities) {
   return deepFreeze(capabilities)
 }
 
+function createCodexCapabilities({
+  providerId = 'codex',
+  runtime = 'codex',
+  protocolVersion = '0.153.4',
+  inferenceLocation = 'remote',
+  capabilitiesOverride,
+} = {}) {
+  const fixedOperations = {
+    structuredEvents: 'unsupported',
+    explicitModel: 'unsupported',
+    resume: 'unsupported',
+    usage: 'unsupported',
+    cost: 'unsupported',
+  }
+  for (const [operation, fixedState] of Object.entries(fixedOperations)) {
+    const requested = capabilitiesOverride?.operations?.[operation]
+    if (requested !== undefined && requested !== fixedState) {
+      throw new TypeError(`codex-agent-provider: cannot override unsupported operation ${operation}`)
+    }
+  }
+  for (const type of ['image', 'resource']) {
+    if (capabilitiesOverride?.content?.[type] !== undefined && capabilitiesOverride.content[type] !== false) {
+      throw new TypeError(`codex-agent-provider: cannot enable unsupported content ${type}`)
+    }
+  }
+  const capabilities = {
+    contractVersion: CONTRACT_VERSION,
+    providerId,
+    runtime,
+    protocol: 'codex-app-server',
+    protocolVersion,
+    operations: {
+      submit: 'supported',
+      finalResult: 'supported',
+      ...fixedOperations,
+      cancel: 'supported',
+      dispose: 'supported',
+      ...capabilitiesOverride?.operations,
+      ...fixedOperations,
+    },
+    content: { text: true, image: false, resource: false, ...capabilitiesOverride?.content },
+    executionLocation: 'local',
+    inferenceLocation,
+    eventKinds: [],
+    limitations: [...CODEX_ADAPTER_LIMITATIONS],
+  }
+  const checked = validateAgentCapabilities(capabilities)
+  if (!checked.ok) throw new TypeError('codex-agent-provider: invalid capabilities configuration')
+  return deepFreeze(capabilities)
+}
+
 function codexCapabilities(id, options) {
   const capabilities = createCodexCapabilities({
     providerId: id,
@@ -115,12 +174,6 @@ function kimiCapabilities(id, inferenceLocation = 'unknown') {
     eventKinds: [],
     limitations: [...KIMI_LIMITATIONS, ...HOST_LIMITATIONS],
   })
-}
-
-function neutralStartUnsupported() {
-  const error = new Error('agent-provider: neutral execution is unsupported in Host mode')
-  error.code = 'unsupported'
-  throw error
 }
 
 export async function createHostComposition({ ctx, id, spec, nativeModule } = {}) {
@@ -180,7 +233,6 @@ export async function createHostComposition({ ctx, id, spec, nativeModule } = {}
       signal?.throwIfAborted()
       return structuredClone(capabilities)
     },
-    start: neutralStartUnsupported,
   })
   let disposePromise
   const dispose = () => {
