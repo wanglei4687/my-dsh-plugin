@@ -12,6 +12,7 @@ import { attachNativeAgentExecution, NATIVE_CATALOG_LIMIT } from '../native-agen
 function countExternalSpans(dbPath, runId) {
   if (!existsSync(dbPath)) return 0
   const db = new DatabaseSync(dbPath, { readOnly: true })
+  db.exec('PRAGMA busy_timeout=5000')
   try {
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='spans'").get()) return 0
     return runId === undefined
