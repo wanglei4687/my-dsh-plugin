@@ -1460,7 +1460,7 @@ test('M4: pinnedRules omits a key when an unpinned project directive shadows a p
     ['global:code.style', 'global:docs.language'])
 })
 
-test('M4: dynamic pinned project context is session-scoped, bounded and preserves the pre-step decision', async t => {
+test('M4: dynamic pinned project context is session-scoped, bounded and uses assembly preparation', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'memory-m4ctx-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const databasePath = join(dir, 'test.sqlite3')
@@ -1507,11 +1507,10 @@ test('M4: dynamic pinned project context is session-scoped, bounded and preserve
   await call('save', { content: 'b', scope: 'project', trigger: 'explicit',
     record: { kind: 'directive', key: 'code.style', value: 'verbose', pinned: true } }, agentB)
 
-  // Before any pre-step, nothing is prepared: the context is omitted.
+  // Before any assembly, nothing is prepared: the context is omitted.
   assert.equal(render(agentA), '')
   assert.equal(render(agentB), '')
 
-  // DSH resolves context before the first pre-step.
   const assembly={contexts:[{name:'memory:pinned-rules',text:''}]}
   const assemble=events['system-prompt/assemble']
   const first=await assemble(assembly,{agent:agentA,session:agentA.session},async()=>assembly)
@@ -1520,18 +1519,14 @@ test('M4: dynamic pinned project context is session-scoped, bounded and preserve
   const suppressed={contexts:[]}
   await assemble(suppressed,{agent:agentB,session:agentB.session},async()=>suppressed)
   assert.deepEqual(suppressed.contexts,[])
-  // Pre-step must return next()'s decision untouched (downstream fields survive).
-  const decision = { kind: 'enter', messages: [{ role: 'user', content: 'x' }], startsRequestSeries: true }
-  const preA = regA['agent/pre-step'], preB = regB['agent/pre-step']
-  assert.equal(typeof preA, 'function')
-  const outA = await preA({ agent: agentA }, async () => decision)
-  assert.equal(outA, decision) // strict identity: payload.preserve == next() result
+  assert.equal(regA['agent/pre-step'], undefined)
 
   const textA = render(agentA)
   assert.equal(render(agentA), textA)
   agentA.session.header.version = 2
   assert.equal(render(agentA),'')
-  await preA({agent:agentA},async()=>decision)
+  const refreshed={contexts:[{name:'memory:pinned-rules',text:''}]}
+  await assemble(refreshed,{agent:agentA,session:agentA.session},async()=>refreshed)
   assert.equal(render(agentA),textA)
   ctx.get = name => name === 'context' ? {inspect:()=>({band:'critical'})} : undefined
   const underPressure = await call('search',{query:'compact',trigger:'automatic',mode:'keyword'},agentA)
@@ -1582,7 +1577,8 @@ test('M4: dynamic pinned project context is session-scoped, bounded and preserve
 
   // Session B has not been prepared yet: omitted, and A's project rule does not leak.
   assert.equal(render(agentB), '')
-  await preB({ agent: agentB }, async () => decision)
+  const assemblyB={contexts:[{name:'memory:pinned-rules',text:''}]}
+  await assemble(assemblyB,{agent:agentB,session:agentB.session},async()=>assemblyB)
   const textB = render(agentB)
   assert.ok(textB.includes('code.style = verbose (#'), textB)
   assert.ok(textB.includes('docs.language = en (#'), textB)
@@ -1594,7 +1590,8 @@ test('M4: dynamic pinned project context is session-scoped, bounded and preserve
   const moved = join(dir, 'repoA-moved'); mkdirSync(moved)
   agentA.session.header.cwd = moved
   assert.equal(render(agentA), '')
-  await preA({ agent: agentA }, async () => decision)
+  const movedAssembly={contexts:[{name:'memory:pinned-rules',text:''}]}
+  await assemble(movedAssembly,{agent:agentA,session:agentA.session},async()=>movedAssembly)
   const textMoved = render(agentA)
   assert.ok(textMoved.includes('docs.language = en (#'), textMoved)
   assert.ok(!textMoved.includes('compact'), textMoved) // old repoA rule no longer applies
@@ -1628,7 +1625,7 @@ test('M4: pinned-rules context omitted when disabled or automatic recall off', a
   assert.equal(mkHost({ name: 'norecall', enabled: true, autoRecall: false })({ session }), '')
 })
 
-// pre-step model-input projection contract (synthetic capture).
+// assembly model-input projection contract (synthetic capture).
 // The host's AgentLoop composes the model-facing runtime-context message as:
 //   assembly = systemPrompt.assemble({ ...assembleContextFor(agent, signal) })
 //   sections = renderContextSections(assembly)          // named, non-empty text
@@ -1637,7 +1634,7 @@ test('M4: pinned-rules context omitted when disabled or automatic recall off', a
 // @deepseek-ai/dsh-system-prompt/lib/index.js:344–375). This test reproduces that
 // render+project composition verbatim and asserts the pinned rule lands inside the
 // message the model consumes — "delivered at model input", not "applied by Desktop".
-test('M4: pre-step model-input projection contract (synthetic capture)', async t => {
+test('M4: assembly model-input projection contract (synthetic capture)', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'memory-m4project-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const databasePath = join(dir, 'test.sqlite3')
@@ -1684,8 +1681,10 @@ test('M4: pre-step model-input projection contract (synthetic capture)', async t
     return `<system-reminder>\nThe following information describes your current session:\n\n${body}\n</system-reminder>`
   }
 
-  const decision = { kind: 'enter', messages: [{ role: 'user', content: 'x' }], startsRequestSeries: true }
-  const prepare = (agent, reg) => reg['agent/pre-step']({ agent }, async () => decision)
+  const prepare = agent => {
+    const assembly = { contexts: [{ name: 'memory:pinned-rules', text: '' }] }
+    return events['system-prompt/assemble'](assembly, { agent, session: agent.session }, async () => assembly)
+  }
 
   setSource(agentA, regA, 'msgA')
   await call('save', { content: 'g', scope: 'global', trigger: 'explicit',
@@ -1698,7 +1697,7 @@ test('M4: pre-step model-input projection contract (synthetic capture)', async t
 
   // Target project's pinned rule is inside the model-facing message, wrapped in
   // the host runtime-context envelope.
-  await prepare(agentA, regA)
+  await prepare(agentA)
   const msgA = project(contexts['memory:pinned-rules'], agentA)
   assert.ok(msgA.startsWith('<system-reminder>'), msgA)
   assert.ok(msgA.endsWith('</system-reminder>'), msgA)
@@ -1706,7 +1705,7 @@ test('M4: pre-step model-input projection contract (synthetic capture)', async t
   assert.ok(msgA.includes('docs.language = en (#'), msgA)
 
   // Concurrent repo's projection carries only its own rule (plus global): no cross-repo leak.
-  await prepare(agentB, regB)
+  await prepare(agentB)
   const msgB = project(contexts['memory:pinned-rules'], agentB)
   assert.ok(msgB.includes('code.style = verbose (#'), msgB)
   assert.ok(!msgB.includes('compact'), msgB)
@@ -1766,7 +1765,8 @@ test('M4: projection omits a key shadowed by an unpinned project override', asyn
   await call('save', { content: 'c', scope: 'project', trigger: 'explicit',
     record: { kind: 'directive', key: 'code.style', value: 'compact', pinned: true } })
 
-  await reg['agent/pre-step']({ agent }, async () => ({ kind: 'enter', messages: [], startsRequestSeries: true }))
+  const assembly = { contexts: [{ name: 'memory:pinned-rules', text: '' }] }
+  await events['system-prompt/assemble'](assembly, { agent, session: agent.session }, async () => assembly)
   const msg = project()
   assert.ok(msg, 'expected a non-empty projection')
   assert.ok(msg.includes('code.style = compact (#'), msg)
@@ -2165,8 +2165,8 @@ test('MEM-RULE-TIME-01: explicit keyed adapter reads and automatic pinned projec
   assert.equal(openKeyed.count, 1)
   assert.equal(openKeyed.rules[0].recordValue, 'y')
   // automatic pinned prompt projection: the expired pin is not injected.
-  const decision = { kind: 'enter', messages: [{ role: 'user', content: 'x' }], startsRequestSeries: true }
-  await reg['agent/pre-step']({ agent }, async () => decision)
+  const assembly = { contexts: [{ name: 'memory:pinned-rules', text: '' }] }
+  await events['system-prompt/assemble'](assembly, { agent, session: agent.session }, async () => assembly)
   const text = render()
   assert.ok(text.includes('open.pin = y (#'), text)
   assert.ok(!text.includes('expired.pin'), text)
@@ -2722,7 +2722,6 @@ test('MEM-SCOPE-01: cwd-less sessions prepare global-only pins with existing gat
   }
   const call = (tool, args, agent) => tools['memory_' + tool].execute(args, { agent })
   const render = agent => contexts['memory:pinned-rules'].text({ session: agent.session })
-  const decision = { kind: 'enter' }
   const assemble = events['system-prompt/assemble']
   const runAssemble = async (agent, list = [{ name: 'memory:pinned-rules', text: '' }]) => {
     const assembly = { contexts: list }
@@ -2743,7 +2742,7 @@ test('MEM-SCOPE-01: cwd-less sessions prepare global-only pins with existing gat
     record: { kind: 'directive', key: 'pin.private', value: 'project-value-must-not-leak', pinned: true } }, projectAgent)
 
   const cwdless = { session: { id: 'cwdless', header: { version: 1 } } }
-  const cwdlessReg = attach(cwdless)
+  attach(cwdless)
   assert.equal(render(cwdless), '')
   const firstAssembly = await runAssemble(cwdless)
   const block = firstAssembly.contexts[0].text
@@ -2773,47 +2772,47 @@ test('MEM-SCOPE-01: cwd-less sessions prepare global-only pins with existing gat
   assert.equal(versioned.contexts[0].text, block)
   cwdless.session.header.cwd = projectDir
   assert.equal(render(cwdless), '')
-  await cwdlessReg['agent/pre-step']({ agent: cwdless }, async () => decision)
+  await runAssemble(cwdless)
   const withProject = render(cwdless)
   assert.ok(withProject.includes('project-value-must-not-leak'), withProject)
   assert.ok(withProject.includes('pin.0 = v0'), withProject)
   delete cwdless.session.header.cwd
   assert.equal(render(cwdless), '')
-  await cwdlessReg['agent/pre-step']({ agent: cwdless }, async () => decision)
+  await runAssemble(cwdless)
   const backToGlobal = render(cwdless)
   assert.ok(backToGlobal.includes('pin.0 = v0'), backToGlobal)
   assert.ok(!backToGlobal.includes('project-value-must-not-leak'), backToGlobal)
 
   // An in-flight identity resolution that becomes stale must not store anything.
   const raceVersion = { session: { id: 'race-version', header: { version: 1 } } }
-  const raceVersionReg = attach(raceVersion)
-  const pendingVersion = raceVersionReg['agent/pre-step']({ agent: raceVersion }, async () => decision)
+  attach(raceVersion)
+  const pendingVersion = runAssemble(raceVersion)
   raceVersion.session.header.version = 2
   await pendingVersion
   assert.equal(render(raceVersion), '')
-  await raceVersionReg['agent/pre-step']({ agent: raceVersion }, async () => decision)
+  await runAssemble(raceVersion)
   assert.ok(render(raceVersion).includes('pin.0 = v0'))
 
   const raceSession = { session: { id: 'race-session', header: { version: 1 } } }
-  const raceSessionReg = attach(raceSession)
+  attach(raceSession)
   const originalSession = raceSession.session
-  const pendingSession = raceSessionReg['agent/pre-step']({ agent: raceSession }, async () => decision)
+  const pendingSession = runAssemble(raceSession)
   raceSession.session = { id: 'race-session-other', header: { version: 1 } }
   await pendingSession
   assert.equal(render({ session: originalSession }), '')
   assert.equal(render(raceSession), '')
 
   const raceDisposed = { session: { id: 'race-disposed', header: { version: 1 } } }
-  const raceDisposedReg = attach(raceDisposed)
-  const pendingDispose = raceDisposedReg['agent/pre-step']({ agent: raceDisposed }, async () => decision)
+  attach(raceDisposed)
+  const pendingDispose = runAssemble(raceDisposed)
   events['agent/disposed']({ agent: raceDisposed })
   await pendingDispose
   assert.equal(render(raceDisposed), '')
 
   // A malformed non-string cwd keeps the old omitted behavior.
   const malformed = { session: { id: 'malformed', header: { cwd: 123, version: 1 } } }
-  const malformedReg = attach(malformed)
-  await malformedReg['agent/pre-step']({ agent: malformed }, async () => decision)
+  attach(malformed)
+  await runAssemble(malformed)
   assert.equal(render(malformed), '')
 })
 
@@ -2842,7 +2841,6 @@ test('MEM-SCOPE-01: cwd-less pins remain gated by enabled and automatic recall',
         { agent, session: agent.session }, async () => assembly)
       assert.equal(assembly.contexts[0].text, '')
       assert.equal(contexts['memory:pinned-rules'].text({ session: agent.session }), '')
-      await handlers['agent/pre-step']({ agent }, async () => ({ kind: 'enter' }))
       assert.equal(contexts['memory:pinned-rules'].text({ session: agent.session }), '')
     } finally {
       for (const fn of disposers.reverse()) fn?.()

@@ -53,7 +53,7 @@ async function fixture(t, config = {}) {
         if (route.path === '/model-routing/state') stateRoute = route
       } },
     }),
-    sessions, sessionProjections: { snapshot: session => ({ values: { subagent: session.identity } }) },
+    sessions, sessionProjections: { getProjections: session => ({ values: { subagent: session.identity } }) },
     get: key => {
       if (key === 'subagentModelSelection') return { allowedRoutes: () => allowed }
       if (key === 'workflowTrace') return { ingest: event => { traceEvents.push(event); return { accepted: true } } }
