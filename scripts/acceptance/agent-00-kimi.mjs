@@ -194,7 +194,7 @@ try {
   const dshVersion = checkedVersion(cli, ['--version'], {
     cwd: directory, env: scrubbedEnv(directory), encoding: 'utf8', timeout: 10_000,
   }).trim()
-  assert.equal(dshVersion, '0.3.0-rc.4')
+  assert.equal(dshVersion, '0.4.0-alpha.1')
   const stage = await stageNativePackages(join(directory, 'stage'))
   const names = ['success', 'static', 'concurrent-a', 'concurrent-b', 'cancel', 'deadline', 'permission', 'fresh', 'image', 'protocol', 'cross-home']
   const workspacesByKey = {}

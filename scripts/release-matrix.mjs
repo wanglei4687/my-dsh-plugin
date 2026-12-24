@@ -17,7 +17,7 @@ const definitions = [
   { id: 'airtable', source: 'dsh-airtable', rootTest: true, required: ['icon.svg'] },
   { id: 'model-provider', source: 'dsh-model-provider', rootTest: true, required: ['icon.svg','tools.js','direct-tools.js','provider-http.js'],
     hostPackages: ['dsh-tools','dsh-credentials','schemastery'] },
-  { id: 'routing', source: 'dsh-model-routing' },
+  { id: 'routing', source: 'dsh-model-routing', siblingFile: 'agent-execution.test.js' },
   { id: 'observability', source: 'dsh-observability' },
   { id: 'agent-provider', source: 'dsh-agent-provider', required: ['adapters/host.js'] },
 ]
@@ -70,7 +70,9 @@ try {
     }
     const testsDir = join(plugin, 'test')
     const tests = definition.rootTest ? ['index.test.js'] : readdirSync(testsDir).filter(name => name.endsWith('.test.js')).sort().map(name => `test/${name}`)
+      .filter(name => name !== `test/${definition.siblingFile}`)
     const args = ['--test', '--test-reporter=tap', ...(definition.policy ? [definition.policy] : []), ...tests]
+    if (definition.siblingFile) console.log('Repository only:', `test/${definition.siblingFile}`)
     // Only the repository suite can import another plugin. Keep the exclusion visible.
     if (definition.siblingTest) {
       console.log('Repository only:',definition.siblingTest)

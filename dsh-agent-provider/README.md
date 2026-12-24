@@ -8,7 +8,7 @@ Import contracts from `@local/dsh-agent-provider/contracts` and shared compositi
 
 `cordis.patch.yml` loads the shared entry with both `codex` and `kimi-acp` explicitly configured as `execution: host` and `enabled: false`. Disabled entries resolve no official provider module, mount no native provider and start no external process or account, runtime home or credential resolution.
 
-Enabled entries load the official packages `@deepseek-ai/dsh-subagent-codex` and `@deepseek-ai/dsh-subagent-acp`. Both are declared as exact package runtime `dependencies` at `0.3.0-rc.4` in `package.json`, so an ordinary bundle installation resolves them through standard Node package resolution. Host enablement needs no manual native-package staging, custom Loader, `nativeModules` overrides or trusted composition options.
+Enabled entries load the official packages `@deepseek-ai/dsh-subagent-codex` and `@deepseek-ai/dsh-subagent-acp`. Both are declared as exact package runtime `dependencies` at `0.4.0-alpha.1` in `package.json`, so an ordinary bundle installation resolves them through standard Node package resolution. Host enablement needs no manual native-package staging, custom Loader, `nativeModules` overrides or trusted composition options.
 
 Static JSON/YAML configuration is an `agents` object keyed by exact provider ID. Each entry accepts `execution: 'host' | 'neutral'`; an omitted `execution` defaults to `neutral` for programmatic compatibility, and the shipped patch sets `execution: host` explicitly. Ordinary static Host enablement is sufficient on its own:
 

@@ -35,14 +35,14 @@ export function installedPackageStatus(name) {
 
 const EXPECTED_PACKAGES = {
   '@deepseek-ai/dsh-subagent-codex': {
-    version: '0.3.0-rc.4',
-    integrity: 'sha512-pRY8IuVNhvzdg8Tav1AkR/pjULUfp5KxkHyJZeHdXUTFQxP/Hp52Tpx/1Lhu/5MhEw+66i7fLzM1nZ6HwpTmMg==',
-    resolved: 'https://registry.npmjs.org/@deepseek-ai/dsh-subagent-codex/-/dsh-subagent-codex-0.3.0-rc.4.tgz',
+    version: '0.4.0-alpha.1',
+    integrity: 'sha512-ekk9eBlkMrLrvTzQcaCzHE8tpv1jMfyxKBaYNADKxB4otjMG6zDTNPGv5ScAz3dWcDrR9doBNxZATtiKsEaedA==',
+    resolved: 'https://registry.npmjs.org/@deepseek-ai/dsh-subagent-codex/-/dsh-subagent-codex-0.4.0-alpha.1.tgz',
   },
   '@deepseek-ai/dsh-subagent-acp': {
-    version: '0.3.0-rc.4',
-    integrity: 'sha512-AOp3pxZIhJ55v7KPSS0VEEGQ2lFqMjvGnuuwfUkv4hZ/w+AQiUdRJlBxoX+AkQgN48NZexzIfuPWy3ZuNM9ZOQ==',
-    resolved: 'https://registry.npmjs.org/@deepseek-ai/dsh-subagent-acp/-/dsh-subagent-acp-0.3.0-rc.4.tgz',
+    version: '0.4.0-alpha.1',
+    integrity: 'sha512-3ednMFGCUYyM9/uznLJay5Popi91u7yGCMXyQGY3uS1G2z8uCKueTZRSDITTIQwAQ47htwNAG1SaXnwIPsIoMQ==',
+    resolved: 'https://registry.npmjs.org/@deepseek-ai/dsh-subagent-acp/-/dsh-subagent-acp-0.4.0-alpha.1.tgz',
   },
   '@openai/codex': {
     version: '0.153.4',
@@ -103,8 +103,8 @@ export async function stageNativePackages(directory) {
   assert.deepEqual(authEntries, [], 'npm authentication material must be absent')
   runNpm('package install', [
     'install', '--ignore-scripts', '--no-audit', '--no-fund',
-    ...configArgs, '@deepseek-ai/dsh-subagent-codex@0.3.0-rc.4',
-    '@deepseek-ai/dsh-subagent-acp@0.3.0-rc.4',
+    ...configArgs, '@deepseek-ai/dsh-subagent-codex@0.4.0-alpha.1',
+    '@deepseek-ai/dsh-subagent-acp@0.4.0-alpha.1',
   ])
   const lock = JSON.parse(await readFile(join(directory, 'package-lock.json'), 'utf8'))
   const versions = {}

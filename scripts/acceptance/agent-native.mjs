@@ -29,8 +29,8 @@ const CODEX_SEPARATE_TASK = 'CODEX_SECOND'
 const KIMI_CONCURRENT_TASK = 'KIMI_CONCURRENT_PLAN'
 const KIMI_SEPARATE_TASK = 'KIMI_NATIVE_SINGLE'
 const EXPECTED_PACKAGES = {
-  '@deepseek-ai/dsh-subagent-codex': '0.3.0-rc.4',
-  '@deepseek-ai/dsh-subagent-acp': '0.3.0-rc.4',
+  '@deepseek-ai/dsh-subagent-codex': '0.4.0-alpha.1',
+  '@deepseek-ai/dsh-subagent-acp': '0.4.0-alpha.1',
   '@openai/codex': '0.153.4',
   '@agentclientprotocol/sdk': '1.4.0',
 }
@@ -601,7 +601,7 @@ async function main() {
     const dshVersion = checkedVersion(join(resources, 'runtime/cli/bin/dsh'), ['--version'], {
       cwd: directory, env: scrubbedEnv(sdkHome), encoding: 'utf8', timeout: 10_000,
     }).trim()
-    assert.equal(dshVersion, '0.3.0-rc.4')
+    assert.equal(dshVersion, '0.4.0-alpha.1')
     const kimiVersion = checkedVersion(kimi, ['--version'], {
       cwd: directory, env: kimiEnv, encoding: 'utf8', timeout: 10_000,
     }).trim()

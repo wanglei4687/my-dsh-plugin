@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 
-const expectedVersion = '0.3.0-rc.4'
+const expectedVersion = '0.4.0-alpha.1'
 const provider = 'acc-model-switch'
 const modelA = 'A'
 const modelB = 'B'

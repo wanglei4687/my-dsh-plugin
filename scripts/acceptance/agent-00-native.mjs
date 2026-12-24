@@ -144,7 +144,7 @@ async function main() {
   const version = checkedVersion(cli, ['--version'], {
     cwd: directory, env: scrubbedEnv(directory), encoding: 'utf8', timeout: 10_000,
   }).trim()
-  assert.equal(version, '0.3.0-rc.4')
+  assert.equal(version, '0.4.0-alpha.1')
   const cases = {}
   const sdk = await runSdk({
     directory, patch, env: scrubbedEnv(directory), timeoutMs: 600_000,
@@ -157,7 +157,7 @@ async function main() {
       })
       assert.equal(found.inheritsParentContext, false)
       assert.equal(found.continuable, false)
-      assert.equal(found.sourceDerived.sourceRevision, '22a53e17f6b4c38096bfa655da76c46f2f9887b3')
+      assert.equal(found.sourceDerived.sourceRevision, 'e018ed8b99eca2bef24dcd5299146e4e9ab002c4')
       assert.equal(found.sourceDerived.resume, 'unsupported-by-adapter-source')
       assert.equal(found.sourceDerived.structuredEvents, 'unsupported-by-adapter-source')
     }
@@ -535,7 +535,7 @@ async function main() {
     status: 'passed', runtime: { node: process.version, dsh: version },
     npmIsolation: stage.npmIsolation,
     faultInjection,
-    source: { harnessRevision: '22a53e17f6b4c38096bfa655da76c46f2f9887b3', tag: 'dsh-v0.3.0-rc.4' },
+    source: { harnessRevision: 'e018ed8b99eca2bef24dcd5299146e4e9ab002c4', tag: 'dsh-v0.4.0-alpha.1' },
     defaultAppPackages: [
       installedPackageStatus('@deepseek-ai/dsh-subagent-codex'),
       installedPackageStatus('@deepseek-ai/dsh-subagent-acp'),

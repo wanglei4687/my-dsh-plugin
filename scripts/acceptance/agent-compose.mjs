@@ -278,7 +278,7 @@ async function main() {
     const dshVersion = checkedVersion(join(resources, 'runtime/cli/bin/dsh'), ['--version'], {
       cwd: directory, env: scrubbedEnv(sdkHome), encoding: 'utf8', timeout: 10_000,
     }).trim()
-    assert.equal(dshVersion, '0.3.0-rc.4')
+    assert.equal(dshVersion, '0.4.0-alpha.1')
     const kimiVersion = checkedVersion(kimi, ['--version'], {
       cwd: directory, env: kimiEnv, encoding: 'utf8', timeout: 10_000,
     }).trim()

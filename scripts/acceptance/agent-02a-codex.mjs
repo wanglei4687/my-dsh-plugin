@@ -40,9 +40,9 @@ assert.equal(new Set(ACCEPTED_CASE_MANIFEST.map(item => item.caseId)).size, 14)
 
 const EXPECTED_STAGED = {
   '@deepseek-ai/dsh-subagent-codex': {
-    version: '0.3.0-rc.4',
-    integrity: 'sha512-pRY8IuVNhvzdg8Tav1AkR/pjULUfp5KxkHyJZeHdXUTFQxP/Hp52Tpx/1Lhu/5MhEw+66i7fLzM1nZ6HwpTmMg==',
-    resolved: 'https://registry.npmjs.org/@deepseek-ai/dsh-subagent-codex/-/dsh-subagent-codex-0.3.0-rc.4.tgz',
+    version: '0.4.0-alpha.1',
+    integrity: 'sha512-ekk9eBlkMrLrvTzQcaCzHE8tpv1jMfyxKBaYNADKxB4otjMG6zDTNPGv5ScAz3dWcDrR9doBNxZATtiKsEaedA==',
+    resolved: 'https://registry.npmjs.org/@deepseek-ai/dsh-subagent-codex/-/dsh-subagent-codex-0.4.0-alpha.1.tgz',
   },
   '@openai/codex': {
     version: '0.153.4',
@@ -319,7 +319,7 @@ async function main() {
     const version = checkedVersion(cli, ['--version'], {
       cwd: directory, env: scrubbedEnv(directory), encoding: 'utf8', timeout: 10_000,
     }).trim()
-    assert.equal(version, '0.3.0-rc.4')
+    assert.equal(version, '0.4.0-alpha.1')
 
     const appResources = join(process.env.DSH_APP || '/Applications/DeepSeek Harness.app', 'Contents/Resources')
     const patch = join(directory, 'agent02a-patch.json')

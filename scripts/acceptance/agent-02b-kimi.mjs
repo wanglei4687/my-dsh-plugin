@@ -25,9 +25,9 @@ const kimi = process.env.AGENT02B_KIMI_BIN || '/opt/homebrew/bin/kimi'
 
 const EXPECTED_PACKAGES = {
   '@deepseek-ai/dsh-subagent-acp': {
-    version: '0.3.0-rc.4',
-    integrity: 'sha512-AOp3pxZIhJ55v7KPSS0VEEGQ2lFqMjvGnuuwfUkv4hZ/w+AQiUdRJlBxoX+AkQgN48NZexzIfuPWy3ZuNM9ZOQ==',
-    resolved: 'https://registry.npmjs.org/@deepseek-ai/dsh-subagent-acp/-/dsh-subagent-acp-0.3.0-rc.4.tgz',
+    version: '0.4.0-alpha.1',
+    integrity: 'sha512-3ednMFGCUYyM9/uznLJay5Popi91u7yGCMXyQGY3uS1G2z8uCKueTZRSDITTIQwAQ47htwNAG1SaXnwIPsIoMQ==',
+    resolved: 'https://registry.npmjs.org/@deepseek-ai/dsh-subagent-acp/-/dsh-subagent-acp-0.4.0-alpha.1.tgz',
   },
   '@agentclientprotocol/sdk': {
     version: '1.4.0',
@@ -83,7 +83,7 @@ async function stageAcpPackage(directory) {
   assert.deepEqual(authEntries, [])
   runNpm('package install', [
     'install', '--ignore-scripts', '--no-audit', '--no-fund', ...configArgs,
-    '@deepseek-ai/dsh-subagent-acp@0.3.0-rc.4',
+    '@deepseek-ai/dsh-subagent-acp@0.4.0-alpha.1',
   ])
   const lock = JSON.parse(await readFile(join(directory, 'package-lock.json'), 'utf8'))
   const versions = {}
@@ -387,7 +387,7 @@ async function main() {
 
     return {
       status: 'passed',
-      runtime: { node: process.version, kimi: version, dsh: '0.3.0-rc.4' },
+      runtime: { node: process.version, kimi: version, dsh: '0.4.0-alpha.1' },
       fixture: 'agent-provider adapter + native generic ACP + real kimi acp + isolated loopback Chat Completions',
       lifecycle: sdk.value.lifecycle,
       defaultAppPackage: installedPackageStatus('@deepseek-ai/dsh-subagent-acp'),

@@ -86,7 +86,7 @@ export async function apply(ctx, config) {
       continuable: provider.continuable === true,
       externalModelCapability: provider.capabilities.agentOptions,
       sourceDerived: {
-        sourceRevision: '22a53e17f6b4c38096bfa655da76c46f2f9887b3',
+        sourceRevision: 'e018ed8b99eca2bef24dcd5299146e4e9ab002c4',
         resume: 'unsupported-by-adapter-source',
         structuredEvents: 'unsupported-by-adapter-source',
       },
