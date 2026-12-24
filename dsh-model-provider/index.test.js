@@ -809,13 +809,28 @@ test('mount removal mid-request is denied without ambient fallback', async () =>
   assert.equal(fetched, 0)
 })
 
+test('native credential source-layer changes are denied even when the value is stable', async () => {
+  const { ctx, provide } = makeResolverContext()
+  let source = 'file'
+  const dispose = provide('credentials', { resolve: async () => ({ value: 'same-key', source }) })
+  const resolve = createCredentialResolver(ctx)
+  await assert.rejects(providerGet({}, {
+    provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
+    url: 'https://openrouter.ai/api/v1/models',
+  }, {}, { resolve, transport: async () => {
+    source = 'user-env'
+    return { data: [] }
+  } }), /credential source changed during request/)
+  dispose()
+})
+
 test('host resolver tags the mount epoch, never a per-get proxy', async () => {
   const { ctx, provide } = makeResolverContext()
-  const dispose = provide('credentials', { resolve: async () => ({ value: 'service-key' }) })
+  const dispose = provide('credentials', { resolve: async () => ({ value: 'service-key', source: 'memory' }) })
   const resolve = createCredentialResolver(ctx)
   const first = await resolve('OPENROUTER_MANAGEMENT_KEY')
   assert.equal(first.key, 'service-key')
-  assert.equal(first.source, 1)
+  assert.equal(first.source, '1:memory')
   // A fresh per-get proxy on the same mount must read as the same source.
   const again = await resolve('OPENROUTER_MANAGEMENT_KEY')
   assert.equal(again.source, first.source)

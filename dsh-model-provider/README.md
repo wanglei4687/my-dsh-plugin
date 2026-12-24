@@ -8,6 +8,8 @@ This bundle does not provide the `mcp__openrouter__*` MCP tool namespace. There 
 
 Set credentials in DSH **Settings → Credentials** or the Desktop process environment. The tools resolve credentials on invocation and make read-only requests to the fixed official HTTPS API origins. The bundle registers only native tools.
 
+All provider tools share one cancellation/disposal lifecycle. Protected operations pin both the credential-service mount epoch and the native source layer, then re-resolve before dispatch and before disclosing a result or normalized error. Mount replacement, source-layer changes, rotation and revocation therefore deny stale disclosure even when the secret value remains unchanged.
+
 | Tool | Official endpoint | Credential |
 | --- | --- | --- |
 | `openrouter_check_credits` | `GET /api/v1/credits` | `OPENROUTER_MANAGEMENT_KEY` |
