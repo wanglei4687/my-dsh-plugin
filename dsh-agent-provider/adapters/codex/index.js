@@ -1,7 +1,6 @@
 import {
   assertPositiveFinite,
   assertUsableCwd,
-  NO_START_CAPABILITIES,
 } from '@deepseek-ai/dsh-subagent'
 
 import {
@@ -58,8 +57,14 @@ function resolveConfig(config) {
   }
 }
 
+const CODEX_START_CAPABILITIES = Object.freeze({
+  agentOptions: true,
+  agentPreset: false,
+  depthLimit: false,
+})
+
 class CodexProvider {
-  capabilities = NO_START_CAPABILITIES
+  capabilities = CODEX_START_CAPABILITIES
   inheritsParentContext = false
 
   constructor(name, ctx, config) {

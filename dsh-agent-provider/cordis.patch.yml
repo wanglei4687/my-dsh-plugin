@@ -36,4 +36,3 @@
         provider: kimi-acp-native
         toolName: subagent_kimi
         maxDepth: provider-managed
-        modelSelection: true
