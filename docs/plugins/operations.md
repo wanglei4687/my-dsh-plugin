@@ -51,7 +51,6 @@ The bundle patch enables memory and automatic recall, disables automatic writes,
 | `embedding.baseUrl`, `model`, `dimensions` | string, string, integer | Required. Ollama URLs end in `/v1`. Dimensions must match the returned vector. |
 | `embedding.revision` | string | Required for `openai-compatible`. Ollama instead resolves the served model digest through its tags API. |
 | `embedding.apiKey` | string | Optional. Adds an HTTP Bearer authorization header to embedding requests. Keep real credentials in the host's secret configuration, not in documentation or fixtures. |
-| `searchAsync` | object | `{ enabled: false }`. Opt-in shadow-first asynchronous search. The synchronous result is always computed and returned first; at most one in-flight fire-and-forget parity comparison runs in a reused read-only worker and is never substituted. Rollback is disabling the flag; no schema or data migration. |
 
 The embedding endpoint receives content for new vector writes and queries for semantic retrieval. Recalled records and pinned rules can enter a remote model prompt even with local embeddings. Keep secrets out of memory.
 
@@ -59,7 +58,7 @@ At activation, `apply` validates configuration, opens the store, registers tools
 
 `trigger` is caller-supplied intent metadata, not independent proof of user approval. Current host-message provenance checks protect pin creation and mutations involving pinned directives; suggested saves require an owner answer. `autoSave` and `autoRecall` are agent-policy guardrails, not substitutes for host authorization. Keep the declared trigger, source message and actual owner approval distinct in audit evidence. If the threat model includes a misbehaving agent, a future hardening phase should require host-verified provenance or owner approval for other destructive writes rather than trusting the trigger string alone.
 
-`searchAsync` is experimental and shadow-only. When enabled, the synchronous result remains authoritative and the async comparison never substitutes it. One reused worker owns a read-only SQLite connection (concurrency 1) with a bounded queue; cancellation terminates the worker with a bounded wait and a later query lazily respawns it, and `dispose()` drains to a deadline. A saturated, failed, or disposed worker keeps synchronous search usable. See the [implementation entry](../evidence/compute-memory.md#memory-production-async-search-shadow-first).
+`dsh-memory/eval/async-search.js` is a development-only parity worker. It reuses a read-only SQLite connection with bounded queue, cancellation and disposal checks for evaluation. The production plugin exposes no `searchAsync` configuration or status field and always returns the synchronous result.
 
 ### Automatic search budget
 

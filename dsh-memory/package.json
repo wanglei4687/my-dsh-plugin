@@ -21,7 +21,6 @@
     "migrate-embeddings.mjs",
     "storage-sqlite.js",
     "search-service.mjs",
-    "async-search.js",
     "checkpoints.js",
     "cordis.patch.yml",
     "locale/*.json",

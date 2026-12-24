@@ -1,12 +1,11 @@
 // Async shadow search: exact sync/async parity plus worker lifecycle safety.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { openStore } from '../storage-sqlite.js'
-import { ASYNC_SEARCH_CODES, createAsyncSearch } from '../async-search.js'
-import { apply } from '../index.js'
+import { ASYNC_SEARCH_CODES, createAsyncSearch } from './async-search.js'
 
 const DIM = 4
 function vec(...values) {
@@ -354,87 +353,4 @@ test('dispose stops admission, drains accepted work, and bounds the deadline', a
   assert.equal(deadline.stats.disposed, true)
   assert.equal(deadline.stats.worker, 'none')
   assert.equal(deadline.stats.terminateTimeouts, 0)
-})
-
-test('index wires an opt-in shadow path that never replaces the sync result', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'memory-async-index-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const databasePath = join(dir, 'memory.sqlite3')
-  const embedding = { provider: 'openai-compatible', model: 'test', revision: '1', dimensions: 2,
-    baseUrl: 'http://embedding.invalid/v1' }
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
-
-  function host(settings = {}) {
-    const tools = {}, routes = {}, disposers = []
-    const ctx = {
-      tools: { register(tool) { tools[tool.name] = tool } },
-      systemPrompt: { section() {} },
-      effect(fn) { const dispose = fn(); if (dispose) disposers.push(dispose) },
-      on() {},
-      inject(_keys, fn) { fn({ webServer: { register(route) { routes[route.path] = route }, getOrigin() { return '' } } }) },
-    }
-    apply(ctx, { databasePath, embedding, ...settings })
-    let closed = false
-    return { tools, routes, close() {
-      if (closed) return
-      closed = true
-      for (const fn of disposers.reverse()) fn()
-    } }
-  }
-  async function snapshot(h) {
-    const res = { status: 0, headers: {}, body: '',
-      writeHead(status, headers) { this.status = status; this.headers = headers }, end(body) { this.body = body } }
-    await h.routes['/memory-status/snapshot'].handler(
-      new Request('http://localhost/memory-status/snapshot'), res, { principal: { kind: 'owner' } })
-    assert.equal(res.status, 200)
-    return JSON.parse(res.body)
-  }
-  function exec(sessionId) {
-    const cwd = join(dir, sessionId)
-    mkdirSync(cwd, { recursive: true })
-    return { agent: { session: { id: sessionId, header: { cwd } } } }
-  }
-
-  assert.throws(() => host({ searchAsync: { enabled: 'yes' } }), /searchAsync\.enabled must be boolean/)
-  assert.throws(() => host({ searchAsync: 'yes' }), /searchAsync must be an object or boolean/)
-
-  // Default off: search works and records no shadow activity.
-  const off = host()
-  t.after(() => off.close())
-  const offExec = exec('off-session')
-  await off.tools.memory_save.execute(
-    { content: 'shared shadow preference', scope: 'global', trigger: 'explicit' }, offExec)
-  const offResult = await off.tools.memory_search.execute(
-    { query: 'shared shadow', scope: 'global', mode: 'keyword', trigger: 'explicit' }, offExec)
-  assert.equal(offResult.memories.length, 1)
-  const offSnap = await snapshot(off)
-  assert.equal(offSnap.searchAsync.enabled, false)
-  assert.equal(offSnap.searchAsync.searches, 0)
-  assert.equal(offSnap.searchAsync.worker, null)
-  off.close()
-
-  // Opt in: the returned result is identical to the default path, and a
-  // bounded shadow sample reports zero mismatches plus timing/coverage.
-  const on = host({ searchAsync: { enabled: true } })
-  t.after(() => on.close())
-  const onExec = exec('on-session')
-  const enabledResult = await on.tools.memory_search.execute(
-    { query: 'shared shadow', scope: 'global', mode: 'keyword', trigger: 'explicit' }, onExec)
-  assert.deepEqual(enabledResult, offResult, 'shadow path must return the exact sync result')
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const snap = await snapshot(on)
-    if (snap.searchAsync.compared >= 1) {
-      assert.equal(snap.searchAsync.enabled, true)
-      assert.equal(snap.searchAsync.mismatches, 0)
-      assert.ok(snap.searchAsync.sampled >= 1)
-      assert.ok(snap.searchAsync.searches >= 1)
-      assert.ok(snap.searchAsync.lastDurationMs >= 0)
-      assert.ok(snap.searchAsync.coverage > 0 && snap.searchAsync.coverage <= 1)
-      assert.equal(snap.searchAsync.errors, 0)
-      assert.equal(snap.searchAsync.worker.workerStarts, 1)
-      break
-    }
-    await new Promise(resolve => setTimeout(resolve, 10))
-    if (attempt === 199) assert.fail('shadow sample did not complete')
-  }
 })
