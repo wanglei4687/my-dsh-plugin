@@ -33,8 +33,9 @@ function resolveConfig(config) {
   if (typeof providerName !== 'string' || providerName.length === 0) {
     throw configurationError('providerName must be a non-empty string')
   }
-  if (config.model !== undefined && (typeof config.model !== 'string' || config.model.length === 0)) {
-    throw configurationError('model must be a non-empty string when configured')
+  if (config.model !== undefined && config.model !== null &&
+    (typeof config.model !== 'string' || config.model.length === 0)) {
+    throw configurationError('model must be null or a non-empty string when configured')
   }
   const env = config.env ?? {}
   if (env === null || typeof env !== 'object' || Array.isArray(env) ||
@@ -51,7 +52,7 @@ function resolveConfig(config) {
   }
   return {
     providerName,
-    model: config.model,
+    model: config.model ?? undefined,
     env: { ...env },
     disposeGraceMs,
   }

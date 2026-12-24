@@ -13,9 +13,13 @@ function fixtureHandle(scenario) {
   child.stderr.resume()
   let terminateCalls = 0
   let signalPromptReady
+  let signalCancelReceived
   const promptReady = new Promise(resolve => { signalPromptReady = resolve })
+  const cancelReceived = new Promise(resolve => { signalCancelReceived = resolve })
   child.stderr.on('data', data => {
-    if (data.toString().includes('prompt-ready')) signalPromptReady()
+    const text = data.toString()
+    if (text.includes('prompt-ready')) signalPromptReady(true)
+    if (text.includes('cancel-received')) signalCancelReceived(true)
   })
   const done = new Promise((resolve, reject) => {
     child.once('exit', (exitCode, signal) => resolve({ exitCode, signal }))
@@ -27,6 +31,7 @@ function fixtureHandle(scenario) {
     stderr: child.stderr,
     done,
     promptReady,
+    cancelReceived,
     get terminateCalls() { return terminateCalls },
     terminate() {
       terminateCalls += 1
@@ -50,6 +55,20 @@ function fixtureHandle(scenario) {
         })
       })
     },
+  }
+}
+
+async function observed(promise, message) {
+  let timer
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => { reject(new Error(message)) }, 2_000)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -98,6 +117,14 @@ test('success concatenates only agent message chunks and exits on stdin EOF', as
   assert.equal(terminateCalls, 0)
 })
 
+test('dispose terminates a settled child that ignores stdin EOF', async () => {
+  const { result, outcome, terminateCalls } = await settle('ignore-eof')
+  assert.equal(result.stopReason, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'fixture answer' }])
+  assert.equal(terminateCalls, 1)
+  assert.deepEqual(outcome, { exitCode: null, signal: 'SIGTERM' })
+})
+
 test('max_tokens preserves partial output and maps to max-tokens', async () => {
   const { result } = await settle('max_tokens')
   assert.equal(result.stopReason, 'max-tokens')
@@ -127,6 +154,42 @@ test('permission requests are denied and recorded without tool details', async (
   assert.equal(result.diagnostic,
     'ACP unattended decision (policy: reject; request: execute; decision: denied)')
   assert.doesNotMatch(result.diagnostic, /fixture private side effect/)
+})
+
+test('end_turn after a denied permission omits the permission diagnostic', async () => {
+  const { result } = await settle('permission-end-turn')
+  assert.equal(result.stopReason, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'after denied permission' }])
+  assert.equal(result.diagnostic, undefined)
+})
+
+test('JSON-RPC startup errors roll back and dispose a still-active child', async () => {
+  for (const [scenario, stage] of [
+    ['initialize-error', 'initialize'],
+    ['new-session-error', 'new-session'],
+  ]) {
+    const handle = fixtureHandle(scenario)
+    await assert.rejects(startKimiCodeRun(
+      { prompt: [{ type: 'text', text: 'fixture task' }], cwd: process.cwd(), signal: new AbortController().signal },
+      {
+        command: process.execPath,
+        args: [fixture, scenario],
+        cwd: process.cwd(),
+        permission: 'reject',
+        env: {},
+        disposeEofGraceMs: 500,
+        disposeGraceMs: 200,
+        spawn: () => handle,
+      },
+    ), error => {
+      assert.equal(error.message,
+        `kimi-code: Subagent failure (provider: ACP; stage: ${stage}; category: transport)`)
+      assert.doesNotMatch(error.message, /fixture private|initialize failure|new-session failure/)
+      return true
+    })
+    assert.deepEqual(await handle.done, { exitCode: 0, signal: null })
+    assert.equal(handle.terminateCalls, 0)
+  }
 })
 
 test('early process exit rolls startup back with safe process facts', async () => {
@@ -163,10 +226,11 @@ test('local cancellation settles aborted, notifies the agent, and disposes to si
   const controller = new AbortController()
   const { handle, run } = await startRun('cancel', { signal: controller.signal })
   try {
-    await handle.promptReady
+    await observed(handle.promptReady, 'fixture prompt did not start')
     controller.abort(new Error('test cancellation'))
     const result = await run.result
     assert.equal(result.stopReason, 'aborted')
+    assert.equal(await observed(handle.cancelReceived, 'session/cancel did not reach the fixture'), true)
   } finally {
     await run.dispose()
   }

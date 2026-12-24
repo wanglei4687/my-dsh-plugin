@@ -6,10 +6,10 @@ The tool names, argument names and field meanings come from current source and t
 
 ## Prerequisites and defaults
 
-External Agents are opt-in and disabled by default in every bundle:
+External Agents are opt-in; Kimi Code remains disabled by default:
 
-- Agent Provider `agents.codex.enabled` and `agents["kimi-acp"].enabled` ship as `false`. While disabled, neither native provider nor external process starts and `subagent_codex`/`subagent_kimi` remain unregistered.
-- Model Routing `agents[].enabled` ships as `false` for `codex` and `kimi-code` (the shipped Kimi Routing ID; its Agent Provider `providerId` is `kimi-acp`). Enable matching Routing entries only alongside the Agent Provider entries and Host-native tool bindings.
+- Agent Provider `agents.codex.enabled` ships as `true` and `agents["kimi-code"].enabled` as `false`. While an entry is disabled, neither native provider nor external process starts and its `subagent_*` tool remains unregistered.
+- Model Routing `agents[].enabled` ships as `true` for `codex` and `false` for `kimi-code` (the shipped Kimi Routing ID; its Agent Provider `providerId` is `kimi-code`). Enable matching Routing entries only alongside the Agent Provider entries and Host-native tool bindings.
 - For Kimi ACP, opt-in also requires two distinct absolute isolated `HOME` and `KIMI_CODE_HOME` directories matching explicit `homeAuthorization`; Kimi permission mode is fixed to `reject`. Codex permission mode is fixed to `never`.
 - Observability `agentExecution.enabled` defaults to `false` and is optional. External selection and dispatch work without it.
 
@@ -73,7 +73,7 @@ Do not pass a filesystem path to `subagent_codex` or `subagent_kimi`. The select
       "aliases": [],
       "runtime": "acp",
       "enabled": true,
-      "providerId": "kimi-acp",
+      "providerId": "kimi-code",
       "provider": "kimi-acp-native",
       "toolName": "subagent_kimi",
       "advisory": true,
@@ -98,7 +98,7 @@ Do not pass a filesystem path to `subagent_codex` or `subagent_kimi`. The select
 }
 ```
 
-Discovery is advisory and grants no execution authorization. `execution: "requires-adapter-authorization"` is legacy readiness metadata for an enabled Host-bound adapter, not an `agentExecution` service. When left at shipped defaults, the external rows report `enabled: false`, `discovery: "disabled"`, `execution: "disabled"` and `agent-disabled` in `limitations`.
+Discovery is advisory and grants no execution authorization. `execution: "requires-adapter-authorization"` is legacy readiness metadata for an enabled Host-bound adapter, not an `agentExecution` service. While an external entry is disabled, its rows report `enabled: false`, `discovery: "disabled"`, `execution: "disabled"` and `agent-disabled` in `limitations`.
 
 ### 3. Request a strict external selection
 
@@ -142,7 +142,7 @@ Illustrative selected fields for a native-default static model (other advisory a
 }
 ```
 
-For Kimi instead of Codex, repeat the same call with `"task": "plan"` and `"strictAgent": "kimi-code"`. A matching selection has `agentRoute.agentId: "kimi-code"`, `providerId: "kimi-acp"`, `provider: "kimi-acp-native"`, `toolName: "subagent_kimi"` and `runtime: "acp"`.
+For Kimi instead of Codex, repeat the same call with `"task": "plan"` and `"strictAgent": "kimi-code"`. A matching selection has `agentRoute.agentId: "kimi-code"`, `providerId: "kimi-code"`, `provider: "kimi-acp-native"`, `toolName: "subagent_kimi"` and `runtime: "acp"`.
 
 `strictAgent` is exact-or-null. If Codex is still disabled, unavailable, unauthorized or fails a hard constraint, Routing returns no selection and substitutes no other Agent. For example, the relevant failure fields look like this (illustrative excerpt; `descriptionPrefix` is absent):
 

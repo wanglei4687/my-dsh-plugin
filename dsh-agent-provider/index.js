@@ -76,11 +76,6 @@ function normalizeConfig(config) {
       if (source.nativeConfig?.permissionMode !== undefined && source.nativeConfig.permissionMode !== 'never') {
         throw configurationError(`config.agents.${id} Codex permissionMode must be never`)
       }
-      if (source.adapterOptions?.permissionMode !== undefined) {
-        throw configurationError(`config.agents.${id}.adapterOptions.permissionMode is not configurable`)
-      }
-    } else if (source.adapterOptions?.permission !== undefined && source.adapterOptions.permission !== 'reject') {
-      throw configurationError(`config.agents.${id} Kimi permission must be reject`)
     }
     normalized.set(id, {
       ...source,

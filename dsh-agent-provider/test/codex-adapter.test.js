@@ -123,3 +123,12 @@ test('codex accepts a configured static model with matching nativeConfig', async
   assert.equal(discovered.staticModel, 'gpt-6.2-sol')
   await composition.dispose()
 })
+
+test('codex accepts nativeConfig.model null as the native default', async () => {
+  const env = fakeCordis()
+  const composition = await createAgentProviderComposition({ ctx: env.ctx, config: config({ model: null }) })
+  assert.ok(env.providers.has('codex-native'))
+  const discovered = await composition.agentProviders.discover('codex')
+  assert.equal(discovered.staticModel, null)
+  await composition.dispose()
+})

@@ -7,6 +7,9 @@ const permissionRequests = new Map()
 
 const send = value => process.stdout.write(`${JSON.stringify(value)}\n`)
 const respond = (id, result) => send({ jsonrpc: '2.0', id, result })
+const respondError = (id, message) => send({
+  jsonrpc: '2.0', id, error: { code: -32603, message },
+})
 const notify = (method, params) => send({ jsonrpc: '2.0', method, params })
 const chunk = text => notify('session/update', {
   sessionId,
@@ -20,6 +23,7 @@ function beginPrompt(id) {
   promptId = id
   switch (scenario) {
     case 'success':
+    case 'ignore-eof':
       notify('session/update', {
         sessionId,
         update: {
@@ -43,7 +47,8 @@ function beginPrompt(id) {
       chunk('limited text')
       respond(id, { stopReason: 'max_turn_requests' })
       break
-    case 'permission': {
+    case 'permission':
+    case 'permission-end-turn': {
       const permissionId = 'permission-1'
       permissionRequests.set(permissionId, id)
       send({
@@ -84,6 +89,10 @@ lines.on('line', line => {
   const frame = JSON.parse(line)
   if (frame.method === 'initialize') {
     if (scenario === 'early-exit') process.exit(3)
+    if (scenario === 'initialize-error') {
+      respondError(frame.id, 'fixture private initialize failure')
+      return
+    }
     respond(frame.id, {
       protocolVersion: 1,
       agentCapabilities: {
@@ -94,6 +103,10 @@ lines.on('line', line => {
     return
   }
   if (frame.method === 'session/new') {
+    if (scenario === 'new-session-error') {
+      respondError(frame.id, 'fixture private new-session failure')
+      return
+    }
     respond(frame.id, { sessionId })
     return
   }
@@ -102,6 +115,7 @@ lines.on('line', line => {
     return
   }
   if (frame.method === 'session/cancel') {
+    if (scenario === 'cancel') process.stderr.write('cancel-received\n')
     if (scenario === 'cancel' && promptId !== undefined) {
       respond(promptId, { stopReason: 'cancelled' })
       promptId = undefined
@@ -116,9 +130,12 @@ lines.on('line', line => {
       return
     }
     chunk('after denied permission')
-    respond(id, { stopReason: 'refusal' })
+    respond(id, { stopReason: scenario === 'permission-end-turn' ? 'end_turn' : 'refusal' })
     promptId = undefined
   }
 })
 
-process.stdin.on('end', () => process.exit(0))
+if (scenario === 'ignore-eof') setInterval(() => {}, 1_000)
+process.stdin.on('end', () => {
+  if (scenario !== 'ignore-eof') process.exit(0)
+})

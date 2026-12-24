@@ -122,7 +122,7 @@ test('kimi-code rejects non-reject permission and invalid home authorization bef
     ctx: env.ctx,
     config: config({ ...isolatedHomes(), permission: 'allow' }),
     nativeModules: { 'kimi-code': native },
-  }), /adapterOptions\.permission is not supported|Kimi permission must be reject/)
+  }), /adapterOptions\.permission is not supported/)
 
   const sharedHome = {
     env: { HOME: '/fixtures/kimi/shared', KIMI_CODE_HOME: '/fixtures/kimi/shared' },

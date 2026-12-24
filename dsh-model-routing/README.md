@@ -120,7 +120,7 @@ agents:
   - id: kimi-code
     runtime: acp                  # Discovery must report capabilities.protocol: ACP
     enabled: false
-    providerId: kimi-acp
+    providerId: kimi-code
     provider: kimi-acp-native
     toolName: subagent_kimi
     capabilities: { tools: true, contextWindow: 262144, operations: { effort: false } }
