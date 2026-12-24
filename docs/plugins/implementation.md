@@ -23,6 +23,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### VAL-02 development efficiency validation · 24 December 2026
+
+Base `aca1af5717da9724f80f52f70b31d0f434f2873e`, detached `VAL-02` worktree; `kimi-code/k3.2-flash` performed read-only validation. Helper tests passed 30/30, Prompt tests 188/188 and owner-scoped task-efficiency/PROMPT-03 tests 12/12. Frozen CTX-P07 development and held-out plan IDs reproduced exactly as `96063ab97078da5fcde23f7820ee775a52bab61e625ad533e3cd27c9ff3f16a3` and `7b46838a36e6cc62347d89d100d776e4509f3f0dabd320b69972fb5a79ad5453`, with 96 jobs each.
+
+The usable primary flow is Skill/classification → compact task context → progressive reading → optional bounded offline templates/handoffs → evidence-aware recovery → focused/default verification. Synthetic A–D and single-variable comparisons validate plan/scorer mechanics only; they establish no real model quality, token, latency, cache or cost improvement. Task-efficiency projection remains test-local and sanitized exports remain owner-supplied.
+
+`verify.mjs inspect` exited zero with unchanged files and `unverified` evidence, but omitted all VAL rows and reported the missing OPT-09 evidence link. These are reproduced VAL-06 maintenance inputs, not quality failures. No source, prompt, production telemetry, provider or live-profile change occurred. Details are in the [program ledger](../evidence/val-program.md#val-02-development-efficiency-validation).
+
 ### VAL-01 External Agent offline acceptance · 24 December 2026
 
 Base `136347906a9ea21e3cb21c82f466724bc5b92ed8`, detached `VAL-01` worktree; `kimi-code/k3.2-flash` executed existing fixtures with no source changes. Agent Provider passed 16/16 and Routing 308/308. `node scripts/acceptance/agent-native.mjs` passed against DSH `0.4.0-alpha.1`, Kimi `2.10.2` and Codex `0.153.4`: six ordinary-static Host runs produced six exact same-parent/workspace completions, six matched lifecycle pairs and six quiescent process ranges; strict model/effort and unsupported tool-field denial caused no activity, missing packages rolled back, permission modes held and unload rejected later calls.
