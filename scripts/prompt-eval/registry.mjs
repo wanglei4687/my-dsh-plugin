@@ -157,10 +157,11 @@ const dataArray = (value, limit, validate, allowEmpty = true) => {
   if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
       value.length > limit || !allowEmpty && value.length === 0 ||
       Reflect.ownKeys(value).length !== value.length + 1) return false
-  return value.every((item, index) => {
+  for (let index = 0; index < value.length; index++) {
     const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
-    return descriptor?.enumerable === true && Object.hasOwn(descriptor, 'value') && validate(item)
-  })
+    if (descriptor?.enumerable !== true || !Object.hasOwn(descriptor, 'value') || !validate(value[index])) return false
+  }
+  return true
 }
 const uniqueTextList = (value, limit, allowEmpty = true) =>
   dataArray(value, limit, id, allowEmpty) && new Set(value).size === value.length
@@ -247,10 +248,15 @@ export function compilePromptRegistry(input) {
       return promptBaseline('unregistered')
     }
     const selected = artifacts.filter(row => {
-      const { task, role } = row.applicability
+      const { task, role, endpoint: binding } = row.applicability
       return (task === null || task === request.task) && (role === null || role === request.role) &&
+        (binding === null || request.endpoint !== null && endpointKey(binding) === endpointKey(request.endpoint)) &&
         (row.evaluationState !== 'evaluation-only' || request.evaluation)
     })
+    if (request.evaluation && artifacts.some(row => row.category === 'model-delta' &&
+        row.applicability.task === request.task) && !selected.some(row => row.category === 'model-delta')) {
+      return promptBaseline('binding')
+    }
     for (const row of selected) {
       if (row.activation !== 'active') return promptBaseline('activation')
       if (row.evaluationState === 'draft' || row.evaluationState === 'retired') {
@@ -259,10 +265,6 @@ export function compilePromptRegistry(input) {
       if (row.compatibleBaseline !== request.baseline) return promptBaseline('compatibility')
       if (!row.requiredCapabilities.every(capability => request.capabilities.includes(capability))) {
         return promptBaseline('capabilities')
-      }
-      if (row.applicability.endpoint !== null &&
-          (request.endpoint === null || endpointKey(row.applicability.endpoint) !== endpointKey(request.endpoint))) {
-        return promptBaseline('binding')
       }
     }
     if (new Set(selected.map(row => row.outputContract)).size !== 1) return promptBaseline('contract')

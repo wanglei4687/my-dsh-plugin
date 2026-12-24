@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createSchedule } from './benchmark.mjs'
-import { createProcessPlan, runSyntheticProcess, scoreProcessReplay } from './process-eval.mjs'
+import { createComponentProcessPlan, createProcessPlan, runSyntheticProcess, scoreProcessReplay } from './process-eval.mjs'
 
 const candidateIds = ['a-baseline', 'skills-only', 'context-only', 'b-optimized', 'c-template', 'd-delta']
 
@@ -32,6 +32,50 @@ test('process plans reuse frozen schedules and isolate Skills, context, template
   }
   const developmentIds = new Set(createProcessPlan('development').scoring.map(row => row.caseId))
   assert.ok(createProcessPlan('heldout').scoring.every(row => !developmentIds.has(row.caseId)))
+})
+
+test('component A-D plans add one bounded layer at a time without changing the frozen legacy plans', () => {
+  assert.equal(createProcessPlan('development').planId, '96063ab97078da5fcde23f7820ee775a52bab61e625ad533e3cd27c9ff3f16a3')
+  assert.equal(createProcessPlan('heldout').planId, '7b46838a36e6cc62347d89d100d776e4509f3f0dabd320b69972fb5a79ad5453')
+  for (const split of ['development', 'heldout']) {
+    const plan = createComponentProcessPlan(split)
+    assert.equal(plan.revision, 'component-prompt-eval-v1')
+    assert.equal(plan.jobs.length, 64)
+    assert.deepEqual(plan.candidates.map(row => row.id), ['a-baseline', 'b-component', 'c-template', 'd-delta'])
+    const source = new Map(createSchedule(split).jobs.map(job => [job.id, job]))
+    for (const baseJobId of new Set(plan.jobs.map(job => job.baseJobId))) {
+      const jobs = new Map(plan.jobs.filter(job => job.baseJobId === baseJobId).map(job => [job.candidate, job]))
+      const a = jobs.get('a-baseline'), b = jobs.get('b-component'), c = jobs.get('c-template'), d = jobs.get('d-delta')
+      assert.equal(a.prompt, source.get(baseJobId).prompt)
+      assert.ok(b.prompt.startsWith(a.prompt + '\n\nUse only source-managed prompt artifacts'))
+      assert.equal(b.template, null)
+      assert.equal(b.fragments.length, 1)
+      assert.ok(c.prompt.startsWith(b.prompt + '\n\nIntent:'))
+      assert.ok(c.prompt.includes('Remain read-only and report evidence-based findings'))
+      assert.equal(c.component, 'offline-composition-v1')
+      assert.equal(c.template, 'review-v1')
+      assert.equal(c.role, 'review-v1')
+      assert.equal(d.prompt, c.prompt + '\n\nEvaluation-only presentation delta: state each finding directly and concisely.')
+      assert.equal(d.override, 'evaluation-delta-v1')
+      for (const job of [b, c, d]) {
+        assert.deepEqual(job.endpoint, a.endpoint)
+        assert.deepEqual(job.tools, a.tools)
+        assert.equal(job.skills, a.skills)
+        assert.equal(job.contextProfile, a.contextProfile)
+        assert.equal(job.cache, a.cache)
+        assert.equal(job.contract, 'task-output-v1')
+      }
+    }
+    const report = scoreProcessReplay(split, runSyntheticProcess(plan))
+    assert.equal(report.decision, 'HOLD')
+    assert.equal(report.revision, 'component-prompt-eval-v1')
+    assert.deepEqual([report.planned, report.observed, report.finalVerified], [64, 64, 64])
+    assert.equal(report.byCandidate.length, 4)
+    assert.deepEqual(report.comparisons.map(row => [row.candidate, row.reference, row.matched]), [
+      ['b-component', 'a-baseline', 16], ['c-template', 'b-component', 16], ['d-delta', 'c-template', 16],
+    ])
+    assert.ok(report.repeatedReads > 0 && report.knownCostMicrosPerVerifiedSuccess > 0)
+  }
 })
 
 test('synthetic full-process replay is reproducible, paired, cold/warm separated and always HOLD', () => {

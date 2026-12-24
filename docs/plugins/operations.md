@@ -959,15 +959,20 @@ First terminal status wins and is never overwritten by a late conflicting termin
 
 Every external dispatch follows the same Host boundary: call `select_subagent_model`, stop if both `route` and `agentRoute` are null or on Host rejection, and for a non-null `agentRoute` call the returned `toolName` (`subagent_codex` or `subagent_kimi`). Start the tool `description` with the exact `descriptionPrefix` (`[route-<uuid>]`), one space and a short 3–5 word label; put the complete self-contained task context in `prompt` because external calls are one-shot and cannot resume. Keep their native `provider` bound in configuration. Pass `model` only when Routing returns an explicitly supported external-agent model for dispatch.
 
-When at least one external Agent is enabled, Agent Provider registers `systemPrompt` guidance named `agent-provider:prompt-handoff` and removes it on unload. For a structured handoff, place these headings directly in `prompt` in order: `Objective`, `Relevant files`, `Current state`, `Constraints`, `Acceptance`, then `Task`. Include only task-needed information. Keep the Routing prefix in `description`, preserve ordinary prompts when no structure is needed, and cite relevant paths under the existing caller `cwd` instead of serializing project trees or full parent history. The guidance adds no tool arguments and performs no automatic Session, Context, Memory or filesystem reads.
+When at least one external Agent is enabled, Agent Provider registers `systemPrompt` guidance named `agent-provider:prompt-handoff` and removes it on unload. When structure helps, place these fields directly in `prompt` in order: `work_id`, `role`, `objective`, `allowed_files`, `relevant_references`, `current_state`, `verified_evidence`, `constraints`, `acceptance`, `next_action`, `output_contract`. Include only task-needed values and accessible evidence references. Ordinary prompts remain unchanged when no handoff is needed. Keep Routing's exact `descriptionPrefix` in `description` (followed by one space and a short label), never in the handoff or other routing parameters. Cite task-relevant paths under the existing caller `cwd` instead of serializing project trees or full parent history. Do not assume shared parent history or continuation; adapters forward `prompt` verbatim and external calls remain one-shot under the same parent Session, which receives final completion. `allowed_files` bounds scope rather than granting permission. The guidance adds no tool arguments, performs no automatic Session, Context, Memory or filesystem reads, and neither enables a disabled Agent nor overrides Host or adapter authorization.
 
 ```text
-Objective
-Relevant files
-Current state
-Constraints
-Acceptance
-Task
+work_id
+role
+objective
+allowed_files
+relevant_references
+current_state
+verified_evidence
+constraints
+acceptance
+next_action
+output_contract
 ```
 
 1. **DSH → Codex coding:**

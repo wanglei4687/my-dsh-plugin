@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { createSchedule } from './benchmark.mjs'
-import { compileTaskRegistry, validReviewResponse } from './registry.mjs'
+import { compilePromptRegistry, compileTaskRegistry, createPromptRegistry, validReviewResponse } from './registry.mjs'
 import { createGenericTaskRegistry } from './task-templates.mjs'
 
 const revision = 'process-eval-v1'
@@ -19,6 +19,18 @@ const comparisons = [
   ['context-only', 'a-baseline'],
   ['b-optimized', 'a-baseline'],
   ['c-template', 'b-optimized'],
+  ['d-delta', 'c-template'],
+]
+const componentRevision = 'component-prompt-eval-v1'
+const componentCandidates = Object.freeze([
+  { id: 'a-baseline', skills: 'existing', context: 'existing' },
+  { id: 'b-component', skills: 'existing', context: 'existing' },
+  { id: 'c-template', skills: 'existing', context: 'existing' },
+  { id: 'd-delta', skills: 'existing', context: 'existing' },
+])
+const componentComparisons = [
+  ['b-component', 'a-baseline'],
+  ['c-template', 'b-component'],
   ['d-delta', 'c-template'],
 ]
 const usageFields = ['input', 'output', 'reasoning', 'cacheRead']
@@ -59,8 +71,58 @@ export function createProcessPlan(split) {
   }
 }
 
+export function createComponentProcessPlan(split) {
+  const base = createSchedule(split)
+  const registry = createPromptRegistry()
+  const render = compilePromptRegistry(registry)
+  const component = registry.artifacts.find(row => row.category === 'component-policy')
+  const compose = evaluation => render({
+    task: 'review', role: 'review', capabilities: [], endpoint: base.jobs[0].endpoint,
+    baseline: 'prompt-baseline-v1', evaluation, maxBytes: 4096,
+  })
+  const ordinary = compose(false)
+  const evaluated = compose(true)
+  if (ordinary.decision !== 'candidate' || evaluated.decision !== 'candidate') throw Error('Component prompt registry unavailable')
+  const baseJobs = new Map(base.jobs.map(job => [job.id, job]))
+  const jobs = []
+  const scoring = []
+  for (const row of base.scoring.filter(row => row.arm === 'baseline')) {
+    const source = baseJobs.get(row.id)
+    for (const candidate of componentCandidates) {
+      const id = `${row.id}-${candidate.id}`
+      const rendered = candidate.id === 'd-delta' ? evaluated : ordinary
+      const fragments = candidate.id === 'a-baseline' ? [] : candidate.id === 'b-component'
+        ? [{ id: component.id, version: component.version, category: component.category }] : rendered.artifacts
+      const contribution = candidate.id === 'a-baseline' ? null : candidate.id === 'b-component'
+        ? component.text : rendered.contribution
+      jobs.push({
+        id, baseJobId: source.id,
+        prompt: [source.prompt, contribution].filter(part => typeof part === 'string').join('\n\n'),
+        endpoint: source.endpoint, cache: source.cache, tools: [], candidate: candidate.id,
+        skills: candidate.skills, contextProfile: candidate.context, fragments,
+        registry: fragments.length ? registry.revision : null,
+        component: fragments.length ? component.version : null,
+        template: ['c-template', 'd-delta'].includes(candidate.id) ? 'review-v1' : null,
+        role: ['c-template', 'd-delta'].includes(candidate.id) ? 'review-v1' : null,
+        override: candidate.id === 'd-delta' ? 'evaluation-delta-v1' : null,
+        contract: fragments.length ? rendered.outputContract : null,
+      })
+      scoring.push({
+        id, caseId: row.caseId, locale: row.locale, cache: row.cache, repetition: row.repetition,
+        candidate: candidate.id, rubric: row.rubric,
+      })
+    }
+  }
+  const planId = digest({ revision: componentRevision, split, basePlanId: base.planId, candidates: componentCandidates, jobs, scoring })
+  return {
+    revision: componentRevision, split, evidenceKind: 'synthetic', basePlanId: base.planId,
+    candidates: structuredClone(componentCandidates), comparisons: structuredClone(componentComparisons),
+    jobs, scoring, planId,
+  }
+}
+
 function expectedPlan(plan) {
-  const expected = createProcessPlan(plan?.split)
+  const expected = plan?.revision === componentRevision ? createComponentProcessPlan(plan.split) : createProcessPlan(plan?.split)
   if (JSON.stringify(plan) !== JSON.stringify(expected)) throw Error('Process plan identity mismatch')
   return expected
 }
@@ -78,7 +140,7 @@ export function runSyntheticProcess(plan) {
   const jobs = new Map(expected.jobs.map(job => [job.id, job]))
   const records = expected.scoring.map((row, jobIndex) => {
     const job = jobs.get(row.id)
-    const candidateIndex = candidates.findIndex(candidate => candidate.id === row.candidate)
+    const candidateIndex = expected.candidates.findIndex(candidate => candidate.id === row.candidate)
     const invalidFirst = (jobIndex + candidateIndex) % 13 === 0
     const attempts = []
     const count = invalidFirst ? 2 : 1
@@ -178,7 +240,8 @@ function paired(rows, candidate, reference) {
 const pairKey = row => [row.caseId, row.locale, row.cache, row.repetition].join('/')
 
 export function scoreProcessReplay(split, replay) {
-  const expected = createProcessPlan(split)
+  const component = createComponentProcessPlan(split)
+  const expected = replay?.planId === component.planId ? component : createProcessPlan(split)
   if (replay?.planId !== expected.planId || replay.evidenceKind !== 'synthetic') {
     throw Error('Process replay identity or evidence kind mismatch')
   }
@@ -209,18 +272,18 @@ export function scoreProcessReplay(split, replay) {
     }
     return { ...job, attempts, first: attempts[0]?.passed === true, verified: attempts.at(-1)?.passed === true }
   })
-  const cohorts = candidates.flatMap(candidate => ['cold', 'warm'].map(cache => ({
+  const cohorts = expected.candidates.flatMap(candidate => ['cold', 'warm'].map(cache => ({
     candidate: candidate.id, cache,
     ...summarize(rows.filter(row => row.candidate === candidate.id && row.cache === cache)),
   })))
   return {
-    revision, split, planId: expected.planId, basePlanId: expected.basePlanId,
+    revision: expected.revision, split, planId: expected.planId, basePlanId: expected.basePlanId,
     evidence: 'synthetic-process-replay', decision: 'HOLD',
     ...summarize(rows),
-    byCandidate: candidates.map(candidate => ({
+    byCandidate: expected.candidates.map(candidate => ({
       candidate: candidate.id, ...summarize(rows.filter(row => row.candidate === candidate.id)),
     })),
     cohorts,
-    comparisons: comparisons.map(([candidate, reference]) => paired(rows, candidate, reference)),
+    comparisons: (expected.comparisons ?? comparisons).map(([candidate, reference]) => paired(rows, candidate, reference)),
   }
 }

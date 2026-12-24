@@ -11,7 +11,8 @@ const taskTypes = new Set(['planning', 'implementation', 'review', 'debugging', 
 const outcomes = new Set(['completed', 'failed', 'aborted', 'unknown'])
 const acceptance = new Set(['passed', 'failed', 'unverified'])
 const efforts = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
-const valueFields = ['taskType', 'contextProfile', 'effort', 'outcome', 'acceptance', 'retries', 'toolFailures']
+const valueFields = ['taskType', 'component', 'contextProfile', 'effort', 'outcome', 'acceptance', 'firstPassSuccess',
+  'retries', 'toolCalls', 'toolFailures', 'repeatedReads', 'handoffBytes', 'latencyMs']
 const usageFields = ['input', 'output', 'reasoning', 'cacheRead']
 const maxTasks = 256
 const maxLinks = 1024
@@ -25,9 +26,12 @@ const owned = (row, scope) => row?.owned === true && sameScope(scope, row.scope)
 const unknownUsage = () => Object.fromEntries(usageFields.map(field => [field, null]))
 
 function validTaskValue(value) {
-  return strict(value, valueFields) && taskTypes.has(value.taskType) && id(value.contextProfile) &&
+  return strict(value, valueFields) && taskTypes.has(value.taskType) &&
+    (value.component === null || id(value.component)) && id(value.contextProfile) &&
     (value.effort === null || efforts.has(value.effort)) && outcomes.has(value.outcome) &&
-    acceptance.has(value.acceptance) && measurement(value.retries) && measurement(value.toolFailures)
+    acceptance.has(value.acceptance) && (value.firstPassSuccess === null || typeof value.firstPassSuccess === 'boolean') &&
+    measurement(value.retries) && measurement(value.toolFailures) &&
+    ['toolCalls', 'repeatedReads', 'handoffBytes', 'latencyMs'].every(field => value[field] === null || measurement(value[field]))
 }
 
 function normalizeUsage(usage) {

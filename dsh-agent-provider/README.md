@@ -67,18 +67,23 @@ A successful tool call returns an activation acknowledgement. The later same-par
 
 When at least one external Agent entry is enabled, the root composition registers the Host `systemPrompt` section `agent-provider:prompt-handoff` (`order: 910`) and removes it during disposal. Empty or all-disabled configurations register no section. The root entry declares `systemPrompt` in its Host injections.
 
-The guidance tells the lead to place structured context directly in the existing tool `prompt`; both adapters forward that text verbatim. Use these headings in order when structure is useful:
+The guidance tells the lead to write any structured handoff directly into the existing tool `prompt`; both adapters forward `prompt` verbatim. When structure helps, use these fields in order:
 
 ```text
-Objective
-Relevant files
-Current state
-Constraints
-Acceptance
-Task
+work_id
+role
+objective
+allowed_files
+relevant_references
+current_state
+verified_evidence
+constraints
+acceptance
+next_action
+output_contract
 ```
 
-Include only task-needed information. Ordinary prompts remain valid when no handoff is needed. Keep Routing's exact `descriptionPrefix` in the tool `description`, followed by a short label; do not move it into the handoff. The Host already supplies the caller `cwd`, so cite relevant file paths instead of serializing project trees or full parent history. This prompt convention performs no automatic Session, Context, Memory or filesystem reads and adds no tool arguments.
+Include only task-needed values and accessible evidence references. `allowed_files` bounds file scope rather than granting permission; review, verification and research handoffs remain read-only with an empty or `none (read-only)` value. Ordinary prompts remain unchanged when no handoff is needed. Keep Routing's exact `descriptionPrefix` in the tool `description`, followed by one space and a short task label, never in the handoff or other routing parameters. The Host supplies the caller `cwd`, so cite task-relevant paths instead of serializing project trees or full parent history. Do not assume shared parent history, session state or continuation: external calls remain one-shot under the same parent Session, which receives the final completion. This prompt convention performs no automatic Session, Context, Memory or filesystem reads, adds no tool arguments, and neither enables disabled Agents nor overrides Host or adapter authorization.
 
 ## Advisory discovery
 

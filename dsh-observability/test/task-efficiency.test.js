@@ -15,8 +15,9 @@ const attempt = (seq, patch = {}) => ({ seq, scope, owned: true, kind: 'model', 
 } })
 const metadata = seq => ({ seq, scope, owned: true, value: { ...versions, reason: 'profile', selected } })
 const task = (workId, value = {}) => ({ workId, scope, owned: true, value: {
-  taskType: 'review', contextProfile: 'task-specific', effort: 'low', outcome: 'completed',
-  acceptance: 'passed', retries: 0, toolFailures: 0, ...value,
+  taskType: 'review', component: 'component-prompt-v1', contextProfile: 'task-specific', effort: 'low', outcome: 'completed',
+  acceptance: 'passed', firstPassSuccess: false, retries: 0, toolCalls: 4, toolFailures: 0,
+  repeatedReads: 1, handoffBytes: 900, latencyMs: 120, ...value,
 } })
 const link = (seq, workId) => ({ seq, workId, scope, owned: true })
 const project = config => projectTaskEfficiency({
@@ -37,6 +38,8 @@ test('completed task outcome is separate from attempts and duplicate deliveries 
   assert.equal(report.tasks.length, 1)
   const row = report.tasks[0]
   assert.deepEqual([row.outcome, row.acceptance, row.retries, row.toolFailures], ['completed', 'passed', 1, 2])
+  assert.deepEqual([row.component, row.firstPassSuccess, row.toolCalls, row.repeatedReads, row.handoffBytes, row.latencyMs],
+    ['component-prompt-v1', false, 4, 1, 900, 120])
   assert.deepEqual(row.attempts.map(attempt => attempt.outcome), ['error', 'completed'])
   assert.deepEqual(row.attempts[0].requested, requested)
   assert.deepEqual(row.attempts[0].selected, selected)
@@ -61,10 +64,14 @@ test('owner denial happens before task or link evidence is read', () => {
 test('missing token and price coverage stays unknown rather than zero', () => {
   const report = project({
     attempts: [attempt(1, { cost: undefined, usage: { input: null, output: null, reasoning: null, cacheRead: null } })],
-    metadata: [metadata(1)], tasks: [task('work-a')], links: [link(1, 'work-a')],
+    metadata: [metadata(1)], tasks: [task('work-a', {
+      component: null, firstPassSuccess: null, toolCalls: null, repeatedReads: null, handoffBytes: null, latencyMs: null,
+    })], links: [link(1, 'work-a')],
   })
   const row = report.tasks[0]
   assert.deepEqual(row.costCoverage, { priced: 0, unpriced: 1, conflict: 0 })
+  assert.deepEqual([row.component, row.firstPassSuccess, row.toolCalls, row.repeatedReads, row.handoffBytes, row.latencyMs],
+    [null, null, null, null, null, null])
   for (const field of ['input', 'output', 'reasoning', 'cacheRead']) {
     assert.deepEqual(row.usage[field], { knownTokens: 0, knownAttempts: 0, unknownAttempts: 1 })
   }

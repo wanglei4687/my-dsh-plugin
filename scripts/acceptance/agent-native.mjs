@@ -45,24 +45,29 @@ const AGENTS = {
     model: 'fixture/model-a', modelSource: 'default', task: 'plan',
   },
 }
-const HANDOFF_SECTIONS = ['Objective', 'Relevant files', 'Current state', 'Constraints', 'Acceptance', 'Task']
+const HANDOFF_SECTIONS = ['work_id', 'role', 'objective', 'allowed_files', 'relevant_references', 'current_state',
+  'verified_evidence', 'constraints', 'acceptance', 'next_action', 'output_contract']
 const CODEX_HANDOFF_MARKER = 'AGENT_HANDOFF_01_CODEX_TASK'
 const KIMI_HANDOFF_MARKER = 'KIMI_HANDOFF_01_TASK'
 
 function buildHandoffPrompt(marker) {
   return [
-    'Objective',
-    `目标：把这段多行、Unicode 结构化交接原样送达 ${marker} 对应的运行时，不修改任何生产文件。`,
+    'work_id: prompt-c03-handoff',
+    'role: review',
+    `objective: 把这段多行、Unicode 结构化交接原样送达 ${marker} 对应的运行时，不修改任何生产文件。`,
+    'allowed_files: none (read-only)',
     '',
-    'Relevant files',
+    'relevant_references:',
     '- `scripts/acceptance/agent-native.mjs`（仅作背景引用）',
-    '- **不要**读取或写入 `dsh-agent-provider/index.js` 以外的任意工作区文件',
     '',
-    'Current state',
+    'current_state:',
     '当前处于一次性合成验收环境；已知事实包括中文「引号」、全角符号ＡＢＣ、重音字符 café、希腊字母 αβγ 与 emoji 🧪。',
     '第二行保留前导空格：  indented line；并保留一个真实制表符：\t(tab)。',
     '',
-    'Constraints',
+    'verified_evidence:',
+    '- 既有聚焦测试已验证节注册与释放；本次验收只证明原始提示送达。',
+    '',
+    'constraints:',
     '- 保持调用者 cwd 与同一父 Session 绑定，沿用 descriptionPrefix。',
     '- 禁止访问真实账户、真实端点或凭据；不要执行 shell 命令。',
     '- 保留以下 fenced block 的换行与符号：',
@@ -71,12 +76,12 @@ function buildHandoffPrompt(marker) {
     '  第二行 / 特殊字符 <>&\\"',
     '  ```',
     '',
-    'Acceptance',
-    '1. 合成运行时收到的用户提示逐字符等于本提示（不增删空格或换行）。',
-    '2. 最终回复只是回执，不能替代对接收到的原始提示的核验。',
+    'acceptance:',
+    '合成运行时收到的用户提示逐字符等于本提示（不增删空格或换行）。',
     '',
-    'Task',
-    `任务标记 ${marker}：确认收到交接并结束本轮，不要复述全文。`,
+    `next_action: 确认收到标记 ${marker} 并结束本轮，不要复述全文。`,
+    '',
+    'output_contract: 最终回复只是回执，不能替代对接收到的原始提示的核验。',
   ].join('\n')
 }
 
@@ -182,7 +187,10 @@ function assertHandoffContractPrompt(prompt, marker) {
   assert.ok(prompt.includes(marker))
   assert.ok(/[\u4e00-\u9fff]/.test(prompt))
   assert.ok(prompt.includes('\n') && prompt.includes('`') && prompt.includes('\t'))
-  assert.deepEqual(prompt.split('\n').filter(line => HANDOFF_SECTIONS.includes(line)), HANDOFF_SECTIONS)
+  const lines = prompt.split('\n')
+  const positions = HANDOFF_SECTIONS.map(field => lines.findIndex(line => line === field || line.startsWith(field + ':')))
+  assert.ok(positions.every(position => position >= 0))
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b))
 }
 
 function assertListing(listing) {

@@ -92,6 +92,26 @@ test('evaluation-only model deltas require evaluation mode and an exact canonica
   assert.throws(() => compilePromptRegistry(registry), /Incompatible/)
 })
 
+test('multiple endpoint-specific deltas select only the exact requested endpoint', () => {
+  const registry = createPromptRegistry()
+  const delta = registry.artifacts.find(row => row.category === 'model-delta')
+  registry.artifacts.push({
+    ...structuredClone(delta), id: 'evaluation-delta-b', version: 'evaluation-delta-b-v1',
+    text: 'Evaluation-only alternate presentation.',
+    applicability: { task: 'review', role: null, endpoint: { ...canonicalEndpoint, model: 'review-b' } },
+  })
+  const render = compilePromptRegistry(registry)
+  for (const [model, id] of [['review-a', 'evaluation-delta'], ['review-b', 'evaluation-delta-b']]) {
+    const result = render(request({ endpoint: { ...canonicalEndpoint, model }, evaluation: true }))
+    assert.equal(result.decision, 'candidate')
+    assert.equal(result.artifacts.filter(row => row.category === 'model-delta').length, 1)
+    assert.equal(result.artifacts.at(-1).id, id)
+  }
+  for (const endpoint of [null, { ...canonicalEndpoint, model: 'unknown' }]) {
+    assert.deepEqual(render(request({ endpoint, evaluation: true })), { decision: 'baseline', reason: 'binding' })
+  }
+})
+
 test('unknown, inactive, incompatible and missing-capability selections return baseline only', () => {
   const cases = [
     [request({ task: 'unknown' }), 'unregistered'],
@@ -138,6 +158,11 @@ test('invalid, accessor-based, duplicate, conflicting and oversized artifacts fa
     registry => { registry.artifacts[0].fallback = 'replace' },
     registry => { registry.artifacts[0].activation = 'automatic' },
     registry => { registry.artifacts[0].requiredCapabilities = ['read', 'read'] },
+    registry => {
+      const capabilities = Array(1)
+      capabilities.extra = 'read'
+      registry.artifacts[0].requiredCapabilities = capabilities
+    },
     registry => { registry.artifacts[0].applicability.endpoint = { provider: 'synthetic' } },
     registry => { registry.artifacts[0].text = ' ' },
     registry => { registry.artifacts[0].maxBytes = 1 },
@@ -166,4 +191,7 @@ test('malformed or accessor-based requests cannot contribute text', () => {
   const input = request()
   Object.defineProperty(input, 'task', { get: () => 'review' })
   assert.deepEqual(render(input), { decision: 'baseline', reason: 'request' })
+  const capabilities = Array(1)
+  capabilities.extra = 'read'
+  assert.deepEqual(render(request({ capabilities })), { decision: 'baseline', reason: 'request' })
 })

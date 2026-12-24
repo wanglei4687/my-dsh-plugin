@@ -10,13 +10,13 @@ The registered guidance is:
 
 ```text
 When delegating to subagent_codex or subagent_kimi, write any structured handoff directly into the tool prompt argument; adapters forward prompt verbatim.
-Use these headings in order when a handoff needs structure: Objective, Relevant files, Current state, Constraints, Acceptance, then Task.
-Include only task-needed information and keep ordinary prompts unchanged when no handoff is needed.
-Keep Routing's exact descriptionPrefix in the tool description (followed by a space and a short task label), never moved into the handoff.
-Rely on the existing caller cwd and cite task-relevant file paths rather than serializing project trees or full parent history; external calls are one-shot and run to completion under the same parent.
+When structure helps, use these fields in order: work_id, role, objective, allowed_files, relevant_references, current_state, verified_evidence, constraints, acceptance, next_action, output_contract.
+Include only task-needed values and accessible evidence references; keep ordinary prompts unchanged when no handoff is needed.
+Keep Routing's exact descriptionPrefix in the tool description, never in the handoff or other routing parameters.
+Use the existing caller cwd and task-relevant path citations instead of project trees or full parent history. Do not assume shared history or continuation; external calls remain one-shot under the same parent.
 ```
 
-The lead owns selection and construction of the handoff. Agent Provider performs no automatic parent Session, Context, Memory or filesystem reads and adds no tool arguments.
+In tool calls, `description` starts with Routing's exact `descriptionPrefix`, followed by one space and a short task label. The child receives only the task prompt without shared parent conversation history or continuation/resume; it runs once under the caller `cwd` and delivers final completion to the same parent Session. `allowed_files` bounds scope rather than granting permission, and the handoff convention neither enables disabled Agents nor overrides Host or adapter authorization. The lead owns selection and construction of the handoff. Agent Provider performs no automatic parent Session, Context, Memory or filesystem reads and adds no tool arguments.
 
 ## Adapter limitation strings
 
