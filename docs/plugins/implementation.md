@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### CTX-P06 deterministic development tooling · 24 December 2026
+
+**Delivered at deterministic read-only inspection scope.** Base `805731bd9c3c925a24ee56f82dbc5cbd0da675ef`, detached `ctx-p06-tools` worktree, Node `v26.5.0`. Existing helpers already owned test execution, documentation/plan consistency, SDK probes and compact result categories. CTX-P06 therefore extends `verify.mjs` with an `inspect` scope rather than adding a parallel script. It reads only Git metadata and the roadmap to report changed files, affected components, focused commands, mandatory `api`, Active/Waiting dependencies and delivered-evidence link consistency.
+
+Inspection always labels evidence `unverified`: it does not infer valid runtime, dependency, fixture or test evidence from Git state and explicitly creates no authorization. Existing CLI scopes remain compatible. The summary continues to distinguish failed, timed out, unavailable, skipped and unverified results without a combined failure category. A parser correction restricted task rows to the three intended Active/Waiting sections so descriptive accepted-flow text is not misreported as status.
+
+Helper tests passed **30/30**, including pure recommendation/dependency/evidence fixtures and a real CLI JSON probe. Actual inspection identified only the helper component and its focused test command before documentation updates, with no roadmap inconsistencies. Focused `plan` passed 44 documents, 1,148 links, 654 anchors and 28 checked commands. The default `api` gate passed **1033/1033** repository tests plus plan and installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts or skips. No credentials, live profiles, provider calls or real inference were accessed.
+
 ### CTX-P05 context reuse, evidence validity and recovery · 24 December 2026
 
 **Delivered at static evidence and recovery-contract scope.** Base `bc2ba09c83d40c550f891d493f4bb57db6a96afa`, detached `ctx-p05-recovery` worktree, Node `v26.5.0`. The development guide now binds project instructions, component architecture, Host/SDK contracts, source analysis, test evidence, task handoffs, prompt templates and child-agent results to their material inputs and explicit invalidation conditions. It preserves partial reuse, independent work-ID state and fresh integration verification, and states that unchanged HEAD alone cannot validate runtime or test evidence.

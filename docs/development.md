@@ -228,6 +228,7 @@ node "$verify" memory
 node "$verify" routing
 node "$verify" observability
 node "$verify" plan
+node "$verify" inspect
 node "$verify" all
 node "$verify" sdk
 node "$verify" release
@@ -241,6 +242,7 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 | Single plugin | Its source tests, including relevant tools and owner routes | Reproduce the old failure where practical and test the public tool or handler |
 | `docs` | Local links, anchors, JSON examples, fences, and whitespace | Review commands, external references, and diagrams manually |
 | `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, review requirements, and evidence manually |
+| `inspect` | Read-only Git changed-file/component detection, Active/Waiting work and dependency status, linked-evidence consistency and focused-check recommendations | JSON evidence remains `unverified`; recommendations create no authorization and never replace the default `api` gate |
 | `all` | Seven source suites, deterministic platform contracts and Memory evaluations, and E1 when present | Inspect skips and untracked dependencies |
 | `sdk` | Installed validators, checkout modules, synthetic services | Runs with Electron in Node mode using disposable fixtures |
 | `api` (default) | `all`, `plan`, and `sdk` | A missing installed SDK fails the gate. Record live Host API evidence separately where the work package requires it. |

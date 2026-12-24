@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -8,11 +8,95 @@ const DEFAULT_SCOPE = 'api'
 export const SCOPES = [
   DEFAULT_SCOPE,
   'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider', 'agent-provider',
-  'docs', 'plan', 'all', 'sdk', 'release',
+  'docs', 'plan', 'all', 'sdk', 'release', 'inspect',
 ]
 export const SOURCE_PLUGINS = Object.freeze([
   'memory', 'context', 'routing', 'observability', 'agent-provider',
 ])
+
+const componentPaths = Object.freeze([
+  ['dsh-memory/', 'memory'],
+  ['dsh-context/', 'context'],
+  ['dsh-model-routing/', 'routing'],
+  ['dsh-observability/', 'observability'],
+  ['dsh-agent-provider/', 'agent-provider'],
+  ['dsh-airtable/', 'airtable'],
+  ['dsh-model-provider/', 'model-provider'],
+  ['scripts/prompt-eval/', 'prompt-eval'],
+  ['.agents/skills/dsh-plugin-dev/scripts/', 'helpers'],
+])
+
+export function recommendVerification(files) {
+  const paths = [...new Set(files)].sort()
+  const components = componentPaths.filter(([prefix]) => paths.some(path => path.startsWith(prefix)))
+    .map(([, component]) => component)
+  const focused = new Set(components.filter(component => !['prompt-eval', 'helpers'].includes(component)))
+  if (paths.some(path => path === 'AGENTS.md' || path.endsWith('.md') || path.startsWith('examples/'))) focused.add('docs')
+  if (paths.some(path => ['docs/roadmap.md', 'docs/plugins/implementation.md', 'docs/plugins/prompt-optimization-development-plan.md'].includes(path))) focused.add('plan')
+  const commands = []
+  if (components.includes('helpers')) commands.push('node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs')
+  if (components.includes('prompt-eval')) commands.push('node --test scripts/prompt-eval/*.test.mjs')
+  return { components, focused: [...focused].sort(), commands, integration: 'api' }
+}
+
+export function inspectRoadmap(markdown) {
+  const section = [
+    '### Active optimization program\n',
+    '### Active context and prompt program\n',
+    '### Waiting for evidence or an owner decision\n',
+  ].map(heading => markdown.split(heading)[1]?.split('\n### ')[0] ?? '').join('\n')
+  const work = []
+  const inconsistencies = []
+  for (const match of section.matchAll(/^\| \*\*([A-Z][A-Z0-9-]+)\*\* · ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)) {
+    const [, id, title, rawStatus, ownership] = match
+    const status = rawStatus.replaceAll('**', '').trim()
+    const delivered = /^(Delivered|Accepted)\b/.test(status)
+    const hasEvidence = /plugins\/implementation\.md#/.test(ownership)
+    if (delivered && !hasEvidence) inconsistencies.push(`${id}: delivered row lacks implementation evidence`)
+    const dependencies = status.includes(' after ') ?
+      [...status.matchAll(/\b[A-Z]{2,}(?:-[A-Z0-9]+)+\b/g)].map(row => row[0]) : []
+    work.push({ id, title: title.trim(), status, dependencies, evidence: hasEvidence ? 'linked' : delivered ? 'missing' : 'not-required' })
+  }
+  const byId = new Map(work.map(row => [row.id, row]))
+  for (const row of work) {
+    row.dependencies = row.dependencies.map(id => ({ id, status: byId.get(id)?.status ?? 'not-in-current-table' }))
+  }
+  if (!work.length) inconsistencies.push('Current work table contains no inspectable rows')
+  return { work, inconsistencies }
+}
+
+export function createInspection({ revision, changedFiles, roadmap }) {
+  const verification = recommendVerification(changedFiles)
+  return {
+    revision,
+    changedFiles: [...new Set(changedFiles)].sort(),
+    ...verification,
+    roadmap: inspectRoadmap(roadmap),
+    evidence: {
+      status: 'unverified',
+      affected: verification.components,
+      reason: changedFiles.length ? 'Changed inputs require the recommended focused and integration checks' : 'Inspection does not validate runtime, dependencies, fixtures or test outcomes',
+      note: 'Recommendations do not create authorization or replace mandatory acceptance',
+    },
+  }
+}
+
+function collectInspection(root) {
+  const git = args => {
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+    const outcome = classifyChildResult(result)
+    if (outcome.kind !== 'passed') throw Error(`git ${args.join(' ')}: ${outcome.message}`)
+    return result.stdout.trim()
+  }
+  const changed = [
+    ...git(['diff', '--name-only', 'HEAD']).split('\n'),
+    ...git(['ls-files', '--others', '--exclude-standard']).split('\n'),
+  ].filter(Boolean)
+  return createInspection({
+    revision: git(['rev-parse', 'HEAD']), changedFiles: changed,
+    roadmap: readFileSync(join(root, 'docs/roadmap.md'), 'utf8'),
+  })
+}
 
 export function parseTimeoutMs(env = process.env) {
   const raw = env.DSH_VERIFY_TIMEOUT_MS
@@ -98,7 +182,6 @@ function printSummary(mode, state) {
   console.log('Unverified: ' + (unverified.length ? unverified.join(', ') : 'none'))
   console.log('Live Host API evidence, optional GUI observations, and native E01-E18 cases are tracked separately.')
   if (state.failures.length) {
-    console.error('Failed or unavailable: ' + state.failures.map(failure => failure.label).join(', '))
     process.exitCode = 1
   } else {
     console.log('Passed: ' + mode)
@@ -122,6 +205,15 @@ function main() {
     process.exit(2)
   }
   process.chdir(root)
+  if (mode === 'inspect') {
+    try {
+      console.log(JSON.stringify(collectInspection(root), null, 2))
+    } catch (error) {
+      console.error('Unavailable inspection: ' + error.message)
+      process.exitCode = 1
+    }
+    return
+  }
   const { run, state } = createRunner(timeoutMs)
   const api = mode === DEFAULT_SCOPE || mode === 'release'
   const full = mode === 'all' || api
