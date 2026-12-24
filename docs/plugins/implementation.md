@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### CTX-P07 joint Skills, context and prompt evaluation · 24 December 2026
+
+**Delivered at deterministic synthetic process scope; all quality and efficiency decisions remain HOLD.** Base `141f7b45415822a24b39c38461234eee16df5e36`, detached `ctx-p07-process-eval` worktree, Node `v26.5.0`. `process-eval-v1` binds to the frozen PROMPT-02 `basePlanId` and expands each baseline job into A–D plus skills-only and context-only controls. A and B retain identical baseline prompt bytes; C adds the generic review template; D adds only `evaluation-delta-v1`. Legacy schedules remain at 64 jobs and four arms.
+
+The complete synthetic replay has 96 tasks per split, 103 attempts, seven declared schema-invalid retries, 89 first-pass and 96 final verified successes, 12 candidate/cache cohorts and five matched single-variable comparisons. Development plan `96063ab97078da5fcde23f7820ee775a52bab61e625ad533e3cd27c9ff3f16a3` and held-out plan `7b46838a36e6cc62347d89d100d776e4509f3f0dabd320b69972fb5a79ad5453` are reproducible. These are mechanics controls, not measured model improvements.
+
+The scorer covers instruction adherence, required verification, tools/failures, repeated reads, retries, latency, input/output/reasoning/cache token coverage and known cost per verified success. Tests prove unknown coverage is not zero, zero-success cost is undefined, and tampering, missing/duplicate records, illegal retries and invalid measurements fail closed. Prompt tests passed **184/184**; focused `plan` passed 44 documents and 1,150 links. The default `api` gate passed **1033/1033** repository tests plus installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts or skips. No real adapter, inference, spending, live profile or Desktop process was used; PROMPT-02 real quality remains HOLD.
+
 ### CTX-P06 deterministic development tooling · 24 December 2026
 
 **Delivered at deterministic read-only inspection scope.** Base `805731bd9c3c925a24ee56f82dbc5cbd0da675ef`, detached `ctx-p06-tools` worktree, Node `v26.5.0`. Existing helpers already owned test execution, documentation/plan consistency, SDK probes and compact result categories. CTX-P06 therefore extends `verify.mjs` with an `inspect` scope rather than adding a parallel script. It reads only Git metadata and the roadmap to report changed files, affected components, focused commands, mandatory `api`, Active/Waiting dependencies and delivered-evidence link consistency.
