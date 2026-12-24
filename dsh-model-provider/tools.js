@@ -1,5 +1,6 @@
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { providerGet, requestTimeout as REQUEST_TIMEOUT_MS } from './provider-http.js'
+import { providerGet } from './provider-service.js'
+import { REQUEST_TIMEOUT_MS } from './provider-transport.js'
 import { createCredentialResolver } from './provider-host.js'
 
 const API_BASE = 'https://openrouter.ai/api/v1'
@@ -443,7 +444,7 @@ export function registerResourceTools(ctx, config) {
     const state = { disposed: false }
     const resolve = createCredentialResolver(ctx)
     const deps = { resolve, signal: controller.signal, disposed: () => state.disposed }
-    const get = (exec, path, query, credential) => providerGet(ctx, exec, {
+    const get = (exec, path, query, credential) => providerGet(exec, {
       provider: 'OpenRouter',
       url: API_BASE + path,
       credential,

@@ -1360,17 +1360,7 @@ export function apply(ctx, rawConfig) {
     const stopping = agent.ctx.on('agent/turn-stopping', ({ agent: sender }) => {
       if (sender === agent) sourceMessages.delete(agent)
     })
-    const prestep = agent.ctx.on('agent/pre-step', async (payload, next) => {
-      // Fallback for older hosts that prepare before context rendering.
-      if (payload?.agent === agent) {
-        try { await prepareSessionIdentity(agent) }
-        catch { observe.preparation(agent.session?.id, false, 'error') }
-      }
-      // Preserve the machine's decision untouched so downstream fields such as
-      // `messages` and `startsRequestSeries` survive the waterfall.
-      return next()
-    })
-    agentListeners.set(agent, [claimed, stopping, prestep])
+    agentListeners.set(agent, [claimed, stopping])
   })
   ctx.on?.('agent/disposed', ({ agent }) => { detachAgent(agent) })
   ctx.effect(() => () => {

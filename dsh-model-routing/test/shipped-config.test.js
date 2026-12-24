@@ -210,7 +210,7 @@ async function fixture(t, config) {
     inject: (_, cb) => cb({ webServer: { register: route => {
       if (route.path === '/model-routing/state') stateRoute = route
     } } }),
-    sessions, sessionProjections: { snapshot: s => ({ values: { subagent: s.identity } }) },
+    sessions, sessionProjections: { getProjections: s => ({ values: { subagent: s.identity } }) },
     get: key => key === 'subagentModelSelection' ? { allowedRoutes: () => allowed } : undefined,
     llm: { resolveModelInfo: async () => ({}) },
     tokenMeter: { estimateMessage: () => 4 },

@@ -94,7 +94,7 @@ function makeHost(t) {
         })
       },
       sessions,
-      sessionProjections: { snapshot: () => ({ values: {} }) },
+      sessionProjections: { getProjections: () => ({ values: {} }) },
       llm: { resolveModelInfo: async () => ({}) },
       tokenMeter: { estimateMessage: () => 4 },
       tools: { register: definition => {

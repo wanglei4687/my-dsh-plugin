@@ -41,7 +41,7 @@ async function delegationContext(ctx, session, lookup) {
     return { localOnly: false, inheritedLocalityRequirement: false, inheritanceReason: null, inheritanceSource: null }
   }
   // Unknown child policy restricts new routing decisions even on resume.
-  const identity = ctx.sessionProjections.snapshot(session, ['subagent']).values.subagent
+  const identity = ctx.sessionProjections.getProjections(session, ['subagent']).values.subagent
   const tag = identity && session.isOwnSeq(identity.seq) && tagPattern.exec(identity.label ?? '')
   if (!tag) return { localOnly: true, inheritedLocalityRequirement: true,
     inheritanceReason: 'missing-marker', inheritanceSource: 'unverified-child' }

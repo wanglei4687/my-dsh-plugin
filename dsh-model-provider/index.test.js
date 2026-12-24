@@ -583,7 +583,7 @@ test('anonymous catalog resolves no credential and sends no Authorization header
     sentHeaders.push(request.headers)
     return { data: [{ id: 'test/model' }] }
   }
-  const body = await providerGet(ctx, {}, {
+  const body = await providerGet({}, {
     provider: 'OpenRouter', url: 'https://openrouter.ai/api/v1/models',
   }, {}, { transport })
   assert.deepEqual(resolved, [])
@@ -603,7 +603,7 @@ test('cancellation during credential lookup initiates no request', async () => {
   const transport = createTransport({ fetchImpl })
   const ctx = makeContext('connected')
   await assert.rejects(
-    providerGet(ctx, { signal: controller.signal }, {
+    providerGet({ signal: controller.signal }, {
       provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
       url: 'https://openrouter.ai/api/v1/credits',
     }, {}, { resolve, transport }),
@@ -748,7 +748,7 @@ test('revocation after the response is denied before disclosure', async () => {
     return { data: [{ id: 'fixture-private-result' }] }
   }
   await assert.rejects(
-    providerGet({}, {}, {
+    providerGet({}, {
       provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
       url: 'https://openrouter.ai/api/v1/models',
     }, {}, { resolve, transport }),
@@ -763,7 +763,7 @@ test('resolver exceptions are sanitized and never leak their payload', async () 
   const resolve = async () => { throw Error('fixture-private-resolver-payload') }
   const fetchImpl = async () => { fetched += 1; throw Error('must not dispatch') }
   await assert.rejects(
-    providerGet({}, {}, {
+    providerGet({}, {
       provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
       url: 'https://openrouter.ai/api/v1/credits',
     }, {}, { resolve, transport: createTransport({ fetchImpl }) }),
@@ -782,7 +782,7 @@ test('credential rotation before dispatch is denied with no request', async () =
   const resolve = async () => { calls += 1; return calls === 1 ? 'key-a' : 'key-b' }
   const fetchImpl = async () => { fetched += 1; throw Error('must not dispatch') }
   await assert.rejects(
-    providerGet({}, {}, {
+    providerGet({}, {
       provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
       url: 'https://openrouter.ai/api/v1/credits',
     }, {}, { resolve, transport: createTransport({ fetchImpl }) }),
@@ -800,7 +800,7 @@ test('mount removal mid-request is denied without ambient fallback', async () =>
   }
   const fetchImpl = async () => { fetched += 1; throw Error('must not dispatch') }
   await assert.rejects(
-    providerGet({}, {}, {
+    providerGet({}, {
       provider: 'DeepSeek', credential: 'DEEPSEEK_API_KEY',
       url: 'https://api.deepseek.com/models',
     }, {}, { resolve, transport: createTransport({ fetchImpl }) }),
@@ -836,7 +836,7 @@ test('fresh per-get proxies on one mount never report a source change', async ()
     assert.equal(init.headers.Authorization, 'Bearer sk-fresh')
     return Response.json({ data: [{ id: 'test/model' }] })
   }
-  const body = await providerGet(ctx, {}, {
+  const body = await providerGet({}, {
     provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
     url: 'https://openrouter.ai/api/v1/models',
   }, {}, { resolve, transport: createTransport({ fetchImpl }) })
@@ -852,7 +852,7 @@ test('a remount during the initial credential lookup cannot adopt the old result
   const remove = provide('credentials', { resolve: () => { started.resolve(); return entry.promise } })
   const resolve = createCredentialResolver(ctx)
   let fetched = 0
-  const pending = providerGet(ctx, {}, {
+  const pending = providerGet({}, {
     provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
     url: 'https://openrouter.ai/api/v1/credits',
   }, {}, { resolve, transport: async () => { fetched++; return {} } })
@@ -874,7 +874,7 @@ test('unmount denies revalidation without reading the ambient environment', asyn
     return { data: [{ id: 'fixture-private-result' }] }
   }
   await assert.rejects(
-    providerGet(ctx, {}, {
+    providerGet({}, {
       provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
       url: 'https://openrouter.ai/api/v1/credits',
     }, {}, { resolve, transport }),
@@ -893,7 +893,7 @@ test('replacement (remount) denies without reading the ambient environment', asy
     return { data: [{ id: 'fixture-private-result' }] }
   }
   await assert.rejects(
-    providerGet(ctx, {}, {
+    providerGet({}, {
       provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
       url: 'https://openrouter.ai/api/v1/credits',
     }, {}, { resolve, transport }),
@@ -911,7 +911,7 @@ test('resolver rejection with a forged AbortError name is sanitized', async () =
   }
   const fetchImpl = async () => { fetched += 1; throw Error('must not dispatch') }
   await assert.rejects(
-    providerGet({}, {}, {
+    providerGet({}, {
       provider: 'OpenRouter', credential: 'OPENROUTER_MANAGEMENT_KEY',
       url: 'https://openrouter.ai/api/v1/credits',
     }, {}, { resolve, transport: createTransport({ fetchImpl }) }),
@@ -950,7 +950,7 @@ test('Kimi data_not_ready is mapped without exposing the error body', async () =
   })
   const transport = createTransport({ fetchImpl })
   await assert.rejects(
-    providerGet({}, {}, {
+    providerGet({}, {
       provider: 'Kimi Admin', credential: 'MOONSHOT_ADMIN_KEY',
       url: 'https://api.moonshot.ai/v1/admin/organizations/account', scope: 'billing:read',
     }, {}, { resolve, transport }),

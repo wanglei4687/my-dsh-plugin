@@ -28,7 +28,7 @@ async function fixture(t, { trace = 'capture', config = {} } = {}) {
     effect: callback => callback(),
     inject: (_, callback) => callback({ webServer: { register: () => () => {} } }),
     sessions: new Map([[root.id, root]]),
-    sessionProjections: { snapshot: () => ({ values: {} }) },
+    sessionProjections: { getProjections: () => ({ values: {} }) },
     get(key) {
       if (key === 'workflowTrace') {
         if (trace === 'missing') return undefined

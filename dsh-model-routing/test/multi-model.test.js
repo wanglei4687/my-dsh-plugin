@@ -39,7 +39,7 @@ async function fixture(t, config = {}, stream = () => [stop]) {
         else if (route.path === '/model-routing/outcome') outcomeRoute = route
       } },
     }),
-    sessions, sessionProjections: { snapshot: session => ({ values: { subagent: session.identity } }) },
+    sessions, sessionProjections: { getProjections: session => ({ values: { subagent: session.identity } }) },
     get: () => ({ allowedRoutes: () => [] }),
     llm: { resolveModelInfo: async () => ({}), stream: o => listener(o, () => { calls.push(o); return stream(o) }) },
     tokenMeter: { estimateMessage: () => 4 },

@@ -95,7 +95,7 @@ async function fixture(t, config = {}, options = {}) {
       } },
     }),
     sessions: new Map([[root.id, root]]),
-    sessionProjections: { snapshot: () => ({ values: {} }) },
+    sessionProjections: { getProjections: () => ({ values: {} }) },
     get: key => {
       if (key === 'subagentModelSelection') return { allowedRoutes: () => allowed }
       if (key === 'agentProviders') return service

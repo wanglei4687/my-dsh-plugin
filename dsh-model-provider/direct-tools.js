@@ -1,5 +1,6 @@
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { providerGet, requestTimeout } from './provider-http.js'
+import { providerGet } from './provider-service.js'
+import { REQUEST_TIMEOUT_MS } from './provider-transport.js'
 import { createCredentialResolver } from './provider-host.js'
 
 const deepseek = { provider:'DeepSeek', credential:'DEEPSEEK_API_KEY' }
@@ -13,7 +14,7 @@ const object = (properties, required = Object.keys(properties)) =>
     [key,required.includes(key) ? {...value,required:true} : value])), additionalProperties:false })
 
 function readTool(name, description, parameters, schema, execute) {
-  return defineTool({ name, description, parameters, execute, timeoutMs:requestTimeout,
+  return defineTool({ name, description, parameters, execute, timeoutMs:REQUEST_TIMEOUT_MS,
     isConcurrencySafe:()=>true,
     output:{ schema, render:(_args,value)=>[{ type:'text', text:JSON.stringify(value,null,2) }] },
   })
@@ -53,8 +54,8 @@ function modelDetails(row) {
   return result
 }
 
-function deepseekTools(ctx, deps, cap) {
-  const get = (exec,path) => providerGet(ctx,exec,{...deepseek,url:'https://api.deepseek.com'+path}, undefined, deps)
+function deepseekTools(deps, cap) {
+  const get = (exec,path) => providerGet(exec,{...deepseek,url:'https://api.deepseek.com'+path}, undefined, deps)
   return [
     readTool('deepseek_list_models','List official DeepSeek models and their published capabilities.',
       {query:{type:'string',description:'Optional substring of model ID or display name.'}},
@@ -116,8 +117,8 @@ function projectFields(row, fields, schema) {
   return value
 }
 
-function kimiTools(ctx, deps) {
-  const get = (exec,path,scope,query) => providerGet(ctx,exec,{
+function kimiTools(deps) {
+  const get = (exec,path,scope,query) => providerGet(exec,{
     ...kimi, url:'https://api.moonshot.ai/v1/admin/organizations'+path, scope,
   },query, deps)
   function resource(name,description,path,scope,fields,required) {
@@ -173,8 +174,8 @@ export function registerDirectTools(ctx, config) {
     const resolve = createCredentialResolver(ctx)
     const deps = { resolve, signal: controller.signal, disposed: () => state.disposed }
     const definitions = [
-      ...(config.deepseek ? deepseekTools(ctx, deps, config.modelsCap) : []),
-      ...(config.kimiAdmin ? kimiTools(ctx, deps) : []),
+      ...(config.deepseek ? deepseekTools(deps, config.modelsCap) : []),
+      ...(config.kimiAdmin ? kimiTools(deps) : []),
     ]
     const disposers = definitions.map(tool=>ctx.tools.register(tool))
     return () => {

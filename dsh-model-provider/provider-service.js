@@ -4,8 +4,6 @@ import { createTransport } from './provider-transport.js'
 // imports or uses the DSH credential Host implementation; credential resolution
 // arrives as an injected `deps.resolve`, and the only injected network
 // dependency is `deps.transport` (defaulting to the minimal HTTP transport).
-// The `ctx` first argument is accepted for call-site compatibility only and is
-// never read here.
 //
 // Every protected operation pins its credential at entry and re-resolves it
 // immediately before dispatch and again before disclosing either a success or a
@@ -76,7 +74,7 @@ async function revalidate(resolve, provider, refName, pinned) {
 // dispatches it through the injected transport. `deps.resolve`, `deps.transport`,
 // `deps.signal` and `deps.disposed` let fixtures and non-DSH hosts substitute a
 // credential resolver, HTTP transport and lifecycle without a live Host.
-export async function providerGet(ctx, exec, descriptor, query = {}, deps = {}) {
+export async function providerGet(exec, descriptor, query = {}, deps = {}) {
   const { provider, credential, url, scope } = descriptor
   const signal = combineSignals(exec?.signal, deps.signal)
   const isDisposed = typeof deps.disposed === 'function' ? deps.disposed : () => deps.disposed === true
