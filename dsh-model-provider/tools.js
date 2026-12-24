@@ -1,7 +1,6 @@
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { providerGet } from './provider-service.js'
 import { REQUEST_TIMEOUT_MS } from './provider-transport.js'
-import { createCredentialResolver } from './provider-host.js'
 
 const API_BASE = 'https://openrouter.ai/api/v1'
 const MODEL_ENDPOINT_PREVIEW_CAP = 20
@@ -435,15 +434,8 @@ function getModelEndpointsTool(get) {
   })
 }
 
-export function registerResourceTools(ctx, config) {
+export function registerResourceTools(ctx, config, deps) {
   ctx.effect(() => {
-    // One lifetime per registration. Disposal revokes every old tool closure
-    // (public and protected reads) and aborts in-flight requests before the
-    // registered tools are removed.
-    const controller = new AbortController()
-    const state = { disposed: false }
-    const resolve = createCredentialResolver(ctx)
-    const deps = { resolve, signal: controller.signal, disposed: () => state.disposed }
     const get = (exec, path, query, credential) => providerGet(exec, {
       provider: 'OpenRouter',
       url: API_BASE + path,
@@ -459,8 +451,6 @@ export function registerResourceTools(ctx, config) {
       ctx.tools.register(getModelEndpointsTool(get)),
     ]
     return () => {
-      state.disposed = true
-      controller.abort()
       for (const dispose of disposers) {
         if (typeof dispose === 'function') dispose()
       }
