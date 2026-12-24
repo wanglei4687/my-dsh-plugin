@@ -27,7 +27,7 @@
           - { id: dsh, runtime: native, enabled: true }
           - id: codex
             runtime: codex
-            enabled: false
+            enabled: true
             providerId: codex
             provider: codex-native
             toolName: subagent_codex
