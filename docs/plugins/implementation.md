@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### CTX-P04 progressive task context loading · 24 December 2026
+
+**Delivered with the accepted CTX-P01–P04 static/offline primary flow.** Base `82e02a969b771d1fff787079eb188ebf58892ec5`, detached `ctx-p04-context-loading` worktree, Node `v26.5.0`. The handbook now has distinct Planning, Implementation, Code review, Debugging, Verification, Documentation, Research and Resume reading profiles. The development guide stops discovery once objective/authorization, file scope, contracts/dependencies, risks, acceptance and verification are established, while preserving targeted reads for named gaps, contradictions, changed dependencies, safety and failed checks.
+
+The representative workflow exercise selected and rendered all eight generic templates with their matching reading profiles, producing bounded fragments of 526–676 bytes. It confirmed the exact next Active CTX-P05 row for planning, reconciled implementation/review/resume against the actual three-file task diff and Git status, retained focused/default acceptance, and returned baseline for an unsupported variant. No full-repository or full-documentation scan was used. This establishes the usable static/offline primary flow; it is not a measured model-quality or token-saving result.
+
+Focused `plan` passed 44 documents, 1,144 links and 650 anchors. The default `api` gate passed **1033/1033** repository tests plus plan and installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts or skips. The detached worktree reports 22 optional Harness source references as unverified. No provider call, real inference, live profile or Desktop process was used.
+
 ### CTX-P03 generic task prompt templates · 24 December 2026
 
 **Delivered at offline deterministic registry scope.** Base `b84ff1283aea5ac8f1eb6164e83907df837cb525`, detached `ctx-p03-task-templates` worktree, Node `v26.5.0`. `task-registry-v1` adds eight source-managed generic templates for planning, implementation, review, debugging, verification, documentation, research and resume. Each `<task>-v1` record defines intent, required context, execution, scope, expected output and completion criteria. `compileTaskRegistry` extends the existing offline registry module with strict validation, immutable compiled data, exact UTF-8 budgets and additive fragments; no model override is required.

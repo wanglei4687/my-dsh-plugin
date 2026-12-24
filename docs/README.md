@@ -19,12 +19,18 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 
 ## Task reading paths
 
-**L0**: applicable instructions, skill and the matching row below. **L1**: exact work ID, relevant component row and blocker, when applicable. **L2**: named contract, source/tests and acceptance sections. **L3**: dated evidence only where needed to verify acceptance, explain a decision or reproduce a result. Search by work ID or heading; fetch sections/table rows, not whole linked files by default.
+**L0**: applicable instructions, skill and the matching row below. **L1**: exact work ID, relevant component row and blocker, when applicable. **L2**: named contract, source/tests and acceptance sections. **L3**: dated evidence only where needed to verify acceptance, explain a decision or reproduce a result. Search by work ID or heading; fetch sections/table rows, not whole linked files by default. Select the primary task row and add another only for a direct dependency; apply the [discovery stopping rule](development.md#progressive-discovery-and-budget).
 
 | Task | Read after applicable instructions |
 | --- | --- |
-| Ordinary implementation | [Roadmap](roadmap.md#select-work) exact item and exit; [component baseline](plugins/implementation.md#current-baseline) row; linked contract, affected source/tests, [checks](development.md#choose-the-checks) and [independent review](development.md#delegate-and-review) when required. |
-| Bug investigation | Observed error, [affected operation](#current-behavior), source/reproduction and tests; [known gaps or specific evidence](plugins/implementation.md#current-baseline) only if relevant. No default roadmap read. |
+| Planning | Exact Active roadmap item and task context; relevant public contracts, dependencies, valid evidence and acceptance. Read source only to resolve a named feasibility or ownership question; planning does not authorize edits. |
+| Implementation | Exact roadmap item and exit; component baseline; relevant public contracts, affected registrations and source, regression tests, acceptance and [checks](development.md#choose-the-checks). Add independent review guidance only when required. |
+| Code review | Actual diff and task acceptance; relevant contracts, risk-sensitive affected source ranges and actual verification evidence. Read the roadmap only to recover the work item or scope; remain read-only. |
+| Debugging | Observed failure, exact reproduction and affected execution path; targeted source and tests. Consult known gaps or dated evidence only when relevant; no default roadmap or full-component read. |
+| Verification | Deliverable identity, acceptance criteria and applicable runtime/SDK baseline; focused and integration [checks](development.md#choose-the-checks) plus existing evidence to validate. Do not broaden into implementation discovery without a failed check. |
+| Documentation | Affected document and [ownership map](#authoritative-documents); authoritative implementation for the changed behavior, necessary inbound links and focused checks. No unrelated guide or full documentation scan. |
+| Research | Bounded question and decision to inform; authorized sources, relevant contracts and existing evidence. Use a disposable experiment only when authorized and necessary; no default implementation reading path. |
+| Resume | Current Git state and existing handoff; completed steps, changed files, pending verification, invalidated evidence and first incomplete step. Re-read only inputs whose validity changed. |
 | Proposed Memory recall improvements | [Query instructions and logical memory layers](plugins/memory-recall-development-plan.md) and [proposed roadmap items](roadmap.md#proposed-memory-recall-direction). |
 | Task context and prompt optimization | [Task context and prompt design](plugins/prompt-optimization-development-plan.md) and the [active context program](roadmap.md#active-context-and-prompt-program); historical PROMPT rows retain their original evidence and gates. |
 | Model configuration | [Model configuration skill](../.agents/skills/dsh-model-config/SKILL.md) and the Routing checks; profile edits and Desktop restart/profile reload require separate authorization. |

@@ -15,7 +15,7 @@ Keep project authorization, Skills procedures, task context, prompt policy, Mode
 | CTX-P01 | Concise task routing, explicit rule hierarchy and progressive Skill loading | Root instructions, project and specialized Skills, development guide |
 | CTX-P02 | Host-independent [task context and five logical context layers](../development.md#standard-task-context) | Scoped task contract, Markdown records and workflow checkpoints |
 | CTX-P03 | Versioned generic planning, implementation, review, debugging, verification, documentation, research and resume fragments | PROMPT-01 registry, renderer and frozen review baseline |
-| CTX-P04 | Task-specific reading profiles and a discovery stopping rule | Handbook reading paths and progressive-discovery procedure |
+| CTX-P04 | [Task-specific reading profiles](../README.md#task-reading-paths) and a discovery stopping rule | Handbook reading paths and progressive-discovery procedure |
 | CTX-P05 | Evidence reuse/invalidation and reconciled recovery | Evidence ledger, Git identity and existing handoffs/checkpoints |
 | CTX-P06 | Deterministic inspection and verification recommendations | `verify.mjs`, `check-docs.mjs`, `check-plan.mjs`, `sdk-smoke.mjs` |
 | CTX-P07 | Reproducible process-level candidate comparisons with synthetic/real separation | PROMPT-02 fixtures, schedules, driver, scorer and adapters |
@@ -29,7 +29,7 @@ PROMPT-00 through PROMPT-03 remain delivered at their recorded scopes. CTX work 
 
 The [generic registry](../../scripts/prompt-eval/task-templates.mjs) at `task-registry-v1` defines planning, implementation, review, debugging, verification, documentation, research and resume templates. Each record is owned by `prompt-policy`, has an immutable `<task>-v1` version, and defines intent, required context, execution guidance, scope restrictions, expected output and completion criteria. The [existing registry module](../../scripts/prompt-eval/registry.mjs) exports `compileTaskRegistry` to validate and render these records as additive UTF-8 fragments; `compileRegistry` and the frozen review contract remain separate and compatible.
 
-Generic selection needs only a declared task type and byte budget, with no endpoint or model override. An unknown task, unsupported variant or insufficient budget returns a baseline decision without replacement text. Compiled records are isolated from later source edits, and task content cannot enter the static fragment. Project authorization, Skills procedures, task context and model adaptation stay outside this renderer. These templates are offline artifacts and do not register Host prompt sections, intercept requests or replace native assembly.
+Generic selection needs only a declared task type and byte budget, with no endpoint or model override. An unknown task, unsupported variant or insufficient budget returns a baseline decision without replacement text. Compiled records are isolated from later source edits, and task content cannot enter the static fragment. Pair each selected template with the matching [task reading path](../README.md#task-reading-paths); the template supplies execution guidance while the task context and profile supply authoritative inputs. Project authorization, Skills procedures, task context and model adaptation stay outside this renderer. These templates are offline artifacts and do not register Host prompt sections, intercept requests or replace native assembly.
 
 ## Motivation and baseline
 
