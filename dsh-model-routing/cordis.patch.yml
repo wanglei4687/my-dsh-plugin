@@ -31,7 +31,8 @@
             providerId: codex
             provider: codex-native
             toolName: subagent_codex
-            capabilities: { tools: true, contextWindow: 200000, operations: { effort: false } }
+            models: [gpt-6-luna, gpt-6.2-sol, gpt-6.2-astra, gpt-6.3-astra]
+            capabilities: { tools: true, contextWindow: 200000, operations: { explicitModel: true, effort: true } }
           - id: kimi-code
             runtime: acp
             enabled: true

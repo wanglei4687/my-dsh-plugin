@@ -10,7 +10,7 @@ The `codex` adapter mounts a package-local provider (`adapters/codex/`) that dri
 
 The `kimi-code` adapter mounts a package-local provider (`adapters/kimi-code/`) that drives `kimi acp` over the Agent Client Protocol (`@agentclientprotocol/sdk`). It preserves the official ACP backend's semantics: publication only after initialize and session creation, committed `agent_message_chunk` text only, stop-reason mapping, `permission: reject` with safe unattended-decision diagnostics, and quiescent disposal.
 
-Both adapters run one-shot text without per-call model or effort selection, follow-up/resume, structured events, usage or cost facts. Upgrading the pinned Codex protocol baseline requires fresh evidence: regenerate `codex app-server generate-json-schema` / `generate-ts` output, record a real frame capture, and rerun the synthetic fixture and real-product smoke checks.
+Both adapters run one-shot text without follow-up/resume, structured events, usage or cost facts. Codex accepts per-call model and turn-effort overrides; Kimi Code uses its configured native default and supports neither per-call model nor effort. Upgrading the pinned Codex protocol baseline requires fresh evidence: regenerate `codex app-server generate-json-schema` / `generate-ts` output, record a real frame capture, and rerun the synthetic fixture and real-product smoke checks.
 
 ## Static Host composition
 
@@ -46,7 +46,7 @@ agents:
 
 Configuration accepts JSON/YAML data only. Every entry requires a known `adapter` and an explicit boolean `enabled`.
 
-Codex accepts `nativeConfig` (`providerName`, `permissionMode`, `model`, `env`, `disposeGraceMs`) and adapter options for runtime identity, protocol version, inference location, static model and bounded capability overrides. Permission mode is always `never`. `nativeConfig.model` selects the fixed model; omitted or `null` selects the native default. An advisory `adapterOptions.staticModel` must agree with it. Adapter option `protocolVersion` defaults to `0.180.0`.
+Codex accepts `nativeConfig` (`providerName`, `permissionMode`, `model`, `env`, `disposeGraceMs`) and adapter options for runtime identity, protocol version, inference location, static model and bounded capability overrides. Permission mode is always `never`. `nativeConfig.model` selects the default model; omitted or `null` selects the native default. A per-call `agentOptions.model` overrides that default, and `agentOptions.reasoningEffort` sets the turn effort. An advisory `adapterOptions.staticModel` must agree with the configured default. Adapter option `protocolVersion` defaults to `0.180.0`.
 
 Kimi accepts a native provider name, command, isolated environment, owner-bound home authorization, disposal grace periods, static model and inference location. Permission is always `reject`. `HOME` and `KIMI_CODE_HOME` must be distinct absolute directories that exactly match the explicit owner authorization. A configured static model must equal the isolated Kimi `default_model`. No ambient home or caller-selected workspace is forwarded.
 
@@ -59,9 +59,9 @@ The former `execution`, `mountNative`, `trusted` and neutral execution options a
 - `provider: codex-native`, `toolName: subagent_codex`;
 - `provider: kimi-acp-native`, `toolName: subagent_kimi`.
 
-Both use `maxDepth: provider-managed` and leave model selection/discovery disabled. A custom provider name requires matching Host tool and Routing bindings. Routing also needs its own agent entry enabled before strict selection can route to an adapter; the shipped `kimi-code` Routing entry uses `providerId: kimi-code` with the preserved `kimi-acp-native` provider binding.
+Both use `maxDepth: provider-managed` and enable `modelSelection`; model discovery remains disabled. A custom provider name requires matching Host tool and Routing bindings. Routing also needs its own agent entry enabled before strict selection can route to an adapter; the shipped `kimi-code` Routing entry uses `providerId: kimi-code` with the preserved `kimi-acp-native` provider binding.
 
-A successful tool call returns an activation acknowledgement. The later same-parent completion notice carries the external run's final text. Codex and Kimi remain one-shot text paths without per-call model or effort selection, follow-up/resume, structured events, usage or cost facts.
+A successful tool call returns an activation acknowledgement. The later same-parent completion notice carries the external run's final text. Codex supports per-call model and turn effort, while Kimi keeps its configured model and effort. Both remain one-shot text paths without follow-up/resume, structured events, usage or cost facts.
 
 ## Advisory discovery
 

@@ -29,9 +29,11 @@
         provider: codex-native
         toolName: subagent_codex
         maxDepth: provider-managed
+        modelSelection: true
     - id: agent-provider-kimi-tool
       name: '@deepseek-ai/dsh-tool-subagent'
       config:
         provider: kimi-acp-native
         toolName: subagent_kimi
         maxDepth: provider-managed
+        modelSelection: true

@@ -80,6 +80,7 @@ test('codex discovery reports the 0.180.0 protocol baseline', async () => {
   assert.equal(discovered.capabilities.protocol, 'codex-app-server')
   assert.equal(discovered.capabilities.protocolVersion, '0.180.0')
   assert.equal(discovered.capabilities.providerId, 'codex')
+  assert.equal(discovered.capabilities.operations.explicitModel, 'supported')
   assert.ok(env.providers.has('codex-native'))
   await composition.dispose()
   assert.equal(env.providers.size, 0)

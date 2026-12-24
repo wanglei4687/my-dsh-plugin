@@ -12,8 +12,6 @@ These strings describe what each adapter supports and are surfaced to the Host a
 
 ```text
 text-only
-instance-static-or-default-model
-no-per-call-model-or-effort
 no-resume
 no-structured-events
 no-usage-or-cost

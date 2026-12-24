@@ -97,7 +97,7 @@ export async function startCodexRun(request, spec) {
     throw new CodexRunFailure({ stage: 'initialize', category: 'unknown' }, thrown(error))
   }
 
-  const wire = new CodexWire(child.stdout, child.stdin, spec.model)
+  const wire = new CodexWire(child.stdout, child.stdin, spec.model, spec.effort)
   const onStderr = chunk => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
     try {

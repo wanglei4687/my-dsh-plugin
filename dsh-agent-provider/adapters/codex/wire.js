@@ -149,7 +149,7 @@ export class CodexWire {
   #terminalObserved = false
   #closed = false
 
-  constructor(input, output, model) {
+  constructor(input, output, model, effort) {
     this.#input = input
     this.#transport = new JsonRpcLineTransport(input, output)
     void this.#fatal.promise.catch(() => {})
@@ -165,6 +165,7 @@ export class CodexWire {
     input.on('end', this.#onInputEnd)
     output.on('error', this.#onOutputError)
     this.model = model
+    this.effort = effort
   }
 
   start() {
@@ -212,6 +213,7 @@ export class CodexWire {
       const response = object(await this.#guarded(this.#transport.request('turn/start', {
         threadId: this.#threadId,
         input: texts.map(text => ({ type: 'text', text, text_elements: [] })),
+        ...this.effort === undefined ? {} : { effort: this.effort },
       }, signal), signal), 'turn/start response')
       const turn = object(response.turn, 'turn/start turn')
       this.#commitTurnId(string(turn.id, 'turn/start turn id'))

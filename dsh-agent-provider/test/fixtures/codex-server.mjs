@@ -18,8 +18,9 @@ const turnCompleted = (status, error = null) => notify('turn/completed', {
 })
 
 const pendingApprovals = new Map()
+let threadParams
 
-function beginTurn(id) {
+function beginTurn(id, params) {
   respond(id, {
     turn: {
       id: TURN_ID, clientTurnId: null, rootTurnId: TURN_ID,
@@ -34,6 +35,14 @@ function beginTurn(id) {
     case 'success':
       itemCompleted(agentMessage('fixture answer', 'final_answer'))
       turnCompleted('completed')
+      break
+    case 'model-effort':
+      if (threadParams?.model === 'gpt-6.3-astra' && params?.effort === 'high') {
+        itemCompleted(agentMessage('model effort answer', 'final_answer'))
+        turnCompleted('completed')
+      } else {
+        turnCompleted('failed', { message: 'model or effort missing', codexErrorInfo: 'other' })
+      }
       break
     case 'mixed-phases':
       itemCompleted(agentMessage('commentary text', 'commentary'))
@@ -111,6 +120,7 @@ lines.on('line', line => {
   }
   if (frame.method === 'initialized') return
   if (frame.method === 'thread/start') {
+    threadParams = frame.params
     respond(frame.id, {
       thread: {
         id: THREAD_ID,
@@ -120,7 +130,7 @@ lines.on('line', line => {
     return
   }
   if (frame.method === 'turn/start') {
-    beginTurn(frame.id)
+    beginTurn(frame.id, frame.params)
     return
   }
   if (frame.method === 'turn/interrupt') {

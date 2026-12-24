@@ -231,7 +231,10 @@ test('Host discovery mounts only native providers and preserves exact one-shot c
     const discovered = await composition.agentProviders.discover(id)
     const capabilities = discovered.capabilities
     assert.equal(validateAgentCapabilities(capabilities).ok, true)
-    assert.deepEqual(capabilities.operations, OPERATIONS)
+    assert.deepEqual(capabilities.operations, {
+      ...OPERATIONS,
+      explicitModel: id === 'codex-host' ? 'supported' : 'unsupported',
+    })
     assert.deepEqual(capabilities.content, { text: true, image: false, resource: false })
     assert.equal(capabilities.executionLocation, 'local')
     assert.equal(capabilities.inferenceLocation, 'remote')

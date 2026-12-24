@@ -9,8 +9,6 @@ import {
 
 export const CODEX_ADAPTER_LIMITATIONS = Object.freeze([
   'text-only',
-  'instance-static-or-default-model',
-  'no-per-call-model-or-effort',
   'no-resume',
   'no-structured-events',
   'no-usage-or-cost',
@@ -94,7 +92,6 @@ function createCodexCapabilities({
 } = {}) {
   const fixedOperations = {
     structuredEvents: 'unsupported',
-    explicitModel: 'unsupported',
     resume: 'unsupported',
     usage: 'unsupported',
     cost: 'unsupported',
@@ -119,6 +116,7 @@ function createCodexCapabilities({
     operations: {
       submit: 'supported',
       finalResult: 'supported',
+      explicitModel: 'supported',
       ...fixedOperations,
       cancel: 'supported',
       dispose: 'supported',

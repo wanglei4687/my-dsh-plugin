@@ -78,9 +78,12 @@ class CodexProvider {
       }
       throw codexStartupFailure(error)
     }
+    const model = request.agentOptions?.model ?? this.config.model
+    const effort = request.agentOptions?.reasoningEffort
     return startCodexRun(request, {
       cwd,
-      ...this.config.model === undefined ? {} : { model: this.config.model },
+      ...model === undefined ? {} : { model },
+      effort,
       env: this.config.env,
       disposeGraceMs: this.config.disposeGraceMs,
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),

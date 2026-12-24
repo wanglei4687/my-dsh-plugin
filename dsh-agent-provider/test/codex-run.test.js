@@ -29,12 +29,13 @@ function fixtureHandle(scenario) {
   }
 }
 
-async function startRun(scenario, { model, signal = new AbortController().signal } = {}) {
+async function startRun(scenario, { model, effort, signal = new AbortController().signal } = {}) {
   const handle = fixtureHandle(scenario)
   const request = { prompt: [{ type: 'text', text: 'fixture task' }], cwd: process.cwd(), signal }
   const spec = {
     cwd: process.cwd(),
     model,
+    effort,
     env: {},
     disposeGraceMs: 500,
     spawn: () => handle,
@@ -55,6 +56,12 @@ test('a completed turn returns the final answer and disposes to quiescence', asy
   assert.equal(result.stopReason, 'completed')
   assert.deepEqual(result.output, [{ type: 'text', text: 'fixture answer' }])
   assert.equal(result.diagnostic, undefined)
+})
+
+test('thread model and turn effort reach their app-server requests', async () => {
+  const result = await settle('model-effort', { model: 'gpt-6.3-astra', effort: 'high' })
+  assert.equal(result.stopReason, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'model effort answer' }])
 })
 
 test('answer selection prefers final, then partial, then unphased text', async () => {
