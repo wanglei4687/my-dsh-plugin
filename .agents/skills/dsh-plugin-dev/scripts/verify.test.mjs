@@ -1,8 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { classifyChildResult, createInspection, DEFAULT_TIMEOUT_MS, inspectRoadmap, parseTimeoutMs, recommendVerification, SCOPES, SOURCE_PLUGINS } from './verify.mjs'
+import { classifyChildResult, collectTestSuites, createInspection, DEFAULT_TIMEOUT_MS, inspectRoadmap, parseTimeoutMs, recommendVerification, SCOPES, SOURCE_PLUGINS } from './verify.mjs'
+
+const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 
 test('timeout configuration accepts positive integers and rejects invalid values', () => {
   assert.equal(parseTimeoutMs({}), DEFAULT_TIMEOUT_MS)
@@ -84,6 +88,68 @@ test('roadmap inspection reports dependencies and delivered evidence consistency
   ])
   assert.equal(result.work[0].evidence, 'linked')
   assert.deepEqual(result.inconsistencies, ['CTX-P03: delivered row lacks implementation evidence'])
+})
+
+test('roadmap inspection parses VAL five-column rows alongside legacy Active and Waiting tables', () => {
+  const roadmap = `## Current work and prerequisites
+### Active real-world validation and evidence program
+| Work | Priority and current status | Objective, existing implementation and reusable evidence | Authorized scope, dependencies and execution prerequisites | Acceptance |
+| --- | --- | --- | --- | --- |
+| **VAL-00** · Admission | P0 · **Delivered** | Baseline. | Lead docs only; [Evidence](plugins/implementation.md#val-00). | Plan passes. |
+| **VAL-01** · Offline scope | P0 · **Delivered at disposable offline scope** | Agent check. | Depends on VAL-00. Scoped paths; [Evidence](plugins/implementation.md#val-01). | Offline pass. |
+| **VAL-03** · Scoring HOLD | P1 · **Delivered at offline readiness scope; scoring HOLD** | Memory eval. | Depends on VAL-00. Frozen corpora. | Scorer refuses. |
+| **VAL-06** · Tooling | P1 · **Active** | Tooling fixes. | Depends on integrated VAL-01–VAL-03 and VAL-05 findings. Limited paths. | Checks pass. |
+### Active optimization program
+| Work | Status and dependencies | File ownership and minimum exit |
+| --- | --- | --- |
+| **OPT-01** · Legacy | **Delivered** | Legacy scope. [Delivery evidence](plugins/implementation.md#opt-01). |
+### Waiting for evidence or an owner decision
+| Work | Status | Exact re-entry condition |
+| --- | --- | --- |
+| **CG-01** · Ledger | **HOLD / NO-GO now** | Gates. |
+## Next development batch
+`
+  const result = inspectRoadmap(roadmap)
+  assert.deepEqual(result.work.map(row => row.id), ['VAL-00', 'VAL-01', 'VAL-03', 'VAL-06', 'OPT-01', 'CG-01'])
+  assert.deepEqual(result.work.map(row => row.status), [
+    'Delivered',
+    'Delivered at disposable offline scope',
+    'Delivered at offline readiness scope; scoring HOLD',
+    'Active',
+    'Delivered',
+    'HOLD / NO-GO now',
+  ])
+  assert.deepEqual(result.work[3].dependencies.map(dep => dep.id), ['VAL-01', 'VAL-02', 'VAL-03', 'VAL-05'])
+  assert.deepEqual(result.work[3].dependencies.map(dep => dep.status), [
+    'Delivered at disposable offline scope',
+    'not-in-current-table',
+    'Delivered at offline readiness scope; scoring HOLD',
+    'not-in-current-table',
+  ])
+  assert.deepEqual(result.work[0].dependencies, [])
+  assert.deepEqual(result.work.map(row => row.evidence), ['linked', 'linked', 'missing', 'not-required', 'linked', 'not-required'])
+  assert.deepEqual(result.inconsistencies, ['VAL-03: delivered row lacks implementation evidence'])
+})
+
+test('focused memory suites include deterministic eval tests once without live inference scripts', () => {
+  const evalDir = join(repoRoot, 'dsh-memory/eval')
+  const expectedEval = readdirSync(evalDir).filter(name => name.endsWith('.test.mjs')).sort()
+    .map(name => join('dsh-memory/eval', name))
+  assert.ok(expectedEval.length > 0)
+
+  const focused = collectTestSuites('memory', repoRoot).suites
+  assert.deepEqual(focused.filter(path => path.startsWith('dsh-memory/eval/')), expectedEval)
+  assert.ok(focused.includes('dsh-memory/test-memory-policy.mjs'))
+  assert.ok(focused.some(path => path.startsWith('dsh-memory/test/') && path.endsWith('.test.js')))
+  assert.equal(focused.some(path => path.startsWith('dsh-context/')), false)
+  assert.equal(new Set(focused).size, focused.length)
+
+  for (const mode of ['all', 'api']) {
+    const full = collectTestSuites(mode, repoRoot).suites
+    assert.equal(new Set(full).size, full.length)
+    assert.deepEqual(full.filter(path => path.startsWith('dsh-memory/eval/')), expectedEval)
+  }
+  assert.deepEqual(collectTestSuites('context', repoRoot).suites.filter(path => path.startsWith('dsh-memory/')), [])
 })
 
 test('inspection keeps evidence unverified and distinguishes recommendations from acceptance', () => {

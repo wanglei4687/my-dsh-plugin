@@ -57,3 +57,9 @@ The existing Messages adapter is synthetic-only. The missing trusted chain is pr
 **OBS-PREVENT-01 owner decision — remains Blocked by OBS-TOOL-01.** After external acceptance passes, recommended scope is documentation-only caller recovery guidance using disposable path/edit/search/capability/compress checks, one corrected attempt and no retry loop or writer. Current option: keep blocked and reassess only after OBS-TOOL-01 supplies the public result/error contract.
 
 **CG-01 owner decision — remains HOLD / NO-GO now.** G4 needs named real Host link sources and provider-specific token-mapping owner approval; G5 needs Observability storage/default-off/retention/purge/audit/rollback policy decisions; G6 needs separately admitted disposable v3→v4 migration/fault/restart/parity rehearsal; G7 needs accepted coverage thresholds and production-shaped keyed-loss baselines; G8 requires explicit roadmap admission with bounded files and exclusions. Recommended: retain production HOLD and consider only separate G4/G5 evidence/policy preparation. Alternatives after G4/G5: a disposable-only G6/G7 package, or no action while continuing to use the verified Session/Trace projections.
+
+## VAL-06 development tooling maintenance
+
+**Delivered.** The existing verifier now parses both the five-column VAL table and legacy Active/Waiting tables, including priorities, scoped statuses, range dependencies and delivery evidence. Focused `memory` runs all deterministic eval tests exactly once alongside production Memory tests; live evaluation entry points remain excluded. No parallel tooling was added.
+
+Helper tests passed 32/32 and focused Memory passed 205/205. Actual inspection reported 33 intended rows and zero inconsistencies after adding the VAL-00–VAL-05 and OPT-09 implementation-register links. The development guide now records the focused Memory behavior. VAL-04 and VAL-05 demonstrated no additional maintenance defect.

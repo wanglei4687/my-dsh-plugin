@@ -23,6 +23,12 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### VAL-06 development tooling maintenance · 24 December 2026
+
+Base `916eefff4fa46c1bf127a7df9d59e4d209f0d01c`, detached `VAL-06` worktree; `kimi-code/k3.2-flash` implemented two reproduced verifier corrections and lead diff review approved the bounded change. Roadmap inspection now recognizes the five-column VAL table alongside legacy Active/Waiting tables, normalizes priority/scoped statuses, resolves VAL dependencies and checks delivery evidence in the correct ownership cell. Focused Memory verification now includes every deterministic `dsh-memory/eval/*.test.mjs` once, while live evaluation runners remain excluded.
+
+Helper tests passed 32/32, including VAL/legacy parsing and duplicate-free Memory suite selection. Focused `memory` passed 205/205 with zero failures, timeouts, unavailable results or skips. Actual `inspect` reported all 33 intended VAL/OPT/CTX/Waiting rows, resolved VAL-01–VAL-05 dependencies and zero inconsistencies after the lead added VAL-00–VAL-05 and OPT-09 register links. The development guide now states the focused Memory eval coverage. No new verification tool, production source, live evaluation or classification change occurred. See the [program ledger](../evidence/val-program.md#val-06-development-tooling-maintenance).
+
 ### VAL-05 Observability attribution validation · 24 December 2026
 
 Base `dbac934a2df22c578266edbc3f29e948e1fd935f`, detached `VAL-05` worktree; `kimi-code/k3.2-flash` ran existing fixtures with no source changes. Observability passed 227/227 through both its package suite and focused verifier. Settlement/Trace tests passed 32/32, external Agent tests 41/41, failure/cost/retry tests 60/60, metadata/efficiency/usage tests 16/16 and CG-01-PRE 27/27; these focused counts overlap the full suite and are not additive.

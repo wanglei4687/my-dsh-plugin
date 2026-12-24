@@ -39,22 +39,51 @@ export function recommendVerification(files) {
   return { components, focused: [...focused].sort(), commands, integration: 'api' }
 }
 
+function extractDependencyIds(text) {
+  const expanded = text.replace(/\b([A-Z]{2,})-(\d+)[–—](?:([A-Z]{2,})-)?(\d+)\b/g,
+    (match, prefix, start, endPrefix, end) => {
+      if (endPrefix && endPrefix !== prefix) return match
+      const from = Number(start)
+      const to = Number(end)
+      if (to < from || to - from > 50) return match
+      const width = start.length
+      const ids = []
+      for (let value = from; value <= to; value++) {
+        ids.push(`${prefix}-${String(value).padStart(width, '0')}`)
+      }
+      return ids.join(' ')
+    })
+  return [...new Set([...expanded.matchAll(/\b[A-Z]{2,}(?:-[A-Z0-9]+)+\b/g)].map(row => row[0]))]
+}
+
 export function inspectRoadmap(markdown) {
   const section = [
+    '### Active real-world validation and evidence program\n',
     '### Active optimization program\n',
     '### Active context and prompt program\n',
     '### Waiting for evidence or an owner decision\n',
   ].map(heading => markdown.split(heading)[1]?.split('\n### ')[0] ?? '').join('\n')
   const work = []
   const inconsistencies = []
-  for (const match of section.matchAll(/^\| \*\*([A-Z][A-Z0-9-]+)\*\* · ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)) {
-    const [, id, title, rawStatus, ownership] = match
-    const status = rawStatus.replaceAll('**', '').trim()
+  for (const line of section.split('\n')) {
+    if (!line.startsWith('|')) continue
+    const cells = line.split('|').slice(1, -1).map(cell => cell.trim())
+    if (cells.length !== 3 && cells.length !== 5) continue
+    const workMatch = cells[0].match(/^\*\*([A-Z][A-Z0-9-]+)\*\* · (.+)$/)
+    if (!workMatch) continue
+    const [, id, title] = workMatch
+    const rawStatus = cells[1]
+    const ownership = cells[cells.length === 5 ? 3 : 2]
+    const status = rawStatus.replaceAll('**', '').replace(/^P\d+\s*·\s*/, '').trim()
     const delivered = /^(Delivered|Accepted)\b/.test(status)
     const hasEvidence = /plugins\/implementation\.md#/.test(ownership)
     if (delivered && !hasEvidence) inconsistencies.push(`${id}: delivered row lacks implementation evidence`)
-    const dependencies = status.includes(' after ') ?
-      [...status.matchAll(/\b[A-Z]{2,}(?:-[A-Z0-9]+)+\b/g)].map(row => row[0]) : []
+    const dependencySources = []
+    if (status.includes(' after ')) dependencySources.push(status)
+    if (cells.length === 5) {
+      for (const dep of ownership.matchAll(/\bDepends on\b([^.]*)/gi)) dependencySources.push(dep[1])
+    }
+    const dependencies = [...new Set(dependencySources.flatMap(extractDependencyIds))].filter(dep => dep !== id)
     work.push({ id, title: title.trim(), status, dependencies, evidence: hasEvidence ? 'linked' : delivered ? 'missing' : 'not-required' })
   }
   const byId = new Map(work.map(row => [row.id, row]))
@@ -188,11 +217,43 @@ function printSummary(mode, state) {
   }
 }
 
+export function collectTestSuites(mode, root = process.cwd()) {
+  const plugins = SOURCE_PLUGINS
+  const connectors = ['airtable', 'model-provider']
+  const full = mode === 'all' || mode === DEFAULT_SCOPE || mode === 'release'
+  const suites = []
+  const skipped = []
+  function tests(dir, pattern) {
+    const paths = readdirSync(join(root, dir)).filter(name => pattern.test(name)).sort()
+      .map(name => join(dir, name))
+    if (!paths.length) throw Error('No tests in ' + dir)
+    suites.push(...paths)
+  }
+  for (const id of plugins) {
+    if (!full && mode !== id) continue
+    const dir = id === 'routing' ? 'dsh-model-routing' : 'dsh-' + id
+    if (id === 'memory') {
+      suites.push(dir + '/test-memory-policy.mjs')
+      // Deterministic Memory evaluations only; live Ollama/provider scripts
+      // in dsh-memory/eval are not *.test.mjs and stay outside verify.mjs.
+      tests('dsh-memory/eval', /\.test\.mjs$/)
+    }
+    tests(dir + '/test', /\.test\.js$/)
+  }
+  for (const id of connectors) {
+    if (full || mode === id) suites.push('dsh-' + id + '/index.test.js')
+  }
+  if (full) {
+    tests('platform-contracts/test', /\.test\.mjs$/)
+    if (existsSync(join(root, 'experiments/e1/test'))) tests('experiments/e1/test', /\.test\.mjs$/)
+    else skipped.push('E1 experiments (experiments/e1/test absent)')
+  }
+  return { suites, skipped }
+}
+
 function main() {
   const root = resolve(import.meta.dirname, '../../../..')
   const mode = process.argv.length === 2 ? DEFAULT_SCOPE : process.argv[2]
-  const plugins = SOURCE_PLUGINS
-  const connectors = ['airtable', 'model-provider']
   if (process.argv.length > 3 || !SCOPES.includes(mode)) {
     console.error('Expected one scope: ' + SCOPES.join(' | '))
     process.exit(2)
@@ -216,32 +277,10 @@ function main() {
   }
   const { run, state } = createRunner(timeoutMs)
   const api = mode === DEFAULT_SCOPE || mode === 'release'
-  const full = mode === 'all' || api
-  const suites = []
-  function tests(dir, pattern) {
-    const paths = readdirSync(dir).filter(name => pattern.test(name)).sort().map(name => join(dir, name))
-    if (!paths.length) throw Error('No tests in ' + dir)
-    suites.push(...paths)
-  }
-  for (const id of plugins) {
-    if (!full && mode !== id) continue
-    const dir = id === 'routing' ? 'dsh-model-routing' : 'dsh-' + id
-    if (id === 'memory') suites.push(dir + '/test-memory-policy.mjs')
-    tests(dir + '/test', /\.test\.js$/)
-  }
-  for (const id of connectors) {
-    if (full || mode === id) suites.push('dsh-' + id + '/index.test.js')
-  }
-  if (full) {
-    // Pure, network-free platform contracts and deterministic Memory eval
-    // regressions. Live Ollama/provider evaluations stay outside verify.mjs.
-    tests('platform-contracts/test', /\.test\.mjs$/)
-    tests('dsh-memory/eval', /\.test\.mjs$/)
-    if (existsSync('experiments/e1/test')) tests('experiments/e1/test', /\.test\.mjs$/)
-    else {
-      console.warn('SKIP E1: experiments/e1/test absent')
-      state.skipped.push('E1 experiments (experiments/e1/test absent)')
-    }
+  const { suites, skipped } = collectTestSuites(mode, root)
+  for (const entry of skipped) {
+    console.warn('SKIP E1: experiments/e1/test absent')
+    state.skipped.push(entry)
   }
   if (suites.length) {
     const env = { ...process.env }
