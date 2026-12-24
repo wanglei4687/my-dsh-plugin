@@ -23,6 +23,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### VAL-00 real-world validation program admission · 24 December 2026
+
+Base `e8e3a6e941486955d7bd5a09677f8a2b168a7dfd`, detached `VAL-00` worktree. The owner admitted VAL-00 through VAL-07 for static, offline, deterministic, documentation and maintenance work. The [program evidence ledger](../evidence/val-program.md) reuses the completed baseline inspection and maps each package to delivered work IDs without reopening OPT-01–OPT-09 or CTX-P01–CTX-P10.
+
+The roadmap now defines each package's objective, priority, exclusive scope, dependencies, reusable evidence, prerequisites, acceptance and current status. The development guide preserves real inference, provider spending, live-profile, runtime-rollout, scoring and existing HOLD/NO-GO gates and requires concise owner decision requests for conditional items.
+
+The first `plan` attempt identified the missing register link to the new evidence ledger; adding this entry corrected that admission defect. The final focused `plan` passed 46 documents, 1,171 links, 667 anchors, 20 JSON examples and 28 checked commands. The default `api` gate passed 1,039/1,039 repository tests, one Host package compatibility test, 24 output schemas, 14 routes and all installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts, unavailable results or skips. The detached checkout leaves 22 optional Harness references unverified. No production source, runtime configuration, inference, scoring, live profile or provider call changed.
+
 ### Feature usage example synchronization Skill · 24 December 2026
 
 Base `e2abdf0ddc14b07cc7cef78bc6dff1e19e19ea4f`, detached `example-sync-skill` worktree, owner-requested documentation-only scope. Added `dsh-example-sync` and routed to it from the development Skill. The procedure derives usage from delivered source and focused tests, selects the smallest component, conversation or registry example, requires index updates and synthetic data, and separates illustrative output from executed verification.

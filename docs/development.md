@@ -106,6 +106,13 @@ Apply this procedure to design, implementation, debugging, review, verification,
 - Use authorized subagents when useful without imposing a specific model requirement unless explicitly assigned. Existing delegation, routing and locality procedures still apply.
 - When a task is blocked, record the blocker, pause an affected main-flow correction pending its required owner decision, and continue only independent eligible work. Do not treat an optional unsupported capability as a blocker for otherwise usable functionality; record its limitation and any separate acceptance instead.
 
+### Evidence-driven validation programs
+
+- Map each validation package to delivered work IDs and reuse their source, fixtures and valid dated evidence. Validation does not recreate a delivered implementation or reopen a completed optimization program. Add task-local fixtures only for a demonstrated current contract gap.
+- Keep static/offline validation Active only within its roadmap scope. Real inference, scoring authorization, provider spending, live profiles, runtime rollout and existing HOLD/NO-GO items retain their separate gates.
+- Record observed behavior and its evidence layer in the program's existing evidence document. For every conditional item, give the owner a concise request naming the missing information, the available options and a recommendation; continue independent offline work while awaiting the decision.
+- A green validation result establishes only the exercised contract and fixture scope. It does not establish real model quality, production rollout readiness or unobserved provider behavior.
+
 ## Isolate development tasks
 
 Use one linked Git worktree per new change task, including fixes, upgrades and documentation edits. Use the roadmap ID or a short unique slug for an ad hoc request. Read-only discovery, reviews and diagnostics can run in the checkout being inspected. Resume existing work in its original checkout, including work already underway when this rule was introduced.
