@@ -1,7 +1,7 @@
-# Example prompts
+# Example prompts and conversations
 
-These examples collect source-managed prompt fragments used across the DSH plugin ecosystem.
-They serve as references for the prompt-optimization direction and for understanding each component's agent-facing contract; they do not authorize runtime adoption or inference.
+These examples collect source-managed prompt fragments and end-to-end interaction flows used across the DSH plugin ecosystem.
+They serve as references for the prompt-optimization direction and for understanding how components coordinate; they do not authorize runtime adoption or inference.
 
 ## Registry example
 
@@ -23,3 +23,11 @@ The `components/` directory captures the actual prompt text each plugin register
 - `components/memory.md` — durable-memory contract, scope rules, and configuration-dependent lines.
 - `components/airtable.md` — dynamic Airtable MCP connection-state guidance and usage limits.
 - `components/agent-provider.md` — adapter capability descriptions and limitations (no `systemPrompt` section).
+
+## Conversation examples
+
+The `conversations/` directory shows how the lead agent, Model Routing, Memory, Agent Provider, and Context coordinate in typical workflows:
+
+- `conversations/plan-and-implement.md` — DeepSeek Pro plans, DeepSeek Flash implements; Routing selects each model and Context checks pressure between phases.
+- `conversations/memory-assisted-workflow.md` — a project convention is saved in one session and recalled in a fresh session before a scoped edit.
+- `conversations/external-agent-delegation.md` — the lead discovers Codex through Agent Provider, receives an `agentRoute` from Routing, and dispatches through the Host-native `subagent_codex` tool.
