@@ -1,10 +1,29 @@
 # Task- and model-specific prompt optimization
 
-**20 December 2026 · PROMPT-00 audit and baseline · Runtime design proposed**
+**20 December 2026 · PROMPT-00 audit and baseline · 24 December 2026 CTX static/offline program admitted · Runtime design proposed**
 
 ## Reading guide
 
-The [roadmap](../roadmap.md#proposed-prompt-optimization-direction) owns admission and sequencing. Read the [component boundaries](architecture.md#component-boundaries), [platform contracts](platform-portability.md), and [cost accounting](ai-cost-governance-development-plan.md) only for the affected interfaces. This proposal does not authorize implementation, inference, provider spending or a seventh deployed plugin.
+The [roadmap](../roadmap.md#active-context-and-prompt-program) owns admission, status and sequencing. This document owns the shared task-context and prompt technical contracts. Read the [component boundaries](architecture.md#component-boundaries), [platform contracts](platform-portability.md), and [cost accounting](ai-cost-governance-development-plan.md) only for the affected interfaces. Neither this document nor a task context authorizes work beyond an Active roadmap row, inference, provider spending or a new deployed plugin.
+
+## Consolidated context and prompt program
+
+Keep project authorization, Skills procedures, task context, prompt policy, Model Routing, Context/Memory, Agent Provider and Observability as logical responsibilities with their existing owners. Native Host prompt assembly remains authoritative. Reuse Markdown task records, handoffs, the offline registry and existing scripts; no task database, workflow engine, prompt plugin, vector index or shared runtime is introduced.
+
+| Package | Owned technical result | Existing foundation |
+| --- | --- | --- |
+| CTX-P01 | Concise task routing, explicit rule hierarchy and progressive Skill loading | Root instructions, project and specialized Skills, development guide |
+| CTX-P02 | Host-independent task context and five logical context layers | Scoped task contract, Markdown records and workflow checkpoints |
+| CTX-P03 | Versioned generic planning, implementation, review, debugging, verification, documentation, research and resume fragments | PROMPT-01 registry, renderer and frozen review baseline |
+| CTX-P04 | Task-specific reading profiles and a discovery stopping rule | Handbook reading paths and progressive-discovery procedure |
+| CTX-P05 | Evidence reuse/invalidation and reconciled recovery | Evidence ledger, Git identity and existing handoffs/checkpoints |
+| CTX-P06 | Deterministic inspection and verification recommendations | `verify.mjs`, `check-docs.mjs`, `check-plan.mjs`, `sdk-smoke.mjs` |
+| CTX-P07 | Reproducible process-level candidate comparisons with synthetic/real separation | PROMPT-02 fixtures, schedules, driver, scorer and adapters |
+| CTX-P08 | Bounded task/attempt correlation and efficiency coverage | PROMPT-03 metadata, Session/Span/Trace identities and usage advisor |
+| CTX-P09 | Compact role handoffs and bounded evaluation-only host/model adaptation | Existing native and external Agent contracts; runtime rollout remains PROMPT-04 |
+| CTX-P10 | Consolidated guidance and justified offline suggestions only | Sanitized evidence; automatic optimization remains PROMPT-05 |
+
+PROMPT-00 through PROMPT-03 remain delivered at their recorded scopes. CTX work extends them additively and never rewrites dated evidence or frozen benchmarks. PROMPT-02 real quality remains HOLD; PROMPT-04 and PROMPT-05 remain conditional.
 
 ## Motivation and baseline
 

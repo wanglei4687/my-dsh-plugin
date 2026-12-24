@@ -40,6 +40,23 @@ This is the current decision point. The specialized sections below retain detail
 | **OPT-08** · Provider lifecycle and credential-source binding | **Proposed after OPT-02** | Model Provider registration/credential modules and tests. Requires separate admission; preserve mount/rotation/revocation denial and pass fresh `pro-max` security review. |
 | **OPT-09** · Final optimization release | **Active after all admitted dependencies** | Lead-owned integration and evidence. Run exact DSH `0.4.0-alpha.1` release on local `main`, record actual results and remove verified task worktrees. |
 
+### Active context and prompt program
+
+The owner admitted the static Skills, task-context, offline template, deterministic tooling and offline evaluation scopes below. Execute in dependency order, integrate each package before dependent work, and serialize lead-owned shared documentation. These rows do not admit real inference, provider spending, production capture, runtime prompt integration, automatic feedback or live profile changes; PROMPT-02, PROMPT-04 and PROMPT-05 retain their separate gates.
+
+| Work | Status and dependencies | File ownership and minimum exit |
+| --- | --- | --- |
+| **CTX-P01** · Rules and Skills consolidation | **Delivered** | Root instructions, development Skills, handbook, development guide, prompt plan and lead-owned registers. [Delivery evidence](plugins/implementation.md#ctx-p01-rules-and-skills-consolidation--24-december-2026). |
+| **CTX-P02** · Standard task context | **Active after CTX-P01** | Existing development and prompt documents only. Define the five context layers and compact host-independent task/handoff contract without new storage; pass `docs`, `plan` and default `api`. |
+| **CTX-P03** · Generic task prompt templates | **Active after CTX-P02 and delivered PROMPT-01** | Additive registry/renderer changes and focused tests under `scripts/prompt-eval/` plus lead-owned documents. Preserve frozen review behavior and baseline fallback; pass Prompt tests and default `api`. |
+| **CTX-P04** · Progressive task context loading | **Active after CTX-P02 and CTX-P03** | Task reading paths and prompt/development contracts. Cover all generic task types and the discovery stopping rule; exercise the P01–P04 primary flow and pass `docs`, `plan` and default `api`. |
+| **CTX-P05** · Context reuse, evidence validity and recovery | **Active after CTX-P02** | Existing evidence, handoff and resume procedures plus focused deterministic fixtures if needed. Reuse valid inputs, invalidate affected evidence and resume from the first incomplete step; pass applicable checks and default `api`. |
+| **CTX-P06** · Deterministic development tooling | **Active after CTX-P04 and CTX-P05** | Existing verification helpers and focused tests. Add only demonstrated gaps with compatible commands and explicit failed/skipped/unavailable/unverified output; pass helper tests and default `api`. |
+| **CTX-P07** · Joint Skills, context and prompt evaluation | **Active after CTX-P03, CTX-P04 and delivered PROMPT-02 offline infrastructure** | Additive offline evaluation fixtures, driver/scorer and tests under `scripts/prompt-eval/`. Preserve frozen benchmarks and cohorts; synthetic evidence stays HOLD; pass Prompt tests and default `api`. |
+| **CTX-P08** · Observability and task-efficiency feedback | **Active after CTX-P05 and delivered PROMPT-03** | Test-local owner-scoped projections and focused tests under `dsh-observability/test/` plus read-only usage guidance. Preserve canonical attempt identity, privacy and unknown coverage; pass Observability checks and default `api`. |
+| **CTX-P09** · Multi-host and model-specific adaptation | **Active at static/offline scope after CTX-P03, CTX-P07 and CTX-P08** | Host-independent handoffs and evaluation-only deltas in existing documents and Prompt fixtures. No runtime integration or hardcoded model assignment; pass affected offline checks and default `api`. |
+| **CTX-P10** · Continuous optimization and final consolidation | **Active after applicable earlier CTX packages** | Lead-owned workflow documentation, evidence and justified offline suggestions only. Preserve historical evidence and PROMPT-05 admission; run final applicable integration checks. |
+
 ### Latest accepted primary flow
 
 The accepted AGENT-02C row records its delivery and does not authorize a follow-up.
