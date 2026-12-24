@@ -112,6 +112,7 @@ function createFakeCordis({ failProvide, failProviderLookup = false } = {}) {
     services,
     providers,
     scopes,
+    dispose: () => disposeScope(root),
     get activations() { return activations },
   }
 }
@@ -406,7 +407,7 @@ test('legacy execution fields and unsafe native modes fail before official provi
   }
 })
 
-test('ordinary apply resolves enabled Host entries without composition options', async t => {
+test('ordinary apply resolves enabled Host entries without returning a composition', async t => {
   const mounted = []
   const globalKey = '__dshAgentHostCompositionFixture__'
   globalThis[globalKey] = mounted
@@ -428,11 +429,12 @@ test('ordinary apply resolves enabled Host entries without composition options',
     delete globalThis[globalKey]
   })
   const env = createFakeCordis()
-  const composition = await apply(env.ctx, hostConfig())
+  const result = await apply(env.ctx, hostConfig())
+  assert.equal(result, undefined)
   assert.equal(mounted.length, 2)
   assert.equal(env.providers.size, 2)
-  assert.deepEqual(composition.agentProviders.list().map(entry => entry.executionMode), ['host', 'host'])
-  await composition.dispose()
+  assert.deepEqual(env.ctx.get('agentProviders').list().map(entry => entry.executionMode), ['host', 'host'])
+  await env.dispose()
   assert.equal(env.providers.size, 0)
   assert.equal(env.services.size, 0)
 })

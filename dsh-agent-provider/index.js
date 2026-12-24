@@ -234,5 +234,5 @@ export async function createAgentProviderComposition({ ctx, config = {}, nativeM
 }
 
 export async function apply(ctx, config = {}) {
-  return createAgentProviderComposition({ ctx, config })
+  await createAgentProviderComposition({ ctx, config })
 }
