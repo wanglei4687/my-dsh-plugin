@@ -148,7 +148,7 @@ async function main() {
     for (const entry of ['index.js', 'package.json', 'cordis.patch.yml', 'README.md']) {
       await cp(join(root, 'dsh-agent-provider', entry), join(stagedRoot, entry))
     }
-    for (const entry of ['index.js', 'adapters/codex.js', 'adapters/kimi-acp.js']) {
+    for (const entry of ['index.js', 'adapters/host.js', 'contracts/index.js']) {
       assert.deepEqual(await readFile(join(stagedRoot, entry), 'utf8'),
         await readFile(join(root, 'dsh-agent-provider', entry), 'utf8'))
     }
@@ -282,7 +282,7 @@ async function main() {
     const kimiVersion = checkedVersion(kimi, ['--version'], {
       cwd: directory, env: kimiEnv, encoding: 'utf8', timeout: 10_000,
     }).trim()
-    assert.equal(kimiVersion, '2.10.1')
+    assert.equal(kimiVersion, '2.10.2')
 
     const cases = {}
     const sdk = await runComposeSdk({
