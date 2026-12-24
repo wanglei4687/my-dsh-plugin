@@ -32,17 +32,10 @@
             provider: codex-native
             toolName: subagent_codex
             capabilities: { tools: true, contextWindow: 200000, operations: { effort: false } }
-          - id: codex-latest
-            runtime: codex
-            enabled: false
-            providerId: codex-latest
-            provider: codex-latest-native
-            toolName: subagent_codex_latest
-            capabilities: { tools: true, contextWindow: 200000, operations: { effort: false } }
           - id: kimi-code
             runtime: acp
             enabled: false
-            providerId: kimi-acp
+            providerId: kimi-code
             provider: kimi-acp-native
             toolName: subagent_kimi
             capabilities: { tools: true, contextWindow: 262144, operations: { effort: false } }

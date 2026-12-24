@@ -5,19 +5,19 @@ import {
 } from '@deepseek-ai/dsh-subagent'
 
 import {
-  codexLatestStartupFailure,
+  codexStartupFailure,
   DEFAULT_DISPOSE_GRACE_MS,
-  startCodexLatestRun,
+  startCodexRun,
 } from './run.js'
 
-export const name = 'agent-provider-codex-latest'
+export const name = 'agent-provider-codex'
 export const inject = ['subagents', 'subprocess']
 
-const DEFAULT_PROVIDER_NAME = 'codex-latest'
+const DEFAULT_PROVIDER_NAME = 'codex'
 const MAX_TIMER_DELAY_MS = 2_147_483_647
 
 function configurationError(message) {
-  return new TypeError(`codex-latest: ${message}`)
+  return new TypeError(`codex: ${message}`)
 }
 
 function resolveConfig(config) {
@@ -45,7 +45,7 @@ function resolveConfig(config) {
     throw configurationError('permissionMode must be never')
   }
   const disposeGraceMs = config.disposeGraceMs ?? DEFAULT_DISPOSE_GRACE_MS
-  assertPositiveFinite('codex-latest', 'disposeGraceMs', disposeGraceMs)
+  assertPositiveFinite('codex', 'disposeGraceMs', disposeGraceMs)
   if (disposeGraceMs > MAX_TIMER_DELAY_MS) {
     throw configurationError(`disposeGraceMs must be no greater than ${MAX_TIMER_DELAY_MS}`)
   }
@@ -57,7 +57,7 @@ function resolveConfig(config) {
   }
 }
 
-class CodexLatestProvider {
+class CodexProvider {
   capabilities = NO_START_CAPABILITIES
   inheritsParentContext = false
 
@@ -70,14 +70,14 @@ class CodexLatestProvider {
   start(request) {
     let cwd
     try {
-      cwd = assertUsableCwd('codex-latest', 'child cwd', request.cwd)
+      cwd = assertUsableCwd('codex', 'child cwd', request.cwd)
     } catch (error) {
       if (request.signal.aborted) {
-        throw new Error('codex-latest: request was aborted before app-server startup')
+        throw new Error('codex: request was aborted before app-server startup')
       }
-      throw codexLatestStartupFailure(error)
+      throw codexStartupFailure(error)
     }
-    return startCodexLatestRun(request, {
+    return startCodexRun(request, {
       cwd,
       ...this.config.model === undefined ? {} : { model: this.config.model },
       env: this.config.env,
@@ -85,7 +85,7 @@ class CodexLatestProvider {
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
       onError: (error, stopReason) => {
         this.ctx.logger.warn(
-          `codex-latest "${this.name}": child run failed (${stopReason}): ${error.message}`,
+          `codex "${this.name}": child run failed (${stopReason}): ${error.message}`,
         )
       },
     })
@@ -94,5 +94,5 @@ class CodexLatestProvider {
 
 export function apply(ctx, config = {}) {
   const resolved = resolveConfig(config)
-  ctx.subagents.registerProvider(new CodexLatestProvider(resolved.providerName, ctx, resolved))
+  ctx.subagents.registerProvider(new CodexProvider(resolved.providerName, ctx, resolved))
 }

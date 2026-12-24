@@ -4,9 +4,9 @@ import { spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { startCodexLatestRun } from '../adapters/codex-latest/run.js'
+import { startCodexRun } from '../adapters/codex/run.js'
 
-const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'codex-latest-server.mjs')
+const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'codex-server.mjs')
 
 function fixtureHandle(scenario) {
   const child = spawn(process.execPath, [fixture, scenario], { stdio: ['pipe', 'pipe', 'pipe'] })
@@ -39,7 +39,7 @@ async function startRun(scenario, { model, signal = new AbortController().signal
     disposeGraceMs: 500,
     spawn: () => handle,
   }
-  return { handle, run: await startCodexLatestRun(request, spec), request }
+  return { handle, run: await startCodexRun(request, spec), request }
 }
 
 async function settle(scenario, options) {
@@ -103,7 +103,7 @@ test('an unsupported new server request fails the run without hanging', async ()
 
 test('an early process exit rolls startup back with safe initialize facts', async () => {
   const handle = fixtureHandle('early-exit')
-  await assert.rejects(startCodexLatestRun(
+  await assert.rejects(startCodexRun(
     { prompt: [{ type: 'text', text: 'fixture task' }], cwd: process.cwd(), signal: new AbortController().signal },
     { cwd: process.cwd(), env: {}, disposeGraceMs: 500, spawn: () => handle },
   ), /stage: initialize/)
@@ -113,7 +113,7 @@ test('an early process exit rolls startup back with safe initialize facts', asyn
 
 test('a non-ephemeral thread is rejected before publication', async () => {
   const handle = fixtureHandle('non-ephemeral')
-  await assert.rejects(startCodexLatestRun(
+  await assert.rejects(startCodexRun(
     { prompt: [{ type: 'text', text: 'fixture task' }], cwd: process.cwd(), signal: new AbortController().signal },
     { cwd: process.cwd(), env: {}, disposeGraceMs: 500, spawn: () => handle },
   ), /ephemeral|stage: thread-start/)

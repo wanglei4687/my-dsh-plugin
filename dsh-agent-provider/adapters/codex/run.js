@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path'
 
 import { settleRunResult, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
 
-import { CodexLatestWire } from './wire.js'
+import { CodexWire } from './wire.js'
 
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
 
@@ -22,35 +22,35 @@ function failureDiagnostic(facts) {
   return `Product subagent failure (${fields.join('; ')})`
 }
 
-class CodexLatestRunFailure extends Error {
+class CodexRunFailure extends Error {
   constructor(facts, cause) {
-    super(`codex-latest: ${failureDiagnostic(facts)}`, cause === undefined ? undefined : { cause })
-    this.name = 'CodexLatestRunFailure'
+    super(`codex: ${failureDiagnostic(facts)}`, cause === undefined ? undefined : { cause })
+    this.name = 'CodexRunFailure'
     this.facts = facts
   }
 }
 
-export function codexLatestStartupFailure(cause) {
-  return new CodexLatestRunFailure({ stage: 'initialize', category: 'unknown' }, cause)
+export function codexStartupFailure(cause) {
+  return new CodexRunFailure({ stage: 'initialize', category: 'unknown' }, cause)
 }
 
-export function codexLatestAppServerArgv() {
+export function codexAppServerArgv() {
   return [process.execPath, CODEX_PACKAGE_BIN, 'app-server', '--stdio']
 }
 
 export function textTask(prompt) {
   if (prompt.length === 0) {
-    throw new Error('codex-latest: the one-shot task must contain only text blocks')
+    throw new Error('codex: the one-shot task must contain only text blocks')
   }
   const texts = []
   for (const block of prompt) {
     if (block.type !== 'text') {
-      throw new Error('codex-latest: the one-shot task must contain only text blocks')
+      throw new Error('codex: the one-shot task must contain only text blocks')
     }
     texts.push(block.text)
   }
   if (texts.every(text => text.trim().length === 0)) {
-    throw new Error('codex-latest: the one-shot task must not be empty')
+    throw new Error('codex: the one-shot task must not be empty')
   }
   return texts
 }
@@ -59,7 +59,7 @@ function thrown(value) {
   return value instanceof Error ? value : new Error(String(value))
 }
 
-export async function disposeCodexLatestChild(wire, child) {
+export async function disposeCodexChild(wire, child) {
   wire.close()
 
   let outcome
@@ -73,31 +73,31 @@ export async function disposeCodexLatestChild(wire, child) {
   try {
     await child.waitForExit()
   } catch (error) {
-    throw new CodexLatestRunFailure({ stage: 'teardown', category: 'unknown', outcome }, thrown(error))
+    throw new CodexRunFailure({ stage: 'teardown', category: 'unknown', outcome }, thrown(error))
   }
   await child.done.catch(() => {})
 }
 
-export async function startCodexLatestRun(request, spec) {
+export async function startCodexRun(request, spec) {
   const texts = textTask(request.prompt)
   if (request.signal.aborted) {
-    throw new Error('codex-latest: request was aborted before app-server startup')
+    throw new Error('codex: request was aborted before app-server startup')
   }
 
   let child
   try {
     child = spec.spawn({
-      argv: codexLatestAppServerArgv(),
+      argv: codexAppServerArgv(),
       cwd: spec.cwd,
       stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       graceMs: spec.disposeGraceMs,
       env: spec.env,
     })
   } catch (error) {
-    throw new CodexLatestRunFailure({ stage: 'initialize', category: 'unknown' }, thrown(error))
+    throw new CodexRunFailure({ stage: 'initialize', category: 'unknown' }, thrown(error))
   }
 
-  const wire = new CodexLatestWire(child.stdout, child.stdin, spec.model)
+  const wire = new CodexWire(child.stdout, child.stdin, spec.model)
   const onStderr = chunk => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
     try {
@@ -111,7 +111,7 @@ export async function startCodexLatestRun(request, spec) {
   child.stderr?.on('error', onStderrError)
   const disposeProcess = async () => {
     try {
-      await disposeCodexLatestChild(wire, child)
+      await disposeCodexChild(wire, child)
       await new Promise(resolve => { setImmediate(resolve) })
     } finally {
       child.stderr?.off('data', onStderr)
@@ -123,11 +123,11 @@ export async function startCodexLatestRun(request, spec) {
   const processFailure = child.done.then(
     outcome => {
       processFailureFacts = { stage: 'process', category: 'process', outcome }
-      throw new CodexLatestRunFailure(processFailureFacts)
+      throw new CodexRunFailure(processFailureFacts)
     },
     error => {
       processFailureFacts = { stage: 'process', category: 'unknown' }
-      throw new CodexLatestRunFailure(processFailureFacts, thrown(error))
+      throw new CodexRunFailure(processFailureFacts, thrown(error))
     },
   )
   processFailure.catch(() => {})
@@ -135,7 +135,7 @@ export async function startCodexLatestRun(request, spec) {
   const runAbort = new AbortController()
   const requestCancel = () => {
     if (runAbort.signal.aborted) return
-    runAbort.abort(new Error('codex-latest: run cancelled locally'))
+    runAbort.abort(new Error('codex: run cancelled locally'))
     wire.interrupt()
   }
   const onAbort = () => { requestCancel() }
@@ -150,13 +150,13 @@ export async function startCodexLatestRun(request, spec) {
   } catch (error) {
     request.signal.removeEventListener('abort', onAbort)
     const cancelledBeforeCleanup = runAbort.signal.aborted
-    if (!(error instanceof CodexLatestRunFailure) && !cancelledBeforeCleanup) {
+    if (!(error instanceof CodexRunFailure) && !cancelledBeforeCleanup) {
       await new Promise(resolve => { setImmediate(resolve) })
     }
-    const failure = new CodexLatestRunFailure({
+    const failure = new CodexRunFailure({
       stage: startupStage,
       category: 'unknown',
-      outcome: error instanceof CodexLatestRunFailure ? error.facts.outcome : processFailureFacts?.outcome,
+      outcome: error instanceof CodexRunFailure ? error.facts.outcome : processFailureFacts?.outcome,
     }, thrown(error))
     try {
       await disposeProcess()
@@ -165,12 +165,12 @@ export async function startCodexLatestRun(request, spec) {
       throw new AggregateError([failure, cleanupFailure], `${failure.message}; ${cleanupFailure.message}`)
     }
     if (cancelledBeforeCleanup) {
-      throw new Error('codex-latest: request was aborted before run publication')
+      throw new Error('codex: request was aborted before run publication')
     }
     try {
       request.signal.throwIfAborted()
     } catch {
-      throw new Error('codex-latest: request was aborted before run publication')
+      throw new Error('codex: request was aborted before run publication')
     }
     throw failure
   }
@@ -211,13 +211,13 @@ export async function startCodexLatestRun(request, spec) {
             // The wire failure remains authoritative when exit observation fails.
           }
         }
-        const facts = error instanceof CodexLatestRunFailure
+        const facts = error instanceof CodexRunFailure
           ? error.facts
           : endedBeforeTerminal && processFailureFacts !== undefined
             ? processFailureFacts
             : withProcessOutcome(wire.collectFailure())
         recordFailureDiagnostic(facts)
-        throw error instanceof CodexLatestRunFailure ? error : new CodexLatestRunFailure(facts, thrown(error))
+        throw error instanceof CodexRunFailure ? error : new CodexRunFailure(facts, thrown(error))
       }
     },
     collectOutput,

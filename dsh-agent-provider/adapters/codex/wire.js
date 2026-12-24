@@ -1,17 +1,17 @@
 import { JsonRpcLineTransport } from '@deepseek-ai/dsh-sdk-protocol'
 
-export const CODEX_LATEST_PROTOCOL_VERSION = '0.180.0'
+export const CODEX_PROTOCOL_VERSION = '0.180.0'
 
 function object(value, label) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`codex-latest: app-server returned invalid ${label}`)
+    throw new Error(`codex: app-server returned invalid ${label}`)
   }
   return value
 }
 
 function string(value, label) {
   if (typeof value !== 'string' || value.length === 0) {
-    throw new Error(`codex-latest: app-server returned invalid ${label}`)
+    throw new Error(`codex: app-server returned invalid ${label}`)
   }
   return value
 }
@@ -23,7 +23,7 @@ function unattendedDecision(params) {
     if (available.includes('cancel')) return 'cancel'
     if (available.includes('decline')) return 'decline'
   }
-  throw new Error('codex-latest: app-server offered no unattended approval decision')
+  throw new Error('codex: app-server offered no unattended approval decision')
 }
 
 function numericHttpStatus(value) {
@@ -109,7 +109,7 @@ function thrown(value) {
 function abortError(signal) {
   return signal.reason instanceof Error
     ? signal.reason
-    : new Error(`codex-latest: app-server request aborted: ${String(signal.reason)}`)
+    : new Error(`codex: app-server request aborted: ${String(signal.reason)}`)
 }
 
 async function raceAbort(pending, signal) {
@@ -128,7 +128,7 @@ async function raceAbort(pending, signal) {
   }
 }
 
-export class CodexLatestWire {
+export class CodexWire {
   #input
   #transport
   #fatal = Promise.withResolvers()
@@ -201,7 +201,7 @@ export class CodexLatestWire {
     const thread = object(response.thread, 'thread/start thread')
     this.#threadId = string(thread.id, 'thread/start thread id')
     if (thread.ephemeral !== true) {
-      throw new Error('codex-latest: app-server did not create an ephemeral thread')
+      throw new Error('codex: app-server did not create an ephemeral thread')
     }
   }
 
@@ -242,12 +242,12 @@ export class CodexLatestWire {
         return { output: this.collectOutput(), stopReason: 'max-tokens' }
       }
       const detail = status === 'failed' ? `: ${parsed.category}` : ''
-      throw new Error(`codex-latest: Codex turn ended with status ${String(status)}${detail}`)
+      throw new Error(`codex: Codex turn ended with status ${String(status)}${detail}`)
     }
     const output = this.collectOutput()
     if (output.length === 0) {
       this.#failure = { stage: 'turn', category: 'invalid-result' }
-      throw new Error('codex-latest: Codex completed without an answer')
+      throw new Error('codex: Codex completed without an answer')
     }
     return { output, stopReason: 'completed' }
   }
@@ -296,22 +296,22 @@ export class CodexLatestWire {
 
   #onInputEnd = () => {
     this.#inputEnded = true
-    this.#fatal.reject(new Error('codex-latest: app-server protocol stream closed'))
+    this.#fatal.reject(new Error('codex: app-server protocol stream closed'))
   }
 
   #observePendingTurnId(id) {
     if (this.#turnCompleted === undefined) {
-      throw new Error('codex-latest: app-server referenced a turn before turn/start')
+      throw new Error('codex: app-server referenced a turn before turn/start')
     }
     if (this.#pendingTurnId !== undefined && this.#pendingTurnId !== id) {
-      throw new Error('codex-latest: app-server referenced conflicting turns')
+      throw new Error('codex: app-server referenced conflicting turns')
     }
     this.#pendingTurnId = id
   }
 
   #commitTurnId(id) {
     if (this.#pendingTurnId !== undefined && this.#pendingTurnId !== id) {
-      throw new Error('codex-latest: turn/start response did not match the active turn')
+      throw new Error('codex: turn/start response did not match the active turn')
     }
     this.#turnId = id
     const pendingDiagnostic = this.#pendingDiagnostic
@@ -332,7 +332,7 @@ export class CodexLatestWire {
 
   #validateRunIds(params, nullableTurn = false) {
     if (params.threadId !== this.#threadId) {
-      throw new Error('codex-latest: app-server request referenced another thread')
+      throw new Error('codex: app-server request referenced another thread')
     }
     if (nullableTurn && params.turnId === null) return false
     const id = string(params.turnId, 'server request turn id')
@@ -341,7 +341,7 @@ export class CodexLatestWire {
       return true
     }
     if (id !== this.#turnId) {
-      throw new Error('codex-latest: app-server request referenced another turn')
+      throw new Error('codex: app-server request referenced another turn')
     }
     return false
   }
@@ -424,7 +424,7 @@ export class CodexLatestWire {
           )
           return Promise.resolve({ action: 'decline', content: null, _meta: null })
         default:
-          throw new Error(`codex-latest: unsupported app-server request ${JSON.stringify(method)}`)
+          throw new Error(`codex: unsupported app-server request ${JSON.stringify(method)}`)
       }
     } catch (error) {
       const normalized = thrown(error)
@@ -460,7 +460,7 @@ export class CodexLatestWire {
       if (item.type !== 'agentMessage') return
       const text = typeof item.text === 'string'
         ? item.text
-        : (() => { throw new Error('codex-latest: app-server returned an invalid agent message') })()
+        : (() => { throw new Error('codex: app-server returned an invalid agent message') })()
       if (item.phase === 'final_answer') {
         this.#lastFinalAnswer = text
       } else if (item.phase === 'partial_answer') {
@@ -468,7 +468,7 @@ export class CodexLatestWire {
       } else if (item.phase === null) {
         this.#lastUnphasedAnswer = text
       } else if (item.phase !== 'commentary') {
-        throw new Error(`codex-latest: app-server returned an unknown agent message phase ${JSON.stringify(item.phase)}`)
+        throw new Error(`codex: app-server returned an unknown agent message phase ${JSON.stringify(item.phase)}`)
       }
       return
     }
@@ -487,7 +487,7 @@ export class CodexLatestWire {
     if (id !== this.#turnId) return
     this.#terminalObserved = true
     if (!['completed', 'interrupted', 'failed'].includes(String(turn.status))) {
-      throw new Error(`codex-latest: app-server returned invalid terminal turn status ${String(turn.status)}`)
+      throw new Error(`codex: app-server returned invalid terminal turn status ${String(turn.status)}`)
     }
     turnCompleted.resolve({ params, order: order ?? this.#nextObservationOrder() })
   }

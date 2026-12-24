@@ -167,7 +167,7 @@ function hostConfig() {
       },
       'kimi-host': {
         enabled: true,
-        adapter: 'kimi-acp',
+        adapter: 'kimi-code',
         adapterOptions: { ...isolatedHomes(), inferenceLocation: 'remote' },
       },
     },
@@ -177,7 +177,7 @@ function hostConfig() {
 function hostModules() {
   return {
     codex: fakeNativeModule('codex'),
-    'kimi-acp': fakeNativeModule('kimi'),
+    'kimi-code': fakeNativeModule('kimi'),
   }
 }
 
@@ -188,7 +188,7 @@ test('disabled Host entries perform no module, activation or static-home work', 
       codex: { enabled: false, adapter: 'codex' },
       kimi: {
         enabled: false,
-        adapter: 'kimi-acp',
+        adapter: 'kimi-code',
         adapterOptions: {
           staticModel: 'fixture/never-read',
           env: { HOME: '/missing', KIMI_CODE_HOME: '/missing-kimi' },
@@ -200,7 +200,7 @@ test('disabled Host entries perform no module, activation or static-home work', 
   }
   const nativeModules = {
     get codex() { throw new Error('disabled Codex import must not resolve') },
-    get 'kimi-acp'() { throw new Error('disabled Kimi import must not resolve') },
+    get 'kimi-code'() { throw new Error('disabled Kimi import must not resolve') },
   }
   const composition = await createAgentProviderComposition({ ctx: env.ctx, config, nativeModules })
   const descriptors = composition.agentProviders.list()
@@ -243,9 +243,9 @@ test('Host discovery mounts only native providers and preserves exact one-shot c
   assert.deepEqual(codex.capabilities.limitations, [...CODEX_ADAPTER_LIMITATIONS, ...HOST_LIMITATIONS])
   assert.deepEqual(kimi.capabilities.limitations, [...KIMI_LIMITATIONS, ...HOST_LIMITATIONS])
   assert.equal(modules.codex.calls.configs[0].permissionMode, 'never')
-  assert.equal(modules['kimi-acp'].calls.configs[0].permission, 'reject')
-  assert.deepEqual(modules['kimi-acp'].calls.configs[0].args, ['acp'])
-  assert.deepEqual(modules['kimi-acp'].calls.configs[0].env, isolatedHomes().env)
+  assert.equal(modules['kimi-code'].calls.configs[0].permission, 'reject')
+  assert.deepEqual(modules['kimi-code'].calls.configs[0].args, ['acp'])
+  assert.deepEqual(modules['kimi-code'].calls.configs[0].env, isolatedHomes().env)
   assert.equal(env.activations, 0)
   await composition.dispose()
 })
@@ -274,7 +274,7 @@ test('Host static models and Kimi owner-bound home authorization match accepted 
   assert.deepEqual((await composition.agentProviders.discover('codex-host')).staticModel, 'fixture/codex-static')
   assert.deepEqual((await composition.agentProviders.discover('kimi-host')).staticModel, 'fixture/kimi-static')
   assert.equal(modules.codex.calls.configs[0].model, 'fixture/codex-static')
-  assert.deepEqual(modules['kimi-acp'].calls.configs[0].env, {
+  assert.deepEqual(modules['kimi-code'].calls.configs[0].env, {
     ...kimiOptions.env,
     HOME,
     KIMI_CODE_HOME,
@@ -321,8 +321,8 @@ test('invalid Host homes, static model drift and Codex model conflicts fail befo
     const kimi = fakeNativeModule('kimi')
     await assert.rejects(createAgentProviderComposition({
       ctx: env.ctx,
-      config: { agents: { kimi: { enabled: true, adapter: 'kimi-acp', adapterOptions } } },
-      nativeModules: { 'kimi-acp': kimi },
+      config: { agents: { kimi: { enabled: true, adapter: 'kimi-code', adapterOptions } } },
+      nativeModules: { 'kimi-code': kimi },
     }))
     assert.equal(kimi.calls.mounts, 0)
     assert.equal(env.providers.size, 0)
@@ -363,11 +363,11 @@ test('Host composition exposes discovery only and denies unknown or disabled dis
     error => error.agentError.category === 'denied')
   assert.equal(env.activations, 0)
   assert.equal(modules.codex.calls.starts, 0)
-  assert.equal(modules['kimi-acp'].calls.starts, 0)
+  assert.equal(modules['kimi-code'].calls.starts, 0)
   await composition.dispose()
 })
 
-test('legacy execution fields and unsafe native modes fail before official provider loading', async () => {
+test('legacy execution fields and unsafe native modes fail before native provider loading', async () => {
   for (const extra of [{ execution: 'host' }, { execution: 'neutral' }, { mountNative: false }, { mountNative: true }]) {
     const env = createFakeCordis()
     let imports = 0
@@ -390,7 +390,7 @@ test('legacy execution fields and unsafe native modes fail before official provi
 
   for (const [adapter, options] of [
     ['codex', { nativeConfig: { permissionMode: 'allow' } }],
-    ['kimi-acp', { adapterOptions: { ...isolatedHomes(), permission: 'allow' } }],
+    ['kimi-code', { adapterOptions: { ...isolatedHomes(), permission: 'allow' } }],
   ]) {
     const env = createFakeCordis()
     let imports = 0
@@ -418,7 +418,7 @@ test('ordinary apply resolves enabled Host entries without returning a compositi
   const url = `data:text/javascript,${encodeURIComponent(source)}`
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-acp'].includes(specifier)) {
+      if (['./adapters/codex/index.js', './adapters/kimi-code/index.js'].includes(specifier)) {
         return { url, shortCircuit: true }
       }
       return nextResolve(specifier, context)
@@ -450,8 +450,8 @@ test('a missing later official package rolls back an earlier Host mount and serv
   const url = `data:text/javascript,${encodeURIComponent(source)}`
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (specifier === '@deepseek-ai/dsh-subagent-codex') return { url, shortCircuit: true }
-      if (specifier === '@deepseek-ai/dsh-subagent-acp') throw new Error('fixture missing package')
+      if (specifier === './adapters/codex/index.js') return { url, shortCircuit: true }
+      if (specifier === './adapters/kimi-code/index.js') throw new Error('fixture missing package')
       return nextResolve(specifier, context)
     },
   })
@@ -461,7 +461,7 @@ test('a missing later official package rolls back an earlier Host mount and serv
   })
   const env = createFakeCordis()
   await assert.rejects(apply(env.ctx, hostConfig()),
-    /agent-provider: official kimi-acp native module is unavailable/)
+    /agent-provider: local kimi-code native module is unavailable/)
   assert.equal(mounted.length, 1)
   assert.equal(env.providers.size, 0)
   assert.equal(env.services.size, 0)
@@ -471,7 +471,7 @@ test('a missing later official package rolls back an earlier Host mount and serv
 test('a later Host startup failure rolls back earlier native mounts without services', async () => {
   const env = createFakeCordis()
   const modules = hostModules()
-  modules['kimi-acp'] = fakeNativeModule('kimi', { failMount: true })
+  modules['kimi-code'] = fakeNativeModule('kimi', { failMount: true })
   await assert.rejects(createAgentProviderComposition({
     ctx: env.ctx, config: hostConfig(), nativeModules: modules,
   }), /fixture kimi mount failure/)
@@ -505,7 +505,7 @@ test('service registration rollback awaits native fiber teardown and is idempote
   await assert.rejects(pending, /fixture provide failure: agentProviders/)
   assert.equal(teardownFinished, true)
   assert.equal(modules.codex.calls.unmounts, 1)
-  assert.equal(modules['kimi-acp'].calls.unmounts, 1)
+  assert.equal(modules['kimi-code'].calls.unmounts, 1)
   assert.equal(env.providers.size, 0)
   assert.equal(env.services.size, 0)
   assert.equal(env.scopes.size, 1)

@@ -5,7 +5,7 @@ import { utf8ByteLength, validateAgentCapabilities } from '../contracts/index.js
 function capabilities() {
   return {
     contractVersion: 'agent-provider/v1', providerId: 'codex', runtime: 'codex',
-    protocol: 'codex-app-server', protocolVersion: '0.153.4',
+    protocol: 'codex-app-server', protocolVersion: '0.180.0',
     operations: {
       submit: 'supported', finalResult: 'supported', structuredEvents: 'unsupported',
       cancel: 'supported', dispose: 'supported', explicitModel: 'unsupported',

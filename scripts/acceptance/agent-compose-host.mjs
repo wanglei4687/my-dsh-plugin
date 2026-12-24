@@ -59,7 +59,7 @@ export async function apply(ctx, config) {
     const rootConfig = enabled ? config.enabledConfig : {
       agents: {
         codex: { adapter: 'codex', enabled: false },
-        'kimi-acp': { adapter: 'kimi-acp', enabled: false },
+        'kimi-code': { adapter: 'kimi-code', enabled: false },
       },
     }
     rootFiber = await ctx.plugin({
@@ -106,7 +106,7 @@ export async function apply(ctx, config) {
     const service = ctx.get('agentProviders')
     if (!service) return []
     const result = []
-    for (const id of ['codex', 'kimi-acp']) {
+    for (const id of ['codex', 'kimi-code']) {
       const value = await service.discover(id)
       result.push({
         id: value.id, provider: value.provider, runtime: value.runtime,

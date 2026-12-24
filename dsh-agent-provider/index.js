@@ -4,7 +4,7 @@ import { utf8ByteLength, validateAgentCapabilities } from './contracts/index.js'
 export const name = 'agent-provider'
 export const inject = ['subagents']
 
-const ADAPTERS = new Set(['codex', 'codex-latest', 'kimi-acp'])
+const ADAPTERS = new Set(['codex', 'kimi-code'])
 const COMMON_KEYS = ['enabled', 'adapter', 'adapterOptions']
 const CODEX_KEYS = [...COMMON_KEYS, 'nativeConfig']
 const CODEX_OPTION_KEYS = [
@@ -14,10 +14,6 @@ const KIMI_OPTION_KEYS = [
   'nativeProviderName', 'command', 'env', 'homeAuthorization', 'disposeEofGraceMs',
   'disposeGraceMs', 'staticModel', 'inferenceLocation',
 ]
-
-function isCodexAdapter(adapter) {
-  return adapter === 'codex' || adapter === 'codex-latest'
-}
 
 function deepFreeze(value) {
   if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -66,13 +62,13 @@ function normalizeConfig(config) {
   const normalized = new Map()
   for (const [id, source] of Object.entries(config.agents)) {
     if (!id || utf8ByteLength(id) > 256) throw configurationError('config.agents has an invalid agent ID')
-    assertKeys(source, isCodexAdapter(source?.adapter) ? CODEX_KEYS : COMMON_KEYS, `config.agents.${id}`)
+    assertKeys(source, source?.adapter === 'codex' ? CODEX_KEYS : COMMON_KEYS, `config.agents.${id}`)
     if (!source || !ADAPTERS.has(source.adapter) || typeof source.enabled !== 'boolean') {
       throw configurationError(`config.agents.${id} requires a known adapter and boolean enabled`)
     }
-    const optionKeys = isCodexAdapter(source.adapter) ? CODEX_OPTION_KEYS : KIMI_OPTION_KEYS
+    const optionKeys = source.adapter === 'codex' ? CODEX_OPTION_KEYS : KIMI_OPTION_KEYS
     assertKeys(source.adapterOptions, optionKeys, `config.agents.${id}.adapterOptions`)
-    if (isCodexAdapter(source.adapter)) {
+    if (source.adapter === 'codex') {
       if (source.nativeConfig !== undefined &&
         (source.nativeConfig === null || typeof source.nativeConfig !== 'object' || Array.isArray(source.nativeConfig))) {
         throw configurationError(`config.agents.${id}.nativeConfig must be an object`)
@@ -104,12 +100,10 @@ async function nativeModule(nativeModules, adapter) {
   }
   try {
     return await import(adapter === 'codex'
-      ? '@deepseek-ai/dsh-subagent-codex'
-      : adapter === 'codex-latest'
-        ? './adapters/codex-latest/index.js'
-        : '@deepseek-ai/dsh-subagent-acp')
+      ? './adapters/codex/index.js'
+      : './adapters/kimi-code/index.js')
   } catch {
-    throw new Error(`agent-provider: ${adapter === 'codex-latest' ? 'local' : 'official'} ${adapter} native module is unavailable`)
+    throw new Error(`agent-provider: local ${adapter} native module is unavailable`)
   }
 }
 
@@ -175,8 +169,8 @@ export async function createAgentProviderComposition({ ctx, config = {}, nativeM
     const descriptor = (id, spec) => Object.freeze({
       id,
       adapter: spec.adapter,
-      runtime: loaded.get(id)?.runtime ?? (spec.adapter === 'kimi-acp' ? 'kimi-code-cli' : 'codex'),
-      provider: isCodexAdapter(spec.adapter)
+      runtime: loaded.get(id)?.runtime ?? (spec.adapter === 'codex' ? 'codex' : 'kimi-code-cli'),
+      provider: spec.adapter === 'codex'
         ? spec.nativeConfig?.providerName ?? `${id}-native`
         : spec.adapterOptions.nativeProviderName ?? `${id}-native`,
       staticModel: loaded.get(id)?.composition.staticModel ?? null,

@@ -7,8 +7,7 @@ import * as agentProvider from '../index.js'
 const DISABLED_CONFIG = {
   agents: {
     codex: { adapter: 'codex', enabled: false },
-    'codex-latest': { adapter: 'codex-latest', enabled: false },
-    'kimi-acp': { adapter: 'kimi-acp', enabled: false },
+    'kimi-code': { adapter: 'kimi-code', enabled: false },
   },
 }
 
@@ -26,8 +25,7 @@ test('direct Cordis plugin loading accepts the apply result without a wrapper', 
     assert.ok(service)
     assert.deepEqual(service.list().map(entry => [entry.id, entry.enabled]), [
       ['codex', false],
-      ['codex-latest', false],
-      ['kimi-acp', false],
+      ['kimi-code', false],
     ])
     await assert.rejects(() => service.discover('codex'), /denied/)
   } finally {

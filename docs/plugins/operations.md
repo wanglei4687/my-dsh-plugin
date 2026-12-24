@@ -789,13 +789,13 @@ All external paths are opt-in and default-disabled. No cross-DB reads, foreign w
 
 Three separate switches must align before an external Agent can be selected and its execution observed:
 
-1. **Agent Provider enablement** (`dsh-agent-provider` `agents` map, keys `codex` and `kimi-acp`): shipped `cordis.patch.yml` sets both `enabled: false`. While disabled, an entry resolves no official provider module, mounts no native provider, starts no external process, resolves no account/runtime-home/credential material, and `subagent_codex`/`subagent_kimi` remain absent. Ordinary static JSON/YAML with `enabled: true` mounts only the official native provider from exact runtime dependencies (`@deepseek-ai/dsh-subagent-codex` and `@deepseek-ai/dsh-subagent-acp` `0.4.0-alpha.1`). Host tools and native providers own the parent Session, caller workspace, managed activation, lifecycle and final response delivery; Agent Provider exposes no `agentExecution` service and accepts no `execution`, `mountNative`, `trusted` or third-argument composition options. Codex permission mode is fixed to `never`. Kimi ACP permission is fixed to `reject` and requires two distinct absolute isolated `HOME` and `KIMI_CODE_HOME` paths that exactly match explicit owner `homeAuthorization`. Static model behavior is fixed per entry: Codex uses `nativeConfig.model`, Kimi uses `adapterOptions.staticModel`, and neither selects a per-call model. Custom provider names require matching native tool and Routing bindings.
+1. **Agent Provider enablement** (`dsh-agent-provider` `agents` map, keys `codex` and `kimi-code`): shipped `cordis.patch.yml` sets `codex` `enabled: true` and `kimi-code` `enabled: false`. While disabled, an entry resolves no native module, mounts no provider, starts no external process, resolves no account/runtime-home/credential material, and `subagent_codex`/`subagent_kimi` remain absent. Ordinary static JSON/YAML with `enabled: true` mounts the package-local native provider (`adapters/codex/` driving pinned `@openai/codex@0.180.0`, `adapters/kimi-code/` driving `kimi acp` through `@agentclientprotocol/sdk` `1.4.0`). Host tools and native providers own the parent Session, caller workspace, managed activation, lifecycle and final response delivery; Agent Provider exposes no `agentExecution` service and accepts no `execution`, `mountNative`, `trusted` or third-argument composition options. Codex permission mode is fixed to `never`. Kimi Code permission is fixed to `reject` and requires two distinct absolute isolated `HOME` and `KIMI_CODE_HOME` paths that exactly match explicit owner `homeAuthorization`. Static model behavior is fixed per entry: Codex uses `nativeConfig.model`, Kimi Code uses `adapterOptions.staticModel`, and neither selects a per-call model. Custom provider names require matching native tool and Routing bindings.
 2. **Routing `agents[].enabled`**: the shipped Routing patch declares `dsh` enabled and both `codex` and `kimi-code` with `enabled: false`. Set an external entry to `enabled: true` only when its Agent Provider entry and Host-native provider/tool bindings are configured. An omitted external `enabled` also defaults to `false`, so external entries must opt in explicitly.
 3. **Observability `agentExecution.enabled`**: defaults to `false`. Leave it `false` when execution recording is not wanted; setting `true` provides `agentExecutionEvidence` and attaches the native Host producer. Routing and Agent Provider still run if this is off, with external V2 facts reported unavailable.
 
 Identifier fields in a Routing external Agent entry have three separate meanings:
 
-- `providerId`: Agent Provider adapter ID — the key in `dsh-agent-provider`'s `agents` map (`codex` or `kimi-acp`) passed to `agentProviders.discover(providerId)`. Defaults to the agent `id` when omitted, so `kimi-code` must declare `providerId: kimi-acp` explicitly.
+- `providerId`: Agent Provider adapter ID — the key in `dsh-agent-provider`'s `agents` map (`codex` or `kimi-code`) passed to `agentProviders.discover(providerId)`. It defaults to the agent `id` when omitted; the shipped `kimi-code` entry declares it explicitly for clarity.
 - `provider`: native `ctx.subagents` provider name mounted by the adapter (`codex-native` or `kimi-acp-native` in the default tool bindings). It must match the Host tool's `provider` binding, and is passed as the native tool's bound provider, never as an LLM provider.
 - `toolName`: the Host-native subagent tool to call (`subagent_codex` or `subagent_kimi`). Never copy `agentRoute.provider` or `agentRoute.model` into an LLM endpoint request.
 
@@ -824,8 +824,8 @@ agents:
       operations: { explicitModel: false, effort: false, resume: false }
   - id: kimi-code
     runtime: acp # generic ACP runtime; discovery must match protocol ACP
-    enabled: false # opt-in: true requires Agent Provider kimi-acp enabled and bound
-    providerId: kimi-acp
+    enabled: false # opt-in: true requires Agent Provider kimi-code enabled and bound
+    providerId: kimi-code
     provider: kimi-acp-native
     toolName: subagent_kimi
     revision: kimi-allocation-1
@@ -858,21 +858,21 @@ routes:
 Corresponding Agent Provider and Observability opt-in settings (defaults shown first, then the explicit opt-in values) use separate config files in each bundle:
 
 ```yaml
-# dsh-agent-provider entry (shipped default: both enabled: false)
-# Ordinary static Host policy: setting enabled: true mounts the official native provider
-# through the package's standard dependencies and Loader composition.
+# dsh-agent-provider entry (shipped default: codex enabled, kimi-code disabled)
+# Ordinary static Host policy: setting enabled: true mounts the package-local
+# native provider through the package's standard dependencies and Loader composition.
 agents:
   codex:
     adapter: codex
-    enabled: false
+    enabled: true
     nativeConfig:
       providerName: codex-native
       permissionMode: never
       model: null
     adapterOptions:
       inferenceLocation: remote
-  kimi-acp:
-    adapter: kimi-acp
+  kimi-code:
+    adapter: kimi-code
     enabled: false
     adapterOptions:
       nativeProviderName: kimi-acp-native
@@ -892,7 +892,7 @@ Descriptors returned by `agentProviders.list()`/`discover()` carry `executionMod
 
 ```yaml
 # Opt-in enablement summary across the three bundles' own config entries:
-# 1. Agent Provider (dsh-agent-provider): set agents.codex.enabled and/or agents["kimi-acp"].enabled true.
+# 1. Agent Provider (dsh-agent-provider): set agents.codex.enabled and/or agents["kimi-code"].enabled true.
 # 2. Routing (dsh-model-routing): set agents[].enabled: true for the matching codex / kimi-code entries.
 # 3. Observability (dsh-observability), optional execution evidence:
 agentExecution:

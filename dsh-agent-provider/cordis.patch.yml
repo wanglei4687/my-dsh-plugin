@@ -6,23 +6,16 @@
           codex:
             adapter: codex
             enabled: true
-          codex-latest:
-            adapter: codex-latest
+          kimi-code:
+            adapter: kimi-code
             enabled: false
-          kimi-acp:
-            adapter: kimi-acp
-            enabled: false
+            adapterOptions:
+              nativeProviderName: kimi-acp-native
     - id: agent-provider-codex-tool
       name: '@deepseek-ai/dsh-tool-subagent'
       config:
         provider: codex-native
         toolName: subagent_codex
-        maxDepth: provider-managed
-    - id: agent-provider-codex-latest-tool
-      name: '@deepseek-ai/dsh-tool-subagent'
-      config:
-        provider: codex-latest-native
-        toolName: subagent_codex_latest
         maxDepth: provider-managed
     - id: agent-provider-kimi-tool
       name: '@deepseek-ai/dsh-tool-subagent'

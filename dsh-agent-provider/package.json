@@ -24,10 +24,9 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "1.4.0",
     "@deepseek-ai/dsh-sdk-protocol": "0.4.0-alpha.1",
     "@deepseek-ai/dsh-subagent": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-subagent-acp": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-subagent-codex": "0.4.0-alpha.1",
     "@openai/codex": "0.180.0"
   },
   "devDependencies": {

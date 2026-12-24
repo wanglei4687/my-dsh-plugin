@@ -116,7 +116,7 @@ export async function apply(ctx, config) {
     const service = ctx.get('agentProviders')
     if (!service) return []
     const result = []
-    for (const id of ['codex', 'kimi-acp']) {
+    for (const id of ['codex', 'kimi-code']) {
       const value = await service.discover(id)
       result.push({
         ...publicDescriptor(value),

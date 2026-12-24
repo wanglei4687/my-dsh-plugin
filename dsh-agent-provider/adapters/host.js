@@ -88,7 +88,7 @@ function checkedCapabilities(capabilities) {
 function createCodexCapabilities({
   providerId = 'codex',
   runtime = 'codex',
-  protocolVersion = '0.153.4',
+  protocolVersion = '0.180.0',
   inferenceLocation = 'remote',
   capabilitiesOverride,
 } = {}) {
@@ -140,7 +140,7 @@ function codexCapabilities(id, options) {
   const capabilities = createCodexCapabilities({
     providerId: id,
     runtime: options.runtime ?? 'codex',
-    protocolVersion: options.protocolVersion ?? '0.153.4',
+    protocolVersion: options.protocolVersion ?? '0.180.0',
     inferenceLocation: options.inferenceLocation ?? 'remote',
     capabilitiesOverride: options.capabilitiesOverride,
   })
@@ -185,7 +185,7 @@ export async function createHostComposition({ ctx, id, spec, nativeModule } = {}
   let version
   let staticModel
 
-  if (spec.adapter !== 'kimi-acp') {
+  if (spec.adapter === 'codex') {
     staticModel = spec.nativeConfig?.model ?? null
     validateStaticModel(staticModel)
     if (options.staticModel !== undefined && options.staticModel !== staticModel) {
@@ -201,8 +201,7 @@ export async function createHostComposition({ ctx, id, spec, nativeModule } = {}
     version = options.version ?? '0.1.0'
     capabilities = codexCapabilities(id, {
       ...options,
-      protocolVersion: options.protocolVersion ??
-        (spec.adapter === 'codex-latest' ? '0.180.0' : '0.153.4'),
+      protocolVersion: options.protocolVersion ?? '0.180.0',
     })
   } else {
     staticModel = options.staticModel ?? null

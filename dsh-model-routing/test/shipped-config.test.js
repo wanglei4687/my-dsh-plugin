@@ -342,9 +342,7 @@ test('shipped external Agent defaults match the shared native provider and tool 
   const text = await readFile(yamlPath, 'utf8')
   assert.match(text, /- \{ id: dsh, runtime: native, enabled: true \}/)
   const codex = /- id: codex\n\s+runtime: codex\n\s+enabled: true\n\s+providerId: codex\n\s+provider: codex-native\n\s+toolName: subagent_codex/
-  const codexLatest = /- id: codex-latest\n\s+runtime: codex\n\s+enabled: false\n\s+providerId: codex-latest\n\s+provider: codex-latest-native\n\s+toolName: subagent_codex_latest/
-  const kimi = /- id: kimi-code\n\s+runtime: acp\n\s+enabled: false\n\s+providerId: kimi-acp\n\s+provider: kimi-acp-native\n\s+toolName: subagent_kimi/
+  const kimi = /- id: kimi-code\n\s+runtime: acp\n\s+enabled: false\n\s+providerId: kimi-code\n\s+provider: kimi-acp-native\n\s+toolName: subagent_kimi/
   assert.match(text, codex)
-  assert.match(text, codexLatest)
   assert.match(text, kimi)
 })
