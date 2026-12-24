@@ -23,6 +23,12 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### VAL-04 Prompt Benchmark readiness · 24 December 2026
+
+Base `05c423296ad60d8248b86af5e8192c85a60adf0e`, detached `VAL-04` worktree; `kimi-code/k3.1-pro` performed read-only offline validation. The combined Prompt/PROMPT-03 suite passed 194/194 (188 Prompt plus six metadata tests), with zero failures or skips. Frozen PROMPT-02 development/held-out plan IDs `fa6e507ea42d741bf961971d80428bdd4fc58b2fa196a490b42048eb6a281a75` and `dc886747b9bb0405559ce8f83ad2959ca0af0fadc26d742c16bd8f9c842231d7` reproduced with 64 jobs each; CTX-P07 IDs and 96-job splits also reproduced.
+
+The prospective driver stopped real plans with `real-adapter-unavailable`, zero transport calls and zero attempts. Synthetic loopback controls covered schema-invalid retry, budget reservation/stop, usage and source-bound cost validation, cold/warm cache evidence, duplicate/malformed/redirect/tool-activity refusal and HOLD-only process replay. The existing adapter accepts synthetic plans and numeric loopback only; it does not provide the required provider response → request digest → deployed revision/effort → usage → cache → cost trust chain. No real inference, credential, spending, external network call or runtime rollout occurred. See the [PROMPT-02 decision request](../evidence/val-program.md#val-04-prompt-benchmark-readiness).
+
 ### VAL-03 Memory evaluation readiness · 24 December 2026
 
 Base `015272d944e98bb9f9763e715f4a41261373684d`, detached `VAL-03` worktree; `kimi-code/k3.2-flash` executed existing read-only checks with no source changes. All deterministic Memory evaluation tests passed 102/102, including MEM-ANSWER-02 focused suites 38/38. Both v3 and v2 `verify`/`validate` commands returned `ok`; v3 corpus SHA-256 `1aa697630c5f58f21bd34e8a8b351cf1d5473f9798d5a3a16d4f0370dc446966` and seed-order SHA-256 `4fa2affbb86333e76580697a12f679f60385f599b06eb5d7c17631ecc0a357f5` matched the frozen manifest. The 324-record/352-query split, 28 direction/state/Q0 cells, denial and unsupported-value strata and separate checkpoints passed coverage controls.
