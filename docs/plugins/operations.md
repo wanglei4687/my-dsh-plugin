@@ -312,7 +312,7 @@ ORDER BY id;
 
 ### Status and user interfaces
 
-The client adds a sidebar status page and a conversation activity tab. The server combines read-only SQLite queries with process-local observations. Saved counts survive restarts. The last embedding observation and event history reset on unload. The activity cache tracks up to 200 sessions, 50 events per session and 200 events in the shared feed. The last search is retained separately for each tracked session. The top three hit references keep IDs and ranking metadata. Owner views resolve previews from current rows, so deleting or archiving a hit removes its old preview. Optional session metadata enriches the dashboard with titles and paths. [Client registration](../../dsh-memory/client.js) · [Activity collection](../../dsh-memory/index.js)
+Owner routes provide a standalone status dashboard and read-only JSON projections. The server combines read-only SQLite queries with process-local observations. Saved counts survive restarts. The last embedding observation and event history reset on unload. The activity cache tracks up to 200 sessions, 50 events per session and 200 events in the shared feed. The last search is retained separately for each tracked session. The top three hit references keep IDs and ranking metadata. Owner views resolve previews from current rows, so deleting or archiving a hit removes its old preview. Optional session metadata enriches the dashboard with titles and paths. [Route registration](../../dsh-memory/index.js)
 
 | Host route under `/memory-status/` | Current access and response |
 | --- | --- |
@@ -324,9 +324,7 @@ The client adds a sidebar status page and a conversation activity tab. The serve
 | `confirm-use` | Owner POST. Supply `x-dsh-memory-id` and the latest single-use `x-dsh-memory-receipt` from the owner response. HTTP 409 requires a refresh. |
 | `dashboard` | Requires owner. Returns the standalone HTML view of the cross-project data. |
 
-The conversation tab reads `session` and `snapshot` concurrently. If either returns 401 or 403, the tab clears both panels immediately and aborts the other request. Retry starts two fresh reads. A transient failure such as 503 can preserve that panel's last successful data with a warning while the other panel updates. Changing conversations creates a fresh view and cancels outstanding reads.
-
-The standalone page opens at the host origin in a new browser window. The JSON and HTML routes both require an authenticated owner. Each loads up to 2,000 records by default and accepts a limit between 1 and 10,000. The main panel filters loaded records by project, scope and state. Active, Archived and Expired are mutually exclusive at the snapshot time. An archive marker takes precedence over expiry, including records archived by supersession. The API keeps `inventory.archived` as the combined inactive count for older clients. It equals `archivedOnly + expired`. The search option `archived: true` still includes both categories. The conversation tab shows recent activity and recall evidence. [Route registration](../../dsh-memory/index.js)
+The standalone page opens at the host origin in a new browser window. The JSON and HTML routes both require an authenticated owner. Each loads up to 2,000 records by default and accepts a limit between 1 and 10,000. The main panel filters loaded records by project, scope and state. Active, Archived and Expired are mutually exclusive at the snapshot time. An archive marker takes precedence over expiry, including records archived by supersession. The API keeps `inventory.archived` as the combined inactive count for older clients. It equals `archivedOnly + expired`. The search option `archived: true` still includes both categories. [Route registration](../../dsh-memory/index.js)
 
 ### Compare retrieval channels
 

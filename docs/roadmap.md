@@ -30,7 +30,7 @@ This is the current decision point. The specialized sections below retain detail
 
 | Work | Status and dependencies | File ownership and minimum exit |
 | --- | --- | --- |
-| **OPT-01** · Dead UI removal | **Active** | Four unpacked plugin `client.js` files, their UI tests, `scripts/ui/`, and verifier references. Remove unregistered browser-only code; run affected suites, helper self-tests and default `api`. |
+| **OPT-01** · Dead UI removal | **Delivered** | Removed four unpacked plugin `client.js` files, their UI tests, `scripts/ui/`, and verifier references. [Delivery evidence](plugins/implementation.md#opt-01-dead-ui-removal--24-december-2026). |
 | **OPT-02** · Small compatibility cleanup | **Active** | Model Provider forwarding/parameter cleanup, Memory's old-Host pre-step fallback, and Routing's deprecated projection read. Run affected suites and default `api`. |
 | **OPT-03** · Canonical model settlement | **Active after OPT-01** | Observability capture/trace modules and tests. Reproduce stream-only usage divergence, share one settlement projection, compare native `tokenUsage`, pass Observability, `core-api`, fresh `pro-max` review and default `api`. |
 | **OPT-04** · Host-only Agent Provider | **Active after OPT-01** | Agent Provider source/contracts/tests/README and its acceptance fixtures. Remove the neutral execution API and adapters while preserving Host discovery, permissions and isolation; pass Agent/Routing/Observability, `agent-native`, fresh `pro-max` review and exact release. |

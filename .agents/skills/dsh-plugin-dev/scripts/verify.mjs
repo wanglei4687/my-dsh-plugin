@@ -140,7 +140,6 @@ function main() {
   for (const id of connectors) {
     if (full || mode === id) suites.push('dsh-' + id + '/index.test.js')
   }
-  if (full) suites.push('scripts/ui/shared-ui-kit.test.js')
   if (full) {
     // Pure, network-free platform contracts and deterministic Memory eval
     // regressions. Live Ollama/provider evaluations stay outside verify.mjs.

@@ -173,10 +173,10 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 
 | Scope | Coverage | Additional requirement |
 | --- | --- | --- |
-| Single plugin | Its source tests, including relevant clients | Reproduce the old failure where practical and test the public tool or handler |
+| Single plugin | Its source tests, including relevant tools and owner routes | Reproduce the old failure where practical and test the public tool or handler |
 | `docs` | Local links, anchors, JSON examples, fences, and whitespace | Review commands, external references, and diagrams manually |
 | `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, review requirements, and evidence manually |
-| `all` | Seven source suites, shared UI, deterministic platform contracts and Memory evaluations, and E1 when present | Inspect skips and untracked dependencies |
+| `all` | Seven source suites, deterministic platform contracts and Memory evaluations, and E1 when present | Inspect skips and untracked dependencies |
 | `sdk` | Installed validators, checkout modules, synthetic services | Runs with Electron in Node mode using disposable fixtures |
 | `api` (default) | `all`, `plan`, and `sdk` | A missing installed SDK fails the gate. Record live Host API evidence separately where the work package requires it. |
 | `release` | Default `api` checks plus seven isolated packages | Record every skip, exclusion, and remaining API acceptance check |
