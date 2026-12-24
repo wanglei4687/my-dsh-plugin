@@ -1,4 +1,4 @@
-// Bounded single-worker async search for the Memory plugin.
+// Development-only single-worker async search for Memory evaluation.
 //
 // The worker owns its own READ-ONLY SQLite connection and runs the exact
 // storage-sqlite search factory with a fresh `now` per query. The main thread
@@ -512,7 +512,7 @@ async function runWorker() {
     const [{ DatabaseSync }, vec, { createSearch }] = await Promise.all([
       import('node:sqlite'),
       import('sqlite-vec'),
-      import('./storage-sqlite.js'),
+      import('../storage-sqlite.js'),
     ])
     db = new DatabaseSync(dbPath, { readOnly: true, allowExtension: true })
     vec.load(db)
