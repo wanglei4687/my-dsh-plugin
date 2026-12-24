@@ -8,7 +8,7 @@
             enabled: true
           kimi-code:
             adapter: kimi-code
-            enabled: true
+            enabled: false
             adapterOptions:
               nativeProviderName: kimi-acp-native
     - id: agent-provider-codex-tool
