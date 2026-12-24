@@ -47,6 +47,12 @@ The first usable result is deliberately narrow: after explicit enablement and na
 
 The plugin must load and unload without Model Routing, Observability, Context, Memory or Compute Engine. Exchange bounded public operations and events; do not import sibling internals, query sibling tables or require a common runtime process. Host registration, native package staging and shared contract edits are serialized by the lead.
 
+## Component prompt handoff
+
+PROMPT-C02 aligns the existing conditional Agent Provider guidance with the [offline role-handoff contract](prompt-optimization-development-plan.md#caller-side-agent-handoff-contract). A structured caller prompt carries only `work_id`, `role`, `objective`, `allowed_files`, `relevant_references`, `current_state`, `verified_evidence`, `constraints`, `acceptance`, `next_action` and `output_contract`, reusing the matching generic task template. It does not copy parent history or place provider/model/effort routing parameters in task content.
+
+The existing native `prompt` remains the only task-content path. Codex and Kimi Code adapters forward its authorized text unchanged; Host capabilities determine presentation without changing authorization, acceptance or one-shot lifecycle. Routing retains exact `descriptionPrefix` metadata in `description`, independent review remains read-only, and external Agents retain their existing enablement and workspace/permission boundaries. Ordinary prompts need no empty handoff headings.
+
 ## Platform-neutral execution contract
 
 AGENT-01 freezes JSON-like data contracts and host-local lifecycle interfaces. Concrete field limits and versioned fixtures are part of that package; the following normative semantics prevent transport-specific assumptions.

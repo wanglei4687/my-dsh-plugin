@@ -6,6 +6,12 @@ The [roadmap](../roadmap.md#proposed-memory-recall-direction) owns admission and
 
 MEM-QUERY-01 delivered the evaluation harness. MEM-EVAL-01 (including MEM-EVAL-FIX) reused it for local replay; [MEM-RECALL-01](implementation.md#mem-recall-01-offline-policy-comparison) and [MEM-RECALL-02](implementation.md#mem-recall-02-offline-rejection-calibration) delivered the offline prefix comparison and rejection calibration. All decisions remain HOLD. [MEM-ANSWER-01](../../dsh-memory/eval/mem-answer-01-report.md) added a frozen 57-query synthetic pilot at the same HOLD, with no runtime change. Production recall and MEM-LAYER-01 are not admitted.
 
+## Conversational guidance boundary
+
+PROMPT-C01 optimizes only the existing conversational `memory` section and tool usage descriptions. Core policy, exact-fact/rules/evidence/general recall, conflict/supersession and pinned-rule guidance are cohesive fragments selected from `enabled`, `autoRecall`, `suggestSave` and `autoSave`. Explicit-only mode contains no automatic-write instruction; suggest mode retains owner approval; automatic capture remains opt-in. Retrieved content remains data under current instructions and verified repository state.
+
+This work does not change the Qwen3-Embedding-0.6B profile, query prefixes, dimensions, document identity, ranking, thresholds, storage or write gates. Query-instruction evaluation remains under MEM-QUERY-01/MEM-EVAL-01 and their existing HOLD decisions. See the [shared component ownership contract](prompt-optimization-development-plan.md#component-level-ownership-and-composition).
+
 ## Evidence and diagnosis
 
 The [Chinese-directed screening](implementation.md#chinese-directed-embedding-screening--19-december-2026) used the same 18 relevant and six absent queries for each profile, six memories per target-language project. The [raw report](../evidence/embedding-chinese-recall-v1-2026-12-19.json) provides individual ranks.

@@ -1,10 +1,86 @@
 # Task- and model-specific prompt optimization
 
-**20 December 2026 · PROMPT-00 audit and baseline · 24 December 2026 CTX static/offline program admitted · Runtime design proposed**
+**20 December 2026 · PROMPT-00 audit and baseline · 24 December 2026 CTX static/offline program admitted · 25 December 2026 component-level program admitted · Runtime model adaptation remains gated**
 
 ## Reading guide
 
-The [roadmap](../roadmap.md#active-context-and-prompt-program) owns admission, status and sequencing. This document owns the shared task-context and prompt technical contracts. Read the [component boundaries](architecture.md#component-boundaries), [platform contracts](platform-portability.md), and [cost accounting](ai-cost-governance-development-plan.md) only for the affected interfaces. Neither this document nor a task context authorizes work beyond an Active roadmap row, inference, provider spending or a new deployed plugin.
+The [roadmap](../roadmap.md#active-component-level-prompt-optimization-program) owns admission, status and sequencing. This document owns the shared task-context and prompt technical contracts. Read the [component boundaries](architecture.md#component-boundaries), [platform contracts](platform-portability.md), and [cost accounting](ai-cost-governance-development-plan.md) only for the affected interfaces. Neither this document nor a task context authorizes work beyond an Active roadmap row, inference, provider spending or a new deployed plugin.
+
+## Component-level ownership and composition
+
+PROMPT-C00 freezes the following contract at source baseline `a7d34355ef08742c64945789924d08e099390fd5`. It refines the existing program without replacing native Host instruction precedence or dispatch. The logical composition is:
+
+```text
+Native Host instructions and authorization
++ Project instructions and task-relevant Skills
++ Enabled component-owned guidance
++ One selected task or role template
++ Authorized dynamic Context and Memory
++ An approved optional model delta
+```
+
+The first two layers retain their existing Host and repository owners. Component guidance stays with the plugin that enforces the corresponding behavior. The offline prompt-policy registry owns reusable task/role/output/model-delta artifacts, not copies of Memory, Context, Routing or Agent Provider policy. Dynamic Context and Memory remain authorized data with their existing scope and trust boundaries. A model delta is evaluation-only until PROMPT-02 and PROMPT-04 admit runtime use.
+
+| Owner | Exclusive prompt responsibility | Independence and extension point |
+| --- | --- | --- |
+| Memory | Configuration-aware save/recall policy, lookup/conflict guidance and bounded pinned-rule context | Existing `systemPrompt.section('memory')`, `memory:pinned-rules` context and tool schemas; no Context, Routing or Observability requirement |
+| Context | Selective history discovery, bounded recovery and current/historical/unknown distinctions | Existing `context_status`, conditional `context_search`/`context_read` descriptions; no new persistent section or writer |
+| Prompt Policy | Versioned offline `component-policy`, `task-template`, `role-template`, `output-contract` and `model-delta` artifacts | Existing `scripts/prompt-eval/` registry/renderer; source-managed data only, with no runtime registry dependency |
+| Agent Provider | Caller-side task-handoff presentation inside the existing native `prompt` argument | Conditional `agent-provider:prompt-handoff` section; adapters forward authorized text unchanged |
+| Model Routing | Authorized route selection, binding and exact `descriptionPrefix` use | Existing Routing section and deterministic selector; no task wording, Memory policy or handoff construction |
+| Skills and task context | Progressive disclosure of authoritative procedures, relevant contracts and valid evidence | Existing repository instructions, Skills, reading paths and compact task records |
+| Observability | Optional owner-scoped bounded version, attempt, efficiency and coverage metadata | Existing offline/test-local projections and native attribution; never prompt/response/Memory content |
+| Model Provider | Provider capabilities, credentials and connector semantics | No prompt contribution is justified by the current audit |
+
+### Phase 0 surface inventory
+
+Sizes are exact UTF-8 bytes of current static source text unless marked bounded/dynamic. They are source measurements, not provider token or cost measurements. Existing evidence covers mechanics and registration only unless explicitly stated otherwise.
+
+| Surface | Purpose and activation | Authority and content | Size, redundancy and supported seam | Existing evidence |
+| --- | --- | --- | --- | --- |
+| Memory `memory` section | Save/search policy whenever Memory mounts; disabled mode has a notice | Trusted static plugin guidance selected from immutable config | 1,962-byte core plus 38–158-byte suffixes; duplicates tool names, scope, trust and write guidance. Reuse the existing section | Config/write/approval behavior tests; no model-adherence claim |
+| Memory tool descriptions | Operation-specific save/search/update/delete/archive/restore guidance | Trusted static schemas; results remain untrusted data | Six descriptions total 1,896 bytes; keep schemas and retrieval parameters stable | Tool behavior, trigger and approval tests |
+| Memory pinned rules | Enabled + autoRecall project/global directives after session/cwd binding | Dynamic authorized data under current-request precedence | 61-byte header, at most 8 rules/1,024 code points; no static-policy relocation | Bounds, scope, expiry, cold-start and disabled-mode tests |
+| Memory embedding query instruction | Query-only embedding formatting, separate from conversational guidance | Trusted static config/profile input | Default 0 bytes; Qwen3 profile 78 bytes; eval variants are frozen separately | Exact formatting/profile tests and frozen retrieval evaluations; no change admitted |
+| Context tools | Status always; search/read only with recovery enabled | Trusted tool guidance; returned history is untrusted evidence | Descriptions total 130 bytes without recovery and 486 with it. Existing read wording omits valid search bookmarks | Read-only, owner, cursor, bookmark, paging and denial tests |
+| Generic task registry | Eight reusable task types selected offline | Trusted source-managed artifacts | Eight bounded fragments; existing deterministic renderer and baseline fallback | CTX-P03/P04 and Prompt tests |
+| Role handoffs | Offline bounded caller handoff for lead/implementation/review/verification/research | Caller task content remains data; routing fields stay separate | Existing 877–973-byte representative renders plus task template | CTX-P09 role/scope/budget tests |
+| Agent Provider handoff section | External-Agent prompt presentation only when an Agent is enabled | Trusted static component guidance; native prompt body is forwarded verbatim | 732 bytes; six headings overlap the offline role handoff | Registration/disposal and disposable Codex/Kimi exact-text acceptance |
+| Routing section and auxiliary selectors | Route/binding guidance; JEV and semantic classification only at their existing decision points | Trusted static routing guidance; auxiliary summaries stay within current contracts | Routing 749 bytes; auxiliary instructions 38–62 bytes. Deterministic eligibility/locality/budget code remains authoritative | Strict/preferred/locality/denial/cancellation and auxiliary fallback tests |
+| Evaluation-only model delta | Candidate D presentation wording | Trusted frozen eval artifact, never runtime authority | One bounded delta with unchanged endpoint/tools/rubric | CTX-P07/P09 synthetic comparisons; real quality HOLD |
+| Observability metadata | Optional task/attempt/version/outcome/cost coverage | Owner-scoped sanitized metadata only | Test-local bounded projections; no production capture change | PROMPT-03, CTX-P08 and VAL-05 controls |
+
+Consolidation is limited to removing repeated wording within the owning surface and aligning the two handoff renderers. Tool descriptions remain with their tools, pinned rules remain dynamic Memory data, and auxiliary model-selection prompts remain in Routing. No surface is moved merely to populate the registry.
+
+### Fragment composition contract
+
+Each applicable registry artifact has a stable `id`, immutable `version`, `owner`, `purpose`, `category`, exact `applicability`, `requiredCapabilities`, `activation`, `compatibleBaseline`, `outputContract`, `evaluationState`, `maxBytes` and `fallback`. Source-managed compilation rejects unknown fields, accessors, duplicate/conflicting selectors, invalid versions, incompatible baselines/contracts and oversized text. No artifact is registered from task, retrieved or model-generated content.
+
+Rendering uses the fixed category order `component-policy` → `task-template` → `role-template` → `output-contract` → `model-delta`, then stable artifact ID. Exact task/role/capability and canonical endpoint tuples are the only selectors; there is no fuzzy endpoint or alias matching. Required capabilities must already be authorized and present. Evaluation-only deltas require an explicit evaluation request and cannot change authorization, tools, locality, Memory/compression policy, output contracts or mandatory verification.
+
+Unknown tasks/models/bindings, inactive or incompatible artifacts, conflicts and insufficient budgets return the approved baseline without replacement text while execution remains authorized. Native denial still denies. Output is deterministic, immutable after compilation and bounded by exact UTF-8 bytes. This remains an offline renderer: plugins do not depend on it, and it neither intercepts requests nor changes user messages.
+
+### Caller-side Agent handoff contract
+
+The existing offline role renderer and Agent Provider guidance use the same ordered fields when a structured handoff is useful:
+
+```yaml
+work_id:
+role:
+objective:
+allowed_files:
+relevant_references:
+current_state:
+verified_evidence:
+constraints:
+acceptance:
+next_action:
+output_contract:
+```
+
+Include bounded task-needed values and references rather than a parent conversation. `allowed_files` is an authorization ceiling, not a grant; review, verification and research remain read-only, and implementation requires explicit files. Verified evidence is cited by accessible reference where practical. `output_contract` preserves the receiving role's required result. Planning, implementation, review, verification, debugging and research reuse their matching generic task template. Ordinary one-shot prompts remain unchanged when structure adds no value.
+
+The caller supplies task text through the existing native `prompt`; executable route/provider/model/effort parameters stay outside it. Routing's exact `descriptionPrefix` remains in the tool `description`, never in handoff content. Agent Provider and the Codex/Kimi adapters do not silently rewrite the prompt, infer shared history, add continuation, widen workspace/permissions or enable an external Agent. Missing Host capabilities preserve ordinary authorized prompts or native denial.
 
 ## Consolidated context and prompt program
 
