@@ -1,5 +1,5 @@
 import { safeCode } from './reliability.js'
-import { classifyModelAttempt, modelAttemptKey, attemptIdKey } from './model-attempt.js'
+import { settleModelAttempt, modelAttemptKey, attemptIdKey } from './model-attempt.js'
 // Workflow Trace — v1 capture and v1/v2 validation (docs/trace-contract.md).
 //
 // The host only exposes SessionEvent types (turn/start, assistant/message,
@@ -664,7 +664,8 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     const past = runtime.turns.get(String(turn))
     return past?.traceId ? past : null
   }
-  function publishModelSettlement(runtime, session, type, d, e, at, version, live, classification) {
+  function publishModelSettlement(runtime, session, type, d, e, at, version, live, settlement) {
+    const { classification } = settlement
     const turn = d.turn, step = d.step
     const target = targetFor(runtime, turn)
     if (!target) {
@@ -686,7 +687,7 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     }))
     const source = type === 'assistant/message' ? pair(d.message?.source) : undefined
     const executedModel = source?.model ?? null
-    const usage = usageOf(d.usage)
+    const usage = usageOf(settlement.usage)
     const requested = target.requested
     if (requested) {
       publish(envelope(ctx, {
@@ -736,10 +737,10 @@ export function createTraceCapture(emit, counters = {}, config = {}) {
     }
     if (settledModels.has(identity)) return
     rememberSettledModel(identity)
-    const classification = classifyModelAttempt(type, d)
-    if (!classification) return
+    const settlement = settleModelAttempt(type, d)
+    if (!settlement) return
     const live = takeLiveModel(sid, version, turn, step, at)
-    const action = () => publishModelSettlement(runtime, session, type, d, e, at, version, live, classification)
+    const action = () => publishModelSettlement(runtime, session, type, d, e, at, version, live, settlement)
     if (runtime.traceId) action()
     else enqueue(runtime, at, action)
   }

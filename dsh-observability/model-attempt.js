@@ -1,6 +1,6 @@
 // Pure model-attempt policy shared by Session capture and Workflow Trace.
 // Callers own bounded storage of the returned identities; this module keeps no
-// mutable state and never sees prompts, content, reasons or raw messages.
+// mutable state and does not retain prompts, content or raw messages.
 import { safeCode } from './reliability.js'
 
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : undefined
@@ -51,6 +51,71 @@ export function classifyModelAttempt(type, data) {
   else if (type === 'assistant/message') { sessionStatus = 'completed'; traceStatus = 'completed'; outcome = 'completed' }
   else { sessionStatus = 'unsettled'; traceStatus = 'incomplete'; outcome = undefined }
   return { sessionStatus, traceStatus, outcome, confirmed: outcome != null, failure, finish }
+}
+
+const usageFields = ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens']
+function usageOf(raw) {
+  if (raw == null) return undefined
+  const usage = {}
+  for (const key of usageFields) {
+    if (count(raw[key]) !== undefined) usage[key] = raw[key]
+  }
+  if (usage.inputTokens === undefined && usage.outputTokens === undefined && usage.totalTokens === undefined) return undefined
+  return usage
+}
+
+function mergeUsage(top, snapshot) {
+  if (!top && !snapshot) return undefined
+  const usage = {}
+  const conflict = []
+  for (const key of usageFields) {
+    if (top?.[key] !== undefined) {
+      usage[key] = top[key]
+      if (snapshot?.[key] !== undefined && snapshot[key] !== top[key]) conflict.push(key)
+    } else if (snapshot?.[key] !== undefined) {
+      usage[key] = snapshot[key]
+    }
+  }
+  if (conflict.length) usage.conflict = conflict
+  if (usage.totalTokens === undefined && usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
+    usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+    usage.totalEstimated = true
+  }
+  return usage
+}
+
+function chargeOf(rawCost) {
+  return Number.isFinite(rawCost?.amount) && rawCost.amount >= 0 && /^[A-Z]{3}$/.test(rawCost.currency ?? '')
+    ? { amount: rawCost.amount, currency: rawCost.currency, source: 'provider' } : undefined
+}
+
+// Canonical model settlement shared by Session and Trace. Top-level usage wins
+// over the latest stream snapshot; conflicting fields remain explicit in the
+// Session projection, while Trace applies its existing wire allowlist last.
+export function settleModelAttempt(type, data) {
+  const classification = classifyModelAttempt(type, data)
+  if (!classification) return null
+  const top = usageOf(data.usage)
+  let cost = chargeOf(data.usage?.cost), snapshot
+  const stream = Array.isArray(data.stream) ? data.stream : []
+  for (let i = stream.length - 1; i >= 0 && (snapshot === undefined || cost === undefined); --i) {
+    const chunk = stream[i].chunk
+    if (chunk?.type === 'usage') {
+      if (snapshot === undefined) snapshot = usageOf(chunk.usage)
+      if (cost === undefined) cost = chargeOf(chunk.usage?.cost)
+    }
+  }
+  const usage = mergeUsage(top, snapshot)
+  const firstChunkAt = count(stream[0]?.time ?? stream[0]?.time0)
+  let firstVisibleAt
+  for (const item of stream) {
+    const text = item?.chunk?.type === 'text-delta' ? item.chunk.text : undefined
+    if (typeof text === 'string' && text.trim().length > 0) {
+      firstVisibleAt = count(item.time ?? item.time0)
+      break
+    }
+  }
+  return { classification, usage, cost, firstChunkAt, firstVisibleAt }
 }
 
 // Identity = writer owner (implicit in the instance-scoped store) + current

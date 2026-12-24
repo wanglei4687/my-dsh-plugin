@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -193,11 +193,40 @@ function assertMatchedAttempts(events, obsDb) {
   })
 }
 
+async function assertNativeUsage(events, obsDb, nativeUsagePath) {
+  const native = JSON.parse(await readFile(nativeUsagePath, 'utf8'))
+  const sessionIds = [...new Set(events.filter(({ event }) =>
+    event.type === 'assistant/message' || event.type === 'assistant/attempt').map(({ sessionId }) => sessionId))]
+  return readStore(obsDb, db => {
+    const sessionRows = db.prepare("SELECT sid,data FROM spans WHERE profile=? AND kind='model'").all(provider)
+      .map(row => ({ sid: row.sid, usage: JSON.parse(row.data).usage }))
+    const traceRows = db.prepare("SELECT payload_json FROM trace_events WHERE profile=? AND kind='model.completed'").all(provider)
+      .map(row => JSON.parse(row.payload_json))
+      .map(row => ({ sid: row.sessionId, usage: row.attributes.usage }))
+    for (const sid of sessionIds) {
+      const expected = native[sid]
+      assert.ok(expected, 'native tokenUsage projection for ' + sid)
+      const project = rows => {
+        const owned = rows.filter(row => row.sid === sid)
+        const sum = field => owned.reduce((total, row) => total + (row.usage?.[field] ?? 0), 0)
+        return {
+          uncachedInputTokens: sum('inputTokens'), outputTokens: sum('outputTokens'),
+          cacheReadTokens: sum('cacheReadTokens'), cacheWriteTokens: sum('cacheWriteTokens'),
+        }
+      }
+      assert.deepEqual(project(sessionRows), expected, sid + ' Session/native usage')
+      assert.deepEqual(project(traceRows), expected, sid + ' Trace/native usage')
+    }
+    return { sessions: sessionIds.length }
+  })
+}
+
 const directory = await mkdtemp(join(tmpdir(), 'dsh-acc-core-api-'))
 try {
   const patch = join(directory, 'fixture.yml')
   const routingDb = join(directory, 'routing.sqlite3')
   const obsDb = join(directory, 'observability.sqlite3')
+  const nativeUsagePath = join(directory, 'native-usage.json')
   const env = { PATH: process.env.PATH, DSH_HOME: join(directory, 'profile'),
     DSH_TELEMETRY_DISABLED: '1', DSH_PRIMARY_RUNTIME: '', DSH_TOOLS_MODE: 'native' }
   const version = execFileSync(cli, ['--version'], { cwd: directory, env, encoding: 'utf8', timeout: 5000 }).trim()
@@ -209,7 +238,7 @@ try {
     { id: 'tool-subagent', config: { provider: 'spawn', toolName: 'subagent', modelSelection: true } },
     { insert: [
       { id: 'acc-fixture-adapter', name: join(root, 'scripts/acceptance/core-api-adapter.mjs'),
-        config: { llmModule: join(resources, 'app.asar/dsh/node_modules/@deepseek-ai/dsh-llm/lib/index.js') } },
+        config: { llmModule: join(resources, 'app.asar/dsh/node_modules/@deepseek-ai/dsh-llm/lib/index.js'), nativeUsagePath } },
       { id: 'subagent-model-selection-settings', name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings',
         config: { enabled: true, allowedModels: authorizedRoutes } },
       { id: 'model-routing', name: join(root, 'dsh-model-routing/index.js'),
@@ -228,14 +257,16 @@ try {
   })
   const { events, ...execution } = assertExecution(messages, routingDb)
   const attempts = assertMatchedAttempts(events, obsDb)
+  const nativeUsage = await assertNativeUsage(events, obsDb, nativeUsagePath)
   const reopened = await runSdk(fixture, async rpc => {
     await rpc('session/resume', { sessionId: parentId })
     await rpc('session/wait', { sessionId: parentId })
   })
   assert.equal(reopened.some(message => message.method?.startsWith('subagent.')), false)
   assert.deepEqual(assertMatchedAttempts(events, obsDb), attempts)
+  assert.deepEqual(await assertNativeUsage(events, obsDb, nativeUsagePath), nativeUsage)
   console.log(JSON.stringify({ version, fixtureAdapter: provider, ...execution,
-    unauthorizedRouteRejected: true, serviceReopened: true, attempts }, null, 2))
+    unauthorizedRouteRejected: true, serviceReopened: true, attempts, nativeUsage }, null, 2))
 } finally {
   await rm(directory, { recursive: true, force: true })
 }

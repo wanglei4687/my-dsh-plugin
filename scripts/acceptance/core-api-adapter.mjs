@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 export const provider = 'acc-core-fixture'
@@ -6,7 +7,7 @@ export const parentModel = 'parent'
 export const childModel = 'child'
 export const rejectedModel = 'not-allowed'
 export const name = 'acc-core-fixture-adapter'
-export const inject = ['llm']
+export const inject = ['llm', 'sessionProjections']
 
 export async function apply(ctx, config) {
   const { LlmAdapter, LlmError } = await import(pathToFileURL(config.llmModule))
@@ -57,6 +58,15 @@ export async function apply(ctx, config) {
       yield { type: 'usage', usage: { inputTokens: 12, outputTokens: 6 } }
       yield { type: 'finish', reason: { kind: block.type === 'tool-call' ? 'tool-calls' : 'stop' } }
     }
+  }
+  if (typeof config.nativeUsagePath === 'string') {
+    const usageBySession = {}
+    ctx.effect(() => ctx.on('session/event', (session, event) => {
+      if (event.type !== 'turn/end') return
+      const usage = ctx.sessionProjections.getProjections(session, ['tokenUsage']).values.tokenUsage
+      if (usage) usageBySession[session.id] = { ...usage }
+      writeFileSync(config.nativeUsagePath, JSON.stringify(usageBySession))
+    }, { global: true }), 'acc-core-fixture: native token usage oracle')
   }
   ctx.effect(() => ctx.llm.registerAdapter([provider], new FixtureAdapter()))
 }

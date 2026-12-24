@@ -1,5 +1,5 @@
 import { reasonOf, mergeFailure } from './reliability.js'
-import { classifyModelAttempt, modelFailure, modelAttemptKey, attemptIdKey } from './model-attempt.js'
+import { settleModelAttempt, modelFailure, modelAttemptKey, attemptIdKey } from './model-attempt.js'
 // Only objects constructed here may cross the writer boundary.
 import { createHash, randomUUID } from 'node:crypto'
 
@@ -76,73 +76,13 @@ function failure(facts) {
 function pair(value) {
   return { provider: identifier(value?.provider), model: identifier(value?.model, true) }
 }
-const usageFields = ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens']
-function usageOf(raw) {
-  if (raw == null) return undefined
-  const usage = {}
-  for (const k of usageFields) {
-    if (count(raw[k]) !== undefined) usage[k] = raw[k]
-  }
-  if (usage.inputTokens === undefined && usage.outputTokens === undefined && usage.totalTokens === undefined) return undefined
-  return usage
-}
-// Merge top-level usage with the single most-recent stream snapshot. Top-level
-// fields win; conflicting fields are recorded; total is derived (and flagged)
-// only once both inputs and outputs are known after the merge.
-function mergeUsage(top, snap) {
-  if (!top && !snap) return undefined
-  const usage = {}
-  const conflict = []
-  for (const k of usageFields) {
-    if (top?.[k] !== undefined) {
-      usage[k] = top[k]
-      if (snap?.[k] !== undefined && snap[k] !== top[k]) conflict.push(k)
-    } else if (snap?.[k] !== undefined) {
-      usage[k] = snap[k]
-    }
-  }
-  if (conflict.length) usage.conflict = conflict
-  if (usage.totalTokens === undefined && usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
-    usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
-    usage.totalEstimated = true
-  }
-  return usage
-}
-// The host has no standardized monetary field. Accept only an explicitly
-// denominated charge when a provider supplies the extension on usage.
-function chargeOf(rawCost) {
-  return Number.isFinite(rawCost?.amount) && rawCost.amount >= 0 && /^[A-Z]{3}$/.test(rawCost.currency ?? '')
-    ? { amount: rawCost.amount, currency: rawCost.currency, source: 'provider' } : undefined
-}
 function settle(data, type, live, requested) {
-  const top = usageOf(data.usage)
-  let cost = chargeOf(data.usage?.cost), snap
-  const stream = Array.isArray(data.stream) ? data.stream : []
-  for (let i = stream.length - 1; i >= 0 && (snap === undefined || cost === undefined); --i) {
-    const chunk = stream[i].chunk
-    if (chunk?.type === 'usage') {
-      if (snap === undefined) snap = usageOf(chunk.usage)
-      if (cost === undefined) cost = chargeOf(chunk.usage?.cost)
-    }
-  }
-  const usage = mergeUsage(top, snap)
-  const firstChunkAt = count(stream[0]?.time ?? stream[0]?.time0)
-  // User-visible text starts at the first non-empty text delta, not at the
-  // first stream chunk: a tool-only response can have a chunk and no text.
-  let firstVisibleAt
-  for (const item of stream) {
-    const text = item?.chunk?.type === 'text-delta' ? item.chunk.text : undefined
-    if (typeof text === 'string' && text.trim().length > 0) {
-      firstVisibleAt = count(item.time ?? item.time0)
-      break
-    }
-  }
+  const { classification, usage, cost, firstChunkAt, firstVisibleAt } = settleModelAttempt(type, data)
   const started = live?.start
   // A missing message source is missing evidence: leave it blank instead of
   // persisting an empty pair that would look like an answer.
   const source = type === 'assistant/message' ? pair(data.message?.source) : undefined
   const reported = source?.provider || source?.model ? source : undefined
-  const classification = classifyModelAttempt(type, data)
   return { status: classification.sessionStatus, start: started,
     firstChunkMs: started != null && firstChunkAt >= started ? firstChunkAt - started : undefined,
     firstVisibleTextMs: started != null && firstVisibleAt >= started ? firstVisibleAt - started : undefined,

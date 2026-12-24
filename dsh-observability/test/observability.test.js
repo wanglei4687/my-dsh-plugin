@@ -611,7 +611,7 @@ test('V10 plugin lifecycle: plugins mount alone and together, and unmounting one
       },
       provide(key,value){ services.set(key,value);return ()=>services.delete(key) },
       get:key=>services.get(key), sessions:{get:id=>id==='life'?session:undefined},
-      sessionProjections:{snapshot:()=>({values:{}}),onEventChanged:()=>()=>{}},
+      sessionProjections:{getProjections:()=>({values:{}}),onEventChanged:()=>()=>{}},
       llm:{resolveModelInfo:async()=>({}),stream:async function*(){yield{type:'finish',reason:{kind:'stop'}}}},
       tokenMeter:{estimateMessage:()=>4},
       tools:{register:tool=>{tools[tool.name]=tool;return()=>{delete tools[tool.name]}}},

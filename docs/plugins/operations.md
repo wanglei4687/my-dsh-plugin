@@ -1332,7 +1332,7 @@ The four largest categories account for 30 of 37 errors. The one observed automa
 
 ### Model attempt reconciliation
 
-**Target for OBS-ATTEMPT-01.** The [current replay](implementation.md#observability-attempt-review) shows why Trace counts can diverge. Until the fix is verified, use Session for attempt totals and disclose missing Trace coverage.
+Session and Trace share one settlement classifier and usage projection while retaining separate identities, storage and status vocabularies. Top-level usage wins over the latest stream snapshot; Session retains conflicting fields explicitly, and Trace applies its existing wire allowlist after the shared merge.
 
 Handle the RC3 `agent/assistant-stream` payload as `{ agent, frame }` through the registered listener. Use `agent.session` and a supported attempt identity for timing when available. A start alone supplies no settled outcome. Classify the durable `assistant/attempt` or `assistant/message` once per profile, session, version and owned sequence. A later success in the same turn and step has its own sequence. Keep step recovery and explicitly linked retries separate.
 

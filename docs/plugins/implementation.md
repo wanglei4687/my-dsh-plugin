@@ -22,6 +22,20 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### OPT-03 canonical model settlement · 24 December 2026
+
+Base `c7cfc2dd53162540bc8435ded5da679b0bba9188`, detached `opt-03-model-settlement` worktree. A pre-change in-memory probe fed one Assistant with stream-only usage to both capture paths: Session produced `{inputTokens:3,outputTokens:2,totalTokens:5,totalEstimated:true}` while Trace omitted usage. The new `model-settlement.test.js` covers the same contract for successful messages and failed attempts.
+
+`model-attempt.js` now owns the canonical classification, top-level/latest-stream usage merge, conflict metadata, explicit provider charge, first-chunk and first-visible-text measurements. Session retains its existing writer projection; Trace applies its established wire allowlist after the shared merge. No schema or migration changed. The remaining deprecated Observability projection read now uses `getProjections()`.
+
+The focused regression passed 1/1 and the post-OPT-01 Observability suite passed 221/221. `core-api.mjs` passed eight matched SDK, Session and Trace attempts (seven complete, one failed) and reconciled input/output/cache buckets for four Sessions against the installed native `tokenUsage` projection, including after reopen. The default `api` gate passed 1,232/1,232 repository tests plus documentation, plan, bundle and installed SDK checks. The owner authorized lead implementation and diff review after routed `pro-max` review was unavailable; no subagent or live Desktop/profile was used.
+
+### OPT-02 compatibility cleanup · 24 December 2026
+
+Base `5695fb53a51106512ac54a00cc3bc49cadecf471`; task commit `39033f8387eb7714d1b59f7fedf8ece4025afca5`; integrated merge `c7cfc2dd53162540bc8435ded5da679b0bba9188`. Removed Model Provider's forwarding module and unused request context, migrated Memory pinned-rule preparation tests from the deleted old-Host pre-step fallback to current assembly, and replaced Routing's deprecated projection read.
+
+Focused Provider, Memory and Routing suites passed 44/44, 134/134 and 324/324. The first Memory run failed six fixtures that directly invoked the removed pre-step hook; migrating those fixtures to `system-prompt/assemble` preserved their scope, race and model-input assertions before the successful full run. The task worktree's default `api` passed 1,361/1,361 on its pre-OPT-01 base. After a conflict-free ordinary merge with OPT-01, integrated `main` passed 1,231/1,231 repository tests, all SDK probes and documentation/plan checks with zero unverified references.
+
 ### OPT-01 dead UI removal · 24 December 2026
 
 Base `5695fb53a51106512ac54a00cc3bc49cadecf471`, detached `opt-01-dead-ui` worktree. Removed the unregistered and unpacked Context, Memory, Routing and Observability browser clients, five dedicated client/UI test files, and the two shared UI-kit modules. Updated the verifier and current operations/development guidance; dated evidence retains its observations with removed source links converted to historical references. The resulting change spans 17 files with 9,708 deleted lines, including delivery metadata.

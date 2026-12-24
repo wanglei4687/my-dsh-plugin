@@ -266,7 +266,7 @@ export function apply(ctx, raw = {}) {
   async function summary(sid) {
     try {
       const live = ctx.sessions.get(sid), registry = ctx.get('sessionProjections')
-      if (live && registry) return frames.get(live) ?? projected(registry.snapshot(live,['sessionStats']),'live')
+      if (live && registry) return frames.get(live) ?? projected(registry.getProjections(live,['sessionStats']),'live')
       const cache = ctx.get('sessionProjectionCache')
       if (cache) {
         const records = await ctx.get('sessionQuery')?.listSessions()
