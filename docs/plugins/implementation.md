@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### CTX-P05 context reuse, evidence validity and recovery · 24 December 2026
+
+**Delivered at static evidence and recovery-contract scope.** Base `bc2ba09c83d40c550f891d493f4bb57db6a96afa`, detached `ctx-p05-recovery` worktree, Node `v26.5.0`. The development guide now binds project instructions, component architecture, Host/SDK contracts, source analysis, test evidence, task handoffs, prompt templates and child-agent results to their material inputs and explicit invalidation conditions. It preserves partial reuse, independent work-ID state and fresh integration verification, and states that unchanged HEAD alone cannot validate runtime or test evidence.
+
+The resume procedure reconciles task root, base, reachable commits, actual changed files and handoff outcomes, refreshes only affected evidence, and continues from the first incomplete step. A synthetic ledger exercise confirmed valid project/source/prompt reuse, invalidation on contract, runtime and fixture changes, independent task state, and recovery at the pending default API step without repeating completed intake or documentation. Existing Markdown and authorized checkpoints remain sufficient; no persistent task service was added.
+
+Focused `plan` passed 44 documents, 1,146 links and 652 anchors. The default `api` gate passed **1033/1033** repository tests plus plan and installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts or skips. The detached worktree reports 22 optional Harness source references as unverified. No provider call, real inference, live profile or Desktop process was used.
+
 ### CTX-P04 progressive task context loading · 24 December 2026
 
 **Delivered with the accepted CTX-P01–P04 static/offline primary flow.** Base `82e02a969b771d1fff787079eb188ebf58892ec5`, detached `ctx-p04-context-loading` worktree, Node `v26.5.0`. The handbook now has distinct Planning, Implementation, Code review, Debugging, Verification, Documentation, Research and Resume reading profiles. The development guide stops discovery once objective/authorization, file scope, contracts/dependencies, risks, acceptance and verification are established, while preserving targeted reads for named gaps, contradictions, changed dependencies, safety and failed checks.

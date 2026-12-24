@@ -16,7 +16,7 @@ Keep project authorization, Skills procedures, task context, prompt policy, Mode
 | CTX-P02 | Host-independent [task context and five logical context layers](../development.md#standard-task-context) | Scoped task contract, Markdown records and workflow checkpoints |
 | CTX-P03 | Versioned generic planning, implementation, review, debugging, verification, documentation, research and resume fragments | PROMPT-01 registry, renderer and frozen review baseline |
 | CTX-P04 | [Task-specific reading profiles](../README.md#task-reading-paths) and a discovery stopping rule | Handbook reading paths and progressive-discovery procedure |
-| CTX-P05 | Evidence reuse/invalidation and reconciled recovery | Evidence ledger, Git identity and existing handoffs/checkpoints |
+| CTX-P05 | [Evidence reuse/invalidation and reconciled recovery](../development.md#evidence-reuse-and-task-recovery) | Evidence ledger, Git identity and existing handoffs/checkpoints |
 | CTX-P06 | Deterministic inspection and verification recommendations | `verify.mjs`, `check-docs.mjs`, `check-plan.mjs`, `sdk-smoke.mjs` |
 | CTX-P07 | Reproducible process-level candidate comparisons with synthetic/real separation | PROMPT-02 fixtures, schedules, driver, scorer and adapters |
 | CTX-P08 | Bounded task/attempt correlation and efficiency coverage | PROMPT-03 metadata, Session/Span/Trace identities and usage advisor |

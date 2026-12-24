@@ -53,6 +53,30 @@ A reader should be able to establish what to do, what not to touch, which inputs
 
 At an interruption or phase boundary, record `work`, `base revision`, `completed`, `changed files`, `verification`, `remaining acceptance`, `deferred`, `blockers/decisions` and `next action`. Use the existing [workflow checkpoint](plugins/operations.md#resume-a-task) only when its authorization and write settings permit; otherwise keep the handoff in the task evidence. On resume, compare it with the actual worktree, reachable commits, dependency/runtime versions and command outcomes before continuing from the first incomplete step.
 
+## Evidence reuse and task recovery
+
+Reuse an observation only while every input material to its conclusion remains applicable. Bind evidence to the narrowest relevant inputs so one change invalidates only affected rows. An unchanged Git HEAD does not validate a dirty tree, installed dependency, runtime, fixture or external capability.
+
+| Evidence | Identity and inputs to retain | Invalidate and refresh when |
+| --- | --- | --- |
+| Project instructions | Applicable instruction paths, revisions and authorization assumptions | An applicable instruction, owner request, authorization or acceptance rule changes |
+| Component architecture | Component source revision, public contracts and direct dependency identities | An owned contract, registration, lifecycle or relevant dependency changes |
+| Host and SDK contracts | Checkout/tag, installed Desktop and SDK versions, consumed interface and runtime evidence layer | Any relevant Host/SDK/runtime version, configuration or supported capability changes |
+| Source analysis | Base revision plus dirty-tree identity, paths, symbols and direct dependencies | An affected path, dependency or contract changes; unrelated paths may retain their analysis |
+| Test evidence | Exact command, source/dirty-tree identity, runtime/SDK/dependency versions, fixture and environment | Any input material to the command changes, or the result is partial, timed out, contradictory or unverified |
+| Task summaries and handoffs | Stable work ID, base revision, completed steps, changed files and remaining acceptance | The work ID, actual tree, reachable commits, dependencies or pending outcomes disagree with the record |
+| Prompt templates | Registry/template/profile/override and contract versions, baseline identity and frozen bytes | Any selected version, baseline, output contract or authorized binding changes |
+| Child-agent results | Child work ID, objective, file scope, base, authorized endpoint where applicable and evidence | The scope/base changes, integration materially alters the result, or evidence is incomplete; an implementation verdict never substitutes for independent review |
+
+### Resume without repeated work
+
+1. Confirm the work ID, task root, base and integration target. Inspect Git status, staged/unstaged changes, untracked files and commits reachable from `main`; never merge two work IDs because they share a component or Git common directory.
+2. Match the handoff's completed steps and changed files to actual commits and the working tree. Preserve valid completed work and mark disagreements or unknown outcomes open.
+3. Revalidate only evidence whose inputs changed. Keep mandatory integration verification fresh: focused evidence from a task worktree does not replace the required checks after integration.
+4. Continue from the first incomplete step. Do not restart planning, discovery, implementation or completed checks solely because the session, model or context window changed. Retry a failed operation only after a relevant correction or new evidence.
+
+Use the existing task evidence or authorized checkpoint for this state. No additional persistent task-state service is required.
+
 ## Personal-use delivery defaults
 
 Apply **main-flow-first delivery** as the default for authorized personal-use development. Maximize the number of major initiatives with a usable end-to-end primary flow before polishing individual components. These defaults preserve roadmap admission, explicit HOLD/NO-GO decisions, task-specific authorization and spending gates, and all existing worktree, Git, routing, privacy, locality, cancellation, data-isolation and safety requirements. They do not reduce mandatory acceptance.
