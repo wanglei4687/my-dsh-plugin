@@ -22,6 +22,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### CTX-P02 standard task context · 24 December 2026
+
+**Delivered at static host-independent contract scope.** Base `f458d686eec607b5d6a11044a878bc062d96fd94`, detached `ctx-p02-task-context` worktree, Node `v26.5.0`. The development guide now owns the five Project, Component, Task, Execution and Evidence/handoff layers, a compact task record covering identity, type, objective, authorization, file scope, exclusions, dependencies, references, baselines, acceptance, evidence, status, deferred findings, decisions and next action, plus a lightweight interruption handoff.
+
+The contract uses existing Markdown, roadmap, component and checkpoint facilities, keeps reusable knowledge separate from work-ID-specific execution state, and explicitly preserves read-only and acceptance boundaries. No storage, runtime dependency or task service was added. A synthetic workflow exercise confirmed that two independent compact task records retain their own status and file scope, a read-only review has no allowed edit paths, required acceptance remains visible, and the implementation record remains below 1,600 serialized characters.
+
+Focused `plan` passed 44 documents, 1,140 links, 648 anchors, 20 JSON examples, 34 historical scheduled packages and 18 native acceptance IDs. With the existing ignored Memory and Provider dependencies copied into the detached checkout, the default `api` gate passed **1033/1033** repository tests plus plan and installed DSH `0.4.0-alpha.1` SDK probes with zero failures, timeouts or skips. The detached worktree reports 22 optional Harness source references as unverified. No provider call, real inference, live profile or Desktop process was used.
+
 ### CTX-P01 rules and Skills consolidation · 24 December 2026
 
 **Delivered at static workflow scope.** Base `8ea27d58b3647a0b0d611b71087a202980616132`, detached `ctx-p01-rules` worktree, Node `v26.5.0`. The root instructions now define ownership and explicitly prevent task context or prompt fragments from expanding authorization or reducing acceptance. The project Skill is a concise routing and execution entry that progressively links to detailed procedures, including explicit `dsh-model-config` routing. The model Skill retains its schemas and checks but removes the volatile worked model example and separates configuration edits from Desktop restart/profile-reload authorization.

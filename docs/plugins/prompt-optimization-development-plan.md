@@ -13,7 +13,7 @@ Keep project authorization, Skills procedures, task context, prompt policy, Mode
 | Package | Owned technical result | Existing foundation |
 | --- | --- | --- |
 | CTX-P01 | Concise task routing, explicit rule hierarchy and progressive Skill loading | Root instructions, project and specialized Skills, development guide |
-| CTX-P02 | Host-independent task context and five logical context layers | Scoped task contract, Markdown records and workflow checkpoints |
+| CTX-P02 | Host-independent [task context and five logical context layers](../development.md#standard-task-context) | Scoped task contract, Markdown records and workflow checkpoints |
 | CTX-P03 | Versioned generic planning, implementation, review, debugging, verification, documentation, research and resume fragments | PROMPT-01 registry, renderer and frozen review baseline |
 | CTX-P04 | Task-specific reading profiles and a discovery stopping rule | Handbook reading paths and progressive-discovery procedure |
 | CTX-P05 | Evidence reuse/invalidation and reconciled recovery | Evidence ledger, Git identity and existing handoffs/checkpoints |

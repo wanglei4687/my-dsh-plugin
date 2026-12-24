@@ -12,6 +12,47 @@ Record the objective, allowed files, prerequisites, exclusions, deliverable and 
 
 Stop the affected item on missing authorization/prerequisites, a failed safety gate, conflicting ownership, or repeated attempts without new evidence. Continue independent authorized work. Do not weaken access controls or checks to pass verification.
 
+## Standard task context
+
+Use a compact Markdown task record plus links to authoritative references. Existing roadmap entries, component documents, session context and handoffs are the storage; do not create a task database or duplicate source material. A task record summarizes authorization but never creates it: the owner's request and Active roadmap row remain controlling, and read-only tasks stay read-only.
+
+### Context layers
+
+| Layer | Reusable content | Task-specific boundary |
+| --- | --- | --- |
+| Project | Repository instructions, ownership map and shared development policy | Load once per session and reload only when the applicable files change |
+| Component | Public contracts, architecture, registrations and component acceptance | Select only components named by the task and their direct dependencies |
+| Task | Work ID, type, objective, file scope, exclusions, dependencies and acceptance | Keep separate from other work IDs even for the same component |
+| Execution | Current Git state, observed failure, runtime facts, commands and incomplete steps | Reconcile with the actual checkout; never copy another task's execution state |
+| Evidence and handoff | Valid dated observations, changed files, verification, deferred findings and next action | Link evidence and record invalidation conditions rather than copying large results |
+
+Project and component knowledge is reusable while its inputs remain applicable. Task, execution and handoff state is specific to one work ID. Additional information remains available whenever correctness, safety or mandatory acceptance requires it.
+
+### Compact task record
+
+Use the following fields in Markdown headings, a list or a table. Omit only fields that are genuinely not applicable and say why when omission could affect acceptance.
+
+```text
+work: <stable work ID> · type: <planning|implementation|review|debugging|verification|documentation|research|resume>
+component: <owner> · objective: <observable result>
+authorization: <owner request and Active roadmap row>
+allowed files: <exclusive paths or hunks> · exclusions: <explicit non-goals>
+dependencies: <integrated work, contracts and runtime prerequisites>
+references: <authoritative contract, source, test and evidence links>
+baseline: <source revision; runtime/SDK/dependency/fixture identity where required>
+acceptance: <required behavior, checks and evidence layer>
+existing evidence: <valid linked observations and their scope>
+status: <current execution state and first incomplete step>
+deferred: <non-blocking findings> · blockers/decisions: <evidence and owner decision>
+next action: <one authorized executable step>
+```
+
+A reader should be able to establish what to do, what not to touch, which inputs are authoritative and how completion is proved without reading the full repository or prior conversation. Scope and acceptance stay explicit even when the record links to their normative owner.
+
+### Handoff record
+
+At an interruption or phase boundary, record `work`, `base revision`, `completed`, `changed files`, `verification`, `remaining acceptance`, `deferred`, `blockers/decisions` and `next action`. Use the existing [workflow checkpoint](plugins/operations.md#resume-a-task) only when its authorization and write settings permit; otherwise keep the handoff in the task evidence. On resume, compare it with the actual worktree, reachable commits, dependency/runtime versions and command outcomes before continuing from the first incomplete step.
+
 ## Personal-use delivery defaults
 
 Apply **main-flow-first delivery** as the default for authorized personal-use development. Maximize the number of major initiatives with a usable end-to-end primary flow before polishing individual components. These defaults preserve roadmap admission, explicit HOLD/NO-GO decisions, task-specific authorization and spending gates, and all existing worktree, Git, routing, privacy, locality, cancellation, data-isolation and safety requirements. They do not reduce mandatory acceptance.
