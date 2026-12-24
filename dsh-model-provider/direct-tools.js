@@ -1,7 +1,6 @@
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { providerGet } from './provider-service.js'
 import { REQUEST_TIMEOUT_MS } from './provider-transport.js'
-import { createCredentialResolver } from './provider-host.js'
 
 const deepseek = { provider:'DeepSeek', credential:'DEEPSEEK_API_KEY' }
 const kimi = { provider:'Kimi Admin', credential:'MOONSHOT_ADMIN_KEY' }
@@ -165,23 +164,13 @@ function kimiTools(deps) {
   ]
 }
 
-export function registerDirectTools(ctx, config) {
+export function registerDirectTools(ctx, config, deps) {
   ctx.effect(() => {
-    // One lifetime per registration: disposal revokes every old tool closure
-    // and aborts in-flight requests before the registered tools are removed.
-    const controller = new AbortController()
-    const state = { disposed: false }
-    const resolve = createCredentialResolver(ctx)
-    const deps = { resolve, signal: controller.signal, disposed: () => state.disposed }
     const definitions = [
       ...(config.deepseek ? deepseekTools(deps, config.modelsCap) : []),
       ...(config.kimiAdmin ? kimiTools(deps) : []),
     ]
     const disposers = definitions.map(tool=>ctx.tools.register(tool))
-    return () => {
-      state.disposed = true
-      controller.abort()
-      disposers.forEach(dispose=>dispose?.())
-    }
+    return () => disposers.forEach(dispose=>dispose?.())
   },'model-provider: direct tools')
 }

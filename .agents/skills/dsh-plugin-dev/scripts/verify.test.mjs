@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { classifyChildResult, DEFAULT_TIMEOUT_MS, parseTimeoutMs, SCOPES, SOURCE_PLUGINS } from './verify.mjs'
+import { classifyChildResult, createInspection, DEFAULT_TIMEOUT_MS, inspectRoadmap, parseTimeoutMs, recommendVerification, SCOPES, SOURCE_PLUGINS } from './verify.mjs'
 
 test('timeout configuration accepts positive integers and rejects invalid values', () => {
   assert.equal(parseTimeoutMs({}), DEFAULT_TIMEOUT_MS)
@@ -46,4 +46,66 @@ test('the default and explicit API scopes reach verifier configuration', () => {
     assert.equal(result.status, 2)
     assert.match(result.stderr, /Expected one scope/)
   }
+})
+
+test('changed files map to affected components and compatible focused verification recommendations', () => {
+  const result = recommendVerification([
+    'docs/roadmap.md',
+    'dsh-memory/index.js',
+    'scripts/prompt-eval/registry.mjs',
+    '.agents/skills/dsh-plugin-dev/scripts/verify.mjs',
+    'dsh-memory/index.js',
+  ])
+  assert.deepEqual(result.components, ['memory', 'prompt-eval', 'helpers'])
+  assert.deepEqual(result.focused, ['docs', 'memory', 'plan'])
+  assert.deepEqual(result.commands, [
+    'node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs',
+    'node --test scripts/prompt-eval/*.test.mjs',
+  ])
+  assert.equal(result.integration, 'api')
+  assert.deepEqual(recommendVerification([]), { components: [], focused: [], commands: [], integration: 'api' })
+})
+
+test('roadmap inspection reports dependencies and delivered evidence consistency without authorizing work', () => {
+  const roadmap = `## Current work and prerequisites
+### Active context and prompt program
+| Work | Status and dependencies | File ownership and minimum exit |
+| --- | --- | --- |
+| **CTX-P01** · Rules | **Delivered** | [Evidence](plugins/implementation.md#ctx-p01). |
+| **CTX-P02** · Context | **Active after CTX-P01 and PROMPT-01** | Documentation. |
+| **CTX-P03** · Missing evidence | **Delivered** | Source. |
+## Next development batch
+`
+  const result = inspectRoadmap(roadmap)
+  assert.deepEqual(result.work.map(row => row.id), ['CTX-P01', 'CTX-P02', 'CTX-P03'])
+  assert.deepEqual(result.work[1].dependencies, [
+    { id: 'CTX-P01', status: 'Delivered' },
+    { id: 'PROMPT-01', status: 'not-in-current-table' },
+  ])
+  assert.equal(result.work[0].evidence, 'linked')
+  assert.deepEqual(result.inconsistencies, ['CTX-P03: delivered row lacks implementation evidence'])
+})
+
+test('inspection keeps evidence unverified and distinguishes recommendations from acceptance', () => {
+  const report = createInspection({ revision: 'abc', changedFiles: ['dsh-context/index.js'], roadmap: '## Current work and prerequisites\n' })
+  assert.equal(report.evidence.status, 'unverified')
+  assert.deepEqual(report.evidence.affected, ['context'])
+  assert.match(report.evidence.reason, /Changed inputs/)
+  assert.match(report.evidence.note, /do not create authorization|replace mandatory acceptance/)
+  assert.deepEqual(report.focused, ['context'])
+  assert.equal(report.integration, 'api')
+  assert.match(report.roadmap.inconsistencies[0], /no inspectable rows/)
+})
+
+test('inspect scope emits bounded JSON with current task, dependency and unverified evidence status', () => {
+  const entry = fileURLToPath(new URL('./verify.mjs', import.meta.url))
+  const result = spawnSync(process.execPath, [entry, 'inspect'], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  const report = JSON.parse(result.stdout)
+  assert.match(report.revision, /^[a-f0-9]{40}$/)
+  assert.equal(report.integration, 'api')
+  assert.equal(report.evidence.status, 'unverified')
+  assert.ok(report.roadmap.work.some(row => row.id === 'CTX-P06'))
+  assert.equal(report.roadmap.work.some(row => row.id === 'AGENT-02C'), false)
+  assert.equal(SCOPES.includes('inspect'), true)
 })

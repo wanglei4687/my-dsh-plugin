@@ -7,8 +7,9 @@ import { credentialRef, resolveCredentialRef } from '@deepseek-ai/dsh-credential
 //
 // The resolver tags every result with an opaque `source` identity:
 //
-//   - a monotonic mount epoch (an integer) while a `credentials` service is
-//     mounted — stable across repeated reads of the SAME mount;
+//   - a composite `mountEpoch:nativeSourceLayer` string while a `credentials`
+//     service is mounted. The epoch changes on mount/replacement/removal and the
+//     native layer distinguishes env/file/project/user sources within one mount;
 //   - the string 'env' while no service is mounted, meaning the value came
 //     from the launch environment (genuine absence only, via
 //     `resolveCredentialRef`);
@@ -46,7 +47,8 @@ export function createCredentialResolver(ctx) {
       if (!hasService) return { key: await resolveCredentialRef(ctx, ref), source: ENV }
       const entryEpoch = epoch
       const resolved = await credentials.resolve(ref)
-      return { key: typeof resolved?.value === 'string' ? resolved.value : undefined, source: entryEpoch }
+      const layer = typeof resolved?.source === 'string' && resolved.source ? resolved.source : 'unknown'
+      return { key: typeof resolved?.value === 'string' ? resolved.value : undefined, source: `${entryEpoch}:${layer}` }
     }
 
     // Re-validation: the operation must still observe the source it pinned.
@@ -58,8 +60,10 @@ export function createCredentialResolver(ctx) {
       if (hasService) return { key: undefined, source: undefined }
       return { key: await resolveCredentialRef(ctx, ref), source: ENV }
     }
-    if (!hasService || epoch !== expected) return { key: undefined, source: undefined }
+    const expectedEpoch = typeof expected === 'string' ? expected.split(':', 1)[0] : null
+    if (!hasService || expectedEpoch !== String(epoch)) return { key: undefined, source: undefined }
     const resolved = await credentials.resolve(ref)
-    return { key: typeof resolved?.value === 'string' ? resolved.value : undefined, source: epoch }
+    const layer = typeof resolved?.source === 'string' && resolved.source ? resolved.source : 'unknown'
+    return { key: typeof resolved?.value === 'string' ? resolved.value : undefined, source: `${epoch}:${layer}` }
   }
 }

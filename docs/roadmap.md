@@ -1,6 +1,6 @@
 # Development roadmap
 
-**23 December 2026 · [Current release verification target](plugins/implementation.md#current-baseline)**
+**24 December 2026 · [Current release verification target](plugins/implementation.md#current-baseline)**
 
 This is the sole executable development backlog for the seven local plugins and the owner-authorized evaluation, evidence and compute packages. Existing plugin items target supported in-process Host contracts; verify the [runtime and SDK baseline](plugins/implementation.md#current-baseline) before relying on a version-specific contract. Compute items remain development-only until their separate native and integration gates pass.
 
@@ -39,6 +39,23 @@ This is the current decision point. The specialized sections below retain detail
 | **OPT-07** · Memory async experiment placement | **Delivered** | Async search is development-only under `dsh-memory/eval/`; production remains synchronous. [Delivery evidence](plugins/implementation.md#opt-07-memory-async-experiment-placement--24-december-2026). |
 | **OPT-08** · Provider lifecycle and credential-source binding | **Delivered** | Model Provider shares one request lifecycle and binds mount epoch plus native credential source layer. [Delivery evidence](plugins/implementation.md#opt-08-provider-lifecycle-and-credential-source-binding--24-december-2026). |
 | **OPT-09** · Final optimization release | **Delivered** | Lead integrated all admitted tasks, corrected the remaining acceptance-only staging/version assertions, passed the auxiliary Host composition probe and exact DSH `0.4.0-alpha.1` release on local `main`, and recorded final evidence. |
+
+### Active context and prompt program
+
+The owner admitted the static Skills, task-context, offline template, deterministic tooling and offline evaluation scopes below. Execute in dependency order, integrate each package before dependent work, and serialize lead-owned shared documentation. These rows do not admit real inference, provider spending, production capture, runtime prompt integration, automatic feedback or live profile changes; PROMPT-02, PROMPT-04 and PROMPT-05 retain their separate gates.
+
+| Work | Status and dependencies | File ownership and minimum exit |
+| --- | --- | --- |
+| **CTX-P01** · Rules and Skills consolidation | **Delivered** | Root instructions, development Skills, handbook, development guide, prompt plan and lead-owned registers. [Delivery evidence](plugins/implementation.md#ctx-p01-rules-and-skills-consolidation--24-december-2026). |
+| **CTX-P02** · Standard task context | **Delivered** | Existing development and prompt documents only. [Delivery evidence](plugins/implementation.md#ctx-p02-standard-task-context--24-december-2026). |
+| **CTX-P03** · Generic task prompt templates | **Delivered** | Additive registry/renderer changes and focused tests under `scripts/prompt-eval/`. [Delivery evidence](plugins/implementation.md#ctx-p03-generic-task-prompt-templates--24-december-2026). |
+| **CTX-P04** · Progressive task context loading | **Delivered** | Task reading paths and prompt/development contracts. [Delivery and primary-flow evidence](plugins/implementation.md#ctx-p04-progressive-task-context-loading--24-december-2026). |
+| **CTX-P05** · Context reuse, evidence validity and recovery | **Delivered** | Existing evidence, handoff and resume procedures. [Delivery evidence](plugins/implementation.md#ctx-p05-context-reuse-evidence-validity-and-recovery--24-december-2026). |
+| **CTX-P06** · Deterministic development tooling | **Delivered** | Existing verification helpers and focused tests. [Delivery evidence](plugins/implementation.md#ctx-p06-deterministic-development-tooling--24-december-2026). |
+| **CTX-P07** · Joint Skills, context and prompt evaluation | **Delivered at offline synthetic scope; quality HOLD** | Additive offline evaluation fixtures, driver/scorer and tests. [Delivery evidence](plugins/implementation.md#ctx-p07-joint-skills-context-and-prompt-evaluation--24-december-2026). |
+| **CTX-P08** · Observability and task-efficiency feedback | **Delivered at test-local offline scope** | Test-local owner-scoped projections and focused tests plus read-only usage guidance. [Delivery evidence](plugins/implementation.md#ctx-p08-observability-and-task-efficiency-feedback--24-december-2026). |
+| **CTX-P09** · Multi-host and model-specific adaptation | **Delivered at static/offline scope; runtime conditional** | Host-independent handoffs and evaluation-only deltas. [Delivery evidence](plugins/implementation.md#ctx-p09-multi-host-and-model-specific-adaptation--24-december-2026). |
+| **CTX-P10** · Continuous optimization and final consolidation | **Delivered at static/offline scope** | Lead-owned workflow documentation and evidence; no justified prompt/model candidate yet. [Final delivery evidence](plugins/implementation.md#ctx-p10-continuous-optimization-and-final-consolidation--24-december-2026). |
 
 ### Latest accepted primary flow
 

@@ -1,10 +1,35 @@
 # Task- and model-specific prompt optimization
 
-**20 December 2026 · PROMPT-00 audit and baseline · Runtime design proposed**
+**20 December 2026 · PROMPT-00 audit and baseline · 24 December 2026 CTX static/offline program admitted · Runtime design proposed**
 
 ## Reading guide
 
-The [roadmap](../roadmap.md#proposed-prompt-optimization-direction) owns admission and sequencing. Read the [component boundaries](architecture.md#component-boundaries), [platform contracts](platform-portability.md), and [cost accounting](ai-cost-governance-development-plan.md) only for the affected interfaces. This proposal does not authorize implementation, inference, provider spending or a seventh deployed plugin.
+The [roadmap](../roadmap.md#active-context-and-prompt-program) owns admission, status and sequencing. This document owns the shared task-context and prompt technical contracts. Read the [component boundaries](architecture.md#component-boundaries), [platform contracts](platform-portability.md), and [cost accounting](ai-cost-governance-development-plan.md) only for the affected interfaces. Neither this document nor a task context authorizes work beyond an Active roadmap row, inference, provider spending or a new deployed plugin.
+
+## Consolidated context and prompt program
+
+Keep project authorization, Skills procedures, task context, prompt policy, Model Routing, Context/Memory, Agent Provider and Observability as logical responsibilities with their existing owners. Native Host prompt assembly remains authoritative. Reuse Markdown task records, handoffs, the offline registry and existing scripts; no task database, workflow engine, prompt plugin, vector index or shared runtime is introduced.
+
+| Package | Owned technical result | Existing foundation |
+| --- | --- | --- |
+| CTX-P01 | Concise task routing, explicit rule hierarchy and progressive Skill loading | Root instructions, project and specialized Skills, development guide |
+| CTX-P02 | Host-independent [task context and five logical context layers](../development.md#standard-task-context) | Scoped task contract, Markdown records and workflow checkpoints |
+| CTX-P03 | Versioned generic planning, implementation, review, debugging, verification, documentation, research and resume fragments | PROMPT-01 registry, renderer and frozen review baseline |
+| CTX-P04 | [Task-specific reading profiles](../README.md#task-reading-paths) and a discovery stopping rule | Handbook reading paths and progressive-discovery procedure |
+| CTX-P05 | [Evidence reuse/invalidation and reconciled recovery](../development.md#evidence-reuse-and-task-recovery) | Evidence ledger, Git identity and existing handoffs/checkpoints |
+| CTX-P06 | [Deterministic inspection and verification recommendations](../development.md#choose-the-checks) | `verify.mjs`, `check-docs.mjs`, `check-plan.mjs`, `sdk-smoke.mjs` |
+| CTX-P07 | Reproducible process-level candidate comparisons with synthetic/real separation | PROMPT-02 fixtures, schedules, driver, scorer and adapters |
+| CTX-P08 | Bounded [task/attempt correlation and efficiency coverage](../../dsh-observability/test/helpers/task-efficiency.js) | PROMPT-03 metadata, Session/Span/Trace identities and usage advisor |
+| CTX-P09 | Compact [role handoffs](../../scripts/prompt-eval/role-handoffs.mjs) and bounded evaluation-only host/model adaptation | Existing native and external Agent contracts; runtime rollout remains PROMPT-04 |
+| CTX-P10 | Consolidated guidance and justified offline suggestions only | Sanitized evidence; automatic optimization remains PROMPT-05 |
+
+PROMPT-00 through PROMPT-03 remain delivered at their recorded scopes. CTX work extends them additively and never rewrites dated evidence or frozen benchmarks. PROMPT-02 real quality remains HOLD; PROMPT-04 and PROMPT-05 remain conditional.
+
+## Generic task templates
+
+The [generic registry](../../scripts/prompt-eval/task-templates.mjs) at `task-registry-v1` defines planning, implementation, review, debugging, verification, documentation, research and resume templates. Each record is owned by `prompt-policy`, has an immutable `<task>-v1` version, and defines intent, required context, execution guidance, scope restrictions, expected output and completion criteria. The [existing registry module](../../scripts/prompt-eval/registry.mjs) exports `compileTaskRegistry` to validate and render these records as additive UTF-8 fragments; `compileRegistry` and the frozen review contract remain separate and compatible.
+
+Generic selection needs only a declared task type and byte budget, with no endpoint or model override. An unknown task, unsupported variant or insufficient budget returns a baseline decision without replacement text. Compiled records are isolated from later source edits, and task content cannot enter the static fragment. Pair each selected template with the matching [task reading path](../README.md#task-reading-paths); the template supplies execution guidance while the task context and profile supply authoritative inputs. Project authorization, Skills procedures, task context and model adaptation stay outside this renderer. These templates are offline artifacts and do not register Host prompt sections, intercept requests or replace native assembly.
 
 ## Motivation and baseline
 
@@ -40,6 +65,21 @@ Model adaptation cannot override instruction precedence, task scope, mandatory v
 
 Proposed minimum input: trusted scope and capability, declared task ID, canonical authorized endpoint, effort when supported, baseline template/version, registry revision and bounded token budget. Proposed output: baseline or candidate decision, template/profile/override versions, bounded owned contribution, contract version, reason and estimated token delta. An unavailable or invalid contribution leaves native assembly unchanged; an authorization failure follows native denial. Do not return an already assembled conversation, call a model, alter provider settings, or publish raw content to telemetry.
 
+## Multi-host execution and model adaptation
+
+Task templates, task context and [role handoffs](../../scripts/prompt-eval/role-handoffs.mjs) are host independent. Direct execution is the default for routine work. Delegate only when authorized, materially useful and supported by the current Host; each child receives a bounded objective, exclusive file scope, relevant references/evidence and acceptance rather than the parent conversation. Required unavailable review or routing remains pending without model substitution.
+
+| Host | Existing supported execution surface | Static/offline boundary |
+| --- | --- | --- |
+| DeepSeek Harness | Repository instructions and Skills, native prompt assembly, direct work and authorized native child tools | Preserve Host lifecycle, native Routing/locality and prompt ownership; no internal patches or global interception |
+| Codex | Host-native controls where available; existing Agent Provider Host-native Codex composition when explicitly enabled and authorized | External Agents remain default-disabled; static handoffs and synthetic fixtures establish no real account or endpoint acceptance |
+| Kimi Code | Host-native controls where available; existing Agent Provider Host-native Kimi ACP composition when explicitly enabled and authorized | Preserve owner-bound isolated homes and permissions; static compatibility establishes no live execution evidence |
+| Other compatible hosts | Only an existing supported interface with explicit authorization and applicable identity/capability evidence | Unknown capabilities use direct offline work or remain pending; no portability claim from a mock |
+
+Evaluation-only model deltas may change wording, output presentation, concision or supported tool-use guidance. They must not alter instruction precedence, task authorization, output contract, mandatory acceptance, tool permissions, locality, model selection, Memory policy or compression policy. `process-eval-v1` candidate D keeps the C endpoint, tools, rubric and generic template fixed and adds only `evaluation-delta-v1`. Unknown or stale bindings retain the approved baseline.
+
+Runtime integration remains PROMPT-04: it requires PROMPT-02 verified real-quality GO, accepted PROMPT-03/applicable metadata, a supported installed Host hook, trusted task/endpoint binding and explicit rollout authorization. A default-off owner-scoped pilot must separately verify precedence, cancellation, endpoint changes, native assembly equivalence, baseline fallback, owner isolation and exact rollback. None of those runtime gates is satisfied by static handoffs or synthetic evaluation.
+
 ## Registry and version control
 
 Start with reviewed, immutable, source-managed templates and a narrow schema; no DB, management UI or dynamic registration. Each record has an ID, immutable version, owner, task applicability, approved canonical endpoint constraints, compatible baseline/contract versions, locale if applicable, state (draft, evaluation-only, approved, retired), and evidence/rollback reference. Resolve aliases using the existing trusted provider/route boundary, not independent fuzzy aliases. Deterministic rendering and bounded validation must reject unknown fields, invalid references, conflicts and incompatible versions. Document format and storage only after the audit identifies a real owner; do not move existing prompt text just to populate a registry.
@@ -57,10 +97,32 @@ Prioritize one recurring, measurable task (e.g. bounded source review or structu
 - Admit only a candidate with zero observed hard-invariant violations, no material quality or subgroup regression against predeclared bounds, and statistically supported practical quality or net-cost benefit with sufficient sample/coverage. Insufficient evidence, unsupported metadata or conflicting results means HOLD. A synthetic pass alone cannot authorize active use.
 - Default off, no automatic promotion. A later explicitly authorized owner-scoped opt-in pilot must recheck the exact installed Host hook, version binding, cancellation, end of session/unload, privacy, fail-closed behavior and rollback. Disable restores the baseline through the native path. Revalidate on model, template, contract, Host or provider semantic change.
 
+## Joint process evaluation
+
+The [process evaluation module](../../scripts/prompt-eval/process-eval.mjs) at `process-eval-v1` reuses each frozen PROMPT-02 schedule through its `basePlanId`, including the independent development/held-out cases, rubrics and cold/warm cohorts. It does not alter the legacy four-arm benchmark. Each original baseline job expands into six process candidates: `a-baseline` (A), `b-optimized` (B: optimized Skills and task context with unchanged baseline prompt), `c-template` (C: B plus the generic task template), and `d-delta` (D: C plus `evaluation-delta-v1`), plus `skills-only` and `context-only` single-variable controls.
+
+The synthetic driver and scorer require a complete, uniquely identified replay and permit only the declared schema-invalid retry. Reports separate first-pass success, final verified success, instruction adherence and required verification completion; count attempts, retries, tool calls/failures and repeated reads; and report latency, input/output/reasoning/cached-token coverage, known total cost and known cost per verified successful task. Unknown usage or prices remain unknown, zero-success cost per success is undefined, duplicate or conflicting attempts fail closed, and output contains no prompt or response bodies. Cold and warm cohorts and all paired single-variable comparisons remain separate.
+
+Synthetic mechanics always return HOLD and establish no quality, token or cost improvement. A real process evaluation additionally requires the prospective PROMPT-02 real-quality gates and a frozen protocol declaring sample size, rubric, practical-effect threshold, non-inferiority limits, cost cap and uncertainty method before held-out outcomes are opened. No real adapter, inference or spending is introduced by this package.
+
 ## Evidence contract and rollout
 
 For supported attempt identities publish only bounded, owner-scoped metadata: task ID, template/profile/override and registry revisions, selection reason, requested/selected/actual endpoint (where trusted), output contract version and outcome; use existing Observability attempt/correlation/usage semantics. No credentials, prompt bytes, raw responses, retrieved text, tool arguments or private hashes. Missing telemetry stays unknown and does not interrupt execution. Use existing schemas where possible; any new metadata requires a separate contract and tests.
 
+### Task efficiency correlation
+
+The [test-local task-efficiency projection](../../dsh-observability/test/helpers/task-efficiency.js) calls the PROMPT-03 owner-scoped projection before reading task records. It correlates stable work IDs to canonical Session attempt sequence identities and carries bounded task type, context profile, supported effort, template/profile/override versions, requested/selected/reported endpoints, final task outcome, acceptance, retry/tool-failure counts, token coverage and price coverage. Final task outcome and acceptance remain separate from attempt outcomes.
+
+Identical duplicate deliveries count once. Conflicting task values, attempt links or usage withhold the affected measurement; an attempt linked to multiple work IDs is attributed to neither. Unknown token fields have explicit unknown-attempt counts and unpriced attempts remain unpriced. Missing optional tasks or links return an empty nonblocking projection. The schema excludes raw prompts, responses, retrieved Memory, credentials, tool arguments and private content hashes by construction. Production capture, persistence and runtime routes remain separately gated.
+
 The first audit must distinguish supported native prompt registration, model-aware binding, missing capability, and internal-only implementation. If no supported hook exists for a selected task, leave runtime adoption blocked; continue host-free evaluation only. Never patch Harness internals to manufacture compatibility. No production route, provider call, model profile change, write compression, Memory write, or automatic feedback loop follows from this document.
 
-Work packages and hard dependencies are tracked in the [roadmap](../roadmap.md#proposed-prompt-optimization-direction). Isolate each admitted task in its own worktree, assign shared documentation to the lead, and require fresh independent review on cross-plugin and security-sensitive contracts. Record actual checks and decisions in the implementation register only when performed.
+## Continuous optimization and final consolidation
+
+The adopted development flow is: classify authorization → establish compact task context → select the task reading profile → optionally render a generic task fragment or role handoff → execute the smallest authorized primary flow → record evidence → use deterministic `inspect` recommendations → run focused and default `api` checks → integrate and reverify. Resume reconciles the existing handoff and continues from the first incomplete step.
+
+Sanitized evidence may suggest eliminating repeated reads, reusing valid work, revising a task template, proposing an evaluation-only model delta, improving verification focus or avoiding delegation with excessive overhead. A suggestion needs repeated observed evidence in a comparable scope, explicit token/cost/quality coverage and a quality guardrail. Implement only an offline candidate with its own version and reproducible comparison; missing or conflicting coverage produces HOLD. Do not automatically promote prompts, change production policy, switch models, write Memory or rewrite Skills from runtime feedback.
+
+The delivered synthetic process fixtures verify comparison mechanics but provide no representative real feedback and no measured efficiency benefit. They therefore justify no prompt or routing candidate at this time. PROMPT-05 still requires sustained measured benefit, representative feedback coverage and separate admission. Final reports distinguish delivered static/offline capabilities from conditional runtime work, deferred findings, blockers and unverified benefits while preserving dated evidence.
+
+Work packages and hard dependencies are tracked in the [roadmap](../roadmap.md#active-context-and-prompt-program). Isolate each admitted task in its own worktree, assign shared documentation to the lead, and use fresh independent review when required by the current roadmap policy. Record actual checks and decisions in the implementation register only when performed.

@@ -1,6 +1,7 @@
 import z from '@deepseek-ai/schemastery'
 import { registerResourceTools } from './tools.js'
 import { registerDirectTools } from './direct-tools.js'
+import { createCredentialResolver } from './provider-host.js'
 
 export const name = 'model-provider'
 export const inject = []
@@ -18,7 +19,19 @@ export function apply(ctx, rawConfig) {
     ? input.modelsCap : 100
   const config = { modelsCap, deepseek:input.deepseek !== false, kimiAdmin:input.kimiAdmin !== false }
   ctx.inject(['tools'], scope => {
-    registerResourceTools(scope,config)
-    registerDirectTools(scope,config)
+    const controller = new AbortController()
+    const state = { disposed: false }
+    const deps = {
+      resolve: createCredentialResolver(scope),
+      signal: controller.signal,
+      disposed: () => state.disposed,
+    }
+    registerResourceTools(scope,config,deps)
+    registerDirectTools(scope,config,deps)
+    // Reverse-order scope teardown aborts old closures before unregistering tools.
+    scope.effect(() => () => {
+      state.disposed = true
+      controller.abort()
+    }, 'model-provider: shared request lifecycle')
   })
 }

@@ -4,13 +4,78 @@ Start at the repository root with [AGENTS.md](../AGENTS.md) and the [project ski
 
 ## Documentation ownership
 
-Use the [ownership map](README.md#authoritative-documents) to update the normative owner, not its consumers. This guide owns development procedures; the skill routes tasks. Keep work IDs and section URLs stable where practical; when moving evidence, keep the original headings, update inbound links, and register the new location without rewriting the observations.
+Use the [ownership map](README.md#authoritative-documents) to update the normative owner, not its consumers. Repository instructions own authorization and safety; the project skill classifies and routes work; specialized Skills own their task procedures; this guide owns shared development procedures; the roadmap alone schedules work; and the implementation register records evidence. Load specialized Skills and detailed sections only when the task needs them. Task context, handoffs and prompt fragments inherit these rules and cannot expand authorization, waive a gate or create a new work item. Keep work IDs and section URLs stable where practical; when moving evidence, keep the original headings, update inbound links, and register the new location without rewriting the observations.
 
 ## Scope the task
 
 Record the objective, allowed files, prerequisites, exclusions, deliverable and acceptance. Planning, review, reporting and documentation do not authorize production changes. Implementation is one bounded package with a baseline or reproduction and focused regression where applicable. Debugging starts with the failure and scoped reproduction; repair only when authorized. Research requires an authorized disposable experiment with a decision to make. Use supported public contracts and the affected [architectural boundaries](plugins/architecture.md#component-boundaries); keep credentials, private remote data, live profiles/processes, publishing and production routing policy out of tests.
 
 Stop the affected item on missing authorization/prerequisites, a failed safety gate, conflicting ownership, or repeated attempts without new evidence. Continue independent authorized work. Do not weaken access controls or checks to pass verification.
+
+## Standard task context
+
+Use a compact Markdown task record plus links to authoritative references. Existing roadmap entries, component documents, session context and handoffs are the storage; do not create a task database or duplicate source material. A task record summarizes authorization but never creates it: the owner's request and Active roadmap row remain controlling, and read-only tasks stay read-only.
+
+### Context layers
+
+| Layer | Reusable content | Task-specific boundary |
+| --- | --- | --- |
+| Project | Repository instructions, ownership map and shared development policy | Load once per session and reload only when the applicable files change |
+| Component | Public contracts, architecture, registrations and component acceptance | Select only components named by the task and their direct dependencies |
+| Task | Work ID, type, objective, file scope, exclusions, dependencies and acceptance | Keep separate from other work IDs even for the same component |
+| Execution | Current Git state, observed failure, runtime facts, commands and incomplete steps | Reconcile with the actual checkout; never copy another task's execution state |
+| Evidence and handoff | Valid dated observations, changed files, verification, deferred findings and next action | Link evidence and record invalidation conditions rather than copying large results |
+
+Project and component knowledge is reusable while its inputs remain applicable. Task, execution and handoff state is specific to one work ID. Additional information remains available whenever correctness, safety or mandatory acceptance requires it.
+
+### Compact task record
+
+Use the following fields in Markdown headings, a list or a table. Omit only fields that are genuinely not applicable and say why when omission could affect acceptance.
+
+```text
+work: <stable work ID> · type: <planning|implementation|review|debugging|verification|documentation|research|resume>
+component: <owner> · objective: <observable result>
+authorization: <owner request and Active roadmap row>
+allowed files: <exclusive paths or hunks> · exclusions: <explicit non-goals>
+dependencies: <integrated work, contracts and runtime prerequisites>
+references: <authoritative contract, source, test and evidence links>
+baseline: <source revision; runtime/SDK/dependency/fixture identity where required>
+acceptance: <required behavior, checks and evidence layer>
+existing evidence: <valid linked observations and their scope>
+status: <current execution state and first incomplete step>
+deferred: <non-blocking findings> · blockers/decisions: <evidence and owner decision>
+next action: <one authorized executable step>
+```
+
+A reader should be able to establish what to do, what not to touch, which inputs are authoritative and how completion is proved without reading the full repository or prior conversation. Scope and acceptance stay explicit even when the record links to their normative owner.
+
+### Handoff record
+
+At an interruption or phase boundary, record `work`, `base revision`, `completed`, `changed files`, `verification`, `remaining acceptance`, `deferred`, `blockers/decisions` and `next action`. Use the existing [workflow checkpoint](plugins/operations.md#resume-a-task) only when its authorization and write settings permit; otherwise keep the handoff in the task evidence. On resume, compare it with the actual worktree, reachable commits, dependency/runtime versions and command outcomes before continuing from the first incomplete step.
+
+## Evidence reuse and task recovery
+
+Reuse an observation only while every input material to its conclusion remains applicable. Bind evidence to the narrowest relevant inputs so one change invalidates only affected rows. An unchanged Git HEAD does not validate a dirty tree, installed dependency, runtime, fixture or external capability.
+
+| Evidence | Identity and inputs to retain | Invalidate and refresh when |
+| --- | --- | --- |
+| Project instructions | Applicable instruction paths, revisions and authorization assumptions | An applicable instruction, owner request, authorization or acceptance rule changes |
+| Component architecture | Component source revision, public contracts and direct dependency identities | An owned contract, registration, lifecycle or relevant dependency changes |
+| Host and SDK contracts | Checkout/tag, installed Desktop and SDK versions, consumed interface and runtime evidence layer | Any relevant Host/SDK/runtime version, configuration or supported capability changes |
+| Source analysis | Base revision plus dirty-tree identity, paths, symbols and direct dependencies | An affected path, dependency or contract changes; unrelated paths may retain their analysis |
+| Test evidence | Exact command, source/dirty-tree identity, runtime/SDK/dependency versions, fixture and environment | Any input material to the command changes, or the result is partial, timed out, contradictory or unverified |
+| Task summaries and handoffs | Stable work ID, base revision, completed steps, changed files and remaining acceptance | The work ID, actual tree, reachable commits, dependencies or pending outcomes disagree with the record |
+| Prompt templates | Registry/template/profile/override and contract versions, baseline identity and frozen bytes | Any selected version, baseline, output contract or authorized binding changes |
+| Child-agent results | Child work ID, objective, file scope, base, authorized endpoint where applicable and evidence | The scope/base changes, integration materially alters the result, or evidence is incomplete; an implementation verdict never substitutes for independent review |
+
+### Resume without repeated work
+
+1. Confirm the work ID, task root, base and integration target. Inspect Git status, staged/unstaged changes, untracked files and commits reachable from `main`; never merge two work IDs because they share a component or Git common directory.
+2. Match the handoff's completed steps and changed files to actual commits and the working tree. Preserve valid completed work and mark disagreements or unknown outcomes open.
+3. Revalidate only evidence whose inputs changed. Keep mandatory integration verification fresh: focused evidence from a task worktree does not replace the required checks after integration.
+4. Continue from the first incomplete step. Do not restart planning, discovery, implementation or completed checks solely because the session, model or context window changed. Retry a failed operation only after a relevant correction or new evidence.
+
+Use the existing task evidence or authorized checkpoint for this state. No additional persistent task-state service is required.
 
 ## Personal-use delivery defaults
 
@@ -105,7 +170,7 @@ Use the local Harness checkout for the specific integration question and record 
 
 ## Progressive discovery and budget
 
-Assign each source domain one primary owner. Use the [task paths](README.md#task-reading-paths) when the work item does not already link the relevant sections. Start at the public interface, manifest/registration and affected tests; locate headings, symbols or matching work IDs before reading exact ranges. Read whole files when needed to establish behavior. Stop broad discovery when the relevant contract, risks and verification are known. Keep release evidence, mandatory checks and unresolved gaps in scope even when discovery is narrow.
+Assign each source domain one primary owner. Use the [task paths](README.md#task-reading-paths) when the work item does not already link the relevant sections. Start at the public interface, manifest/registration and affected tests; locate headings, symbols or matching work IDs before reading exact ranges. Read whole files when needed to establish behavior. **Stop expanding context once the objective and authorization, allowed file scope, relevant contracts and dependencies, material risks, acceptance and verification method are established.** Record the established context and remaining unknowns. Do not scan the full repository or all documentation to fill an unspecified information gap. Reopen discovery only for a named missing input, contradictory evidence, changed dependency, safety concern or failed mandatory check. Additional targeted reading remains available whenever correctness or safety requires it, and no context-saving rule may omit required evidence or verification.
 
 Reuse valid evidence, relevant session context, task summaries, compact handoffs, and existing artifacts before new discovery. Avoid redundant source reads, unnecessary full-repository scans, repeated tests of unchanged work, and duplicated documentation. Revalidate only observations and checks whose inputs changed. Keep handoffs and final reports compact. Preserve the soft token budgets and reassessment mechanisms below without introducing new hard limits.
 
@@ -129,6 +194,20 @@ The lead owns architecture, integration, and acceptance and can implement and ve
 Delegate only when authorized and useful. On hosts without a required routing service (for example, a Codex or other compatible host), use the host's native delegation controls and enforce applicable authorization, locality, tool, and model restrictions. If a required constraint cannot be enforced, stop that dispatch. An unavailable required selector never permits switching to an unrouted child. Direct work needs no specific selector or model.
 
 Give the child a self-contained objective, allowed files, constraints, verified references, and acceptance criteria. Request a compact report with a task-specific format and length target within the reserved output. Ask for changed files and check outcomes for implementation, evidence and conclusions for investigation, or findings for review. Include blockers and unresolved checks when applicable. Keep the complete parent conversation, private payloads, and recovery IDs out of the handoff. Assign disjoint file scopes for parallel edits.
+
+### Compact role handoffs
+
+The [offline role-handoff renderer](../scripts/prompt-eval/role-handoffs.mjs) accepts only `role`, `work`, `objective`, `allowedFiles`, `references`, `evidence`, `acceptance`, `nextAction` and `maxBytes`. It reuses the matching generic task template and rejects model/host assignments, parent conversations, accessors and invalid scopes. The caller derives file scope from the authorized task context; rendering a handoff grants no authorization.
+
+| Role | Generic task | Required result |
+| --- | --- | --- |
+| Lead | Planning | Integration decision, dependencies, acceptance and next action |
+| Implementation | Implementation | Bounded changed files, behavior and actual checks |
+| Review | Review | Read-only findings with evidence or an explicit review result |
+| Verification | Verification | Actual command outcomes, coverage and remaining acceptance |
+| Research | Research | Evidence-based findings, limitations and a decision recommendation |
+
+Review, verification and research handoffs require an empty edit scope; implementation requires explicit allowed files. Use direct execution for routine work when delegation adds overhead. Model selection remains with the authorized Host and Routing procedures below, never with the reusable handoff.
 
 For every DSH child or other dispatch governed by project routing, use the [selector contract](plugins/operations.md#from-delegation-to-recommendation) and apply these additional checks.
 
@@ -163,6 +242,7 @@ node "$verify" memory
 node "$verify" routing
 node "$verify" observability
 node "$verify" plan
+node "$verify" inspect
 node "$verify" all
 node "$verify" sdk
 node "$verify" release
@@ -176,6 +256,7 @@ node --test .agents/skills/dsh-plugin-dev/scripts/*.test.mjs
 | Single plugin | Its source tests, including relevant tools and owner routes | Reproduce the old failure where practical and test the public tool or handler |
 | `docs` | Local links, anchors, JSON examples, fences, and whitespace | Review commands, external references, and diagrams manually |
 | `plan` | `docs` plus roadmap/work-package/acceptance/artifact consistency | Review prose safety, dependencies, ownership, review requirements, and evidence manually |
+| `inspect` | Read-only Git changed-file/component detection, Active/Waiting work and dependency status, linked-evidence consistency and focused-check recommendations | JSON evidence remains `unverified`; recommendations create no authorization and never replace the default `api` gate |
 | `all` | Seven source suites, deterministic platform contracts and Memory evaluations, and E1 when present | Inspect skips and untracked dependencies |
 | `sdk` | Installed validators, checkout modules, synthetic services | Runs with Electron in Node mode using disposable fixtures |
 | `api` (default) | `all`, `plan`, and `sdk` | A missing installed SDK fails the gate. Record live Host API evidence separately where the work package requires it. |

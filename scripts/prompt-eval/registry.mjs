@@ -101,6 +101,46 @@ export function compileRegistry(input) {
   }
 }
 
+const genericTasks = Object.freeze(['planning', 'implementation', 'review', 'debugging', 'verification', 'documentation', 'research', 'resume'])
+const taskList = value => Array.isArray(value) && value.length > 0 && value.length <= 8 &&
+  value.every(item => boundedText(item, 256)) && new Set(value).size === value.length
+
+export function compileTaskRegistry(input) {
+  if (!keys(input, 'revision', 'templates') || !id(input.revision)) {
+    throw new TypeError('Invalid task registry')
+  }
+  const { revision } = input
+  const templates = index(input.templates, row =>
+    keys(row, 'task', 'version', 'owner', 'intent', 'requiredContext', 'execution', 'scope', 'output', 'completion') &&
+      genericTasks.includes(row.task) && id(row.version) && row.owner === 'prompt-policy' &&
+      boundedText(row.intent, 256) && boundedText(row.output, 256) &&
+      [row.requiredContext, row.execution, row.scope, row.completion].every(taskList), row => row.task)
+
+  return function render(request) {
+    const { task, variant = 'generic', maxBytes } = request ?? {}
+    const template = templates.get(task)
+    if (!template) return { decision: 'baseline', reason: 'unregistered' }
+    if (variant !== 'generic') return { decision: 'baseline', reason: 'variant' }
+    const list = rows => rows.map(row => `- ${row}`).join('\n')
+    const contribution = [
+      `Intent: ${template.intent}`,
+      `Required context:\n${list(template.requiredContext)}`,
+      `Execution:\n${list(template.execution)}`,
+      `Scope:\n${list(template.scope)}`,
+      `Expected output: ${template.output}`,
+      `Completion criteria:\n${list(template.completion)}`,
+    ].join('\n\n')
+    const bytes = Buffer.byteLength(contribution, 'utf8')
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < bytes || maxBytes > 4096) {
+      return { decision: 'baseline', reason: 'budget' }
+    }
+    return {
+      decision: 'candidate', reason: 'generic', contribution, bytes,
+      registry: revision, task, template: template.version, contract: 'task-template-v1',
+    }
+  }
+}
+
 // Shape only. Evidence accuracy and locale adherence belong to the frozen rubric.
 export function validReviewResponse(response) {
   return keys(response, 'status', 'findings') && Array.isArray(response.findings) &&

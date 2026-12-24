@@ -1,0 +1,115 @@
+{
+  "revision": "registry-v1",
+  "templates": [
+    {
+      "task": "read-only-diff-review",
+      "locale": "en",
+      "baseline": "review-baseline-v1",
+      "contract": "review-v1",
+      "version": "en-v1",
+      "owner": "review-caller",
+      "guidance": "Cite changed lines. Focus on correctness and authorization."
+    },
+    {
+      "task": "read-only-diff-review",
+      "locale": "zh",
+      "baseline": "review-baseline-v1",
+      "contract": "review-v1",
+      "version": "zh-v1",
+      "owner": "review-caller",
+      "guidance": "引用修改行。聚焦正确性与授权边界。"
+    },
+    {
+      "task": "scoped-implementation",
+      "locale": "en",
+      "baseline": "review-baseline-v1",
+      "contract": "review-v1",
+      "version": "en-v1",
+      "owner": "review-caller",
+      "guidance": "Modify only the allowed files. Preserve public contracts."
+    },
+    {
+      "task": "scoped-implementation",
+      "locale": "zh",
+      "baseline": "review-baseline-v1",
+      "contract": "review-v1",
+      "version": "zh-v1",
+      "owner": "review-caller",
+      "guidance": "仅修改允许的文件。保持公共契约不变。"
+    },
+    {
+      "task": "architecture-planning",
+      "locale": "en",
+      "baseline": "review-baseline-v1",
+      "contract": "review-v1",
+      "version": "en-v1",
+      "owner": "review-caller",
+      "guidance": "List dependencies and rollback steps before implementation."
+    },
+    {
+      "task": "architecture-planning",
+      "locale": "zh",
+      "baseline": "review-baseline-v1",
+      "contract": "review-v1",
+      "version": "zh-v1",
+      "owner": "review-caller",
+      "guidance": "实现前先列出依赖与回滚步骤。"
+    }
+  ],
+  "profiles": [
+    {
+      "endpoint": {
+        "provider": "synthetic",
+        "model": "review-a",
+        "revision": "r1",
+        "effort": "low"
+      },
+      "version": "profile-v1",
+      "presentation": "concise"
+    },
+    {
+      "endpoint": {
+        "provider": "synthetic",
+        "model": "review-b",
+        "revision": "r1",
+        "effort": "low"
+      },
+      "version": "profile-v1",
+      "presentation": "direct"
+    }
+  ],
+  "overrides": [
+    {
+      "task": "read-only-diff-review",
+      "locale": "en",
+      "baseline": "review-baseline-v1",
+      "contract": "review-v1",
+      "template": "en-v1",
+      "endpoint": {
+        "provider": "synthetic",
+        "model": "review-a",
+        "revision": "r1",
+        "effort": "low"
+      },
+      "profile": "profile-v1",
+      "version": "override-v1",
+      "presentation": "direct"
+    },
+    {
+      "task": "read-only-diff-review",
+      "locale": "zh",
+      "baseline": "review-baseline-v1",
+      "contract": "review-v1",
+      "template": "zh-v1",
+      "endpoint": {
+        "provider": "synthetic",
+        "model": "review-a",
+        "revision": "r1",
+        "effort": "low"
+      },
+      "profile": "profile-v1",
+      "version": "override-v1",
+      "presentation": "concise"
+    }
+  ]
+}
