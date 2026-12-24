@@ -15,28 +15,6 @@ function errorFacts(error) {
   }
 }
 
-function publicRun(run) {
-  if (!run || typeof run !== 'object') return run ?? null
-  if (run.ok === false || run.error || run.category) {
-    return { accepted: false, category: run.error?.category ?? run.category ?? null }
-  }
-  return {
-    accepted: true,
-    runId: typeof run.runId === 'string' ? run.runId : null,
-    nativeRunId: typeof run.nativeRunId === 'string' ? run.nativeRunId : null,
-  }
-}
-
-function publicControl(value) {
-  if (!value || typeof value !== 'object') return value ?? null
-  return {
-    ok: value.ok === true,
-    action: typeof value.action === 'string' ? value.action : null,
-    category: value.error?.category ?? null,
-    fallback: value.fallback ?? null,
-  }
-}
-
 export async function apply(ctx, config) {
   const { defineTool } = await import(pathToFileURL(config.toolsModule))
   const rootPlugin = await import(pathToFileURL(config.rootModule))
@@ -158,39 +136,6 @@ export async function apply(ctx, config) {
     return result
   }
 
-  async function captureNeutral(callback, project = value => value) {
-    try {
-      const value = await callback()
-      return { thrown: false, value: project(value) }
-    } catch (error) {
-      return { thrown: true, error: errorFacts(error) }
-    }
-  }
-
-  async function neutralUnsupported(id) {
-    const service = ctx.get('agentExecution')
-    if (!service) return { service: false }
-    const processBefore = processes.length
-    const lifecycleBefore = lifecycle.length
-    const start = await captureNeutral(() => service.start(id, {
-      agentId: id,
-      task: [{ type: 'text', text: 'AGENT_NATIVE_NEUTRAL_MUST_NOT_START' }],
-    }), publicRun)
-    if (start.value?.accepted === true) {
-      throw new Error('agent-native Host-mode neutral start unexpectedly accepted a run')
-    }
-    const control = await captureNeutral(() => service.control(id, {
-      action: 'cancel', run: null, runId: 'agent-native-neutral-unsupported',
-    }), publicControl)
-    return {
-      service: true,
-      start,
-      control,
-      processDelta: processes.length - processBefore,
-      lifecycleDelta: lifecycle.length - lifecycleBefore,
-    }
-  }
-
   async function processReport() {
     const ranges = await Promise.all(processes.map(async record => ({
       quiescent: await record.handle.waitForExit(AbortSignal.timeout(15_000)),
@@ -238,9 +183,6 @@ export async function apply(ctx, config) {
             await unmountRoot()
             await mountRoot(config.enabledConfig)
             value = { snapshot: snapshot(), discovery: await discover() }
-            break
-          case 'neutral':
-            value = await neutralUnsupported(args.agentId)
             break
           case 'unload':
             await unmountRoot()

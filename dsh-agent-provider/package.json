@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "Explicit external-agent composition, discovery and authorized execution for DSH.",
+  "description": "Host-native external-agent composition and advisory discovery for DSH.",
   "engines": { "dsh": "^0.2.3-alpha.2 || ^0.3.0-rc.1 || ^0.4.0-alpha.1" },
   "exports": {
     ".": "./index.js",

@@ -156,7 +156,7 @@ function assertListing(listing) {
     for (const operation of ['explicitModel', 'resume', 'structuredEvents', 'usage', 'cost']) {
       assert.equal(row.capabilities.operations[operation], 'unsupported', `${agent.routeId}.${operation}`)
     }
-    for (const limitation of ['one-shot', 'host-owned-execution', 'neutral-service-unsupported']) {
+    for (const limitation of ['one-shot', 'host-owned-execution']) {
       assert.ok(row.limitations.includes(limitation), `${agent.routeId} limitation ${limitation}`)
     }
   }
@@ -269,24 +269,10 @@ function assertDiscovery(discovery) {
     for (const operation of ['explicitModel', 'resume', 'structuredEvents', 'usage', 'cost']) {
       assert.equal(row.capabilities.operations[operation], 'unsupported', `${agent.id}.${operation}`)
     }
-    for (const limitation of ['host-owned-execution', 'neutral-service-unsupported']) {
+    for (const limitation of ['host-owned-execution']) {
       assert.ok(row.capabilities.limitations.includes(limitation), `${agent.id} limitation ${limitation}`)
     }
   }
-}
-
-function neutralCategory(outcome) {
-  return outcome.thrown
-    ? outcome.error.category ?? outcome.error.code
-    : outcome.value?.category ?? null
-}
-
-function assertNeutralUnsupported(result) {
-  assert.equal(result.service, true)
-  assert.equal(neutralCategory(result.start), 'unsupported')
-  assert.equal(neutralCategory(result.control), 'unsupported')
-  assert.equal(result.processDelta, 0)
-  assert.equal(result.lifecycleDelta, 0)
 }
 
 function npmEnvironment(directory) {
@@ -347,7 +333,7 @@ async function installPackedPlugin(directory) {
   assert.equal(packed.length, 1)
   const tarball = join(packDirectory, packed[0].filename)
   const files = packed[0].files.map(file => file.path)
-  for (const required of ['index.js', 'package.json', 'cordis.patch.yml', 'adapters/host.js', 'adapters/codex.js', 'adapters/kimi-acp.js']) {
+  for (const required of ['index.js', 'package.json', 'cordis.patch.yml', 'adapters/host.js', 'contracts/index.js']) {
     assert.ok(files.includes(required), `packed plugin is missing ${required}`)
   }
   assert.equal(files.some(file => file.startsWith('test/')), false)
@@ -401,7 +387,7 @@ async function runMissingPackageCase({ directory, installDirectory, patch, nativ
         operation: 'snapshot', caseId: `${missingName}-disabled`,
       })
       assert.equal(disabled.services.agentProviders, true)
-      assert.equal(disabled.services.agentExecution, true)
+      assert.equal(disabled.services.agentExecution, false)
       assert.equal(disabled.processCount, 0)
       assert.equal(disabled.lifecycleCount, 0)
       const failed = await control(rpc, messages, {
@@ -513,14 +499,14 @@ async function main() {
     }
     const disabledConfig = {
       agents: {
-        codex: { adapter: 'codex', enabled: false, execution: 'host' },
-        'kimi-acp': { adapter: 'kimi-acp', enabled: false, execution: 'host' },
+        codex: { adapter: 'codex', enabled: false },
+        'kimi-acp': { adapter: 'kimi-acp', enabled: false },
       },
     }
     const enabledConfig = {
       agents: {
         codex: {
-          adapter: 'codex', enabled: true, execution: 'host',
+          adapter: 'codex', enabled: true,
           nativeConfig: {
             providerName: AGENTS.codex.provider, model: AGENTS.codex.model,
             permissionMode: 'never', env: codexEnv, disposeGraceMs: 500,
@@ -528,7 +514,7 @@ async function main() {
           adapterOptions: { inferenceLocation: 'remote' },
         },
         'kimi-acp': {
-          adapter: 'kimi-acp', enabled: true, execution: 'host',
+          adapter: 'kimi-acp', enabled: true,
           adapterOptions: {
             nativeProviderName: AGENTS.kimi.provider, command: kimi, env: kimiEnv,
             staticModel: AGENTS.kimi.model,
@@ -622,7 +608,7 @@ async function main() {
       const disabled = await control(rpc, messages, { operation: 'snapshot', caseId: 'disabled' })
       assert.deepEqual(disabled.providers, { 'codex-native': false, 'kimi-acp-native': false })
       assert.deepEqual(Object.values(disabled.tools).map(tool => tool.registered), [false, false])
-      assert.deepEqual(disabled.services, { agentProviders: true, agentExecution: true })
+      assert.deepEqual(disabled.services, { agentProviders: true, agentExecution: false })
       assert.deepEqual(disabled.descriptors.map(entry => [entry.id, entry.enabled, entry.executionMode]), [
         ['codex', false, 'host'], ['kimi-acp', false, 'host'],
       ])
@@ -642,7 +628,7 @@ async function main() {
         assert.equal(tool.parameterNames.includes('model'), false)
         assert.equal(tool.parameterNames.includes('reasoning_effort'), false)
       }
-      assert.deepEqual(enabled.snapshot.services, { agentProviders: true, agentExecution: true })
+      assert.deepEqual(enabled.snapshot.services, { agentProviders: true, agentExecution: false })
       assert.equal(enabled.snapshot.processCount, 0)
       assertDiscovery(enabled.discovery)
       cases.enabled = { providers: 2, tools: 2, processesBeforeCalls: 0, discovery: 2 }
@@ -804,22 +790,6 @@ async function main() {
       assert.equal(afterRejected.lifecycleCount, beforeRejected.lifecycleCount)
       assert.equal(responses.requests.length + chat.requests.length, providerRequestsBeforeRejected)
       cases.unsupportedToolFields = { count: rejectedTools.length, processes: 0, lifecycle: 0, providerRequests: 0 }
-
-      const neutral = []
-      for (const agent of Object.values(AGENTS)) {
-        const before = await control(rpc, messages, { operation: 'snapshot', caseId: `before-neutral-${agent.routeId}` })
-        const result = await control(rpc, messages, {
-          operation: 'neutral', caseId: `neutral-${agent.routeId}`, agentId: agent.id,
-        })
-        assert.equal(result.hostFailure, undefined)
-        assertNeutralUnsupported(result)
-        const after = await control(rpc, messages, { operation: 'snapshot', caseId: `after-neutral-${agent.routeId}` })
-        assert.equal(after.processCount, before.processCount)
-        assert.equal(after.lifecycleCount, before.lifecycleCount)
-        neutral.push({ agent: agent.routeId, start: 'unsupported', control: 'unsupported' })
-      }
-      assert.equal(responses.requests.length + chat.requests.length, providerRequestsBeforeRejected)
-      cases.neutral = { outcomes: neutral, processes: 0, lifecycle: 0, providerRequests: 0 }
 
       const codexMainRequest = responses.requests.find(request => request.task === CODEX_CONCURRENT_TASK)
       const kimiMainRequest = chat.requests.find(request => request.task === KIMI_CONCURRENT_TASK)

@@ -293,7 +293,7 @@ async function main() {
       const disabled = await control(rpc, messages, { operation: 'snapshot', caseId: 'disabled' })
       assert.deepEqual(disabled.providers, { 'codex-native': false, 'kimi-acp-native': false })
       assert.deepEqual(Object.values(disabled.tools).map(tool => tool.registered), [false, false])
-      assert.deepEqual(disabled.services, { agentProviders: true, agentExecution: true })
+      assert.deepEqual(disabled.services, { agentProviders: true, agentExecution: false })
       assert.deepEqual(disabled.descriptors.map(entry => [entry.id, entry.enabled]), [
         ['codex', false], ['kimi-acp', false],
       ])

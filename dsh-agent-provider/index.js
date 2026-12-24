@@ -1,32 +1,18 @@
-import { createCodexComposition } from './adapters/codex.js'
 import { createHostComposition } from './adapters/host.js'
-import { loadKimiAcpComposition } from './adapters/kimi-acp.js'
-import {
-  decideRunControl,
-  utf8ByteLength,
-  validateAgentCapabilities,
-  validateAgentProvider,
-} from './contracts/index.js'
+import { utf8ByteLength, validateAgentCapabilities } from './contracts/index.js'
 
 export const name = 'agent-provider'
 export const inject = ['subagents']
 
 const ADAPTERS = new Set(['codex', 'kimi-acp'])
-const COMMON_KEYS = ['enabled', 'adapter', 'adapterOptions', 'execution']
-const CODEX_KEYS = [...COMMON_KEYS, 'mountNative', 'nativeConfig']
+const COMMON_KEYS = ['enabled', 'adapter', 'adapterOptions']
+const CODEX_KEYS = [...COMMON_KEYS, 'nativeConfig']
 const CODEX_OPTION_KEYS = [
   'runtime', 'version', 'protocolVersion', 'inferenceLocation', 'capabilitiesOverride', 'staticModel',
 ]
 const KIMI_OPTION_KEYS = [
   'nativeProviderName', 'command', 'env', 'homeAuthorization', 'disposeEofGraceMs',
   'disposeGraceMs', 'staticModel', 'inferenceLocation',
-]
-const CODEX_TRUSTED_KEYS = [
-  'resolveSnapshots', 'resolveWorkspace', 'resolveParent', 'parent', 'nativeAttestation',
-  'now', 'createRunId',
-]
-const KIMI_TRUSTED_KEYS = [
-  'resolveExecution', 'resolveWorkspace', 'resolveParent', 'clock', 'createRunId',
 ]
 
 function deepFreeze(value) {
@@ -80,20 +66,9 @@ function normalizeConfig(config) {
     if (!source || !ADAPTERS.has(source.adapter) || typeof source.enabled !== 'boolean') {
       throw configurationError(`config.agents.${id} requires a known adapter and boolean enabled`)
     }
-    assertKeys(source, source.adapter === 'codex' ? CODEX_KEYS : COMMON_KEYS, `config.agents.${id}`)
     const optionKeys = source.adapter === 'codex' ? CODEX_OPTION_KEYS : KIMI_OPTION_KEYS
     assertKeys(source.adapterOptions, optionKeys, `config.agents.${id}.adapterOptions`)
-    const execution = source.execution === undefined ? 'neutral' : source.execution
-    if (!['host', 'neutral'].includes(execution)) {
-      throw configurationError(`config.agents.${id}.execution must be host or neutral`)
-    }
-    if (execution === 'host' && source.adapter === 'codex' && source.mountNative === false) {
-      throw configurationError(`config.agents.${id}.mountNative must be true in Host mode`)
-    }
     if (source.adapter === 'codex') {
-      if (source.mountNative !== undefined && typeof source.mountNative !== 'boolean') {
-        throw configurationError(`config.agents.${id}.mountNative must be boolean`)
-      }
       if (source.nativeConfig !== undefined &&
         (source.nativeConfig === null || typeof source.nativeConfig !== 'object' || Array.isArray(source.nativeConfig))) {
         throw configurationError(`config.agents.${id}.nativeConfig must be an object`)
@@ -109,27 +84,11 @@ function normalizeConfig(config) {
     }
     normalized.set(id, {
       ...source,
-      execution,
       adapterOptions: { ...source.adapterOptions },
       ...(source.nativeConfig ? { nativeConfig: { ...source.nativeConfig } } : {}),
     })
   }
   return normalized
-}
-
-function trustedOptions(trusted, id, adapter) {
-  if (!Object.hasOwn(trusted, id)) return {}
-  const options = trusted[id]
-  if (options === undefined) return {}
-  if (options === null || typeof options !== 'object' || Array.isArray(options)) {
-    throw configurationError(`trusted composition options for ${id} must be an object`)
-  }
-  const allowed = adapter === 'codex' ? CODEX_TRUSTED_KEYS : KIMI_TRUSTED_KEYS
-  const selected = {}
-  for (const key of allowed) {
-    if (Object.hasOwn(options, key)) selected[key] = options[key]
-  }
-  return selected
 }
 
 async function nativeModule(nativeModules, adapter) {
@@ -148,47 +107,6 @@ async function nativeModule(nativeModules, adapter) {
   }
 }
 
-async function loadAgent(ctx, id, spec, nativeModules, trusted) {
-  if (spec.execution === 'host') {
-    const composition = await createHostComposition({
-      ctx,
-      id,
-      spec,
-      nativeModule: await nativeModule(nativeModules, spec.adapter),
-    })
-    return { composition, staticModel: composition.staticModel }
-  }
-  const options = { ...spec.adapterOptions, ...trustedOptions(trusted, id, spec.adapter) }
-  if (spec.adapter === 'codex') {
-    const mountNative = spec.mountNative ?? true
-    const nativeConfig = {
-      ...spec.nativeConfig,
-      providerName: spec.nativeConfig?.providerName ?? `${id}-native`,
-      permissionMode: 'never',
-    }
-    const composition = await createCodexComposition({
-      ctx,
-      nativeModule: mountNative ? await nativeModule(nativeModules, 'codex') : undefined,
-      nativeConfig,
-      adapterOptions: { ...options, id },
-      mountNative,
-    })
-    return {
-      composition,
-      staticModel: mountNative ? nativeConfig.model ?? null : options.nativeAttestation?.model ?? null,
-    }
-  }
-  const composition = await loadKimiAcpComposition({
-    ...options,
-    ctx,
-    nativeAcp: await nativeModule(nativeModules, 'kimi-acp'),
-    nativeProviderName: options.nativeProviderName ?? `${id}-native`,
-    providerId: id,
-    permission: 'reject',
-  })
-  return { composition, staticModel: options.staticModel ?? null }
-}
-
 export class AgentProviderServiceError extends Error {
   constructor(category, operation, field, reason) {
     super(`agent-provider: ${category}`)
@@ -204,25 +122,18 @@ function serviceError(category, operation, field, reason) {
   return new AgentProviderServiceError(category, operation, field, reason)
 }
 
-export async function createAgentProviderComposition({
-  ctx,
-  config = {},
-  nativeModules = {},
-  trusted = {},
-} = {}) {
+export async function createAgentProviderComposition({ ctx, config = {}, nativeModules = {} } = {}) {
   if (!ctx || typeof ctx.effect !== 'function' || typeof ctx.provide !== 'function') {
     throw new TypeError('agent-provider: ctx.effect and ctx.provide are required')
   }
-  if (nativeModules === null || typeof nativeModules !== 'object' || Array.isArray(nativeModules) ||
-    trusted === null || typeof trusted !== 'object' || Array.isArray(trusted)) {
-    throw new TypeError('agent-provider: nativeModules and trusted must be Host-local option objects')
+  if (nativeModules === null || typeof nativeModules !== 'object' || Array.isArray(nativeModules)) {
+    throw new TypeError('agent-provider: nativeModules must be a Host-local option object')
   }
   const agents = normalizeConfig(config)
   const loaded = new Map()
-  const runs = new WeakMap()
   let disposed = false
   let disposePromise
-  let removeServices = null
+  let removeService = null
 
   const dispose = () => {
     if (disposePromise) return disposePromise
@@ -230,9 +141,9 @@ export async function createAgentProviderComposition({
     disposePromise = (async () => {
       const tasks = [...loaded.values()].reverse().map(entry =>
         Promise.resolve().then(() => entry.composition.dispose()))
-      tasks.push(Promise.resolve().then(() => removeServices?.()))
+      tasks.push(Promise.resolve().then(() => removeService?.()))
       const results = await Promise.allSettled(tasks)
-      removeServices = null
+      removeService = null
       if (results.some(result => result.status === 'rejected')) {
         throw serviceError('cleanup', 'dispose', 'cleanup', 'incomplete')
       }
@@ -243,20 +154,13 @@ export async function createAgentProviderComposition({
   try {
     for (const [id, spec] of agents) {
       if (!spec.enabled) continue
-      const loadedAgent = await loadAgent(ctx, id, spec, nativeModules, trusted)
-      const { composition } = loadedAgent
-      const providerCheck = validateAgentProvider(composition.provider)
-      loaded.set(id, {
+      const composition = await createHostComposition({
+        ctx,
         id,
         spec,
-        provider: composition.provider,
-        composition,
-        runtime: composition.provider?.runtime,
-        staticModel: loadedAgent.staticModel,
+        nativeModule: await nativeModule(nativeModules, spec.adapter),
       })
-      if (!providerCheck.ok || composition.provider.id !== id || typeof composition.dispose !== 'function') {
-        throw new Error('agent-provider: adapter returned a mismatched provider')
-      }
+      loaded.set(id, { id, spec, composition, runtime: composition.provider.runtime })
     }
 
     const requireActive = operation => {
@@ -269,9 +173,9 @@ export async function createAgentProviderComposition({
       provider: spec.adapter === 'codex'
         ? spec.nativeConfig?.providerName ?? `${id}-native`
         : spec.adapterOptions.nativeProviderName ?? `${id}-native`,
-      staticModel: loaded.get(id)?.staticModel ?? null,
+      staticModel: loaded.get(id)?.composition.staticModel ?? null,
       enabled: spec.enabled,
-      executionMode: spec.execution,
+      executionMode: 'host',
       advisory: true,
       execution: spec.enabled ? 'requires-adapter-authorization' : 'disabled',
       fallback: 'none',
@@ -295,7 +199,7 @@ export async function createAgentProviderComposition({
       },
       async discover(id, signal) {
         const entry = select(id, 'discover')
-        const capabilities = await entry.provider.discover(signal)
+        const capabilities = await entry.composition.provider.discover(signal)
         requireActive('discover')
         const checked = validateAgentCapabilities(capabilities)
         if (!checked.ok || capabilities.providerId !== id) {
@@ -308,81 +212,18 @@ export async function createAgentProviderComposition({
       },
     })
 
-    const agentExecution = Object.freeze({
-      async start(id, request, signal) {
-        const entry = select(id, 'start')
-        if (entry.spec.execution === 'host') {
-          throw serviceError('unsupported', 'start', 'execution', 'unsupported')
-        }
-        if (request?.agentId !== id) {
-          throw serviceError('agent-unauthorized', 'start', 'agentId', 'mismatch')
-        }
-        const run = await entry.provider.start(request, signal)
-        requireActive('start')
-        runs.set(run, { agentId: id, provider: entry.provider, runId: run.runId })
-        return run
-      },
-      async control(id, { action, run, runId } = {}) {
-        const operation = action === 'cancel' ? 'cancel' : 'dispose'
-        const entry = select(id, operation)
-        if (entry.spec.execution === 'host') {
-          return {
-            ok: false,
-            error: serviceError('unsupported', operation, 'execution', 'unsupported').agentError,
-            fallback: 'none',
-          }
-        }
-        const registered = run !== null && (typeof run === 'object' || typeof run === 'function')
-          ? runs.get(run)
-          : undefined
-        if (!registered || registered.provider !== entry.provider || registered.agentId !== id) {
-          return {
-            ok: false,
-            error: serviceError(registered ? 'agent-unauthorized' : 'denied', operation, 'run', 'mismatch').agentError,
-            fallback: 'none',
-          }
-        }
-        if (registered.runId !== runId) {
-          return {
-            ok: false,
-            error: serviceError('denied', operation, 'runId', 'mismatch').agentError,
-            fallback: 'none',
-          }
-        }
-        const capabilities = await entry.provider.discover()
-        const decision = decideRunControl({ action, run, runId, capabilities })
-        if (!decision.ok) return decision
-        requireActive(action)
-        if (action === 'cancel') await run.cancel()
-        else await run.dispose()
-        return { ok: true, action, runId, fallback: 'none' }
-      },
-    })
-
     ctx.effect(() => {
-      let removeProviders
-      let removeExecution
+      const removeProviders = ctx.provide('agentProviders', agentProviders)
       let removalPromise
-      removeServices = () => {
-        removalPromise ??= (async () => {
-          const results = await Promise.allSettled([
-            Promise.resolve().then(() => removeExecution?.()),
-            Promise.resolve().then(() => removeProviders?.()),
-          ])
-          if (results.some(result => result.status === 'rejected')) {
-            throw serviceError('cleanup', 'dispose', 'cleanup', 'incomplete')
-          }
-        })()
+      removeService = () => {
+        removalPromise ??= Promise.resolve().then(() => removeProviders?.())
         return removalPromise
       }
-      removeProviders = ctx.provide('agentProviders', agentProviders)
-      removeExecution = ctx.provide('agentExecution', agentExecution)
       return dispose
-    }, 'agent-provider: join adapter and async service disposal')
+    }, 'agent-provider: join native adapter and service disposal')
 
     return Object.freeze({
       agentProviders,
-      agentExecution,
       dispose,
       get disposed() { return disposed },
     })
@@ -392,11 +233,6 @@ export async function createAgentProviderComposition({
   }
 }
 
-export async function apply(ctx, config = {}, compositionOptions = {}) {
-  return createAgentProviderComposition({
-    ctx,
-    config,
-    nativeModules: compositionOptions.nativeModules,
-    trusted: compositionOptions.trusted,
-  })
+export async function apply(ctx, config = {}) {
+  return createAgentProviderComposition({ ctx, config })
 }
