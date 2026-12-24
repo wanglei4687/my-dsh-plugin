@@ -1,8 +1,22 @@
 # Agent Provider prompt example
 
-Source: `dsh-agent-provider/adapters/host.js`
+Sources: `dsh-agent-provider/index.js`, `dsh-agent-provider/adapters/host.js`
 
-Agent Provider does not inject a `systemPrompt` section. Instead, it exposes capability descriptions and limitations that the Host uses when composing agent tools.
+When at least one external Agent is enabled, Agent Provider registers the Host `systemPrompt` section `agent-provider:prompt-handoff`. Empty and all-disabled configurations register no section, and composition disposal removes it. Adapter capabilities and limitations remain available through discovery.
+
+## Prompt handoff guidance
+
+The registered guidance is:
+
+```text
+When delegating to subagent_codex or subagent_kimi, write any structured handoff directly into the tool prompt argument; adapters forward prompt verbatim.
+Use these headings in order when a handoff needs structure: Objective, Relevant files, Current state, Constraints, Acceptance, then Task.
+Include only task-needed information and keep ordinary prompts unchanged when no handoff is needed.
+Keep Routing's exact descriptionPrefix in the tool description (followed by a space and a short task label), never moved into the handoff.
+Rely on the existing caller cwd and cite task-relevant file paths rather than serializing project trees or full parent history; external calls are one-shot and run to completion under the same parent.
+```
+
+The lead owns selection and construction of the handoff. Agent Provider performs no automatic parent Session, Context, Memory or filesystem reads and adds no tool arguments.
 
 ## Adapter limitation strings
 
@@ -34,4 +48,4 @@ The selected model is null for a native default unless staticModel is configured
 
 ## Purpose
 
-Rather than a static system-prompt fragment, Agent Provider communicates constraints through structured capability metadata. A calling agent should use `list_available_agents` to discover these capabilities before selecting an external agent.
+The prompt section gives the lead a compact handoff convention, while structured capability metadata communicates runtime constraints. A calling agent should use `list_available_agents` to discover those capabilities before selecting an external agent.

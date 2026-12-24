@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -44,7 +45,7 @@ function chatText(body) {
   }).join('\n')
 }
 
-export async function startNativeChatFixture(readyDirectory, workspacesByKey = {}) {
+export async function startNativeChatFixture(readyDirectory, workspacesByKey = {}, handoffExpectations = {}) {
   await mkdir(readyDirectory, { recursive: true })
   const requests = []
   const responses = new Set()
@@ -61,11 +62,18 @@ export async function startNativeChatFixture(readyDirectory, workspacesByKey = {
       const hasToolResult = parsed.messages?.some(message => message?.role === 'tool') === true
       const userText = chatText({ messages: parsed.messages?.filter(message => message?.role === 'user') })
       const userTaskText = userText.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim()
+      const userTexts = (parsed.messages ?? []).filter(message => message?.role === 'user').flatMap(message => {
+        if (typeof message?.content === 'string') return [message.content]
+        if (Array.isArray(message?.content)) {
+          return message.content.flatMap(part => typeof part?.text === 'string' ? [part.text] : [])
+        }
+        return []
+      })
       const toolResults = parsed.messages?.filter(message => message?.role === 'tool').map(message =>
         typeof message.content === 'string' ? message.content : JSON.stringify(message.content)) ?? []
       requests.push({
         method: request.method, path: request.url, key, model: parsed.model,
-        text, userText, userTaskText, task, hasToolResult, toolResults, messages: parsed.messages,
+        text, userText, userTaskText, userTexts, task, hasToolResult, toolResults, messages: parsed.messages,
       })
       const keyCount = (keyCounts.get(key) ?? 0) + 1
       keyCounts.set(key, keyCount)
@@ -101,6 +109,17 @@ export async function startNativeChatFixture(readyDirectory, workspacesByKey = {
           }],
         }))
         write(chatChunk(parsed.model, {}, 'tool_calls'))
+        response.end('data: [DONE]\n\n')
+        return
+      }
+      if (Object.hasOwn(handoffExpectations, task)) {
+        const expected = handoffExpectations[task]
+        const matches = userTexts.filter(text => text === expected).length
+        const proof = matches === 1
+          ? createHash('sha256').update(expected).digest('hex').slice(0, 16)
+          : `MISMATCH-${matches}`
+        write(chatChunk(parsed.model, { role: 'assistant', content: `KIMI_HANDOFF_PROOF:${proof}` }))
+        write(chatChunk(parsed.model, {}, 'stop'))
         response.end('data: [DONE]\n\n')
         return
       }

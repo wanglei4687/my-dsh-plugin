@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -29,21 +30,59 @@ const CODEX_SEPARATE_TASK = 'CODEX_SECOND'
 const KIMI_CONCURRENT_TASK = 'KIMI_CONCURRENT_PLAN'
 const KIMI_SEPARATE_TASK = 'KIMI_NATIVE_SINGLE'
 const EXPECTED_PACKAGES = {
-  '@deepseek-ai/dsh-subagent-codex': '0.4.0-alpha.1',
-  '@deepseek-ai/dsh-subagent-acp': '0.4.0-alpha.1',
-  '@openai/codex': '0.153.4',
+  '@openai/codex': '0.180.0',
   '@agentclientprotocol/sdk': '1.4.0',
 }
 const AGENTS = {
   codex: {
     id: 'codex', routeId: 'codex', provider: 'codex-native', tool: 'subagent_codex',
-    runtime: 'codex', model: 'fixture-native-default-model', modelSource: 'fixed', task: 'edit',
+    adapter: 'codex', runtime: 'codex', descriptorRuntime: 'codex', explicitModel: 'supported',
+    model: 'fixture-native-default-model', modelSource: 'fixed', task: 'edit',
   },
   kimi: {
-    id: 'kimi-acp', routeId: 'kimi-code', provider: 'kimi-acp-native', tool: 'subagent_kimi',
-    runtime: 'acp', model: 'fixture/model-a', modelSource: 'default', task: 'plan',
+    id: 'kimi-code', routeId: 'kimi-code', provider: 'kimi-acp-native', tool: 'subagent_kimi',
+    adapter: 'kimi-code', runtime: 'acp', descriptorRuntime: 'kimi-code-cli', explicitModel: 'unsupported',
+    model: 'fixture/model-a', modelSource: 'default', task: 'plan',
   },
 }
+const HANDOFF_SECTIONS = ['Objective', 'Relevant files', 'Current state', 'Constraints', 'Acceptance', 'Task']
+const CODEX_HANDOFF_MARKER = 'AGENT_HANDOFF_01_CODEX_TASK'
+const KIMI_HANDOFF_MARKER = 'KIMI_HANDOFF_01_TASK'
+
+function buildHandoffPrompt(marker) {
+  return [
+    'Objective',
+    `目标：把这段多行、Unicode 结构化交接原样送达 ${marker} 对应的运行时，不修改任何生产文件。`,
+    '',
+    'Relevant files',
+    '- `scripts/acceptance/agent-native.mjs`（仅作背景引用）',
+    '- **不要**读取或写入 `dsh-agent-provider/index.js` 以外的任意工作区文件',
+    '',
+    'Current state',
+    '当前处于一次性合成验收环境；已知事实包括中文「引号」、全角符号ＡＢＣ、重音字符 café、希腊字母 αβγ 与 emoji 🧪。',
+    '第二行保留前导空格：  indented line；并保留一个真实制表符：\t(tab)。',
+    '',
+    'Constraints',
+    '- 保持调用者 cwd 与同一父 Session 绑定，沿用 descriptionPrefix。',
+    '- 禁止访问真实账户、真实端点或凭据；不要执行 shell 命令。',
+    '- 保留以下 fenced block 的换行与符号：',
+    '  ```text',
+    `  交接片段：${marker}`,
+    '  第二行 / 特殊字符 <>&\\"',
+    '  ```',
+    '',
+    'Acceptance',
+    '1. 合成运行时收到的用户提示逐字符等于本提示（不增删空格或换行）。',
+    '2. 最终回复只是回执，不能替代对接收到的原始提示的核验。',
+    '',
+    'Task',
+    `任务标记 ${marker}：确认收到交接并结束本轮，不要复述全文。`,
+  ].join('\n')
+}
+
+const CODEX_HANDOFF_PROMPT = buildHandoffPrompt(CODEX_HANDOFF_MARKER)
+const KIMI_HANDOFF_PROMPT = buildHandoffPrompt(KIMI_HANDOFF_MARKER)
+const KIMI_HANDOFF_DIGEST = createHash('sha256').update(KIMI_HANDOFF_PROMPT).digest('hex').slice(0, 16)
 let controlSequence = 0
 let callSequence = 0
 
@@ -139,6 +178,13 @@ function assertNoRoute(selection) {
   assert.equal(selection.descriptionPrefix, undefined)
 }
 
+function assertHandoffContractPrompt(prompt, marker) {
+  assert.ok(prompt.includes(marker))
+  assert.ok(/[\u4e00-\u9fff]/.test(prompt))
+  assert.ok(prompt.includes('\n') && prompt.includes('`') && prompt.includes('\t'))
+  assert.deepEqual(prompt.split('\n').filter(line => HANDOFF_SECTIONS.includes(line)), HANDOFF_SECTIONS)
+}
+
 function assertListing(listing) {
   assert.equal(Array.isArray(listing.agents), true)
   for (const agent of Object.values(AGENTS)) {
@@ -153,7 +199,8 @@ function assertListing(listing) {
     assert.equal(row.staticModel, agent.model)
     assert.equal(row.capabilities.content.text, true)
     assert.equal(row.capabilities.content.image, false)
-    for (const operation of ['explicitModel', 'resume', 'structuredEvents', 'usage', 'cost']) {
+    assert.equal(row.capabilities.operations.explicitModel, agent.explicitModel)
+    for (const operation of ['resume', 'structuredEvents', 'usage', 'cost']) {
       assert.equal(row.capabilities.operations[operation], 'unsupported', `${agent.routeId}.${operation}`)
     }
     for (const limitation of ['one-shot', 'host-owned-execution']) {
@@ -266,7 +313,8 @@ function assertDiscovery(discovery) {
     assert.equal(row.capabilities.content.resource, false)
     assert.equal(row.capabilities.operations.submit, 'supported')
     assert.equal(row.capabilities.operations.finalResult, 'supported')
-    for (const operation of ['explicitModel', 'resume', 'structuredEvents', 'usage', 'cost']) {
+    assert.equal(row.capabilities.operations.explicitModel, agent.explicitModel)
+    for (const operation of ['resume', 'structuredEvents', 'usage', 'cost']) {
       assert.equal(row.capabilities.operations[operation], 'unsupported', `${agent.id}.${operation}`)
     }
     for (const limitation of ['host-owned-execution']) {
@@ -333,7 +381,10 @@ async function installPackedPlugin(directory) {
   assert.equal(packed.length, 1)
   const tarball = join(packDirectory, packed[0].filename)
   const files = packed[0].files.map(file => file.path)
-  for (const required of ['index.js', 'package.json', 'cordis.patch.yml', 'adapters/host.js', 'contracts/index.js']) {
+  for (const required of [
+    'index.js', 'package.json', 'cordis.patch.yml', 'adapters/host.js', 'contracts/index.js',
+    'adapters/codex/index.js', 'adapters/kimi-code/index.js',
+  ]) {
     assert.ok(files.includes(required), `packed plugin is missing ${required}`)
   }
   assert.equal(files.some(file => file.startsWith('test/')), false)
@@ -364,9 +415,13 @@ async function installPackedPlugin(directory) {
   }
 }
 
+function localAdapterPath(installDirectory, name) {
+  return join(installDirectory, 'node_modules', '@local', 'dsh-agent-provider', 'adapters', name)
+}
+
 async function restoreMissingPackages(installDirectory) {
-  for (const name of ['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-acp']) {
-    const present = join(installDirectory, 'node_modules', name)
+  for (const name of ['codex', 'kimi-code']) {
+    const present = localAdapterPath(installDirectory, name)
     const missing = `${present}.agent-native-missing`
     if (!existsSync(present) && existsSync(missing)) await rename(missing, present)
   }
@@ -377,7 +432,7 @@ async function runMissingPackageCase({ directory, installDirectory, patch, nativ
   const present = nativePackagePaths[missingName]
   await rename(present, `${present}.agent-native-missing`)
   try {
-    const sdkHome = join(directory, missingName.includes('codex') ? 'sdk-home-missing-codex' : 'sdk-home-missing-acp')
+    const sdkHome = join(directory, missingName === 'codex' ? 'sdk-home-missing-codex' : 'sdk-home-missing-acp')
     await mkdir(sdkHome, { recursive: true })
     const requestsBefore = responses.requests.length + chat.requests.length
     const sdk = await runComposeSdk({
@@ -404,6 +459,7 @@ async function runMissingPackageCase({ directory, installDirectory, patch, nativ
     if (!existsSync(present) && existsSync(`${present}.agent-native-missing`)) {
       await rename(`${present}.agent-native-missing`, present)
     }
+    await restoreMissingPackages(installDirectory)
   }
 }
 
@@ -419,11 +475,14 @@ async function main() {
   let installation
 
   try {
+    assertHandoffContractPrompt(CODEX_HANDOFF_PROMPT, CODEX_HANDOFF_MARKER)
+    assertHandoffContractPrompt(KIMI_HANDOFF_PROMPT, KIMI_HANDOFF_MARKER)
+    assert.notEqual(CODEX_HANDOFF_PROMPT, KIMI_HANDOFF_PROMPT)
     installation = await installPackedPlugin(directory)
     const workspaces = {}
     for (const name of [
       'codex-separate', 'kimi-separate', 'codex-concurrent', 'kimi-concurrent',
-      'codex-permission', 'kimi-permission',
+      'codex-permission', 'kimi-permission', 'codex-handoff', 'kimi-handoff',
     ]) {
       workspaces[name] = join(directory, `workspace-${name}`)
       await mkdir(workspaces[name], { recursive: true })
@@ -440,7 +499,7 @@ async function main() {
     responses = await startResponsesFixture(join(directory, 'responses-ready'))
     chat = await startNativeChatFixture(join(directory, 'chat-ready'), {
       [kimiKey]: realpathSync(workspaces['kimi-concurrent']),
-    })
+    }, { [KIMI_HANDOFF_MARKER]: KIMI_HANDOFF_PROMPT })
     await writeFile(join(codexHome, 'config.toml'), [
       `model = "${AGENTS.codex.model}"`,
       'model_provider = "fixture"',
@@ -500,7 +559,7 @@ async function main() {
     const disabledConfig = {
       agents: {
         codex: { adapter: 'codex', enabled: false },
-        'kimi-acp': { adapter: 'kimi-acp', enabled: false },
+        'kimi-code': { adapter: 'kimi-code', enabled: false },
       },
     }
     const enabledConfig = {
@@ -513,8 +572,8 @@ async function main() {
           },
           adapterOptions: { inferenceLocation: 'remote' },
         },
-        'kimi-acp': {
-          adapter: 'kimi-acp', enabled: true,
+        'kimi-code': {
+          adapter: 'kimi-code', enabled: true,
           adapterOptions: {
             nativeProviderName: AGENTS.kimi.provider, command: kimi, env: kimiEnv,
             staticModel: AGENTS.kimi.model,
@@ -594,8 +653,8 @@ async function main() {
     assert.equal(kimiVersion, '2.10.2')
 
     const nativePackagePaths = Object.fromEntries([
-      '@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-acp',
-    ].map(name => [name, join(installation.installDirectory, 'node_modules', name)]))
+      'codex', 'kimi-code',
+    ].map(name => [name, localAdapterPath(installation.installDirectory, name)]))
     for (const path of Object.values(nativePackagePaths)) await rename(path, `${path}.agent-native-missing`)
 
     const cases = {}
@@ -610,7 +669,7 @@ async function main() {
       assert.deepEqual(Object.values(disabled.tools).map(tool => tool.registered), [false, false])
       assert.deepEqual(disabled.services, { agentProviders: true, agentExecution: false })
       assert.deepEqual(disabled.descriptors.map(entry => [entry.id, entry.enabled, entry.executionMode]), [
-        ['codex', false, 'host'], ['kimi-acp', false, 'host'],
+        ['codex', false, 'host'], ['kimi-code', false, 'host'],
       ])
       assert.equal(disabled.processCount, 0)
       assert.equal(disabled.lifecycleCount, 0)
@@ -687,6 +746,33 @@ async function main() {
         kimi: { exactFinalText: true, parentSession: kimiSeparateSession },
       }
 
+      const codexHandoffSession = 'agent-native-codex-handoff-parent'
+      const codexHandoffSelection = await selectFlow(rpc, messages, {
+        sessionId: codexHandoffSession, cwd: workspaces['codex-handoff'], agent: AGENTS.codex, caseId: 'codex-handoff',
+      })
+      const codexHandoff = await finishNative(rpc, messages, await startNative(rpc, messages, {
+        caseId: 'codex-handoff', sessionId: codexHandoffSession, tool: AGENTS.codex.tool,
+        name: 'native-codex-handoff', prompt: CODEX_HANDOFF_PROMPT,
+        descriptionPrefix: codexHandoffSelection.descriptionPrefix,
+      }), 'CODEX_ANSWER:CODEX_UNKNOWN')
+      accepted.push({ done: codexHandoff, agent: AGENTS.codex, workspace: workspaces['codex-handoff'] })
+
+      const kimiHandoffSession = 'agent-native-kimi-handoff-parent'
+      const kimiHandoffSelection = await selectFlow(rpc, messages, {
+        sessionId: kimiHandoffSession, cwd: workspaces['kimi-handoff'], agent: AGENTS.kimi, caseId: 'kimi-handoff',
+      })
+      const kimiHandoff = await finishNative(rpc, messages, await startNative(rpc, messages, {
+        caseId: 'kimi-handoff', sessionId: kimiHandoffSession, tool: AGENTS.kimi.tool,
+        name: 'native-kimi-handoff', prompt: KIMI_HANDOFF_PROMPT,
+        descriptionPrefix: kimiHandoffSelection.descriptionPrefix,
+      }), `KIMI_HANDOFF_PROOF:${KIMI_HANDOFF_DIGEST}`)
+      accepted.push({ done: kimiHandoff, agent: AGENTS.kimi, workspace: workspaces['kimi-handoff'] })
+      cases.handoff = {
+        sections: HANDOFF_SECTIONS, multilineUnicodeMarkdown: true, descriptionPrefixPreserved: true,
+        codex: { exactFinalText: true, parentSession: codexHandoffSession },
+        kimi: { exactPromptDigest: KIMI_HANDOFF_DIGEST, parentSession: kimiHandoffSession },
+      }
+
       const kimiConcurrentSession = 'agent-native-kimi-concurrent-parent'
       const kimiConcurrentSelection = await selectFlow(rpc, messages, {
         sessionId: kimiConcurrentSession, cwd: workspaces['kimi-concurrent'], agent: AGENTS.kimi, caseId: 'kimi-concurrent',
@@ -716,7 +802,7 @@ async function main() {
       await waitFor(join(directory, 'responses-ready', `${CODEX_CONCURRENT_TASK}.json`))
       assert.equal(settlementEvents(messages, kimiConcurrentSession).length, 0)
       const overlapping = await control(rpc, messages, { operation: 'snapshot', caseId: 'overlap' })
-      assert.equal(overlapping.processCount, 4)
+      assert.equal(overlapping.processCount, 6)
       assert.ok(overlapping.processes.some(record => record.outcome === null
         && realpathSync(record.cwd) === realpathSync(workspaces['kimi-concurrent'])))
       await writeFile(join(directory, 'chat-ready', `${KIMI_CONCURRENT_TASK}.release`), 'release')
@@ -798,8 +884,36 @@ async function main() {
       assert.ok(kimiMainRequest.text.includes(KIMI_CONCURRENT_TASK))
       assert.equal(kimiMainRequest.text.includes(CODEX_CONCURRENT_TASK), false)
       assert.equal(kimiMainRequest.text.includes('CODEX_ANSWER_FIRST'), false)
-      assert.equal(responses.requests.length, 4)
-      assert.equal(chat.requests.length, 4)
+
+      const codexHandoffRequests = responses.requests.filter(request => request.texts.includes(CODEX_HANDOFF_PROMPT))
+      assert.equal(codexHandoffRequests.length, 1, 'one Codex request carries the exact full handoff prompt text')
+      const codexHandoffRequest = codexHandoffRequests[0]
+      assert.equal(codexHandoffRequest.texts.filter(text => text === CODEX_HANDOFF_PROMPT).length, 1)
+      assert.equal(codexHandoffRequest.texts.some(text => text.includes(KIMI_HANDOFF_MARKER)), false)
+      for (const request of responses.requests) {
+        if (request !== codexHandoffRequest) {
+          assert.equal(request.texts.some(text => text.includes(CODEX_HANDOFF_MARKER)), false)
+          assert.equal(request.texts.some(text => text.includes(CODEX_HANDOFF_PROMPT)), false)
+        }
+      }
+      const kimiHandoffRequests = chat.requests.filter(request => request.userTexts.includes(KIMI_HANDOFF_PROMPT))
+      assert.equal(kimiHandoffRequests.length, 1, 'one Kimi request carries the exact full handoff prompt text')
+      const kimiHandoffRequest = kimiHandoffRequests[0]
+      assert.equal(kimiHandoffRequest.task, KIMI_HANDOFF_MARKER)
+      assert.equal(kimiHandoffRequest.userTexts.filter(text => text === KIMI_HANDOFF_PROMPT).length, 1)
+      assert.equal(kimiHandoffRequest.userTexts.some(text => text.includes(CODEX_HANDOFF_MARKER)), false)
+      for (const request of chat.requests) {
+        if (request !== kimiHandoffRequest) {
+          assert.equal(request.userTexts.some(text => text.includes(KIMI_HANDOFF_MARKER)), false)
+          assert.equal(request.userTexts.some(text => text.includes(KIMI_HANDOFF_PROMPT)), false)
+        }
+      }
+      cases.handoff.codex.exactPromptRequests = codexHandoffRequests.length
+      cases.handoff.kimi.exactPromptRequests = kimiHandoffRequests.length
+      cases.handoff.crossHandoffLeaks = 0
+
+      assert.equal(responses.requests.length, 5)
+      assert.equal(chat.requests.length, 5)
       assert.ok(responses.requests.every(request => request.authorization === `Bearer ${codexKey}`))
       assert.ok(chat.requests.every(request => request.key === kimiKey))
       assert.equal(messages.filter(message => message.method === 'subagent.started').length, 0)
@@ -822,15 +936,15 @@ async function main() {
         afterUnload.push({ tool: agent.tool, rejected: true })
       }
       const finalProcesses = await control(rpc, messages, { operation: 'processes', caseId: 'final-processes' })
-      assert.equal(finalProcesses.count, 6)
+      assert.equal(finalProcesses.count, 8)
       assert.equal(finalProcesses.status, 'quiescent')
       assert.equal(finalProcesses.allExitObserved, true)
       assert.equal(responses.requests.length + chat.requests.length, beforeUnloadRequests)
       nativeRanges = 'quiescent'
 
-      const lifecycle = assertExternalLifecycle(finalProcesses.lifecycle, finalProcesses.acceptedChildIds, 6)
-      assert.equal(finalProcesses.lifecycle.filter(event => event.kind === 'start' && event.provider === AGENTS.codex.provider).length, 3)
-      assert.equal(finalProcesses.lifecycle.filter(event => event.kind === 'start' && event.provider === AGENTS.kimi.provider).length, 3)
+      const lifecycle = assertExternalLifecycle(finalProcesses.lifecycle, finalProcesses.acceptedChildIds, 8)
+      assert.equal(finalProcesses.lifecycle.filter(event => event.kind === 'start' && event.provider === AGENTS.codex.provider).length, 4)
+      assert.equal(finalProcesses.lifecycle.filter(event => event.kind === 'start' && event.provider === AGENTS.kimi.provider).length, 4)
       assert.ok(finalProcesses.lifecycle.every(event => event.kind === 'start' || event.stopReason === 'completed'))
       const startsByParent = new Map(finalProcesses.lifecycle.filter(event => event.kind === 'start')
         .map(event => [`${event.parentSessionId}:${event.provider}`, event]))
@@ -846,8 +960,8 @@ async function main() {
         'node_modules/@openai/codex', codexManifest.bin.codex)
       const codexProcesses = finalProcesses.records.filter(record => record.argv.includes('app-server'))
       const kimiProcesses = finalProcesses.records.filter(record => record.argv.includes('acp'))
-      assert.equal(codexProcesses.length, 3)
-      assert.equal(kimiProcesses.length, 3)
+      assert.equal(codexProcesses.length, 4)
+      assert.equal(kimiProcesses.length, 4)
       for (const record of codexProcesses) {
         assert.equal(realpathSync(record.argv[1]), realpathSync(expectedCodexWrapper))
         assert.deepEqual(record.argv.slice(2), ['app-server', '--stdio'])
@@ -881,7 +995,7 @@ async function main() {
     })
     supervisorProof = sdk.cleanup
     const missingPackageCases = []
-    for (const missingName of ['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-acp']) {
+    for (const missingName of ['codex', 'kimi-code']) {
       missingPackageCases.push(await runMissingPackageCase({
         directory, installDirectory: installation.installDirectory, patch,
         nativePackagePaths, missingName, responses, chat,

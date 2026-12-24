@@ -63,6 +63,23 @@ Both use `maxDepth: provider-managed` and enable `modelSelection`; model discove
 
 A successful tool call returns an activation acknowledgement. The later same-parent completion notice carries the external run's final text. Codex supports per-call model and turn effort, while Kimi keeps its configured model and effort. Both remain one-shot text paths without follow-up/resume, structured events, usage or cost facts.
 
+## Prompt handoff
+
+When at least one external Agent entry is enabled, the root composition registers the Host `systemPrompt` section `agent-provider:prompt-handoff` (`order: 910`) and removes it during disposal. Empty or all-disabled configurations register no section. The root entry declares `systemPrompt` in its Host injections.
+
+The guidance tells the lead to place structured context directly in the existing tool `prompt`; both adapters forward that text verbatim. Use these headings in order when structure is useful:
+
+```text
+Objective
+Relevant files
+Current state
+Constraints
+Acceptance
+Task
+```
+
+Include only task-needed information. Ordinary prompts remain valid when no handoff is needed. Keep Routing's exact `descriptionPrefix` in the tool `description`, followed by a short label; do not move it into the handoff. The Host already supplies the caller `cwd`, so cite relevant file paths instead of serializing project trees or full parent history. This prompt convention performs no automatic Session, Context, Memory or filesystem reads and adds no tool arguments.
+
 ## Advisory discovery
 
 The root entry provides only `agentProviders`:

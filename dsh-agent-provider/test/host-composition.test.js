@@ -5,7 +5,12 @@ import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { apply, createAgentProviderComposition } from '../index.js'
+import {
+  PROMPT_HANDOFF_GUIDANCE,
+  PROMPT_HANDOFF_SECTION_NAME,
+  apply,
+  createAgentProviderComposition,
+} from '../index.js'
 import { CODEX_ADAPTER_LIMITATIONS } from '../adapters/host.js'
 import { validateAgentCapabilities } from '../contracts/index.js'
 
@@ -36,6 +41,7 @@ function deferred() {
 function createFakeCordis({ failProvide, failProviderLookup = false } = {}) {
   const services = new Map()
   const providers = new Map()
+  const promptSections = new Map()
   const scopes = new Set()
   let activations = 0
 
@@ -89,6 +95,19 @@ function createFakeCordis({ failProvide, failProviderLookup = false } = {}) {
         }
       },
       get(id) { return services.get(id) },
+      systemPrompt: {
+        section(definition) {
+          const list = promptSections.get(definition.name) ?? []
+          list.push(definition)
+          promptSections.set(definition.name, list)
+          return () => {
+            const index = list.indexOf(definition)
+            if (index === -1) return
+            list.splice(index, 1)
+            if (list.length === 0) promptSections.delete(definition.name)
+          }
+        },
+      },
       async plugin(module, config) {
         const child = makeScope(scope)
         try {
@@ -111,6 +130,7 @@ function createFakeCordis({ failProvide, failProviderLookup = false } = {}) {
     ctx: root.ctx,
     services,
     providers,
+    promptSections,
     scopes,
     dispose: () => disposeScope(root),
     get activations() { return activations },
@@ -538,4 +558,88 @@ test('Host disposal awaits native teardown once and repeated disposal returns th
   assert.equal(composition.disposed, true)
   await composition.dispose()
   assert.equal(codex.calls.unmounts, 1)
+})
+
+test('prompt handoff guidance registers once with required fields and disposes cleanly', async () => {
+  const env = createFakeCordis()
+  const config = hostConfig()
+  config.agents['kimi-host'].enabled = false
+  const composition = await createAgentProviderComposition({
+    ctx: env.ctx, config, nativeModules: hostModules(),
+  })
+  assert.equal(env.promptSections.size, 1)
+  const sections = env.promptSections.get(PROMPT_HANDOFF_SECTION_NAME)
+  assert.equal(sections.length, 1)
+  const section = sections[0]
+  assert.equal(section.interpolate, false)
+  assert.equal(Number.isFinite(section.order), true)
+  assert.equal(section.text, PROMPT_HANDOFF_GUIDANCE)
+
+  const headings = ['Objective', 'Relevant files', 'Current state', 'Constraints', 'Acceptance', 'Task']
+  let lastIndex = -1
+  for (const heading of headings) {
+    const index = section.text.indexOf(heading)
+    assert.ok(index > lastIndex, `${heading} must appear in required order`)
+    lastIndex = index
+  }
+  for (const fragment of [
+    'subagent_codex', 'subagent_kimi', 'prompt', 'verbatim',
+    'only task-needed information', 'ordinary prompts',
+    'descriptionPrefix', 'tool description', 'cwd',
+    'project trees', 'full parent history',
+  ]) {
+    assert.ok(section.text.includes(fragment), `guidance must mention ${fragment}`)
+  }
+
+  await composition.dispose()
+  await composition.dispose()
+  await env.dispose()
+  assert.equal(env.promptSections.size, 0)
+  assert.equal(env.providers.size, 0)
+})
+
+test('prompt handoff guidance is absent when all agents are disabled or unconfigured', async () => {
+  for (const config of [{}, { agents: {} }, {
+    agents: {
+      codex: { enabled: false, adapter: 'codex' },
+      kimi: { enabled: false, adapter: 'kimi-code' },
+    },
+  }]) {
+    const env = createFakeCordis()
+    const composition = await createAgentProviderComposition({ ctx: env.ctx, config, nativeModules: {} })
+    assert.equal(env.promptSections.size, 0)
+    await composition.dispose()
+    await env.dispose()
+    assert.equal(env.promptSections.size, 0)
+  }
+})
+
+test('apply unloads the prompt handoff section through plugin scope disposal without duplicates', async t => {
+  const globalKey = '__dshAgentHandoffPromptFixture__'
+  globalThis[globalKey] = []
+  const source = `export function apply(ctx, config) {
+    globalThis[${JSON.stringify(globalKey)}].push(config)
+    ctx.subagents.registerProvider({ name: config.providerName })
+  }`
+  const url = `data:text/javascript,${encodeURIComponent(source)}`
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (['./adapters/codex/index.js', './adapters/kimi-code/index.js'].includes(specifier)) {
+        return { url, shortCircuit: true }
+      }
+      return nextResolve(specifier, context)
+    },
+  })
+  t.after(() => {
+    hooks.deregister()
+    delete globalThis[globalKey]
+  })
+
+  const env = createFakeCordis()
+  await apply(env.ctx, hostConfig())
+  assert.equal(env.promptSections.get(PROMPT_HANDOFF_SECTION_NAME)?.length, 1)
+  await env.dispose()
+  assert.equal(env.promptSections.size, 0)
+  assert.equal(env.services.size, 0)
+  assert.equal(env.providers.size, 0)
 })

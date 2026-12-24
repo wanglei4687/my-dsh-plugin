@@ -86,6 +86,14 @@ The owner admitted the static Skills, task-context, offline template, determinis
 | **CTX-P09** · Multi-host and model-specific adaptation | **Delivered at static/offline scope; runtime conditional** | Host-independent handoffs and evaluation-only deltas. [Delivery evidence](plugins/implementation.md#ctx-p09-multi-host-and-model-specific-adaptation--24-december-2026). |
 | **CTX-P10** · Continuous optimization and final consolidation | **Delivered at static/offline scope** | Lead-owned workflow documentation and evidence; no justified prompt/model candidate yet. [Final delivery evidence](plugins/implementation.md#ctx-p10-continuous-optimization-and-final-consolidation--24-december-2026). |
 
+#### External Agent prompt handoff
+
+The owner admitted **AGENT-HANDOFF-01** on 24 December 2026 as a prompt-only external-Agent handoff. Base `68d2ff03972d6cff7b4d66a481012c86cf27b16b`; detached `.worktrees/agent-handoff-01/`. The lead owns roadmap, architecture, operations, examples and delivery evidence; implementation children own only their assigned Agent Provider tests/source or disposable Host acceptance fixtures. The task requires a fresh independent read-only review. It does not authorize parent Session or Memory access, new Host tool parameters, real accounts/endpoints, provider spending, live-profile changes or production rollout.
+
+| Work | Status and dependencies | File ownership and minimum exit |
+| --- | --- | --- |
+| **AGENT-HANDOFF-01** · External Agent prompt handoff | P1 · **Delivered at source/disposable Host scope** | Registered concise Host prompt guidance when an external Agent is enabled and disposed it on unload. Objective, Relevant files, Current state, Constraints, Acceptance and Task sections preserve ordinary prompts, Routing description prefixes, caller `cwd` and same-parent completion. Exact multiline/Unicode handoff delivery passed to disposable Codex and Kimi runtimes through `scripts/acceptance/agent-native.mjs`; Agent Provider 66/66, task-relevant Affected Integration, documentation/example synchronization, `plan` and independent review completed. One unchanged pre-existing Routing shipped-config assertion mismatch is documented in the [delivery evidence](plugins/implementation.md#agent-handoff-01-external-agent-prompt-handoff--24-december-2026). |
+
 ### Latest accepted primary flow
 
 The accepted AGENT-02C row records its delivery and does not authorize a follow-up.

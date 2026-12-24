@@ -2,7 +2,7 @@
 
 This example shows the verified one-shot flow: Host-native `list_available_agents` discovery, strict Model Routing selection, dispatch through `subagent_codex` or `subagent_kimi`, and final completion in the same parent Session and caller workspace.
 
-The tool names, argument names and field meanings come from current source and tests. All identifiers, model names, paths and responses below are synthetic, and abbreviated or representative outputs are illustrative rather than an executed transcript. VAL-01 executed this flow against disposable loopback runtimes in the installed Host SDK; it did not use a real account or paid endpoint. See [VAL-01 evidence](../../docs/plugins/implementation.md#val-01-external-agent-offline-acceptance--24-december-2026) and [external agent operations](../../docs/plugins/operations.md#external-agent-routing-and-execution).
+The tool names, argument names and field meanings come from current source and tests. All identifiers, model names, paths and responses below are synthetic, and abbreviated or representative outputs are illustrative rather than an executed transcript. VAL-01 executed the original one-shot flow against disposable loopback runtimes in the installed Host SDK; AGENT-HANDOFF-01 adds exact multiline/Unicode handoff delivery assertions for both runtimes. Neither used a real account or paid endpoint. See [VAL-01 evidence](../../docs/plugins/implementation.md#val-01-external-agent-offline-acceptance--24-december-2026), [prompt-handoff evidence](../../docs/plugins/implementation.md#agent-handoff-01-external-agent-prompt-handoff--24-december-2026) and [external agent operations](../../docs/plugins/operations.md#external-agent-routing-and-execution).
 
 ## Prerequisites and defaults
 
@@ -154,17 +154,19 @@ A strict model or effort request that the static runtime cannot support (for exa
 
 ### 4. Dispatch the returned Host-native tool
 
-Call only the returned `agentRoute.toolName`, using the returned `descriptionPrefix`, one space, and a short 3–5 word label. Put the complete self-contained task in `prompt` because external calls are one-shot and cannot resume.
+Call only the returned `agentRoute.toolName`, using the returned `descriptionPrefix`, one space, and a short 3–5 word label. Put the complete self-contained task in `prompt` because external calls are one-shot and cannot resume. When structured context is useful, use Agent Provider's prompt-handoff headings in this order: `Objective`, `Relevant files`, `Current state`, `Constraints`, `Acceptance`, `Task`.
 
 ```json
 {
   "tool": "subagent_codex",
   "arguments": {
     "description": "[route-00000000-0000-4000-8000-000000000001] Review search module",
-    "prompt": "Review the workspace search module for authorization bugs. Focus on owner checks and cross-project scope. Return a concise text report."
+    "prompt": "Objective\nReview the workspace search module for authorization bugs.\n\nRelevant files\n- `src/search.js`: owner and project-scope checks.\n\nCurrent state\nThe existing tests cover same-project reads; cross-project denial is unverified.\n\nConstraints\nKeep the review read-only and do not infer authorization from caller paths.\n\nAcceptance\nReturn concrete findings with file references and identify missing coverage.\n\nTask\nReview owner checks and cross-project scope, then return a concise text report."
   }
 }
 ```
+
+The handoff is optional; a short ordinary `prompt` remains valid. Include only task-needed context and cite paths already available under the Host-bound caller `cwd` instead of copying project trees or parent history. The `descriptionPrefix` stays in `description`. Agent Provider forwards the prompt text verbatim and does not automatically read Session, Context, Memory or filesystem content.
 
 For the Kimi branch, call `subagent_kimi` instead, with its own returned `descriptionPrefix` and a self-contained planning brief in `prompt`. `agentRoute.provider` (`codex-native` or `kimi-acp-native`) identifies the already configured native Host provider that must match the tool binding; it is not passed as a tool `provider` argument and is never an LLM endpoint.
 
@@ -202,4 +204,4 @@ To restore default-disabled state or unload cleanly, set both Agent Provider and
 - **Agent Provider** owns adapter composition, discovery metadata and limitations; it never executes a run.
 - **Model Routing** owns external selection policy and recommendation persistence; `route` is null for external selections and `agentRoute` is non-null.
 - The **Host subagent tool and native provider** own the bound provider, caller workspace, external lifecycle and same-parent final completion.
-- The **lead agent** owns strict-target fidelity, stopping on null/denial/Host rejection, preserving `descriptionPrefix`, and never inventing an actual model, token usage or cost.
+- The **lead agent** owns strict-target fidelity, stopping on null/denial/Host rejection, constructing only the task-needed prompt handoff, preserving `descriptionPrefix`, and never inventing an actual model, token usage or cost.

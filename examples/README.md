@@ -22,7 +22,7 @@ The `components/` directory captures the actual prompt text each plugin register
 - `components/model-routing.md` — delegation guidance for `select_subagent_model` and Agent-aware routing.
 - `components/memory.md` — durable-memory contract, scope rules, and configuration-dependent lines.
 - `components/airtable.md` — dynamic Airtable MCP connection-state guidance and usage limits.
-- `components/agent-provider.md` — adapter capability descriptions and limitations (no `systemPrompt` section).
+- `components/agent-provider.md` — conditional prompt-handoff guidance plus adapter capability descriptions and limitations.
 
 ## Conversation examples
 

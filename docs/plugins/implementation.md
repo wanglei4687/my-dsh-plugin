@@ -23,6 +23,20 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### AGENT-HANDOFF-01 external Agent prompt handoff · 24 December 2026
+
+Base `68d2ff03972d6cff7b4d66a481012c86cf27b16b`, detached `agent-handoff-01` worktree. `kimi-code/k3.2-flash` implementation children owned disjoint Agent Provider and disposable Host acceptance files; `kimi-code/k3.1-pro` performed the required fresh read-only review and focused re-review. The lead owned injection/disposal corrections, documentation, examples, integration and acceptance.
+
+Agent Provider now declares the Host `systemPrompt` injection and registers `agent-provider:prompt-handoff` only when at least one external Agent is enabled. The guidance places ordered Objective, Relevant files, Current state, Constraints, Acceptance and Task sections in the existing `prompt`, preserves ordinary prompts and Routing's description prefix, and relies on the caller `cwd`. It adds no Session, Context, Memory or filesystem read and no tool argument. Section removal is idempotent across direct composition disposal and Cordis scope unload; empty/all-disabled configurations register no section.
+
+The disposable Host acceptance aligns its formerly stale staging with the current package-local Codex `0.180.0` and Kimi ACP adapters, then adds one strict-selected handoff run per runtime. Exact loopback request assertions prove one full multiline/Unicode/Markdown prompt per target with no cross-handoff leakage, while retaining ordinary prompts, description prefixes, caller workspaces, same-parent completions, denial, missing-adapter rollback and quiescent cleanup.
+
+Verification and review: the complete Agent Provider suite passed **66/66** after the loading-fixture correction. The final post-review `agent-native.mjs` run passed on Node `v26.5.0`, DSH `0.4.0-alpha.1` and Kimi `2.10.2` with **8** exact completions, **8** lifecycle pairs, **8** quiescent processes, one exact Codex handoff request and one exact Kimi handoff request, zero cross-handoff leaks and no leftover fixture/process root. Documentation and `plan` passed; the detached checkout retains 22 optional Harness references as unverified. Independent review found one blocker in the real Cordis loading fixture; the lead added the required `systemPrompt` stub and disabled/default no-section assertions, and focused re-review closed the blocker with no new P0/P1/P2 findings.
+
+Affected Integration completed **373/374** tests. The sole failure, `shipped external Agent defaults match the shared native provider and tool composition`, expects shipped Kimi Routing `enabled: false` although the unchanged shipped file has `enabled: true`; the identical focused failure reproduces on clean base `main`. No Routing source, configuration or test was changed by this task, so this pre-existing assertion mismatch is deferred under the documented unrelated-failure rule rather than repaired in the handoff scope.
+
+No real account, paid endpoint, live profile, production route, provider spending or model-quality claim is part of this evidence.
+
 ### TEST-01 through TEST-05 risk-based verification · 24 December 2026
 
 **Delivered at development-policy and deterministic tooling scope.** Base `0b90f662f6d0338f7c016e754cd3f181f70614bc`, detached `TEST-OPT` worktree, Node `v26.5.0`, installed DSH/SDK `0.4.0-alpha.1`. The development guide now owns Fast, Affected Integration and Full verification, the decision matrix, focused failure triage and equivalent-evidence integration reuse. Root instructions, the development Skill, handbook and forward-looking operations/plans route to that policy; dated acceptance evidence is unchanged.

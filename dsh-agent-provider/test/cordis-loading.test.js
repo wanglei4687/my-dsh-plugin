@@ -13,13 +13,20 @@ const DISABLED_CONFIG = {
 
 async function loadDirectly(config) {
   const ctx = new Context()
+  const promptSections = new Set()
   ctx.provide('subagents', {})
+  ctx.provide('systemPrompt', {
+    section(definition) {
+      promptSections.add(definition)
+      return () => promptSections.delete(definition)
+    },
+  })
   const fiber = await ctx.plugin(agentProvider, structuredClone(config))
-  return { ctx, fiber }
+  return { ctx, fiber, promptSections }
 }
 
 test('direct Cordis plugin loading accepts the apply result without a wrapper', async () => {
-  const { ctx, fiber } = await loadDirectly(DISABLED_CONFIG)
+  const { ctx, fiber, promptSections } = await loadDirectly(DISABLED_CONFIG)
   try {
     const service = ctx.get('agentProviders')
     assert.ok(service)
@@ -27,17 +34,21 @@ test('direct Cordis plugin loading accepts the apply result without a wrapper', 
       ['codex', false],
       ['kimi-code', false],
     ])
+    assert.equal(promptSections.size, 0)
     await assert.rejects(() => service.discover('codex'), /denied/)
   } finally {
     await fiber.dispose()
   }
+  assert.equal(promptSections.size, 0)
 })
 
 test('direct Cordis plugin loading with default config disposes through the registered effect', async () => {
-  const { ctx, fiber } = await loadDirectly({})
+  const { ctx, fiber, promptSections } = await loadDirectly({})
   const service = ctx.get('agentProviders')
   assert.ok(service)
   assert.deepEqual(service.list(), [])
+  assert.equal(promptSections.size, 0)
   await fiber.dispose()
   assert.throws(() => service.list(), /unavailable/)
+  assert.equal(promptSections.size, 0)
 })

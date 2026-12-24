@@ -2,7 +2,7 @@ import { createHostComposition } from './adapters/host.js'
 import { utf8ByteLength, validateAgentCapabilities } from './contracts/index.js'
 
 export const name = 'agent-provider'
-export const inject = ['subagents']
+export const inject = ['subagents', 'systemPrompt']
 
 const ADAPTERS = new Set(['codex', 'kimi-code'])
 const COMMON_KEYS = ['enabled', 'adapter', 'adapterOptions']
@@ -14,6 +14,15 @@ const KIMI_OPTION_KEYS = [
   'nativeProviderName', 'command', 'env', 'homeAuthorization', 'disposeEofGraceMs',
   'disposeGraceMs', 'staticModel', 'inferenceLocation',
 ]
+
+export const PROMPT_HANDOFF_SECTION_NAME = 'agent-provider:prompt-handoff'
+export const PROMPT_HANDOFF_GUIDANCE = [
+  'When delegating to subagent_codex or subagent_kimi, write any structured handoff directly into the tool prompt argument; adapters forward prompt verbatim.',
+  'Use these headings in order when a handoff needs structure: Objective, Relevant files, Current state, Constraints, Acceptance, then Task.',
+  'Include only task-needed information and keep ordinary prompts unchanged when no handoff is needed.',
+  'Keep Routing\'s exact descriptionPrefix in the tool description (followed by a space and a short task label), never moved into the handoff.',
+  'Rely on the existing caller cwd and cite task-relevant file paths rather than serializing project trees or full parent history; external calls are one-shot and run to completion under the same parent.',
+].join('\n')
 
 function deepFreeze(value) {
   if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -129,6 +138,7 @@ export async function createAgentProviderComposition({ ctx, config = {}, nativeM
   let disposed = false
   let disposePromise
   let removeService = null
+  let removePromptSection = null
 
   const dispose = () => {
     if (disposePromise) return disposePromise
@@ -137,8 +147,10 @@ export async function createAgentProviderComposition({ ctx, config = {}, nativeM
       const tasks = [...loaded.values()].reverse().map(entry =>
         Promise.resolve().then(() => entry.composition.dispose()))
       tasks.push(Promise.resolve().then(() => removeService?.()))
+      tasks.push(Promise.resolve().then(() => removePromptSection?.()))
       const results = await Promise.allSettled(tasks)
       removeService = null
+      removePromptSection = null
       if (results.some(result => result.status === 'rejected')) {
         throw serviceError('cleanup', 'dispose', 'cleanup', 'incomplete')
       }
@@ -216,6 +228,24 @@ export async function createAgentProviderComposition({ ctx, config = {}, nativeM
       }
       return dispose
     }, 'agent-provider: join native adapter and service disposal')
+
+    if ([...agents.values()].some(spec => spec.enabled) && typeof ctx.systemPrompt?.section === 'function') {
+      ctx.effect(() => {
+        const off = ctx.systemPrompt.section({
+          name: PROMPT_HANDOFF_SECTION_NAME,
+          order: 910,
+          interpolate: false,
+          text: PROMPT_HANDOFF_GUIDANCE,
+        })
+        let removalPromise
+        const remove = () => {
+          removalPromise ??= Promise.resolve().then(() => off?.())
+          return removalPromise
+        }
+        removePromptSection = remove
+        return remove
+      }, 'agent-provider: external Agent prompt handoff guidance')
+    }
 
     return Object.freeze({
       agentProviders,

@@ -59,7 +59,7 @@ export async function apply(ctx, config) {
   async function mountRoot(rootConfig) {
     rootFiber = await ctx.plugin({
       name: 'agent-native-root-fixture',
-      inject: ['subagents'],
+      inject: rootPlugin.inject,
       async apply(childCtx) {
         await rootPlugin.apply(childCtx, structuredClone(rootConfig))
       },

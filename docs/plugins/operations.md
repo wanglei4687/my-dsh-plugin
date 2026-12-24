@@ -959,6 +959,17 @@ First terminal status wins and is never overwritten by a late conflicting termin
 
 Every external dispatch follows the same Host boundary: call `select_subagent_model`, stop if both `route` and `agentRoute` are null or on Host rejection, and for a non-null `agentRoute` call the returned `toolName` (`subagent_codex` or `subagent_kimi`). Start the tool `description` with the exact `descriptionPrefix` (`[route-<uuid>]`), one space and a short 3–5 word label; put the complete self-contained task context in `prompt` because external calls are one-shot and cannot resume. Keep their native `provider` bound in configuration. Pass `model` only when Routing returns an explicitly supported external-agent model for dispatch.
 
+When at least one external Agent is enabled, Agent Provider registers `systemPrompt` guidance named `agent-provider:prompt-handoff` and removes it on unload. For a structured handoff, place these headings directly in `prompt` in order: `Objective`, `Relevant files`, `Current state`, `Constraints`, `Acceptance`, then `Task`. Include only task-needed information. Keep the Routing prefix in `description`, preserve ordinary prompts when no structure is needed, and cite relevant paths under the existing caller `cwd` instead of serializing project trees or full parent history. The guidance adds no tool arguments and performs no automatic Session, Context, Memory or filesystem reads.
+
+```text
+Objective
+Relevant files
+Current state
+Constraints
+Acceptance
+Task
+```
+
 1. **DSH → Codex coding:**
    > Implement the scoped checkpoint-conflict fix in this repository. Delegate to Codex via `select_subagent_model` with `task: "edit"`, `editScope: "complex"`, `tools: true`, a realistic combined `tokens` budget, and `strictAgent: "codex"` (or rely on the configured `taskAgent.edit` binding). Only if it returns a non-null `agentRoute` with `agentRoute.toolName === "subagent_codex"` and `agentRoute.provider === "codex-native"`, call `subagent_codex` with `description` starting with the exact returned `descriptionPrefix` and a complete `prompt` naming the files, constraints and tests to run. Do not substitute another agent on null or denial. For the default model, omit model and effort overrides; for a specific Codex model, request an allowlisted `strictModel` during selection and use the returned model for dispatch.
 
