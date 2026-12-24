@@ -24,14 +24,13 @@ function project({ status, safety, memory, accounting, invalidated, composition,
     band, pressure, mode, action })
   if (memory) result.memory = memory
   if (composition) {
-    const { basis, scannedNodes, totalNodes, system, conversation, toolResults, other,
-      unscannedSurface, pending, unattributed } = composition
-    const values = [system,conversation,toolResults,other,unscannedSurface,pending,unattributed]
-    if (['none','estimated','usage'].includes(basis) && count(scannedNodes) && count(totalNodes) &&
-        scannedNodes === Math.min(256,totalNodes) && (scannedNodes < totalNodes || unscannedSurface === 0) &&
-        values.every(count) && values.reduce((sum,value)=>sum+value,0) === tokens)
-      result.composition = { source:'host-token-meter', basis, scannedNodes, totalNodes, system,
-        conversation, toolResults, other, unscannedSurface, pending, unattributed }
+    const { basis, system, tools, messages, pending, surfaceTokens, measuredTokens } = composition
+    if (['none','estimated','usage'].includes(basis) &&
+        [system,tools,messages,pending,surfaceTokens,measuredTokens].every(count) &&
+        surfaceTokens === system + tools + messages && measuredTokens + pending === tokens) {
+      result.composition = { source:'host-context-breakdown', basis, system, tools, messages,
+        pending, surfaceTokens, measuredTokens }
+    }
   }
   if (status.fallback === 'no-scoped-adapter') result.fallback = status.fallback
   if (action === 'proposed' || action === 'no-gain') {

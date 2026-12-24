@@ -22,6 +22,18 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### OPT-05 native Context projections · 24 December 2026
+
+Base `7a4489affc069d4ae949c9ccf119e1bccacb7f99`, detached `opt-05-context-projections` worktree. Context now injects `sessionProjections` and reads `contextBreakdown` only when its `asOfSeq` matches both the Session and token-measurement revisions. The owner projection reports native system/tools/message buckets, heuristic surface tokens, measured request tokens and pending input separately. Missing services, malformed values and cursor mismatches omit composition while preserving pressure and recovery.
+
+The former 260-node fixture performed 256 additional `eventAt` classifications after one measurement. The corrected fixture performs zero event reads, retains one token measurement, and covers measurement/projection cursor mismatches without falling back to the old scan. Focused Context tests passed 37/37 and the complete Context suite passed 96/96. Exact-target installed SDK verification passed all bundle, Context recovery/persistence, Memory and Observability probes. The default `api` gate passed on the final source and documents. No custom writer, transcript, model call or automatic-policy change was introduced; a `contextPressure` fast path remains outside this package.
+
+### OPT-04 Host-only Agent Provider · 24 December 2026
+
+Base `c7cfc2dd53162540bc8435ded5da679b0bba9188`; task commit `f9497e4b8083b795f791556dac636ee6cf638835`; integrated merge `b24b3c70c13cb7e3767dd15fefa5677cde266bef`. Removed the neutral `agentExecution` service, trusted resolvers, two neutral adapters and their run/authorization contracts. The remaining root composes only official Host providers, publishes `agentProviders`, preserves exact static models, Codex `never`, Kimi `reject`, isolated homes, disabled defaults, partial-mount rollback and asynchronous teardown. Public contracts are limited to discovery capabilities. The change spans 33 files with 8,287 deleted lines; the packed plugin dropped from 15 to 6 files.
+
+Host source and isolated-package suites passed 16/16, Routing passed 306/306 and Observability passed 221/221. `agent-native.mjs` passed six exact Codex/Kimi completions and lifecycle pairs, six quiescent process ranges, four denied selections, four unsupported model/effort calls and two independent missing-package rollback runtimes. Service snapshots confirm `agentExecution` is absent throughout. Exact DSH `0.4.0-alpha.1` release passed 1,030/1,030 repository tests and all isolated/SDK/documentation checks on both the task and integrated `main`. Lead diff review removed an unnecessary provider-validation branch after confirming Host composition owns its returned provider. The optional older `agent-compose` probe initially timed out during isolated npm installation before SDK startup; its orphan was terminated and retry evidence is recorded separately under OPT-09.
+
 ### OPT-03 canonical model settlement · 24 December 2026
 
 Base `c7cfc2dd53162540bc8435ded5da679b0bba9188`, detached `opt-03-model-settlement` worktree. A pre-change in-memory probe fed one Assistant with stream-only usage to both capture paths: Session produced `{inputTokens:3,outputTokens:2,totalTokens:5,totalEstimated:true}` while Trace omitted usage. The new `model-settlement.test.js` covers the same contract for successful messages and failed attempts.
