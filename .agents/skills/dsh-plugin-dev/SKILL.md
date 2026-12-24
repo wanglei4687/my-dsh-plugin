@@ -12,6 +12,7 @@ Apply [AGENTS.md](../../../AGENTS.md) and narrower instructions. Check Git statu
 - Follow the specific request. Planning, review and reporting alone authorize no fixes.
 - Load [dsh-harness-upgrade](../dsh-harness-upgrade/SKILL.md) for a Harness release comparison or upgrade.
 - Load [dsh-model-config](../dsh-model-config/SKILL.md) to add, update or remove a DSH profile and Routing model. Configuration edits do not authorize a Desktop restart or profile reload.
+- Load [dsh-example-sync](../dsh-example-sync/SKILL.md) to synchronize a delivered feature's verified usage into `examples/`.
 - Load [dsh-usage-advisor](../dsh-usage-advisor/SKILL.md) for read-only usage analysis.
 - For a general continuation request, select from the Active roadmap queue. A named task or component limits the selection.
 

@@ -23,6 +23,12 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Feature usage example synchronization Skill · 24 December 2026
+
+Base `e2abdf0ddc14b07cc7cef78bc6dff1e19e19ea4f`, detached `example-sync-skill` worktree, owner-requested documentation-only scope. Added `dsh-example-sync` and routed to it from the development Skill. The procedure derives usage from delivered source and focused tests, selects the smallest component, conversation or registry example, requires index updates and synthetic data, and separates illustrative output from executed verification.
+
+Focused `docs` passed with 45 documents, 1,168 links, 665 anchors and 20 JSON examples. The default `api` gate passed 1,039/1,039 repository tests plus documentation, plan and installed SDK probes with zero failures, timeouts or skips. The detached checkout left 22 optional Harness references unverified because the nested checkout is absent. Diff review covered the Skill discovery route, relative links, all four example surfaces, safe stop conditions and focused commands. No production source, runtime configuration, provider call or live profile changed.
+
 ### OPT-09 final optimization release · 24 December 2026
 
 Base `8ea27d58b3647a0b0d611b71087a202980616132`, detached `opt-09-final` worktree. Corrected the auxiliary `agent-compose` staging comparison to the Host-only `adapters/host.js` and `contracts/index.js`, and updated its Kimi assertion to the observed `2.10.2`. Earlier attempts stopped before SDK startup on an isolated npm timeout and obsolete staging/version assertions; the npm orphan was terminated and failed disposable roots were cleaned.
