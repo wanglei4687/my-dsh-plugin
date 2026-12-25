@@ -24,6 +24,12 @@ Current source evidence and remaining acceptance are summarized in the [implemen
 
 This is the current decision point. The specialized sections below retain detailed contracts, historical scope and conditional gates; only an Active row here authorizes the next general development task.
 
+### Agent Graph feasibility slice
+
+| Work | Status and dependencies | Exclusive implementation scope and acceptance |
+| --- | --- | --- |
+| **AGENT-07F** · Fresh-session Agent Graph feasibility | P2 · **Delivered at test-only and disposable SDK scope; runtime NO-GO** · AGENT-03 and AGENT-04A accepted; does not change the AGENT-05 gate on AGENT-07 | [Delivery evidence](plugins/implementation.md#agent-07f-fresh-session-agent-graph-feasibility--25-december-2026): bounded deterministic fork/join, simulated denial before dispatch or disclosure, exact activation cancellation and cleanup, and installed-Host characterization with disposable scope. Trusted dispatch authorization and enforceable target-backend read-only isolation remain unproven. No published graph contract, production dispatch, live profile, real provider probe, resume or automatic writes. |
+
 ### Active component-level prompt optimization program
 
 The owner admitted **PROMPT-C00 through PROMPT-C03** on 25 December 2026 as one bounded component-prompt batch. Reuse PROMPT-00–PROMPT-03, CTX-P01–CTX-P10, AGENT-HANDOFF-01 and the VAL evidence without reopening their delivered scopes. Execute in dependency order and integrate each verified package before dependent work. The lead owns shared contracts, roadmap, examples and delivery evidence. PROMPT-C03 requires a fresh independent read-only review of the integrated cross-component diff. No real inference, provider spending, production telemetry capture, runtime model-delta rollout, live profile change, embedding/retrieval change, compression writer or new prompt plugin is authorized.
