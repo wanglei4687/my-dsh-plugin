@@ -799,3 +799,58 @@ test('ordinary Host composition has no continuation service', async () => {
   assert.equal(env.ctx.get('agentContinuation'), undefined)
   await composition.dispose()
 })
+
+test('trusted agentGraph uses the registered continuation service and unloads cleanly', async () => {
+  const env = createFakeCordis()
+  const native = continuationNativeModule()
+  const value = continuationFixture()
+  const composition = await createAgentProviderComposition({
+    ctx: env.ctx,
+    config: continuationConfig(),
+    nativeModules: { 'kimi-code': native },
+    trusted: {
+      'kimi-host': {
+        resolveExecution: () => continuationSnapshots(value),
+        resolveWorkspace: () => '/fixtures/host/workspace',
+        resolveParent: () => ({ id: value.request.parentSessionBinding.id }),
+        authorizeGraph: () => true,
+      },
+    },
+  })
+  assert.ok(composition.agentGraph)
+  assert.equal(env.ctx.get('agentGraph'), composition.agentGraph)
+  const request = structuredClone(value.request)
+  request.requestId = 'request-graph'
+  request.task = [{ type: 'text', text: 'graph' }]
+  const results = await composition.agentGraph.run({
+    version: 'agent-graph/v1',
+    nodes: [{ id: 'A', request, ownedFiles: ['graph/output.txt'] }],
+    edges: [],
+  })
+  assert.deepEqual(results, [{ nodeId: 'A', status: 'completed', text: 'continuation:graph' }])
+  assert.equal(native.calls.starts.length, 1)
+  await composition.dispose()
+  assert.equal(env.ctx.get('agentGraph'), undefined)
+  assert.equal(env.ctx.get('agentContinuation'), undefined)
+  assert.equal(env.providers.size, 0)
+})
+
+test('continuation without graph authorization does not expose agentGraph', async () => {
+  const env = createFakeCordis()
+  const value = continuationFixture()
+  const composition = await createAgentProviderComposition({
+    ctx: env.ctx,
+    config: continuationConfig(),
+    nativeModules: { 'kimi-code': continuationNativeModule() },
+    trusted: {
+      'kimi-host': {
+        resolveExecution: () => continuationSnapshots(value),
+        resolveWorkspace: () => '/fixtures/host/workspace',
+        resolveParent: () => ({ id: value.request.parentSessionBinding.id }),
+      },
+    },
+  })
+  assert.equal(composition.agentGraph, null)
+  assert.equal(env.ctx.get('agentGraph'), undefined)
+  await composition.dispose()
+})

@@ -207,9 +207,10 @@ Delivered rows retain their dated acceptance. Future rows require the evidence a
 
 ### AGENT-07 · Multi-agent workflow orchestration
 
-- **Dependencies / ownership:** AGENT-03, AGENT-04A and AGENT-05 accepted; `AGENT-07`. Bounded workflow definitions and orchestration fixtures under Agent Provider.
-- **Acceptance:** Execute a bounded graph with per-node agent/model/scope authorization, independent file ownership, deterministic result collection, concurrency/item/byte/time limits and whole-graph cancellation/cleanup. Unsupported resume or telemetry degrades only the declared optional feature; denial stops the affected graph without rerouting.
-- **Exclusions / rollback:** No central scheduler daemon, unbounded autonomous loop, shared writable worktree, production routing change or automatic durable Memory write. Disable orchestration and retain individually accepted one-shot adapters.
+- **Dependencies / ownership:** AGENT-03, AGENT-04A and AGENT-05 accepted; detached `AGENT-07` worktree. `adapters/agent-graph.js`, root `agentGraph` registration and focused orchestration fixtures under Agent Provider.
+- **Delivered contract:** Trusted `authorizeGraph` opts continuation-enabled Kimi entries into `agentGraph.run(spec, signal)`. Bounded `agent-graph/v1` nodes carry full continuation requests and disjoint normalized relative `ownedFiles`; workspace bindings are unique. Dispatch, edge, start and final output phases revalidate authorization. Dependencies release after successful cleanup and results collect in declaration order. Optional resume skips only on explicit `unsupported`; denial and all other failures stop and drain the graph.
+- **Acceptance:** Per-node Agent/model/scope authorization, independent file ownership, deterministic fork/join, concurrency/item/byte/time limits and whole-graph cancellation/cleanup pass at source and disposable composition scope. No telemetry dependency exists. [Delivery evidence](implementation.md#agent-07-multi-agent-workflow-orchestration--25-december-2026).
+- **Exclusions / rollback:** No central scheduler daemon, chat Graph command, unbounded autonomous loop, shared writable worktree, production routing change or automatic durable Memory write. Disable `authorizeGraph` to remove orchestration while retaining one-shot Host tools and trusted continuation.
 
 ## Parallel development and integration
 

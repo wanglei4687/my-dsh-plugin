@@ -66,6 +66,19 @@ Repeated resume retains the original session anchor while every execution receiv
 
 This service is a programmatic trusted-composition surface, not a model-facing resume tool or Agent Graph chat entry. It performs no automatic Memory reads/writes and does not change ordinary `subagent_codex` or `subagent_kimi` behavior.
 
+## Bounded Agent Graph
+
+When at least one continuation-enabled Kimi entry also supplies a synchronous trusted `authorizeGraph` resolver, the root composition registers `agentGraph`. Call `agentGraph.run(spec, signal)` with `version: 'agent-graph/v1'`, `nodes`, `edges` and optional `limits`:
+
+- Every node contains `id`, a complete continuation `request`, `ownedFiles`, and optionally `resume` plus `optional`.
+- Every request has a unique `workspaceBinding.workspaceId`; normalized relative `ownedFiles` must be disjoint. These declarations coordinate scheduling and do not replace native tool permissions or filesystem sandboxing.
+- Edges form a bounded DAG. Independent nodes run up to the concurrency ceiling, dependencies release only after successful result settlement and cleanup, and final results retain declaration order.
+- Graph dispatch, edge, start and final output phases call `authorizeGraph` with the node request and owned files. Missing authorization denies that node without rerouting.
+- Dependency output is appended as bounded, labeled text. Input/output/item/UTF-8 byte and node/graph time limits apply before downstream work. Failures return no partial result array and drain every accepted run.
+- A node with `resume` can declare `optional: true`. Only an explicit `unsupported` resume becomes `status: 'skipped'`; denial, execution failure, timeout and cleanup failure still stop the graph. Telemetry is not required.
+
+The service executes through the trusted `agentContinuation` boundary, so per-node Agent/model/scope and disclosure checks remain in force. It is a programmatic API rather than a chat Graph command, central scheduler daemon or autonomous loop. Ordinary static composition exposes neither `agentContinuation` nor `agentGraph`.
+
 The disposable real-CLI probe uses an isolated Kimi home and loopback provider:
 
 ```sh

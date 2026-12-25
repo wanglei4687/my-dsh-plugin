@@ -1,3 +1,4 @@
+import { createAgentGraphRunner } from './adapters/agent-graph.js'
 import { createHostComposition } from './adapters/host.js'
 import { createKimiContinuationAdapter } from './adapters/kimi-continuation.js'
 import { utf8ByteLength, validateAgentCapabilities } from './contracts/index.js'
@@ -17,7 +18,7 @@ const KIMI_OPTION_KEYS = [
   'disposeGraceMs', 'staticModel', 'inferenceLocation', 'continuation',
 ]
 const CONTINUATION_TRUSTED_KEYS = [
-  'resolveExecution', 'resolveWorkspace', 'resolveParent', 'clock', 'createRunId',
+  'resolveExecution', 'resolveWorkspace', 'resolveParent', 'clock', 'createRunId', 'authorizeGraph',
 ]
 
 export const PROMPT_HANDOFF_SECTION_NAME = 'agent-provider:prompt-handoff'
@@ -170,6 +171,7 @@ export async function createAgentProviderComposition({
   let disposePromise
   let removeService = null
   let removeContinuationService = null
+  let removeGraphService = null
   let removePromptSection = null
 
   const dispose = () => {
@@ -192,10 +194,12 @@ export async function createAgentProviderComposition({
       })
       tasks.push(Promise.resolve().then(() => removeService?.()))
       tasks.push(Promise.resolve().then(() => removeContinuationService?.()))
+      tasks.push(Promise.resolve().then(() => removeGraphService?.()))
       tasks.push(Promise.resolve().then(() => removePromptSection?.()))
       const results = await Promise.allSettled(tasks)
       removeService = null
       removeContinuationService = null
+      removeGraphService = null
       removePromptSection = null
       if (results.some(result => result.status === 'rejected')) {
         throw serviceError('cleanup', 'dispose', 'cleanup', 'incomplete')
@@ -214,22 +218,25 @@ export async function createAgentProviderComposition({
         nativeModule: await nativeModule(nativeModules, spec.adapter),
       })
       let continuation
+      let graphAuthorize
       try {
         if (spec.adapterOptions.continuation === true) {
+          const continuationOptions = continuationTrustedOptions(trusted, id)
+          graphAuthorize = continuationOptions.authorizeGraph
           continuation = createKimiContinuationAdapter({
             nativeProvider: composition.continuationProvider,
             providerId: id,
             staticModel: composition.staticModel,
             inferenceLocation: spec.adapterOptions.inferenceLocation,
             runtimeOwner: spec.adapterOptions.homeAuthorization.owner,
-            ...continuationTrustedOptions(trusted, id),
+            ...continuationOptions,
           })
         }
       } catch (error) {
         await composition.dispose().catch(() => {})
         throw error
       }
-      loaded.set(id, { id, spec, composition, continuation, runtime: composition.provider.runtime })
+      loaded.set(id, { id, spec, composition, continuation, graphAuthorize, runtime: composition.provider.runtime })
     }
 
     const requireActive = operation => {
@@ -322,6 +329,18 @@ export async function createAgentProviderComposition({
       },
     }) : null
 
+    const graphAuthorizers = new Map([...loaded.values()]
+      .filter(entry => entry.continuation && typeof entry.graphAuthorize === 'function')
+      .map(entry => [entry.id, entry.graphAuthorize]))
+    const agentGraph = agentContinuation !== null && graphAuthorizers.size > 0
+      ? createAgentGraphRunner({
+        continuation: agentContinuation,
+        authorize(event) {
+          return graphAuthorizers.get(event.request.agentId)?.(event) === true
+        },
+      })
+      : null
+
     ctx.effect(() => {
       const removeProviders = ctx.provide('agentProviders', agentProviders)
       let removalPromise
@@ -336,6 +355,12 @@ export async function createAgentProviderComposition({
       removeContinuationService = () => {
         continuationRemovalPromise ??= Promise.resolve().then(() => removeContinuation?.())
         return continuationRemovalPromise
+      }
+      const removeGraph = agentGraph === null ? null : ctx.provide('agentGraph', agentGraph)
+      let graphRemovalPromise
+      removeGraphService = () => {
+        graphRemovalPromise ??= Promise.resolve().then(() => removeGraph?.())
+        return graphRemovalPromise
       }
       return dispose
     }, 'agent-provider: join native adapter and service disposal')
@@ -361,6 +386,7 @@ export async function createAgentProviderComposition({
     return Object.freeze({
       agentProviders,
       agentContinuation,
+      agentGraph,
       dispose,
       get disposed() { return disposed },
     })

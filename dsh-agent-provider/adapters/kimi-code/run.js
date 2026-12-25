@@ -315,10 +315,12 @@ export async function startKimiCodeRun(request, spec) {
               typeof agentCapabilities?.sessionCapabilities?.resume === 'object'
             : agentCapabilities?.loadSession === true
           if (!supported) {
-            throw new KimiCodeRunFailure(
+            const error = new KimiCodeRunFailure(
               { stage: startupStage, category: 'protocol' },
               new Error('ACP continuation capability is unavailable'),
             )
+            error.code = 'UNSUPPORTED_CAPABILITY'
+            throw error
           }
           const method = resumeMethod === 'resume' ? methods.agent.session.resume : methods.agent.session.load
           const session = await agent.request(method, {
