@@ -225,6 +225,19 @@ export async function createHostComposition({ ctx, id, spec, nativeModule } = {}
     throw configurationError('Host execution requires ctx.plugin and an official native module')
   }
   const nativeFiber = await ctx.plugin(nativeModule, nativeConfig)
+  let continuationProvider
+  if (options.continuation === true) {
+    try {
+      continuationProvider = ctx.subagents.getProvider(nativeProviderName)
+    } catch {
+      await nativeFiber.dispose().catch(() => {})
+      throw configurationError('Kimi continuation requires the mounted native provider')
+    }
+    if (typeof continuationProvider?.start !== 'function') {
+      await nativeFiber.dispose().catch(() => {})
+      throw configurationError('Kimi continuation requires the mounted native provider')
+    }
+  }
   const provider = Object.freeze({
     contractVersion: CONTRACT_VERSION,
     id,
@@ -240,5 +253,5 @@ export async function createHostComposition({ ctx, id, spec, nativeModule } = {}
     disposePromise ??= Promise.resolve().then(() => nativeFiber.dispose())
     return disposePromise
   }
-  return { provider, staticModel, dispose }
+  return { provider, staticModel, continuationProvider, dispose }
 }

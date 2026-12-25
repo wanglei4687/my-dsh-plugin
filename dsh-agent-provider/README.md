@@ -50,7 +50,27 @@ Codex accepts `nativeConfig` (`providerName`, `permissionMode`, `model`, `env`, 
 
 Kimi accepts a native provider name, command, isolated environment, owner-bound home authorization, disposal grace periods, static model and inference location. Permission is always `reject`. `HOME` and `KIMI_CODE_HOME` must be distinct absolute directories that exactly match the explicit owner authorization. A configured static model must equal the isolated Kimi `default_model`. No ambient home or caller-selected workspace is forwarded.
 
-The former `execution`, `mountNative`, `trusted` and neutral execution options are not part of this Host-only package.
+The former `execution`, `mountNative` and general neutral `agentExecution` options are not part of the Host execution path. A separate trusted continuation composition is available only through `createAgentProviderComposition` for AGENT-05; ordinary static `apply` does not accept trusted resolver functions.
+
+## Trusted Kimi continuation
+
+Set `adapterOptions.continuation: true` on an enabled `kimi-code` entry and call `createAgentProviderComposition({ ctx, config, nativeModules, trusted })` from a trusted Host composition. `trusted[id]` must provide `resolveExecution`, `resolveWorkspace` and `resolveParent`; `clock` and `createRunId` are optional test seams. Missing resolvers fail mounting and roll back the native provider. Codex continuation is explicitly unsupported.
+
+The optional `agentContinuation` service is separate from Host discovery and one-shot tools:
+
+- `discover(id)` reports the continuation capabilities, including `resume: supported`; `agentProviders.discover(id)` continues to describe the one-shot Host tool.
+- `start(id, request, signal)` executes an authorized initial run. Its completed result contains an `externalSession` reference bound to the full scope ticket and origin run.
+- `resume(id, { run, request, externalSession, method }, signal)` requires the exact prior run object and its completed `externalSession`, a fresh request identity, and current authorization. The default `method: 'resume'` uses ACP `session/resume`; `method: 'load'` uses `session/load`.
+
+Repeated resume retains the original session anchor while every execution receives fresh run/request/native-run identities. Arbitrary session IDs, cloned runs, stale or cross-owner scope, changed authorization revisions and unfinished prior runs fail before dispatch. Disclosure is reauthorized before generated text is returned. ACP load history is not appended to the current output or stored as another transcript. Cancellation and disposal address only owned runs, and root disposal stops continuation runs before unloading the native provider.
+
+This service is a programmatic trusted-composition surface, not a model-facing resume tool or Agent Graph chat entry. It performs no automatic Memory reads/writes and does not change ordinary `subagent_codex` or `subagent_kimi` behavior.
+
+The disposable real-CLI probe uses an isolated Kimi home and loopback provider:
+
+```sh
+node scripts/acceptance/agent-05-kimi.mjs
+```
 
 ## Native delegation tools
 
@@ -87,7 +107,7 @@ Include only task-needed values and accessible evidence references. `allowed_fil
 
 ## Advisory discovery
 
-The root entry provides only `agentProviders`:
+The ordinary Host root entry provides `agentProviders`; trusted continuation composition additionally provides the separate `agentContinuation` service described above:
 
 - `list()` returns frozen descriptors `{id,adapter,runtime,provider,staticModel,enabled,advisory:true,execution,executionMode:'host',fallback:'none'}`.
 - `discover(id, signal)` returns the descriptor plus validated capabilities for an exact enabled ID.
@@ -95,7 +115,7 @@ The root entry provides only `agentProviders`:
 
 `execution: 'requires-adapter-authorization'` is legacy Routing readiness metadata for an enabled descriptor. It identifies Host delegation eligibility; it does not expose an execution service. This package provides no `agentExecution` service.
 
-`@local/dsh-agent-provider/contracts` exports only the minimal discovery contract: `CONTRACT_VERSION`, operation/event vocabularies, UTF-8 byte measurement and `validateAgentCapabilities`.
+`@local/dsh-agent-provider/contracts` exports the versioned discovery, request/result, trusted-scope, authorization and lifecycle contracts used by the optional continuation service. Discovery alone grants no execution or resume authority.
 
 ## Lifecycle and acceptance bounds
 

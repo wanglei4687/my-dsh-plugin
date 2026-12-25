@@ -658,7 +658,7 @@ async function main() {
     const kimiVersion = checkedVersion(kimi, ['--version'], {
       cwd: directory, env: kimiEnv, encoding: 'utf8', timeout: 10_000,
     }).trim()
-    assert.equal(kimiVersion, '2.10.2')
+    assert.equal(kimiVersion, process.env.AGENT_NATIVE_EXPECT_KIMI_VERSION ?? '2.11.0')
 
     const nativePackagePaths = Object.fromEntries([
       'codex', 'kimi-code',

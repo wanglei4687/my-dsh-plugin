@@ -1,4 +1,5 @@
 import { createHostComposition } from './adapters/host.js'
+import { createKimiContinuationAdapter } from './adapters/kimi-continuation.js'
 import { utf8ByteLength, validateAgentCapabilities } from './contracts/index.js'
 
 export const name = 'agent-provider'
@@ -9,10 +10,14 @@ const COMMON_KEYS = ['enabled', 'adapter', 'adapterOptions']
 const CODEX_KEYS = [...COMMON_KEYS, 'nativeConfig']
 const CODEX_OPTION_KEYS = [
   'runtime', 'version', 'protocolVersion', 'inferenceLocation', 'capabilitiesOverride', 'staticModel',
+  'continuation',
 ]
 const KIMI_OPTION_KEYS = [
   'nativeProviderName', 'command', 'env', 'homeAuthorization', 'disposeEofGraceMs',
-  'disposeGraceMs', 'staticModel', 'inferenceLocation',
+  'disposeGraceMs', 'staticModel', 'inferenceLocation', 'continuation',
+]
+const CONTINUATION_TRUSTED_KEYS = [
+  'resolveExecution', 'resolveWorkspace', 'resolveParent', 'clock', 'createRunId',
 ]
 
 export const PROMPT_HANDOFF_SECTION_NAME = 'agent-provider:prompt-handoff'
@@ -77,6 +82,13 @@ function normalizeConfig(config) {
     }
     const optionKeys = source.adapter === 'codex' ? CODEX_OPTION_KEYS : KIMI_OPTION_KEYS
     assertKeys(source.adapterOptions, optionKeys, `config.agents.${id}.adapterOptions`)
+    if (source.adapterOptions?.continuation !== undefined &&
+      typeof source.adapterOptions.continuation !== 'boolean') {
+      throw configurationError(`config.agents.${id}.adapterOptions.continuation must be boolean`)
+    }
+    if (source.adapter === 'codex' && source.adapterOptions?.continuation === true) {
+      throw configurationError(`config.agents.${id} Codex continuation is unsupported`)
+    }
     if (source.adapter === 'codex') {
       if (source.nativeConfig !== undefined &&
         (source.nativeConfig === null || typeof source.nativeConfig !== 'object' || Array.isArray(source.nativeConfig))) {
@@ -111,6 +123,19 @@ async function nativeModule(nativeModules, adapter) {
   }
 }
 
+function continuationTrustedOptions(trusted, id) {
+  if (!Object.hasOwn(trusted, id)) return {}
+  const options = trusted[id]
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) {
+    throw configurationError(`trusted continuation options for ${id} must be an object`)
+  }
+  const selected = {}
+  for (const key of CONTINUATION_TRUSTED_KEYS) {
+    if (Object.hasOwn(options, key)) selected[key] = options[key]
+  }
+  return selected
+}
+
 export class AgentProviderServiceError extends Error {
   constructor(category, operation, field, reason) {
     super(`agent-provider: ${category}`)
@@ -126,30 +151,51 @@ function serviceError(category, operation, field, reason) {
   return new AgentProviderServiceError(category, operation, field, reason)
 }
 
-export async function createAgentProviderComposition({ ctx, config = {}, nativeModules = {} } = {}) {
+export async function createAgentProviderComposition({
+  ctx,
+  config = {},
+  nativeModules = {},
+  trusted = {},
+} = {}) {
   if (!ctx || typeof ctx.effect !== 'function' || typeof ctx.provide !== 'function') {
     throw new TypeError('agent-provider: ctx.effect and ctx.provide are required')
   }
-  if (nativeModules === null || typeof nativeModules !== 'object' || Array.isArray(nativeModules)) {
-    throw new TypeError('agent-provider: nativeModules must be a Host-local option object')
+  if (nativeModules === null || typeof nativeModules !== 'object' || Array.isArray(nativeModules) ||
+    trusted === null || typeof trusted !== 'object' || Array.isArray(trusted)) {
+    throw new TypeError('agent-provider: nativeModules and trusted must be Host-local option objects')
   }
   const agents = normalizeConfig(config)
   const loaded = new Map()
   let disposed = false
   let disposePromise
   let removeService = null
+  let removeContinuationService = null
   let removePromptSection = null
 
   const dispose = () => {
     if (disposePromise) return disposePromise
     disposed = true
     disposePromise = (async () => {
-      const tasks = [...loaded.values()].reverse().map(entry =>
-        Promise.resolve().then(() => entry.composition.dispose()))
+      const tasks = [...loaded.values()].reverse().map(async entry => {
+        let failed = false
+        try {
+          await entry.continuation?.dispose()
+        } catch {
+          failed = true
+        }
+        try {
+          await entry.composition.dispose()
+        } catch {
+          failed = true
+        }
+        if (failed) throw serviceError('cleanup', 'dispose', 'cleanup', 'incomplete')
+      })
       tasks.push(Promise.resolve().then(() => removeService?.()))
+      tasks.push(Promise.resolve().then(() => removeContinuationService?.()))
       tasks.push(Promise.resolve().then(() => removePromptSection?.()))
       const results = await Promise.allSettled(tasks)
       removeService = null
+      removeContinuationService = null
       removePromptSection = null
       if (results.some(result => result.status === 'rejected')) {
         throw serviceError('cleanup', 'dispose', 'cleanup', 'incomplete')
@@ -167,7 +213,23 @@ export async function createAgentProviderComposition({ ctx, config = {}, nativeM
         spec,
         nativeModule: await nativeModule(nativeModules, spec.adapter),
       })
-      loaded.set(id, { id, spec, composition, runtime: composition.provider.runtime })
+      let continuation
+      try {
+        if (spec.adapterOptions.continuation === true) {
+          continuation = createKimiContinuationAdapter({
+            nativeProvider: composition.continuationProvider,
+            providerId: id,
+            staticModel: composition.staticModel,
+            inferenceLocation: spec.adapterOptions.inferenceLocation,
+            runtimeOwner: spec.adapterOptions.homeAuthorization.owner,
+            ...continuationTrustedOptions(trusted, id),
+          })
+        }
+      } catch (error) {
+        await composition.dispose().catch(() => {})
+        throw error
+      }
+      loaded.set(id, { id, spec, composition, continuation, runtime: composition.provider.runtime })
     }
 
     const requireActive = operation => {
@@ -219,12 +281,61 @@ export async function createAgentProviderComposition({ ctx, config = {}, nativeM
       },
     })
 
+    const hasContinuation = [...loaded.values()].some(entry => entry.continuation !== undefined)
+    const agentContinuation = hasContinuation ? Object.freeze({
+      async discover(id, signal) {
+        const entry = select(id, 'discover')
+        if (!entry.continuation) {
+          throw serviceError('unsupported', 'discover', 'continuation', 'unsupported')
+        }
+        const capabilities = await entry.continuation.provider.discover(signal)
+        requireActive('discover')
+        const checked = validateAgentCapabilities(capabilities)
+        if (!checked.ok || capabilities.providerId !== id || capabilities.operations.resume !== 'supported') {
+          throw serviceError('invalid-result', 'discover', 'capabilities', 'mismatch')
+        }
+        return deepFreeze(structuredClone(capabilities))
+      },
+      async start(id, request, signal) {
+        const entry = select(id, 'start')
+        if (!entry.continuation) {
+          throw serviceError('unsupported', 'start', 'continuation', 'unsupported')
+        }
+        if (request?.agentId !== id) {
+          throw serviceError('agent-unauthorized', 'start', 'agentId', 'mismatch')
+        }
+        const run = await entry.continuation.provider.start(request, signal)
+        requireActive('start')
+        return run
+      },
+      async resume(id, input, signal) {
+        const entry = select(id, 'resume')
+        if (!entry.continuation) {
+          throw serviceError('unsupported', 'resume', 'continuation', 'unsupported')
+        }
+        if (input?.request?.agentId !== id) {
+          throw serviceError('agent-unauthorized', 'resume', 'agentId', 'mismatch')
+        }
+        const run = await entry.continuation.provider.resume(input, signal)
+        requireActive('resume')
+        return run
+      },
+    }) : null
+
     ctx.effect(() => {
       const removeProviders = ctx.provide('agentProviders', agentProviders)
       let removalPromise
       removeService = () => {
         removalPromise ??= Promise.resolve().then(() => removeProviders?.())
         return removalPromise
+      }
+      const removeContinuation = agentContinuation === null
+        ? null
+        : ctx.provide('agentContinuation', agentContinuation)
+      let continuationRemovalPromise
+      removeContinuationService = () => {
+        continuationRemovalPromise ??= Promise.resolve().then(() => removeContinuation?.())
+        return continuationRemovalPromise
       }
       return dispose
     }, 'agent-provider: join native adapter and service disposal')
@@ -249,6 +360,7 @@ export async function createAgentProviderComposition({ ctx, config = {}, nativeM
 
     return Object.freeze({
       agentProviders,
+      agentContinuation,
       dispose,
       get disposed() { return disposed },
     })

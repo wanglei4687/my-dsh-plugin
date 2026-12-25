@@ -12,7 +12,7 @@ import {
   createAgentProviderComposition,
 } from '../index.js'
 import { CODEX_ADAPTER_LIMITATIONS } from '../adapters/host.js'
-import { validateAgentCapabilities } from '../contracts/index.js'
+import { createContractFixtures, validateAgentCapabilities } from '../contracts/index.js'
 
 const KIMI_LIMITATIONS = [
   'Generic ACP accepts text prompts and returns final text only.',
@@ -74,9 +74,9 @@ function createFakeCordis({ failProvide, failProviderLookup = false } = {}) {
             if (providers.get(provider.name) === provider) providers.delete(provider.name)
           })
         },
-        getProvider() {
+        getProvider(id) {
           if (failProviderLookup) throw new Error('native provider lookup must not be read')
-          return null
+          return providers.get(id) ?? null
         },
         async startActivation() {
           activations += 1
@@ -643,4 +643,159 @@ test('apply unloads the prompt handoff section through plugin scope disposal wit
   assert.equal(env.promptSections.size, 0)
   assert.equal(env.services.size, 0)
   assert.equal(env.providers.size, 0)
+})
+
+function continuationFixture() {
+  const value = createContractFixtures()
+  value.request.agentId = 'kimi-host'
+  value.request.model = null
+  value.request.deadlineMs = Date.now() + 10_000
+  value.agentAuthorization.strictAgent = 'kimi-host'
+  value.modelAuthorization.strictModel = null
+  return value
+}
+
+function continuationSnapshots(value) {
+  return {
+    binding: value.binding,
+    authorization: value.authorization,
+    agentAuthorization: value.agentAuthorization,
+    modelAuthorization: value.modelAuthorization,
+    localityPolicy: value.localityPolicy,
+  }
+}
+
+function continuationNativeModule() {
+  const calls = { configs: [], starts: [], disposals: 0 }
+  return {
+    calls,
+    apply(ctx, config) {
+      calls.configs.push(config)
+      ctx.subagents.registerProvider({
+        name: config.providerName,
+        async start(request) {
+          calls.starts.push(request)
+          const handle = {
+            id: `native-${calls.starts.length}`,
+            externalSessionId: request.resumeSessionId ?? 'fixture-acp-session',
+            result: Promise.resolve({
+              output: [{ type: 'text', text: `continuation:${request.prompt[0].text}` }],
+              stopReason: 'completed',
+            }),
+            async dispose() { calls.disposals += 1 },
+          }
+          return handle
+        },
+      })
+    },
+  }
+}
+
+function continuationConfig() {
+  return {
+    agents: {
+      'kimi-host': {
+        enabled: true,
+        adapter: 'kimi-code',
+        adapterOptions: {
+          ...isolatedHomes('owner-1'),
+          inferenceLocation: 'remote',
+          continuation: true,
+        },
+      },
+    },
+  }
+}
+
+test('trusted Kimi continuation is a separate service with honest Host capabilities', async () => {
+  const env = createFakeCordis()
+  const native = continuationNativeModule()
+  const value = continuationFixture()
+  const composition = await createAgentProviderComposition({
+    ctx: env.ctx,
+    config: continuationConfig(),
+    nativeModules: { 'kimi-code': native },
+    trusted: {
+      'kimi-host': {
+        resolveExecution: () => continuationSnapshots(value),
+        resolveWorkspace: () => '/fixtures/host/workspace',
+        resolveParent: () => ({ id: value.request.parentSessionBinding.id }),
+      },
+    },
+  })
+  assert.equal((await composition.agentProviders.discover('kimi-host')).capabilities.operations.resume,
+    'unsupported')
+  assert.equal((await composition.agentContinuation.discover('kimi-host')).operations.resume, 'supported')
+  assert.equal(env.ctx.get('agentContinuation'), composition.agentContinuation)
+
+  const first = await composition.agentContinuation.start('kimi-host', value.request)
+  const firstResult = await first.result
+  assert.equal(firstResult.status, 'completed')
+  const request = structuredClone(value.request)
+  request.requestId = 'request-resumed'
+  request.task = [{ type: 'text', text: 'resumed' }]
+  const second = await composition.agentContinuation.resume('kimi-host', {
+    run: first,
+    request,
+    externalSession: firstResult.externalSession,
+  })
+  const secondResult = await second.result
+  assert.equal(secondResult.output[0].text, 'continuation:resumed')
+  assert.equal(native.calls.starts[1].resumeSessionId, firstResult.externalSession.sessionId)
+
+  await composition.dispose()
+  assert.equal(env.ctx.get('agentContinuation'), undefined)
+  assert.equal(env.ctx.get('agentProviders'), undefined)
+  assert.equal(env.providers.size, 0)
+  await assert.rejects(composition.agentContinuation.start('kimi-host', value.request), /unavailable/)
+})
+
+test('continuation requires trusted resolvers and rolls back the native composition', async () => {
+  const env = createFakeCordis()
+  const native = continuationNativeModule()
+  await assert.rejects(createAgentProviderComposition({
+    ctx: env.ctx,
+    config: continuationConfig(),
+    nativeModules: { 'kimi-code': native },
+  }), error => error.agentError?.category === 'invalid-request')
+  assert.equal(env.providers.size, 0)
+  assert.equal(env.services.size, 0)
+  assert.equal(env.scopes.size, 1)
+  assert.equal(native.calls.starts.length, 0)
+})
+
+test('Codex continuation is rejected before native module resolution', async () => {
+  const env = createFakeCordis()
+  const config = {
+    agents: {
+      codex: {
+        enabled: true,
+        adapter: 'codex',
+        adapterOptions: { continuation: true },
+      },
+    },
+  }
+  await assert.rejects(createAgentProviderComposition({
+    ctx: env.ctx,
+    config,
+    nativeModules: {
+      get codex() { throw new Error('Codex must not resolve') },
+    },
+  }), /Codex continuation is unsupported/)
+  assert.equal(env.providers.size, 0)
+  assert.equal(env.services.size, 0)
+})
+
+test('ordinary Host composition has no continuation service', async () => {
+  const env = createFakeCordis({ failProviderLookup: true })
+  const config = continuationConfig()
+  config.agents['kimi-host'].adapterOptions.continuation = false
+  const composition = await createAgentProviderComposition({
+    ctx: env.ctx,
+    config,
+    nativeModules: { 'kimi-code': continuationNativeModule() },
+  })
+  assert.equal(composition.agentContinuation, null)
+  assert.equal(env.ctx.get('agentContinuation'), undefined)
+  await composition.dispose()
 })

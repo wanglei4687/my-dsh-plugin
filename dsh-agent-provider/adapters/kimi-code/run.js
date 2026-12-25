@@ -162,6 +162,14 @@ export async function startKimiCodeRun(request, spec) {
   if (request.signal.aborted) {
     throw new Error('kimi-code: request was aborted before the ACP child started')
   }
+  const resumeMethod = request.resumeMethod ?? 'resume'
+  if ((request.resumeSessionId !== undefined &&
+    (typeof request.resumeSessionId !== 'string' || request.resumeSessionId.length === 0 ||
+      Buffer.byteLength(request.resumeSessionId, 'utf8') > 256)) ||
+    (request.resumeSessionId === undefined && request.resumeMethod !== undefined) ||
+    !['resume', 'load'].includes(resumeMethod)) {
+    throw new Error('kimi-code: invalid ACP continuation request')
+  }
   const id = randomUUID()
   const trace = spec.observe === undefined && spec.onTraceOverflow === undefined
     ? null
@@ -230,9 +238,11 @@ export async function startKimiCodeRun(request, spec) {
   const fold = new AssistantOutputFold()
   const flags = { cancelled: false }
   let latestPermission
+  let acceptOutput = false
 
   const clientApp = createAcpClientApp({ name: 'dsh-agent-provider-kimi-code' })
     .onNotification(methods.client.session.update, ({ params }) => {
+      if (!acceptOutput) return Promise.resolve()
       const update = params.update
       if (update.sessionUpdate === 'agent_thought_chunk') {
         kimiTrace?.reasoningChunk()
@@ -282,20 +292,49 @@ export async function startKimiCodeRun(request, spec) {
   try {
     await Promise.race([
       (async () => {
-        await agent.request(methods.agent.initialize, {
+        const initialized = await agent.request(methods.agent.initialize, {
           protocolVersion: PROTOCOL_VERSION,
           clientCapabilities: {},
         })
-        startupStage = 'new-session'
-        const session = await agent.request(methods.agent.session.new, { cwd: spec.cwd, mcpServers: [] })
-        const returnedSessionId = Reflect.get(session, 'sessionId')
-        if (typeof returnedSessionId !== 'string') {
-          throw new KimiCodeRunFailure(
-            { stage: 'new-session', category: 'protocol' },
-            new Error('ACP child published without a session id'),
-          )
+        if (request.resumeSessionId === undefined) {
+          startupStage = 'new-session'
+          const session = await agent.request(methods.agent.session.new, { cwd: spec.cwd, mcpServers: [] })
+          const returnedSessionId = Reflect.get(session, 'sessionId')
+          if (typeof returnedSessionId !== 'string') {
+            throw new KimiCodeRunFailure(
+              { stage: 'new-session', category: 'protocol' },
+              new Error('ACP child published without a session id'),
+            )
+          }
+          sessionId = returnedSessionId
+        } else {
+          startupStage = `${resumeMethod}-session`
+          const agentCapabilities = initialized?.agentCapabilities
+          const supported = resumeMethod === 'resume'
+            ? agentCapabilities?.sessionCapabilities?.resume !== null &&
+              typeof agentCapabilities?.sessionCapabilities?.resume === 'object'
+            : agentCapabilities?.loadSession === true
+          if (!supported) {
+            throw new KimiCodeRunFailure(
+              { stage: startupStage, category: 'protocol' },
+              new Error('ACP continuation capability is unavailable'),
+            )
+          }
+          const method = resumeMethod === 'resume' ? methods.agent.session.resume : methods.agent.session.load
+          const session = await agent.request(method, {
+            sessionId: request.resumeSessionId,
+            cwd: spec.cwd,
+            mcpServers: [],
+          })
+          if (Reflect.get(session, 'sessionId') !== undefined &&
+            Reflect.get(session, 'sessionId') !== request.resumeSessionId) {
+            throw new KimiCodeRunFailure(
+              { stage: startupStage, category: 'protocol' },
+              new Error('ACP continuation returned a different session id'),
+            )
+          }
+          sessionId = request.resumeSessionId
         }
-        sessionId = returnedSessionId
         if (flags.cancelled) throw new Error('subagent cancelled before the ACP session started')
       })(),
       processRejected,
@@ -350,6 +389,7 @@ export async function startKimiCodeRun(request, spec) {
   const result = settleRunResult({
     attempt: async () => {
       try {
+        acceptOutput = true
         const promptResult = await Promise.race([
           agent.request(methods.agent.session.prompt, {
             sessionId: remoteSessionId,
@@ -385,7 +425,7 @@ export async function startKimiCodeRun(request, spec) {
     onAbort,
   })
 
-  return subprocessRunHandle({
+  const handle = subprocessRunHandle({
     id,
     result,
     signal: request.signal,
@@ -404,4 +444,6 @@ export async function startKimiCodeRun(request, spec) {
       }
     },
   })
+  Object.defineProperty(handle, 'externalSessionId', { value: remoteSessionId, enumerable: false })
+  return handle
 }

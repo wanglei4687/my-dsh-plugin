@@ -143,6 +143,8 @@ lines.on('line', line => {
     respond(frame.id, {
       protocolVersion: 1,
       agentCapabilities: {
+        loadSession: scenario !== 'continuation-unsupported',
+        sessionCapabilities: scenario === 'continuation-unsupported' ? {} : { resume: {} },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
       },
       authMethods: [],
@@ -155,6 +157,28 @@ lines.on('line', line => {
       return
     }
     respond(frame.id, { sessionId })
+    return
+  }
+  if (frame.method === 'session/resume' || frame.method === 'session/load') {
+    if (scenario === 'continuation-error') {
+      respondError(frame.id, 'fixture private continuation failure')
+      return
+    }
+    if (frame.params.sessionId !== sessionId) {
+      respondError(frame.id, 'fixture unknown session')
+      return
+    }
+    if (frame.method === 'session/load') {
+      chunk('historical replay must not leak')
+      sessionUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'historical-tool',
+        kind: 'read',
+        status: 'completed',
+        title: 'historical replay must not leak',
+      })
+    }
+    respond(frame.id, { configOptions: [] })
     return
   }
   if (frame.method === 'session/prompt') {

@@ -73,10 +73,15 @@ async function observed(promise, message) {
 }
 
 async function startRun(scenario, {
-  signal = new AbortController().signal, observe, onTraceOverflow,
+  signal = new AbortController().signal, observe, onTraceOverflow, continuation,
 } = {}) {
   const handle = fixtureHandle(scenario)
-  const request = { prompt: [{ type: 'text', text: 'fixture task' }], cwd: process.cwd(), signal }
+  const request = {
+    prompt: [{ type: 'text', text: 'fixture task' }],
+    cwd: process.cwd(),
+    signal,
+    ...continuation,
+  }
   let spawnSpec
   const spec = {
     command: process.execPath,
@@ -119,6 +124,55 @@ test('success concatenates only agent message chunks and exits on stdin EOF', as
   assert.equal(result.diagnostic, undefined)
   assert.deepEqual(outcome, { exitCode: 0, signal: null })
   assert.equal(terminateCalls, 0)
+})
+
+test('fresh runs expose the ACP session only on the programmatic handle', async () => {
+  const { handle, run } = await startRun('success')
+  assert.equal(run.externalSessionId, 'kimi-fixture-session')
+  const result = await run.result
+  assert.equal(result.externalSessionId, undefined)
+  await run.dispose()
+  await handle.done
+})
+
+for (const method of ['resume', 'load']) {
+  test(`${method} reuses the authorized ACP session without replaying history`, async () => {
+    const { handle, run } = await startRun('success', {
+      continuation: { resumeSessionId: 'kimi-fixture-session', resumeMethod: method },
+    })
+    assert.equal(run.externalSessionId, 'kimi-fixture-session')
+    const result = await run.result
+    assert.equal(result.stopReason, 'completed')
+    assert.deepEqual(result.output, [{ type: 'text', text: 'fixture answer' }])
+    assert.doesNotMatch(JSON.stringify(result), /historical replay/)
+    await run.dispose()
+    await handle.done
+  })
+}
+
+test('unsupported continuation fails closed without raw provider diagnostics', async () => {
+  const handle = fixtureHandle('continuation-unsupported')
+  await assert.rejects(startKimiCodeRun({
+    prompt: [{ type: 'text', text: 'fixture task' }],
+    cwd: process.cwd(),
+    signal: new AbortController().signal,
+    resumeSessionId: 'kimi-fixture-session',
+    resumeMethod: 'resume',
+  }, {
+    command: process.execPath,
+    args: [fixture, 'continuation-unsupported'],
+    cwd: process.cwd(),
+    permission: 'reject',
+    env: {},
+    disposeEofGraceMs: 500,
+    disposeGraceMs: 200,
+    spawn: () => handle,
+  }), error => {
+    assert.match(error.message, /stage: resume-session; category: protocol/)
+    assert.doesNotMatch(error.message, /private|fixture unknown/)
+    return true
+  })
+  assert.deepEqual(await handle.done, { exitCode: 0, signal: null })
 })
 
 test('dispose terminates a settled child that ignores stdin EOF', async () => {

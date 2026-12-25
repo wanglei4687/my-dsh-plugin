@@ -194,9 +194,10 @@ Delivered rows retain their dated acceptance. Future rows require the evidence a
 
 ### AGENT-05 · Session resumption and context reuse
 
-- **Dependencies / ownership:** Accepted AGENT-02C, AGENT-02A and AGENT-02B; `AGENT-05`. Agent Provider session-reference, resume adapter and focused fixtures. Before admission, identify whether the accepted Host one-shot tool or the neutral service will carry continuation; do not imply that the existing Host external tool has gained resume support.
-- **Acceptance:** Bind opaque external session references to the full trusted scope and revision. Prove fresh-session isolation, authorized Kimi resume/load behavior, bounded replay, stale/cross-owner denial and unsupported Codex resume. Revalidate before every resumed prompt and result disclosure; cancellation and unload clean up only owned resources.
-- **Exclusions / rollback:** No second transcript, whole-history export, arbitrary session ID acceptance or automatic Memory save. Disable resume and retain one-shot behavior; delete only disposable external sessions.
+- **Dependencies / ownership:** Accepted AGENT-02C, AGENT-02A and AGENT-02B; detached `AGENT-05` worktree. Agent Provider session-reference contracts, `adapters/kimi-continuation.js`, native ACP continuation support, root `agentContinuation` registration and focused fixtures. The named continuation carrier is the separate trusted programmatic service; the existing Host external tool remains one-shot.
+- **Delivered contract:** Explicit `continuation: true` plus trusted execution/workspace/parent resolvers registers Kimi-only `agentContinuation.discover/start/resume`. Opaque external session references bind the full trusted scope, authorization revision and stable origin run; repeated resume keeps that anchor while each execution receives fresh identities. ACP `session/resume` avoids history replay, and `session/load` excludes replayed content from current output. Codex resume is unsupported.
+- **Acceptance:** Fresh-session isolation, authorized real Kimi resume/load, bounded replay, stale/cross-owner denial and unsupported Codex resume pass at source and disposable loopback CLI scope. Authorization is revalidated before every resumed prompt and result disclosure; cancellation and unload clean up only owned resources. [Delivery evidence](implementation.md#agent-05-session-resumption-and-context-reuse--25-december-2026).
+- **Exclusions / rollback:** No second transcript, whole-history export, arbitrary session ID acceptance, general `agentExecution` restoration, model-facing resume tool or automatic Memory save. Disable continuation and retain one-shot behavior; delete only disposable external sessions.
 
 ### AGENT-06 · Authorized cross-agent Memory
 
