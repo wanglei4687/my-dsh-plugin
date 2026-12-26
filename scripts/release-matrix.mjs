@@ -20,6 +20,8 @@ const definitions = [
   { id: 'routing', source: 'dsh-model-routing', siblingFile: 'agent-execution.test.js' },
   { id: 'observability', source: 'dsh-observability' },
   { id: 'agent-provider', source: 'dsh-agent-provider', required: ['adapters/host.js'] },
+  { id: 'agent-graph', source: 'dsh-agent-graph', required: ['host.js', 'core/runtime.js', 'core/store.js', 'core/report.js'],
+    siblingFile: 'integration.test.js' },
 ]
 const selected = requested.length
   ? definitions.filter(item => requested.includes(item.id))

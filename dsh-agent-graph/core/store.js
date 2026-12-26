@@ -1,0 +1,193 @@
+import { DatabaseSync } from 'node:sqlite'
+
+const parse = value => value === null || value === undefined ? null : JSON.parse(value)
+const json = value => value === undefined ? null : JSON.stringify(value)
+const clean = patch => Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined))
+
+export function createGraphStore({ path = ':memory:' } = {}) {
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;')
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS graph_runs (
+      graph_run_id TEXT PRIMARY KEY,
+      graph_id TEXT NOT NULL,
+      graph_version INTEGER NOT NULL,
+      revision INTEGER NOT NULL,
+      mode TEXT NOT NULL,
+      status TEXT NOT NULL,
+      session_id TEXT,
+      definition_json TEXT NOT NULL,
+      replan_count INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS node_runs (
+      graph_run_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      node_run_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      attempt_count INTEGER NOT NULL DEFAULT 0,
+      result_json TEXT,
+      failure_json TEXT,
+      approval_json TEXT,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (graph_run_id, node_id),
+      UNIQUE (node_run_id),
+      FOREIGN KEY (graph_run_id) REFERENCES graph_runs(graph_run_id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS attempts (
+      attempt_id TEXT PRIMARY KEY,
+      graph_run_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      node_run_id TEXT NOT NULL,
+      attempt_number INTEGER NOT NULL,
+      execution_id TEXT,
+      status TEXT NOT NULL,
+      result_json TEXT,
+      failure_json TEXT,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      FOREIGN KEY (graph_run_id) REFERENCES graph_runs(graph_run_id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS graph_events (
+      event_id TEXT PRIMARY KEY,
+      graph_run_id TEXT NOT NULL,
+      node_run_id TEXT,
+      attempt_id TEXT,
+      type TEXT NOT NULL,
+      occurred_ms INTEGER NOT NULL,
+      data_json TEXT,
+      FOREIGN KEY (graph_run_id) REFERENCES graph_runs(graph_run_id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS artifacts (
+      artifact_id TEXT PRIMARY KEY,
+      identity_key TEXT NOT NULL UNIQUE,
+      graph_run_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      value_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      FOREIGN KEY (graph_run_id) REFERENCES graph_runs(graph_run_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS attempts_run_idx ON attempts(graph_run_id, node_id, attempt_number);
+    CREATE INDEX IF NOT EXISTS events_run_idx ON graph_events(graph_run_id, occurred_ms, event_id);
+  `)
+  const statements = {
+    runInsert: db.prepare(`INSERT INTO graph_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    runGet: db.prepare('SELECT * FROM graph_runs WHERE graph_run_id = ?'),
+    runUpdate: db.prepare('UPDATE graph_runs SET status = ?, definition_json = ?, replan_count = ?, revision = ?, updated_at = ? WHERE graph_run_id = ?'),
+    nodeInsert: db.prepare('INSERT INTO node_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    nodeGet: db.prepare('SELECT * FROM node_runs WHERE graph_run_id = ? AND node_id = ?'),
+    nodeUpdate: db.prepare('UPDATE node_runs SET status = ?, attempt_count = ?, result_json = ?, failure_json = ?, approval_json = ?, updated_at = ? WHERE graph_run_id = ? AND node_id = ?'),
+    nodes: db.prepare('SELECT * FROM node_runs WHERE graph_run_id = ?'),
+    attemptInsert: db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    attemptGet: db.prepare('SELECT * FROM attempts WHERE attempt_id = ?'),
+    attemptUpdate: db.prepare('UPDATE attempts SET execution_id = ?, status = ?, result_json = ?, failure_json = ?, ended_at = ? WHERE attempt_id = ?'),
+    attempts: db.prepare('SELECT * FROM attempts WHERE graph_run_id = ? ORDER BY started_at, attempt_id'),
+    eventInsert: db.prepare('INSERT INTO graph_events VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    events: db.prepare('SELECT * FROM graph_events WHERE graph_run_id = ? ORDER BY occurred_ms, event_id'),
+    artifactInsert: db.prepare('INSERT INTO artifacts VALUES (?, ?, ?, ?, ?, ?)'),
+    artifactId: db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?'),
+    artifactKey: db.prepare('SELECT * FROM artifacts WHERE identity_key = ?'),
+  }
+  const run = row => row && ({
+    graphRunId: row.graph_run_id, graphId: row.graph_id, graphVersion: row.graph_version,
+    revision: row.revision, mode: row.mode, status: row.status, sessionId: row.session_id,
+    definition: parse(row.definition_json), replanCount: row.replan_count,
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  })
+  const node = row => row && ({
+    graphRunId: row.graph_run_id, nodeId: row.node_id, nodeRunId: row.node_run_id,
+    status: row.status, attemptCount: row.attempt_count, result: parse(row.result_json),
+    failure: parse(row.failure_json), approval: parse(row.approval_json), updatedAt: row.updated_at,
+  })
+  const attempt = row => row && ({
+    attemptId: row.attempt_id, graphRunId: row.graph_run_id, nodeId: row.node_id,
+    nodeRunId: row.node_run_id, attemptNumber: row.attempt_number, executionId: row.execution_id,
+    status: row.status, result: parse(row.result_json), failure: parse(row.failure_json),
+    startedAt: row.started_at, endedAt: row.ended_at,
+  })
+  const artifact = row => row && ({
+    artifactId: row.artifact_id, identityKey: row.identity_key, graphRunId: row.graph_run_id,
+    nodeId: row.node_id, value: parse(row.value_json), createdAt: row.created_at,
+  })
+  let closed = false
+  const open = () => { if (closed) throw Error('agent-graph: store closed') }
+  return Object.freeze({
+    createRun(record) {
+      open()
+      statements.runInsert.run(record.graphRunId, record.graphId, record.graphVersion, record.revision,
+        record.mode, record.status, record.sessionId ?? null, JSON.stringify(record.definition),
+        record.replanCount ?? 0, record.createdAt, record.updatedAt ?? record.createdAt)
+      return this.getRun(record.graphRunId)
+    },
+    getRun(id) { open(); return run(statements.runGet.get(id)) },
+    updateRun(id, patch) {
+      open()
+      const current = this.getRun(id)
+      if (!current) throw Error('agent-graph: run not found')
+      const next = { ...current, ...clean(patch) }
+      statements.runUpdate.run(next.status, JSON.stringify(next.definition), next.replanCount, next.revision, next.updatedAt, id)
+      return this.getRun(id)
+    },
+    listRuns(limit = 50) {
+      open()
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw Error('agent-graph: invalid list limit')
+      return db.prepare('SELECT * FROM graph_runs ORDER BY updated_at DESC, graph_run_id DESC LIMIT ?').all(limit).map(run)
+    },
+    createNode(record) {
+      open()
+      statements.nodeInsert.run(record.graphRunId, record.nodeId, record.nodeRunId, record.status,
+        record.attemptCount ?? 0, json(record.result), json(record.failure), json(record.approval), record.updatedAt)
+      return this.getNode(record.graphRunId, record.nodeId)
+    },
+    getNode(runId, nodeId) { open(); return node(statements.nodeGet.get(runId, nodeId)) },
+    getNodes(runId) { open(); return statements.nodes.all(runId).map(node) },
+    updateNode(runId, nodeId, patch) {
+      open()
+      const current = this.getNode(runId, nodeId)
+      if (!current) throw Error('agent-graph: node not found')
+      const next = { ...current, ...clean(patch) }
+      statements.nodeUpdate.run(next.status, next.attemptCount, json(next.result), json(next.failure),
+        json(next.approval), next.updatedAt, runId, nodeId)
+      return this.getNode(runId, nodeId)
+    },
+    createAttempt(record) {
+      open()
+      statements.attemptInsert.run(record.attemptId, record.graphRunId, record.nodeId, record.nodeRunId,
+        record.attemptNumber, record.executionId ?? null, record.status, json(record.result), json(record.failure),
+        record.startedAt, record.endedAt ?? null)
+      return this.getAttempt(record.attemptId)
+    },
+    getAttempt(id) { open(); return attempt(statements.attemptGet.get(id)) },
+    getAttempts(runId) { open(); return statements.attempts.all(runId).map(attempt) },
+    updateAttempt(id, patch) {
+      open()
+      const current = this.getAttempt(id)
+      if (!current) throw Error('agent-graph: attempt not found')
+      const next = { ...current, ...clean(patch) }
+      statements.attemptUpdate.run(next.executionId, next.status, json(next.result), json(next.failure), next.endedAt, id)
+      return this.getAttempt(id)
+    },
+    appendEvent(record) {
+      open()
+      statements.eventInsert.run(record.eventId, record.graphRunId, record.nodeRunId ?? null,
+        record.attemptId ?? null, record.type, record.occurredMs, json(record.data))
+    },
+    getEvents(runId) {
+      open()
+      return statements.events.all(runId).map(row => ({
+        eventId: row.event_id, graphRunId: row.graph_run_id, nodeRunId: row.node_run_id,
+        attemptId: row.attempt_id, type: row.type, occurredMs: row.occurred_ms, data: parse(row.data_json),
+      }))
+    },
+    putArtifact(record) {
+      open()
+      statements.artifactInsert.run(record.artifactId, record.identityKey, record.graphRunId, record.nodeId,
+        JSON.stringify(record.value), record.createdAt)
+      return this.getArtifact(record.artifactId)
+    },
+    getArtifact(id) { open(); return artifact(statements.artifactId.get(id)) },
+    findArtifact(key) { open(); return artifact(statements.artifactKey.get(key)) ?? null },
+    close() { if (!closed) { closed = true; db.close() } },
+  })
+}

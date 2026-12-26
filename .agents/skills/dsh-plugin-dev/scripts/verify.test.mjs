@@ -33,9 +33,10 @@ test('non-timeout subprocess results are classified clearly', () => {
   assert.equal(classifyChildResult({ status: null, signal: null, error: missing }, 100).kind, 'unavailable')
 })
 
-test('agent provider has a focused scope and joins full source suites without replacing existing plugins', () => {
+test('agent provider and agent graph have focused scopes and join full source suites', () => {
   assert.equal(SCOPES.includes('agent-provider'), true)
-  assert.deepEqual(SOURCE_PLUGINS, ['memory', 'context', 'routing', 'observability', 'agent-provider'])
+  assert.equal(SCOPES.includes('agent-graph'), true)
+  assert.deepEqual(SOURCE_PLUGINS, ['memory', 'context', 'routing', 'observability', 'agent-provider', 'agent-graph'])
 })
 
 test('the default and explicit API scopes reach verifier configuration', () => {
@@ -115,12 +116,12 @@ test('shared contracts include direct consumers and Host SDK verification', () =
   const shared = recommendVerification(['platform-contracts/src/scope.mjs'])
   assert.equal(shared.integration, 'affected')
   assert.deepEqual(shared.affectedComponents, [
-    'memory', 'context', 'routing', 'observability', 'agent-provider', 'airtable', 'model-provider', 'platform-contracts',
+    'memory', 'context', 'routing', 'observability', 'agent-provider', 'agent-graph', 'airtable', 'model-provider', 'platform-contracts',
   ])
   assert.equal(shared.requiresSdk, true)
   const observability = recommendVerification(['dsh-observability/capture-trace.js'])
   assert.equal(observability.integration, 'fast')
-  assert.deepEqual(observability.affectedComponents, ['context', 'routing', 'observability'])
+  assert.deepEqual(observability.affectedComponents, ['context', 'routing', 'observability', 'agent-graph'])
   assert.equal(recommendVerification(['dsh-memory/storage-sqlite.js']).integration, 'affected')
   assert.equal(recommendVerification(['dsh-memory/package.json']).integration, 'affected')
   const toolContract = recommendVerification(['dsh-airtable/cordis.patch.yml'])
@@ -179,11 +180,11 @@ test('clean selection requires an explicit scope and argument parsing remains co
   assert.throws(() => parseArguments(['api', '--base', 'HEAD~1']), /--base is available/)
   assert.throws(() => parseArguments(['fast', '--unknown']), /Expected one scope/)
   const affected = selectedVerification({ mode: 'affected', components: ['agent-provider'], tests: [] }, [], repoRoot)
-  assert.deepEqual(affected.components, ['routing', 'agent-provider'])
+  assert.deepEqual(affected.components, ['routing', 'agent-provider', 'agent-graph'])
   const routing = selectedVerification({ mode: 'fast', components: ['routing'], tests: [] }, [], repoRoot)
   assert.equal(routing.effectiveMode, 'affected')
   const automatic = selectedVerification({ mode: 'affected', components: [], tests: [] }, ['dsh-observability/capture-trace.js'], repoRoot)
-  assert.deepEqual(automatic.components, ['context', 'routing', 'observability'])
+  assert.deepEqual(automatic.components, ['context', 'routing', 'observability', 'agent-graph'])
   const shared = selectedVerification({ mode: 'fast', components: [], tests: [] }, ['platform-contracts/src/scope.mjs'], repoRoot)
   assert.equal(shared.effectiveMode, 'affected')
   assert.equal(shared.sdk, true)
@@ -310,7 +311,7 @@ test('inspect scope emits bounded JSON with current task, dependency and unverif
   assert.equal(result.status, 0, result.stderr)
   const report = JSON.parse(result.stdout)
   assert.match(report.revision, /^[a-f0-9]{40}$/)
-  assert.equal(report.integration, 'fast')
+  assert.equal(report.integration, recommendVerification(collectChangedFiles(process.cwd()).files).integration)
   assert.equal(report.evidence.status, 'unverified')
   assert.ok(report.roadmap.work.some(row => row.id === 'CTX-P06'))
   assert.equal(report.roadmap.work.some(row => row.id === 'AGENT-02C'), false)

@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url'
 const app = resolve(process.env.DSH_APP || '/Applications/DeepSeek Harness.app')
 const electron = join(app, 'Contents/MacOS/DeepSeek Harness')
 const baseline = '0.4.0-alpha.1'
-const plugins = ['airtable', 'context', 'memory', 'model-routing', 'observability', 'model-provider', 'agent-provider']
+const plugins = ['airtable', 'context', 'memory', 'model-routing', 'observability', 'model-provider', 'agent-provider', 'agent-graph']
 
 if (!process.versions.electron) {
   test('Desktop accepts local bundles without version exemptions', {
@@ -23,6 +23,7 @@ if (!process.versions.electron) {
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.stdout, /All bundles accepted/)
     assert.match(result.stdout, /All bundles accepted by DSH[^\n]*\bagent-provider\b/)
+    assert.match(result.stdout, /All bundles accepted by DSH[^\n]*\bagent-graph\b/)
     console.log(result.stdout.trim())
   })
 } else {

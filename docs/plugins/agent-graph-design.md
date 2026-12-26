@@ -1,0 +1,168 @@
+# Agent Graph design
+
+Status: **AG-01 through AG-04 delivered at source/offline scope**. The [roadmap](../roadmap.md#active-agent-graph-delivery-program) owns execution status and the [dated delivery evidence](implementation.md#agent-graph-ag-01-through-ag-04--25-december-2026) owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
+
+## Objective and non-goals
+
+`dsh-agent-graph` adds an opt-in Graph of Agent Loops. The Graph owns global dependencies, readiness, bounded concurrency, resource coordination, attempts, state, recovery and compact result aggregation. Each existing Agent Loop retains local reasoning, tool use and completion decisions.
+
+The plugin does not implement model inference, a generic Agent Loop, a second model router, a prompt registry, a context compressor, a Memory store, a workflow DSL, a Compute Engine backend, a distributed scheduler, a message broker, a UI, or another Observability/cost database. DIRECT execution remains the default.
+
+## Phase 0 discovery
+
+Baseline: checkout `fa033d9baa778baef37bde07a27c06ac3fb1ce98`, Node `26.5.0`, DSH source and pinned SDK `0.4.0-alpha.1`, Agent Provider `0.1.0`, Codex adapter `0.180.0`, ACP SDK `1.4.0`. The Harness checkout is read-only reference material.
+
+| Capability | Classification | Verified contract and boundary |
+| --- | --- | --- |
+| Agent invocation | Supported public Host contract | `ctx.subagents.startActivation({provider,label,prompt,parent,signal,delivery:'caller',agentOptions?})` returns an accepted activation. Host authorization and the exact live parent remain authoritative. |
+| Execution identity | Supported | Activation `childId`; Host lifecycle also supplies a run identity. Graph run/node/attempt identities are plugin-local correlation IDs. |
+| Completion result | Supported | Activation `result` carries final content blocks and `stopReason`; `dispose()` settles exact-activation cleanup. Result and cleanup failures remain distinct. |
+| Structured output | Partially supported | Final text is common. A runtime may return structured data through an adapter, but no cross-runtime structured-output guarantee is assumed. |
+| Cancellation | Supported with evidence limits | The signal covers startup and active turn work; `dispose()` cancels and cleans the exact activation. A timeout without a definitive terminal result is `UNKNOWN`, never proof of non-execution. |
+| Timeout | Supported by Graph policy | Graph deadlines are explicit and bounded. They request cancellation and reconcile the actual result; they do not claim that an uncooperative backend stopped. |
+| Capability discovery | Partially supported | `agentProviders.discover()` describes configured external one-shot capabilities. Provider support for `agentOptions`, presets and depth is checked by Host at start. Optional adapter capabilities remain explicit. |
+| Status query/reconciliation | Partially supported | Host activation settlement is authoritative while the handle is live. There is no uniform cross-runtime status-query API after process loss; recovery uses persisted attempts and explicit reconciliation. |
+| Session continuation | Runtime-specific | Native local children support continuation through Host mechanisms; trusted `agentContinuation` supports Kimi only; Codex continuation is unsupported. AG-01 does not require continuation. |
+| Lifecycle events | Supported for Host lifecycle | `subagent/start` and `subagent/end` expose lifecycle metadata. Intermediate reasoning/tool events are not a common Host contract and are not consumed by the Graph core. |
+| Registration/disposal | Supported | Cordis `ctx.provide`/effects own registration cleanup. `agentGraphRuntime` is a distinct programmatic service and does not collide with Agent Provider's `agentGraph`. |
+| Model binding/routing | Supported through existing Routing | `select_subagent_model` returns a native `route` or external `agentRoute`; null routes stop the node. Host performs final route authorization and binding. |
+
+Existing ownership found: Agent Provider already delivers `agent-graph/v1` bounded Kimi DAG composition and AGENT-07F delivered only a test fixture with runtime NO-GO. The new plugin does not wrap that whole-graph scheduler. It uses the public single-activation Host seam, while Agent Provider retains its existing trusted composition API for compatibility. Agent Graph owns the general stateful scheduler; Agent Provider continues to own runtime discovery, external process adapters and its bounded continuation/graph service.
+
+Context exposes estimates and recall budgets, not a prompt-preparation service. Memory exposes authorized native tools and keeps automatic writes opt-in. Prompt templates and role handoffs remain in `scripts/prompt-eval/`; the Graph calls the existing renderer rather than creating a registry. Observability accepts versioned metadata-only Workflow Trace events. These optional services may be absent without changing execution decisions.
+
+## Architecture and ownership
+
+```text
+Owner / trusted Host composition
+        | explicit DIRECT, STATIC_GRAPH or DYNAMIC_GRAPH
+        v
+Host-independent Graph core
+  definition -> validation -> deterministic scheduler -> state/SQLite
+        | requirements                 | structured events
+        v                              v
+Existing Model Routing             Existing Observability
+        | route or agentRoute
+        v
+DSH activation adapter -> Native / Codex / Kimi -> existing Agent Loops
+
+Node scope -> existing prompt renderer + authorized upstream results
+           -> optional Context allowance + explicit Memory recall
+```
+
+| Owner | Responsibility |
+| --- | --- |
+| Agent Graph | Versioned definitions, validation, readiness, resource locks, state transitions, attempts, retries, conditions, bounded replans, checkpoints, recovery decisions, deterministic reuse and compact reports. |
+| Native/external Agent Loop | Local reasoning, tools, observations, iteration and completion. |
+| Model Routing | Task/model/Agent/effort eligibility, strict and preferred binding, locality, shadow and owner policy. Graph never overrides a denial. |
+| Agent Provider and DSH Host | Runtime discovery, activation binding, lifecycle, cancellation and cleanup. No direct CLI invocation from Graph. |
+| Context and Memory | Context estimates/budgets and authorized retrieval. Graph supplies node scope and selected upstream references; it neither compresses history nor automatically saves outputs. |
+| Prompt architecture | Existing task/role templates, Skills, Host/project instructions and approved model adaptations. Graph supplies structured task fields only. |
+| Observability | Trace ingestion, persistence, usage/cost projections and diagnostics. Graph emits metadata and preserves unknown measurements. |
+| Compute Engine | Independent. No adapter or prerequisite is introduced. |
+
+## Host-independent contracts
+
+The core imports no DSH, Cordis, Codex, Kimi, Desktop or provider modules.
+
+```js
+const adapter = {
+  capabilities: {
+    cancellation: 'supported',       // supported | unsupported | unknown
+    statusQuery: 'unsupported',
+    structuredOutput: 'unknown',
+    readOnly: false,                 // true only with actual enforcement
+  },
+  start(request, { signal, attemptId }) => ({
+    executionId,
+    result: Promise<{
+      status: 'succeeded' | 'failed' | 'cancelled' | 'unknown',
+      text?, structured?, resultRef?, sessionId?, traceId?, spanId?,
+      runtime?, model?, usage?, cost?, failure?
+    }>,
+    dispose(signal) => Promise<void>,
+    status?(executionId, signal) => Promise<result>,
+  }),
+}
+```
+
+Other narrow injected boundaries are `route(requirements)`, `prepareContext(node, upstream)`, `emit(event)`, `operations.get(action)`, `artifactResolver`, clock and ID factories. The SQLite store and deterministic test adapter run without loading a Host.
+
+A DSH adapter maps a routed native or external descriptor to `startActivation`, uses `delivery:'caller'`, disposes the exact activation, maps known stop reasons and leaves usage/cost unknown when the Host does not report them. A read-only node is rejected when the selected adapter cannot enforce read-only behavior; resource locks are scheduling coordination, not a sandbox.
+
+## Definition schema
+
+JSON-compatible `dsh-agent-graph/v1` definitions use:
+
+- `id`, positive integer `version`, optional `revision` and bounded `policy`.
+- `policy`: `maxConcurrency`, `maxRetries`, `maxAttempts`, `maxReplans`, `timeoutMs`, `cancellationGraceMs`, `onFailure:'block_dependents'`, `autoCommit:false`.
+- Nodes: unique `id`, `type:'agent'|'tool'`, `objective`, optional `role`, `action`, `dependsOn`, `inputs`, `requirements`, `access`, `resources`, `timeoutMs`, `retry`, `condition`, `approval` and `output`.
+- `requirements` expresses task/role, complexity, risk, capabilities, runtime/model/effort preference, locality and token estimates. Explicit strict model/Agent bindings remain available through Routing.
+- Input references select a named upstream compact result or an initial input. Output references identify compact structured data or an artifact reference; raw transcripts are not transferred.
+- Conditional nodes use deterministic predicates over structured results. Unsupported operations, invalid references, cycles, invalid limits/resources and unauthorized requirements fail before dispatch.
+
+Tool actions resolve only from the injected authorized operation registry. Planner output and upstream text are data, never authorization or executable instructions. No arbitrary shell action is part of the schema.
+
+## State machine and scheduling
+
+Node states are `PENDING`, `READY`, `RUNNING`, `SUCCEEDED`, `FAILED`, `BLOCKED`, `CANCELLED`, `SKIPPED` and `UNKNOWN`. Graph states are `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`, `UNKNOWN` and `WAITING_APPROVAL`.
+
+Only explicit transitions are accepted: pending to ready/skipped/blocked; ready to running/blocked/cancelled; running to succeeded/failed/cancelled/unknown; retryable failed to ready; and terminal dependency failure to blocked downstream. Every attempt has its own `attemptId`, timestamps, execution identity and outcome.
+
+A ready queue scans definitions in declaration order. No LLM selects ready nodes. Independent nodes run up to `maxConcurrency`; compatible read-only work may overlap. Overlapping write resources serialize, and repository-wide writes conflict conservatively with repository reads/tests/builds. A failed, cancelled or unknown dependency blocks descendants. Retries never exceed node, graph and total-attempt ceilings.
+
+Timeout requests exact-activation disposal. A confirmed aborted result becomes `CANCELLED`; a deadline or lost connection without a definitive outcome becomes `UNKNOWN`. No dependent runs after an unknown outcome. Cancellation stops new dispatch and reconciles all accepted handles before the final state whenever the runtime cooperates.
+
+## Context, artifacts and prompts
+
+The node context contains its objective, applicable role/task template, project/Skill references supplied by the trusted caller, declared upstream results, authorized artifact references, optional explicit Memory results and execution constraints. It excludes full Graph history, upstream conversations, unrelated Memory and tool transcripts.
+
+The existing role-handoff renderer is the only role-prompt composition path. Deterministic fallback text contains the same structured fields when the renderer is unavailable or over budget; it does not create another template registry. Memory reads require an explicit node declaration and trusted execution context. No automatic Memory writes occur.
+
+Only deterministic, non-side-effecting tool nodes may publish reusable artifacts. Identity includes graph/node versions, normalized input, repository state token, environment/tool version and authorization scope. Side-effecting nodes, stale repository tokens, missing artifacts, changed authorization and semantic similarity alone cannot reuse a result. Reuse emits evidence and performs current authorization checks.
+
+## Persistence and recovery
+
+A small plugin-owned `node:sqlite` store contains graph identity/version/revision, sanitized executable definitions, node state, attempts, compact structured results/references, failure categories, approvals and metadata-only events. It does not contain full prompts, tool transcripts, provider credentials or raw trace payloads. Agent text remains in memory for the active run unless the caller supplies an artifact reference; downstream recovery requiring unavailable text waits for reconciliation.
+
+Recovery reloads compatible completed nodes and preserved artifacts. Failed safe-to-retry nodes may be explicitly resumed within remaining limits. Running attempts become `UNKNOWN` after process interruption until the adapter reconciles them. Unknown or non-idempotent operations are never blindly replayed. Repository writes require a trusted current-state inspection callback before resume; Graph never resets, stashes or discards changes.
+
+A replan creates a validated graph revision with a bounded replan count. Compatible succeeded nodes and evidence are retained; dependencies, authorization and artifact identity are revalidated. Scope expansion, new external writes, budget increases and uncertain non-idempotent recovery require owner approval. `WAITING_APPROVAL` dispatches nothing until a trusted approval callback succeeds.
+
+## Observability correlation
+
+Core events cover graph/node lifecycle, readiness, routing, attempts, cancellation, failure, blocking, recovery, replanning and artifact reuse. Each carries applicable `graphRunId`, `nodeRunId`, `attemptId`, `sessionId`, `traceId`, `spanId` and `recommendationId`, plus runtime/model, duration, usage, cost and outcome when actually reported. Unknown is `null`, not zero.
+
+The Host bridge reuses Workflow Trace v1 `span.started`/`span.ended`: `taskId` carries `graphRunId`, `spanId` correlates the graph/node attempt, `attempt` carries the attempt number, `spanKind:'subagent.run'`, `rootKind:'workflow'` and `targetPlugin:'dsh-agent-graph'`. Internal readiness/routing/recovery events remain in Graph's metadata store; native Routing and Agent lifecycle records retain their own identities. No schema, second telemetry database or billing system is added.
+
+## Templates and execution modes
+
+`feature-development/v1` implements Explore → Plan → Implement → Verify → Review → Finalize. `code-review/v1` implements Scope Discovery → parallel read-only analyses → Finding Aggregation → Evidence Verification → Final Report. Templates use existing role guidance and deterministic aggregation/tool nodes; model-specific names are not embedded.
+
+Modes are explicit:
+
+- `DIRECT`: the caller uses the existing Agent Loop with no Graph runtime or storage.
+- `STATIC_GRAPH`: execute a supplied or reusable validated definition.
+- `DYNAMIC_GRAPH`: validate an untrusted planner proposal, execute it and allow only bounded validated revisions.
+
+Automatic mode selection and automatic production policy updates are deferred until comparable authorized evidence exists.
+
+## Phases and acceptance
+
+| Phase | Main deliverable | Required evidence |
+| --- | --- | --- |
+| AG-01 | Static validation, scheduler, Host activation adapter, retries/cancellation/unknown states, SQLite state | Single, sequential, parallel, failure propagation, conflicting writes, retry exhaustion, cancellation, invalid/unauthorized rejection, disabled compatibility and queryable state. Deterministic Host-free tests plus disposable Host checks where available. |
+| AG-02 | Routing, Native/Codex/Kimi binding, scoped Context/Memory/Prompt, Observability bridge and two templates | Denial preservation, shared adapter contract, scoped payloads, correlated events, template execution and independent plugin behavior. External real-account execution is separately authorized. |
+| AG-03 | Untrusted dynamic proposals, deterministic conditions, bounded revisions, checkpoint recovery and owner approval | Invalid/unauthorized planner rejection, deterministic branches, replan ceilings, compatible completion reuse, no blind unknown replay and static compatibility. |
+| AG-04 | Explicit modes, deterministic reuse and compact evidence reports | Direct bypass, exact/stale/mismatched artifact cases, observable reuse and unknown usage/cost. No efficiency claim without comparable evidence. |
+
+Offline mock evidence is labeled separately from source, isolated-package, installed-SDK, disposable-Host and real-account evidence. Lack of real inference authorization does not block deterministic implementation, but it leaves real-runtime acceptance open.
+
+## Deferred and known limits
+
+- Real provider/account execution, production rollout and automatic activation require separate owner approval.
+- No uniform post-process-loss status query exists across runtimes; affected runs remain pending reconciliation.
+- Generic activation does not enforce target-backend filesystem read-only isolation.
+- Raw Agent text is not durably copied by default; recovery may require an artifact reference or owner decision.
+- Automatic execution-mode selection, semantic reuse, cross-run optimization policy, distributed execution, visualization and Compute integration are deferred.
+- Scheduler/context/token/cost overhead and delegation effectiveness require measurements; no improvement is assumed.

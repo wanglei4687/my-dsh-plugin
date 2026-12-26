@@ -21,6 +21,7 @@ See the [current Desktop baseline and compatibility evidence](docs/plugins/imple
 | Observability | `@local/dsh-observability` | 0.1.0 | local `link:` |
 | Context | `@local/dsh-context` | 0.1.0 | local `link:` (optional) |
 | Agent Provider | `@local/dsh-agent-provider` | 0.1.0 | local `link:` (optional) |
+| Agent Graph | `@local/dsh-agent-graph` | 0.1.0 | local `link:` (optional, disabled) |
 
 ### 1. @local/dsh-airtable
 
@@ -79,6 +80,10 @@ See [Observability](docs/plugins/operations.md#observability) for capture settin
 ### 7. @local/dsh-agent-provider
 
 Compose the native Codex and Kimi ACP providers, capability discovery and authorized one-shot execution. External agents and execution evidence are disabled by default. See [external agent routing and execution](docs/plugins/operations.md#external-agent-routing-and-execution) for opt-in configuration, selector prompts and lifecycle limits.
+
+### 8. @local/dsh-agent-graph
+
+Run explicit static or dynamic Graphs of existing Agent Loops with deterministic scheduling, bounded retries, queryable execution state, recovery and compact diagnostics. The plugin is disabled by default and requires trusted programmatic composition. See the [plugin guide](dsh-agent-graph/README.md) and [design](docs/plugins/agent-graph-design.md).
 
 ## Official Experimental Plugins
 

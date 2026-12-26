@@ -1,0 +1,935 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { createGraphStore } from './store.js'
+import { GRAPH_SCHEMA, graphError, resourcesConflict, validateGraph, valueAtPath } from './validation.js'
+
+const TERMINAL_SUCCESS = new Set(['SUCCEEDED', 'SKIPPED'])
+const TERMINAL_FAILURE = new Set(['FAILED', 'BLOCKED', 'CANCELLED', 'UNKNOWN'])
+const OUTCOMES = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN'])
+const TRANSITIONS = {
+  PENDING: ['READY', 'BLOCKED', 'CANCELLED', 'SKIPPED'],
+  READY: ['RUNNING', 'FAILED', 'BLOCKED', 'CANCELLED', 'PENDING'],
+  RUNNING: ['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN', 'BLOCKED'],
+  FAILED: ['READY', 'PENDING', 'BLOCKED', 'CANCELLED'],
+  BLOCKED: ['READY', 'PENDING', 'UNKNOWN'],
+  CANCELLED: ['PENDING', 'BLOCKED'],
+  UNKNOWN: ['SUCCEEDED', 'FAILED', 'CANCELLED', 'BLOCKED', 'PENDING'],
+  SUCCEEDED: ['PENDING'],
+  SKIPPED: ['PENDING'],
+}
+const GRAPH_TRANSITIONS = {
+  PENDING: ['RUNNING', 'CANCELLED'],
+  RUNNING: ['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN', 'WAITING_APPROVAL'],
+  WAITING_APPROVAL: ['RUNNING', 'CANCELLED'],
+  FAILED: ['RUNNING'],
+  UNKNOWN: ['RUNNING'],
+  CANCELLED: ['RUNNING'],
+  SUCCEEDED: ['RUNNING'],
+}
+const SENSITIVE = /^(?:api.?key|secrets?|credentials?|authorization|password|private.?key|access.?token|refresh.?token)$/i
+const settled = promise => Promise.resolve(promise).then(value => ({ value }), error => ({ error }))
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+async function within(promise, ms) {
+  let timer
+  try {
+    return await Promise.race([promise, new Promise(resolve => { timer = setTimeout(() => resolve(null), ms) })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]))
+  }
+  return value
+}
+
+function digest(value) {
+  return createHash('sha256').update(JSON.stringify(stable(value))).digest('hex')
+}
+
+function persistedDefinition(definition) {
+  return {
+    ...definition,
+    nodes: definition.nodes.map(node => ({
+      ...node,
+      ...(node.objective === undefined ? {} : { objective: '[omitted from graph state]' }),
+      requirements: {
+        ...node.requirements,
+        ...(node.requirements.memory ? { memory: { ...node.requirements.memory, query: '[omitted from graph state]' } } : {}),
+      },
+    })),
+  }
+}
+
+function safeJson(value, depth = 0) {
+  if (depth > 8) return { safe: false, value: null }
+  if (value === null || ['string', 'boolean'].includes(typeof value)) return { safe: true, value }
+  if (typeof value === 'number') return { safe: Number.isFinite(value), value: Number.isFinite(value) ? value : null }
+  if (Array.isArray(value)) {
+    const rows = value.map(item => safeJson(item, depth + 1))
+    return { safe: rows.every(row => row.safe), value: rows.map(row => row.value) }
+  }
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const entries = Object.entries(value)
+    if (entries.some(([key]) => SENSITIVE.test(key))) return { safe: false, value: null }
+    const rows = entries.map(([key, item]) => [key, safeJson(item, depth + 1)])
+    return { safe: rows.every(([, row]) => row.safe), value: Object.fromEntries(rows.map(([key, row]) => [key, row.value])) }
+  }
+  return { safe: false, value: null }
+}
+
+function persistedResult(result) {
+  const structured = safeJson(result.structured)
+  return {
+    structured: structured.safe ? structured.value : null,
+    resultRef: result.resultRef ?? null,
+    sessionId: result.sessionId ?? null,
+    traceId: result.traceId ?? null,
+    spanId: result.spanId ?? null,
+    runtime: result.runtime ?? null,
+    model: result.model ?? null,
+    usage: safeJson(result.usage).safe ? result.usage : null,
+    cost: safeJson(result.cost).safe ? result.cost : null,
+    outcome: result.status,
+    resultOmitted: result.text !== undefined || !structured.safe,
+  }
+}
+
+function publicRouting(routing) {
+  if (!routing) return null
+  const route = routing.route && { provider: routing.route.provider ?? null, model: routing.route.model ?? null }
+  const agentRoute = routing.agentRoute && Object.fromEntries(['agentId', 'providerId', 'provider', 'toolName', 'runtime', 'model', 'modelSource', 'staticModel', 'revision']
+    .filter(key => routing.agentRoute[key] !== undefined).map(key => [key, routing.agentRoute[key]]))
+  return { route: route ?? null, agentRoute: agentRoute ?? null }
+}
+
+function publicFailure(error, fallback = 'execution-failed') {
+  return {
+    category: typeof error?.category === 'string' ? error.category : error?.code ?? fallback,
+    retryable: error?.retryable !== false,
+  }
+}
+
+function normalizeResult(value) {
+  if (value && OUTCOMES.has(value.status)) return value
+  return { status: 'SUCCEEDED', structured: value === undefined ? null : value }
+}
+
+function sameNode(left, right) {
+  const fields = ['id', 'type', 'objective', 'action', 'role', 'dependsOn', 'inputs', 'condition', 'requirements', 'access', 'resources', 'output']
+  return fields.every(field => JSON.stringify(left[field]) === JSON.stringify(right[field]))
+}
+
+export function createGraphRuntime({
+  store = createGraphStore(),
+  adapters = {},
+  operations = new Map(),
+  router,
+  prepareContext,
+  authorize,
+  emit,
+  clock = () => Date.now(),
+  createId = () => randomUUID(),
+  artifactContext,
+} = {}) {
+  if (typeof authorize !== 'function') throw graphError('authorization-required')
+  const operationMap = operations instanceof Map ? operations : new Map(Object.entries(operations))
+  const adapterMap = adapters instanceof Map ? adapters : new Map(Object.entries(adapters))
+  const active = new Map()
+  const controllers = new Map()
+  const resultCache = new Map()
+  const definitionCache = new Map()
+  let closed = false
+  let closing = false
+
+  const opened = () => { if (closed || closing) throw graphError('runtime-closed') }
+  const now = () => clock()
+  const ids = () => {
+    const value = createId()
+    if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value)) throw graphError('invalid-id')
+    return value
+  }
+
+  function publish(type, { graphRunId, nodeRunId, attemptId, data = {} }) {
+    const event = { eventId: ids(), graphRunId, nodeRunId: nodeRunId ?? null, attemptId: attemptId ?? null,
+      sessionId: store.getRun(graphRunId)?.sessionId ?? null, type, occurredMs: now(), data }
+    store.appendEvent(event)
+    try {
+      const pending = emit?.(event)
+      Promise.resolve(pending).catch(() => {})
+    } catch { /* optional event sink */ }
+  }
+
+  function graphStatus(runId, status) {
+    const run = store.getRun(runId)
+    if (!run || run.status === status) return
+    if (!GRAPH_TRANSITIONS[run.status]?.includes(status)) throw graphError('invalid-graph-transition', `${run.status}:${status}`)
+    store.updateRun(runId, { status, updatedAt: now() })
+  }
+
+  function nodeStatus(runId, nodeId, status, patch = {}) {
+    const current = store.getNode(runId, nodeId)
+    if (!current) throw graphError('node-not-found', nodeId)
+    if (current.status !== status && !TRANSITIONS[current.status]?.includes(status)) {
+      throw graphError('invalid-node-transition', `${current.status}:${status}`)
+    }
+    return store.updateNode(runId, nodeId, { ...patch, status, updatedAt: now() })
+  }
+
+  function resultsFor(runId) {
+    if (!resultCache.has(runId)) {
+      resultCache.set(runId, new Map(store.getNodes(runId)
+        .filter(node => node.status === 'SUCCEEDED' && node.result)
+        .map(node => [node.nodeId, { ...node.result, status: 'SUCCEEDED' }])))
+    }
+    return resultCache.get(runId)
+  }
+
+  function resolveInputs(node, input, results) {
+    const values = {}
+    for (const [name, reference] of Object.entries(node.inputs)) {
+      const source = reference.from === 'input' ? input : results.get(reference.from)
+      if (source === undefined) throw graphError('missing-input-value', `${node.id}:${name}`)
+      values[name] = reference.path === undefined ? source : valueAtPath(source, reference.path)
+      if (values[name] === undefined) throw graphError('missing-input-value', `${node.id}:${name}`)
+    }
+    return values
+  }
+
+  function conditionPassed(node, results) {
+    if (!node.condition) return true
+    const source = results.get(node.condition.from)
+    const actual = valueAtPath(source, node.condition.path)
+    if (Object.hasOwn(node.condition, 'equals')) return JSON.stringify(actual) === JSON.stringify(node.condition.equals)
+    return (actual !== undefined && actual !== null && actual !== false) === node.condition.exists
+  }
+
+  async function routeNode(node, context) {
+    if (!router) return { adapter: node.requirements.runtime ?? 'default', route: null, agentRoute: null }
+    const routing = await router({
+      node,
+      requirements: node.requirements,
+      graphRunId: context.graphRunId,
+      nodeRunId: context.nodeRunId,
+      attemptId: context.attemptId,
+      signal: context.signal,
+    })
+    if (!routing || (!routing.route && !routing.agentRoute && !routing.adapter)) return null
+    return routing
+  }
+
+  function artifactKey(node, inputs) {
+    if (!artifactContext || typeof artifactContext.repositoryState !== 'string' || !artifactContext.repositoryState ||
+        typeof artifactContext.environment !== 'string' || !artifactContext.environment ||
+        typeof artifactContext.authorizationScope !== 'string' || !artifactContext.authorizationScope) {
+      throw graphError('artifact-context-required', node.id)
+    }
+    return digest({
+      schema: GRAPH_SCHEMA,
+      node,
+      inputs,
+      repositoryState: artifactContext.repositoryState,
+      environment: artifactContext.environment,
+      authorizationScope: artifactContext.authorizationScope,
+    })
+  }
+
+  function reusable(node, inputs) {
+    if (!node.output.reuse) return null
+    const key = artifactKey(node, inputs)
+    const found = store.findArtifact(key)
+    if (!found) return { key, artifact: null }
+    if (!authorize({ phase: 'artifact', node, artifactId: found.artifactId, identityKey: key })) {
+      throw graphError('unauthorized-artifact', node.id)
+    }
+    return { key, artifact: found }
+  }
+
+  function persistSuccess(runId, node, result, attemptId, reused = false) {
+    const compact = persistedResult(result)
+    nodeStatus(runId, node.id, 'SUCCEEDED', { result: compact, failure: null })
+    const attempt = store.getAttempt(attemptId)
+    if (attempt) store.updateAttempt(attemptId, { status: 'SUCCEEDED', result: compact, endedAt: now() })
+    resultsFor(runId).set(node.id, { ...result, status: 'SUCCEEDED' })
+    publish('node.completed', {
+      graphRunId: runId,
+      nodeRunId: store.getNode(runId, node.id).nodeRunId,
+      attemptId,
+      data: {
+        nodeId: node.id,
+        outcome: 'SUCCEEDED',
+        reused,
+        resultRef: compact.resultRef,
+        sessionId: compact.sessionId,
+        traceId: compact.traceId,
+        spanId: compact.spanId,
+        runtime: compact.runtime,
+        model: compact.model,
+        usage: compact.usage,
+        cost: compact.cost,
+      },
+    })
+  }
+
+  function lateSettlement(runId, node, attemptId, promise) {
+    Promise.resolve(promise).then(async value => {
+      const attempt = store.getAttempt(attemptId)
+      if (!attempt || attempt.status !== 'UNKNOWN') return
+      const result = normalizeResult(value)
+      if (result.status === 'SUCCEEDED') persistSuccess(runId, node, result, attemptId)
+      else {
+        const status = OUTCOMES.has(result.status) ? result.status : 'UNKNOWN'
+        const failure = publicFailure(result.failure, 'late-outcome')
+        store.updateAttempt(attemptId, { status, result: persistedResult(result), failure, endedAt: now() })
+        nodeStatus(runId, node.id, status, { result: persistedResult(result), failure })
+      }
+      publish('node.reconciled', {
+        graphRunId: runId,
+        nodeRunId: store.getNode(runId, node.id).nodeRunId,
+        attemptId,
+        data: { nodeId: node.id, outcome: store.getAttempt(attemptId).status },
+      })
+    }).catch(() => {})
+  }
+
+  async function performAttempt(runId, node, routing, request, attemptId, externalSignal) {
+    const adapter = adapterMap.get(routing.adapter ?? 'default')
+    if (!adapter || typeof adapter.start !== 'function') throw graphError('unsupported-runtime', routing.adapter)
+    if (node.access === 'read_only' && adapter.capabilities?.readOnly !== true) {
+      throw graphError('read-only-unenforced', node.id)
+    }
+    const controller = new AbortController()
+    let handle
+    let stopReason = null
+    let stopResolve
+    const stopped = new Promise(resolve => { stopResolve = resolve })
+    const stop = reason => {
+      if (stopReason) return
+      stopReason = reason
+      controller.abort()
+      stopResolve({ stopReason: true })
+      if (handle) Promise.resolve(handle.dispose?.(controller.signal)).catch(() => {})
+    }
+    const timer = setTimeout(() => stop('timeout'), node.timeoutMs)
+    const aborted = () => stop(externalSignal?.reason?.code === 'graph-timeout' ? 'timeout' : 'cancelled')
+    if (externalSignal?.aborted) aborted()
+    else externalSignal?.addEventListener('abort', aborted, { once: true })
+    try {
+      const starting = settled(adapter.start({ ...request, routing }, {
+        signal: controller.signal,
+        attemptId,
+      }))
+      let started = await Promise.race([starting, stopped])
+      if (started?.stopReason) {
+        const late = await within(starting, store.getRun(runId).definition.policy.cancellationGraceMs)
+        if (!late) {
+          starting.then(outcome => {
+            if (!outcome?.value) return
+            handle = outcome.value
+            Promise.resolve(handle.dispose?.(controller.signal)).finally(() => lateSettlement(runId, node, attemptId, handle.result))
+          }).catch(() => {})
+          return { status: stopReason === 'cancelled' ? 'CANCELLED' : 'UNKNOWN', failure: { category: stopReason, retryable: false } }
+        }
+        started = late
+      }
+      if (started.error) {
+        if (stopReason) return { status: stopReason === 'cancelled' && started.error?.name === 'AbortError' ? 'CANCELLED' : 'UNKNOWN', failure: publicFailure(started.error, stopReason) }
+        return { status: 'FAILED', failure: publicFailure(started.error) }
+      }
+      handle = started.value
+      if (!handle || typeof handle.executionId !== 'string' || !handle.executionId || typeof handle.result?.then !== 'function' ||
+          typeof handle.dispose !== 'function') throw graphError('invalid-execution-handle', node.id)
+      store.updateAttempt(attemptId, { executionId: handle.executionId })
+      if (stopReason) await Promise.resolve(handle.dispose(controller.signal)).catch(() => {})
+      const executing = settled(handle.result)
+      let outcome = await Promise.race([executing, stopped])
+      if (outcome?.stopReason) {
+        const late = await within(executing, store.getRun(runId).definition.policy.cancellationGraceMs)
+        if (!late) {
+          executing.then(result => lateSettlement(runId, node, attemptId, result)).catch(() => {})
+          return { status: stopReason === 'cancelled' ? 'CANCELLED' : 'UNKNOWN', failure: { category: stopReason, retryable: false } }
+        }
+        outcome = late
+      }
+      await Promise.resolve(handle.dispose(controller.signal)).catch(error => {
+        if (!outcome.error) outcome = { value: { status: 'UNKNOWN', failure: publicFailure(error, 'cleanup-failed') } }
+      })
+      if (outcome.error) {
+        if (stopReason) return { status: stopReason === 'cancelled' && outcome.error?.name === 'AbortError' ? 'CANCELLED' : 'UNKNOWN', failure: publicFailure(outcome.error, stopReason) }
+        return { status: 'FAILED', failure: publicFailure(outcome.error) }
+      }
+      const result = normalizeResult(outcome.value)
+      if (stopReason === 'timeout' && result.status === 'CANCELLED') return { ...result, status: 'UNKNOWN', failure: { category: 'timeout', retryable: false } }
+      return result
+    } finally {
+      clearTimeout(timer)
+      externalSignal?.removeEventListener('abort', aborted)
+    }
+  }
+
+  async function performOperation(runId, node, inputs, upstream, signal, attemptId) {
+    const operation = operationMap.get(node.action)
+    if (!operation || typeof operation.execute !== 'function') throw graphError('unsupported-operation', node.action)
+    if (node.access === 'read_only' && operation.readOnly !== true) throw graphError('read-only-unenforced', node.id)
+    if (node.output.reuse && operation.sideEffect !== false) throw graphError('invalid-artifact-operation', node.id)
+    const controller = new AbortController()
+    let stopReason = null
+    let stopResolve
+    const stopped = new Promise(resolve => { stopResolve = resolve })
+    const stop = reason => {
+      if (stopReason) return
+      stopReason = reason
+      controller.abort()
+      stopResolve({ stopped: true })
+    }
+    const timer = setTimeout(() => stop('timeout'), node.timeoutMs)
+    const abort = () => stop(signal?.reason?.code === 'graph-timeout' ? 'timeout' : 'cancelled')
+    if (signal?.aborted) abort()
+    else signal?.addEventListener('abort', abort, { once: true })
+    try {
+      const executing = settled(operation.execute({
+        node,
+        inputs,
+        upstream: Object.fromEntries(upstream),
+        signal: controller.signal,
+        attemptId,
+      }))
+      let outcome = await Promise.race([executing, stopped])
+      if (outcome?.stopped) {
+        const late = await within(executing, store.getRun(runId).definition.policy.cancellationGraceMs)
+        if (!late) {
+          executing.then(result => lateSettlement(runId, node, attemptId, result)).catch(() => {})
+          return { status: stopReason === 'cancelled' ? 'CANCELLED' : 'UNKNOWN', failure: { category: stopReason, retryable: false } }
+        }
+        outcome = late
+      }
+      if (outcome.error) {
+        if (stopReason) return { status: stopReason === 'cancelled' ? 'CANCELLED' : 'UNKNOWN', failure: publicFailure(outcome.error, stopReason) }
+        return { status: 'FAILED', failure: publicFailure(outcome.error) }
+      }
+      return normalizeResult(outcome.value)
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
+    }
+  }
+
+  async function executeNode(runId, node, input, signal) {
+    const record = store.getNode(runId, node.id)
+    while (true) {
+      const current = store.getNode(runId, node.id)
+      if (current.attemptCount >= node.retry.maxRetries + 1) {
+        nodeStatus(runId, node.id, 'FAILED', { failure: { category: 'retry-exhausted', retryable: false } })
+        return
+      }
+      if (store.getAttempts(runId).length >= store.getRun(runId).definition.policy.maxAttempts) {
+        nodeStatus(runId, node.id, 'FAILED', { failure: { category: 'attempt-limit', retryable: false } })
+        return
+      }
+      const attemptNumber = current.attemptCount + 1
+      const attemptId = ids()
+      const startedAt = now()
+      store.createAttempt({
+        attemptId, graphRunId: runId, nodeId: node.id, nodeRunId: current.nodeRunId,
+        attemptNumber, status: 'RUNNING', startedAt,
+      })
+      nodeStatus(runId, node.id, 'RUNNING', { attemptCount: attemptNumber, failure: null })
+      publish('node.started', {
+        graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
+        data: { nodeId: node.id, attempt: attemptNumber },
+      })
+      let result
+      try {
+        const inputs = resolveInputs(node, input, resultsFor(runId))
+        const upstreamResults = new Map(node.dependsOn.map(id => [id, resultsFor(runId).get(id)]))
+        if (node.output.reuse) {
+          const reuse = reusable(node, inputs)
+          if (reuse.artifact) {
+            const result = { status: 'SUCCEEDED', structured: reuse.artifact.value, resultRef: reuse.artifact.artifactId }
+            persistSuccess(runId, node, result, attemptId, true)
+            publish('artifact.reused', {
+              graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
+              data: { nodeId: node.id, artifactId: reuse.artifact.artifactId, identityKey: reuse.key },
+            })
+            return
+          }
+        }
+        let resultValue
+        if (node.type === 'tool') {
+          resultValue = await performOperation(runId, node, inputs, upstreamResults, signal, attemptId)
+        } else {
+          if (!authorize({ phase: 'dispatch', graphRunId: runId, node, attemptId })) throw graphError('unauthorized-node', node.id)
+          const routing = await routeNode(node, { graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, signal })
+          publish('node.routing', {
+            graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
+            data: {
+              nodeId: node.id,
+              recommendationId: routing?.recommendationId ?? null,
+              route: publicRouting(routing)?.route ?? null,
+              agentRoute: publicRouting(routing)?.agentRoute ?? null,
+              denied: routing === null,
+            },
+          })
+          if (!routing) throw graphError('routing-denied', node.id)
+          if (!authorize({ phase: 'route', graphRunId: runId, node, routing, attemptId })) throw graphError('unauthorized-route', node.id)
+          const upstream = Object.fromEntries(upstreamResults)
+          const context = prepareContext ? await prepareContext({
+            node, inputs, upstream, routing, graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, signal,
+          }) : { prompt: node.objective }
+          publish('context.prepared', {
+            graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
+            data: {
+              nodeId: node.id,
+              bytes: context.context?.bytes ?? Buffer.byteLength(context.prompt ?? context.text ?? node.objective, 'utf8'),
+              upstreamReferences: context.context?.upstreamReferences?.length ?? node.dependsOn.length,
+              memoryReferences: context.context?.memoryReferences?.length ?? 0,
+            },
+          })
+          resultValue = await performAttempt(runId, node, routing, {
+            node,
+            inputs,
+            upstream,
+            prompt: context.prompt ?? context.text ?? node.objective,
+            context: context.context ?? null,
+            graphRunId: runId,
+            nodeRunId: current.nodeRunId,
+            sessionId: store.getRun(runId).sessionId,
+          }, attemptId, signal)
+        }
+        result = normalizeResult(resultValue)
+      } catch (error) {
+        result = { status: 'FAILED', failure: publicFailure(error) }
+      }
+      if (result.status === 'SUCCEEDED') {
+        if (node.output.reuse) {
+          const inputs = resolveInputs(node, input, resultsFor(runId))
+          const { key } = reusable(node, inputs)
+          const safe = safeJson(result.structured)
+          if (!safe.safe) {
+            result = { status: 'FAILED', failure: { category: 'sensitive-artifact', retryable: false } }
+          } else {
+            const artifactId = ids()
+            store.putArtifact({ artifactId, identityKey: key, graphRunId: runId, nodeId: node.id, value: safe.value, createdAt: now() })
+            result.resultRef = artifactId
+          }
+        }
+        if (result.status === 'SUCCEEDED') {
+          persistSuccess(runId, node, result, attemptId)
+          return
+        }
+      }
+      const status = OUTCOMES.has(result.status) ? result.status : 'UNKNOWN'
+      const failure = publicFailure(result.failure, status.toLowerCase())
+      const compact = persistedResult(result)
+      store.updateAttempt(attemptId, { status, result: compact, failure, endedAt: now() })
+      nodeStatus(runId, node.id, status, { result: compact, failure })
+      publish(status === 'CANCELLED' ? 'node.cancelled' : 'node.failed', {
+        graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
+        data: { nodeId: node.id, attempt: attemptNumber, outcome: status, failure },
+      })
+      if (status !== 'FAILED' || failure.retryable === false || ['routing-denied', 'unauthorized-node', 'unauthorized-route', 'read-only-unenforced'].includes(failure.category)) return
+      if (attemptNumber <= node.retry.maxRetries) {
+        publish('node.retry', {
+          graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
+          data: { nodeId: node.id, attempt: attemptNumber + 1, previousAttemptId: attemptId },
+        })
+        nodeStatus(runId, node.id, 'READY')
+        if (node.retry.backoffMs) {
+          const completed = await new Promise(resolve => {
+            const timer = setTimeout(() => resolve(true), node.retry.backoffMs)
+            signal?.addEventListener('abort', () => {
+              clearTimeout(timer)
+              resolve(false)
+            }, { once: true })
+          })
+          if (!completed || signal?.aborted) {
+            nodeStatus(runId, node.id, 'CANCELLED', { failure: { category: 'cancelled', retryable: false } })
+            return
+          }
+        }
+        continue
+      }
+      if (attemptNumber > 1) {
+        nodeStatus(runId, node.id, 'FAILED', { failure: { category: 'retry-exhausted', retryable: false, cause: failure.category } })
+      }
+      return
+    }
+  }
+
+  function finalStatus(runId, signal, timedOut = false) {
+    const nodes = store.getNodes(runId)
+    const definition = definitionCache.get(runId) ?? store.getRun(runId).definition
+    const states = new Map(nodes.map(node => [node.nodeId, node.status]))
+    const relevant = definition.nodes.map(node => states.get(node.id))
+    if (relevant.includes('UNKNOWN')) return 'UNKNOWN'
+    if (relevant.includes('WAITING_APPROVAL') || nodes.some(node => node.approval?.required && node.approval?.approved !== true && node.status === 'BLOCKED')) return 'WAITING_APPROVAL'
+    if (relevant.includes('FAILED')) return 'FAILED'
+    if (timedOut && !relevant.every(status => TERMINAL_SUCCESS.has(status))) return 'UNKNOWN'
+    if (signal?.aborted || relevant.includes('CANCELLED')) return 'CANCELLED'
+    if (relevant.includes('BLOCKED')) return 'FAILED'
+    if (relevant.every(status => TERMINAL_SUCCESS.has(status))) return 'SUCCEEDED'
+    return 'UNKNOWN'
+  }
+
+  function drive(runId, { input = {}, signal } = {}) {
+    opened()
+    if (active.has(runId)) throw graphError('run-active', runId)
+    const controller = new AbortController()
+    controllers.set(runId, controller)
+    if (signal?.aborted) controller.abort()
+    const abort = () => controller.abort()
+    signal?.addEventListener('abort', abort, { once: true })
+    let graphTimedOut = false
+    let deadline
+    const promise = (async () => {
+      await Promise.resolve()
+      const startedAt = now()
+      const policy = (definitionCache.get(runId) ?? store.getRun(runId).definition).policy
+      deadline = setTimeout(() => {
+        graphTimedOut = true
+        controller.abort({ code: 'graph-timeout' })
+      }, policy.timeoutMs)
+      graphStatus(runId, 'RUNNING')
+      publish('graph.started', { graphRunId: runId, data: { mode: store.getRun(runId).mode, revision: store.getRun(runId).revision } })
+      const running = new Map()
+      try {
+        while (true) {
+          const run = store.getRun(runId)
+          const definition = definitionCache.get(runId) ?? run.definition
+          const records = new Map(store.getNodes(runId).map(record => [record.nodeId, record]))
+          let waiting = run.status === 'WAITING_APPROVAL'
+          for (const node of definition.nodes) {
+            const record = records.get(node.id)
+            if (!record || record.status !== 'BLOCKED' || record.approval?.approved === true) continue
+            waiting = true
+          }
+          for (const node of definition.nodes) {
+            const record = records.get(node.id)
+            if (!record || TERMINAL_SUCCESS.has(record.status) || TERMINAL_FAILURE.has(record.status) || running.has(node.id) || record.status === 'RUNNING') continue
+            const dependencies = node.dependsOn.map(id => records.get(id)?.status)
+            if (dependencies.some(status => TERMINAL_FAILURE.has(status))) {
+              if (!['BLOCKED', 'CANCELLED', 'UNKNOWN', 'FAILED'].includes(record.status)) {
+                nodeStatus(runId, node.id, 'BLOCKED', { failure: { category: 'dependency-failed', retryable: false } })
+                publish('node.blocked', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId: node.id, reason: 'dependency-failed' } })
+              }
+              continue
+            }
+            if (!dependencies.every(status => TERMINAL_SUCCESS.has(status))) continue
+            if (record.status === 'BLOCKED') continue
+            const unavailableUpstream = node.dependsOn.find(id => {
+              const result = resultsFor(runId).get(id)
+              const upstreamRecord = records.get(id)
+              return upstreamRecord?.status === 'SUCCEEDED' && upstreamRecord.result?.resultOmitted === true &&
+                result && result.text === undefined && result.structured == null && !result.resultRef
+            })
+            if (unavailableUpstream) {
+              nodeStatus(runId, node.id, 'BLOCKED', {
+                approval: { required: true, approved: false, reason: `upstream-result-unavailable:${unavailableUpstream}` },
+              })
+              graphStatus(runId, 'WAITING_APPROVAL')
+              waiting = true
+              publish('node.blocked', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId: node.id, reason: 'upstream-result-unavailable' } })
+              continue
+            }
+            if (!conditionPassed(node, resultsFor(runId))) {
+              nodeStatus(runId, node.id, 'SKIPPED')
+              publish('node.skipped', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId: node.id } })
+              continue
+            }
+            if (node.approval?.required && record.approval?.approved !== true) {
+              nodeStatus(runId, node.id, 'BLOCKED', { approval: { required: true, approved: false, reason: node.approval.reason ?? null } })
+              graphStatus(runId, 'WAITING_APPROVAL')
+              waiting = true
+              publish('node.approval-required', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId: node.id, reason: node.approval.reason ?? null } })
+              continue
+            }
+            if (controller.signal.aborted) {
+              if (record.status !== 'CANCELLED') nodeStatus(runId, node.id, 'CANCELLED')
+              continue
+            }
+            if (waiting || running.size >= definition.policy.maxConcurrency) continue
+            const conflict = [...running.keys()].some(id => resourcesConflict(node, definition.nodes.find(candidate => candidate.id === id)))
+            if (conflict) continue
+            if (!['READY', 'RUNNING'].includes(record.status)) nodeStatus(runId, node.id, 'READY')
+            publish('node.ready', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId: node.id } })
+            const job = executeNode(runId, node, input, controller.signal).finally(() => running.delete(node.id))
+            running.set(node.id, job)
+          }
+          if (!running.size) break
+          await Promise.race(running.values())
+        }
+        const status = finalStatus(runId, controller.signal, graphTimedOut)
+        graphStatus(runId, status)
+        publish('graph.completed', {
+          graphRunId: runId,
+          data: { outcome: status, schedulerDurationMs: Math.max(0, now() - startedAt) },
+        })
+        return inspect(runId)
+      } finally {
+        clearTimeout(deadline)
+        controllers.delete(runId)
+        active.delete(runId)
+        signal?.removeEventListener('abort', abort)
+      }
+    })()
+    active.set(runId, promise)
+    return promise
+  }
+
+  function createRun(definition, { mode, input, signal, sessionId }) {
+    opened()
+    const validated = validateGraph(definition, { operations: operationMap, authorize })
+    if (validated.nodes.some(node => node.output.reuse)) {
+      for (const node of validated.nodes) if (node.output.reuse) artifactKey(node, {})
+    }
+    const graphRunId = ids()
+    const timestamp = now()
+    store.createRun({
+      graphRunId,
+      graphId: validated.id,
+      graphVersion: validated.version,
+      revision: validated.revision,
+      mode,
+      status: 'PENDING',
+      sessionId: sessionId ?? null,
+      definition: persistedDefinition(validated),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    })
+    for (const node of validated.nodes) {
+      store.createNode({
+        graphRunId, nodeId: node.id, nodeRunId: ids(), status: 'PENDING', updatedAt: timestamp,
+      })
+    }
+    resultCache.set(graphRunId, new Map())
+    definitionCache.set(graphRunId, validated)
+    const executable = { ...store.getRun(graphRunId), definition: validated }
+    store.updateRun(graphRunId, { definition: persistedDefinition(validated), updatedAt: timestamp })
+    return { graphRunId, executable, input, signal }
+  }
+
+  async function materialize(runId, supplied) {
+    const stored = store.getRun(runId)
+    if (!stored) throw graphError('run-not-found', runId)
+    const validated = validateGraph(supplied, { operations: operationMap, authorize })
+    if (JSON.stringify(persistedDefinition(validated)) !== JSON.stringify(stored.definition)) {
+      throw graphError('definition-mismatch', runId)
+    }
+    store.updateRun(runId, { definition: persistedDefinition(validated), updatedAt: now() })
+    definitionCache.set(runId, validated)
+    return validated
+  }
+
+  async function executableDefinition(runId, supplied) {
+    if (supplied) return materialize(runId, supplied)
+    if (definitionCache.has(runId)) return definitionCache.get(runId)
+    const stored = store.getRun(runId)
+    if (!stored) throw graphError('run-not-found', runId)
+    if (stored.definition.nodes.some(node => node.objective === '[omitted from graph state]')) {
+      throw graphError('definition-required', runId)
+    }
+    return validateGraph(stored.definition, { operations: operationMap, authorize })
+  }
+
+  function installDefinition(runId, definition) {
+    const run = store.getRun(runId)
+    const previousNodes = new Map(store.getNodes(runId).map(node => [node.nodeId, node]))
+    definitionCache.set(runId, definition)
+    store.updateRun(runId, { definition: persistedDefinition(definition), updatedAt: now() })
+    for (const node of definition.nodes) {
+      if (!previousNodes.has(node.id)) {
+        store.createNode({ graphRunId: runId, nodeId: node.id, nodeRunId: ids(), status: 'PENDING', updatedAt: now() })
+      }
+    }
+  }
+
+  function inspect(runId) {
+    if (closed) throw graphError('runtime-closed')
+    const run = store.getRun(runId)
+    if (!run) return null
+    return {
+      ...run,
+      nodes: store.getNodes(runId),
+      attempts: store.getAttempts(runId),
+      events: store.getEvents(runId),
+    }
+  }
+
+  return Object.freeze({
+    run(definition, options = {}) {
+      const created = createRun(definition, { ...options, mode: options.mode ?? 'STATIC_GRAPH' })
+      installDefinition(created.graphRunId, created.executable.definition)
+      return drive(created.graphRunId, created)
+    },
+
+    async runDynamic({ planner, input = {}, signal, sessionId } = {}) {
+      if (typeof planner !== 'function') throw graphError('planner-required')
+      const started = now()
+      const proposal = await planner({ input, signal })
+      const definition = proposal?.definition ?? proposal
+      const created = createRun(definition, { mode: 'DYNAMIC_GRAPH', input, signal, sessionId })
+      installDefinition(created.graphRunId, created.executable.definition)
+      publish('graph.planner.completed', {
+        graphRunId: created.graphRunId,
+        data: { durationMs: Math.max(0, now() - started), usage: proposal?.usage ?? null, cost: proposal?.cost ?? null },
+      })
+      return drive(created.graphRunId, created)
+    },
+
+    async execute({ mode = 'DIRECT', definition, direct, planner, ...options } = {}) {
+      if (mode === 'DIRECT') {
+        if (typeof direct !== 'function') throw graphError('direct-executor-required')
+        return direct(options.input ?? {}, options.signal)
+      }
+      if (mode === 'STATIC_GRAPH') return this.run(definition, options)
+      if (mode === 'DYNAMIC_GRAPH') return this.runDynamic({ planner, ...options })
+      throw graphError('invalid-execution-mode')
+    },
+
+    resume(runId, options = {}) {
+      return drive(runId, options)
+    },
+
+    async recover(runId, { definition, input = {}, signal, repositoryState } = {}) {
+      opened()
+      const executable = await executableDefinition(runId, definition)
+      const run = store.getRun(runId)
+      if (!authorize({ phase: 'recover', graphRunId: runId, definition: executable, repositoryState })) {
+        throw graphError('unauthorized-recovery', runId)
+      }
+      if (executable.nodes.some(node => node.access === 'write') && typeof repositoryState !== 'string') {
+        throw graphError('repository-state-required', runId)
+      }
+      installDefinition(runId, executable)
+      for (const node of executable.nodes) {
+        const record = store.getNode(runId, node.id)
+        if (record.status === 'RUNNING') {
+          for (const attempt of store.getAttempts(runId).filter(attempt => attempt.nodeId === node.id && attempt.status === 'RUNNING')) {
+            store.updateAttempt(attempt.attemptId, { status: 'UNKNOWN', failure: { category: 'interrupted', retryable: false }, endedAt: now() })
+          }
+          nodeStatus(runId, node.id, 'UNKNOWN', { failure: { category: 'interrupted', retryable: false } })
+        }
+        const current = store.getNode(runId, node.id)
+        if (current.status === 'UNKNOWN') {
+          nodeStatus(runId, node.id, 'BLOCKED', { approval: { required: true, approved: false, reason: 'reconcile-unknown-outcome' } })
+          continue
+        }
+        if (current.approval?.required && current.approval.approved !== true) continue
+        if (!TERMINAL_SUCCESS.has(current.status)) nodeStatus(runId, node.id, 'PENDING', { failure: null, result: null, attemptCount: 0 })
+      }
+      return drive(runId, { input, signal })
+    },
+
+    async reconcile(runId, nodeId, { attemptId, outcome, input = {}, signal } = {}) {
+      const node = store.getRun(runId)?.definition.nodes.find(node => node.id === nodeId)
+      const executable = await executableDefinition(runId)
+      const definitionNode = executable.nodes.find(node => node.id === nodeId)
+      const record = store.getNode(runId, nodeId)
+      if (!node || !definitionNode || !record || !OUTCOMES.has(outcome?.status) ||
+          !authorize({ phase: 'reconcile', graphRunId: runId, node: definitionNode, outcome })) {
+        throw graphError('invalid-reconciliation', nodeId)
+      }
+      const attempt = attemptId ? store.getAttempt(attemptId) : store.getAttempts(runId).filter(item => item.nodeId === nodeId).at(-1)
+      const supplyingMissingResult = outcome.status === 'SUCCEEDED' && record.status === 'SUCCEEDED' &&
+        record.result?.resultOmitted === true && attempt?.status === 'SUCCEEDED'
+      if (!attempt || (attempt.status !== 'UNKNOWN' && !supplyingMissingResult)) throw graphError('invalid-reconciliation', nodeId)
+      if (record.status === 'BLOCKED') nodeStatus(runId, nodeId, 'UNKNOWN', { approval: null })
+      if (outcome.status === 'SUCCEEDED') persistSuccess(runId, definitionNode, outcome, attempt.attemptId)
+      else {
+        const failure = publicFailure(outcome.failure, 'reconciled')
+        store.updateAttempt(attempt.attemptId, { status: outcome.status, result: persistedResult(outcome), failure, endedAt: now() })
+        nodeStatus(runId, nodeId, outcome.status, { result: persistedResult(outcome), failure })
+      }
+      publish('node.reconciled', { graphRunId: runId, nodeRunId: record.nodeRunId, attemptId: attempt.attemptId, data: { nodeId, outcome: outcome.status } })
+      for (const dependent of store.getNodes(runId)) {
+        if (dependent.status === 'BLOCKED' && (!dependent.approval?.required || dependent.approval.reason?.startsWith('upstream-result-unavailable:'))) {
+          nodeStatus(runId, dependent.nodeId, 'PENDING', { failure: null, approval: null })
+        }
+      }
+      return drive(runId, { input, signal })
+    },
+
+    async approve(runId, nodeId, { input = {}, signal, approved = true } = {}) {
+      const record = store.getNode(runId, nodeId)
+      const definition = await executableDefinition(runId)
+      const node = definition.nodes.find(node => node.id === nodeId)
+      if (!record || !node || record.status !== 'BLOCKED' || record.approval?.required !== true ||
+          !authorize({ phase: 'approval', graphRunId: runId, node, approved })) throw graphError('approval-denied', nodeId)
+      if (record.approval.reason === 'reconcile-unknown-outcome' || record.approval.reason?.startsWith('upstream-result-unavailable:')) {
+        throw graphError('reconciliation-required', nodeId)
+      }
+      if (!approved) {
+        graphStatus(runId, 'CANCELLED')
+        return inspect(runId)
+      }
+      nodeStatus(runId, nodeId, 'PENDING', { approval: { ...record.approval, approved: true } })
+      graphStatus(runId, 'RUNNING')
+      publish('node.approved', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId } })
+      return drive(runId, { input, signal })
+    },
+
+    async replan(runId, proposal, { input = {}, signal } = {}) {
+      const current = store.getRun(runId)
+      if (!current || current.replanCount >= current.definition.policy.maxReplans) throw graphError('replan-limit', runId)
+      const previous = await executableDefinition(runId)
+      const next = validateGraph({ ...proposal, id: previous.id, version: previous.version, revision: previous.revision + 1 }, {
+        operations: operationMap,
+        authorize: event => authorize({ ...event, phase: 'validate' }),
+      })
+      if (!authorize({ phase: 'replan', graphRunId: runId, previous, next })) throw graphError('unauthorized-replan', runId)
+      const previousRecords = new Map(store.getNodes(runId).map(node => [node.nodeId, node]))
+      definitionCache.set(runId, next)
+      store.updateRun(runId, {
+        definition: persistedDefinition(next),
+        revision: next.revision,
+        replanCount: current.replanCount + 1,
+        updatedAt: now(),
+      })
+      for (const node of next.nodes) {
+        const oldNode = previous.nodes.find(candidate => candidate.id === node.id)
+        const record = previousRecords.get(node.id)
+        if (!record) {
+          store.createNode({ graphRunId: runId, nodeId: node.id, nodeRunId: ids(), status: 'PENDING', updatedAt: now() })
+        } else if (!oldNode || !sameNode(oldNode, node) || !TERMINAL_SUCCESS.has(record.status)) {
+          nodeStatus(runId, node.id, 'PENDING', { result: null, failure: null, approval: null, attemptCount: 0 })
+          resultsFor(runId).delete(node.id)
+        }
+      }
+      publish('graph.replanned', { graphRunId: runId, data: { revision: next.revision, replanCount: current.replanCount + 1 } })
+      return drive(runId, { input, signal })
+    },
+
+    async cancel(runId) {
+      const controller = controllers.get(runId)
+      if (controller) {
+        controller.abort()
+        publish('graph.cancelled', { graphRunId: runId, data: {} })
+        return active.get(runId)
+      }
+      const run = store.getRun(runId)
+      if (!run) throw graphError('run-not-found', runId)
+      for (const node of store.getNodes(runId)) {
+        if (node.status === 'RUNNING') nodeStatus(runId, node.nodeId, 'UNKNOWN', { failure: { category: 'cancellation-unconfirmed', retryable: false } })
+        else if (['PENDING', 'READY'].includes(node.status)) nodeStatus(runId, node.nodeId, 'CANCELLED')
+      }
+      graphStatus(runId, store.getNodes(runId).some(node => node.status === 'UNKNOWN') ? 'UNKNOWN' : 'CANCELLED')
+      return inspect(runId)
+    },
+
+    inspect,
+    listRuns(limit) { return store.listRuns(limit) },
+    async close() {
+      if (closed || closing) return
+      closing = true
+      const pending = [...active.values()]
+      for (const controller of controllers.values()) controller.abort({ code: 'runtime-close' })
+      if (pending.length) await Promise.allSettled(pending)
+      closed = true
+      resultCache.clear()
+      definitionCache.clear()
+      store.close()
+    },
+  })
+}

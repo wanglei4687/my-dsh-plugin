@@ -1,0 +1,5 @@
+- insert:
+    - id: agent-graph
+      name: '@local/dsh-agent-graph'
+      config:
+        enabled: false

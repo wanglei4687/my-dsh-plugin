@@ -8,11 +8,11 @@ const DEFAULT_SCOPE = 'api'
 export const SCOPES = [
   DEFAULT_SCOPE,
   'fast', 'affected',
-  'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider', 'agent-provider',
+  'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider', 'agent-provider', 'agent-graph',
   'docs', 'plan', 'prompt', 'helpers', 'all', 'sdk', 'release', 'inspect',
 ]
 export const SOURCE_PLUGINS = Object.freeze([
-  'memory', 'context', 'routing', 'observability', 'agent-provider',
+  'memory', 'context', 'routing', 'observability', 'agent-provider', 'agent-graph',
 ])
 
 const componentPaths = Object.freeze([
@@ -21,6 +21,7 @@ const componentPaths = Object.freeze([
   ['dsh-model-routing/', 'routing'],
   ['dsh-observability/', 'observability'],
   ['dsh-agent-provider/', 'agent-provider'],
+  ['dsh-agent-graph/', 'agent-graph'],
   ['dsh-airtable/', 'airtable'],
   ['dsh-model-provider/', 'model-provider'],
   ['scripts/prompt-eval/', 'prompt-eval'],
@@ -34,8 +35,8 @@ const allComponents = Object.freeze([
 ])
 const selectableComponents = new Set([...allComponents, 'prompt', 'docs', 'plan'])
 const directDependents = Object.freeze({
-  observability: ['context', 'routing'],
-  'agent-provider': ['routing'],
+  observability: ['context', 'routing', 'agent-graph'],
+  'agent-provider': ['routing', 'agent-graph'],
   'platform-contracts': [...SOURCE_PLUGINS, 'airtable', 'model-provider'],
 })
 
@@ -150,6 +151,7 @@ function extractDependencyIds(text) {
 
 export function inspectRoadmap(markdown) {
   const section = [
+    '### Active Agent Graph delivery program\n',
     '### Active testing optimization program\n',
     '### Active real-world validation and evidence program\n',
     '### Active optimization program\n',
