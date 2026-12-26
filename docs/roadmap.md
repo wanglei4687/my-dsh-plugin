@@ -44,7 +44,7 @@ The owner admitted **AG-01 through AG-04** on 25 December 2026 as one ordered `d
 
 ### Active Agent Graph reliability program
 
-The owner admitted **AG-05A through AG-05D** on 26 December 2026 as one bounded reliability, safety and integration-hardening program. Execute in dependency order, integrating each accepted package before dependent work. The lead owns shared runtime/store/host changes and all program documentation; use detached `.worktrees/ag-05/`. Reuse AG-01 through AG-04 evidence only while its inputs remain valid. Real provider spending, production rollout, live-profile changes, real-runtime acceptance, distributed coordination and new Agent Loop, router, prompt/context engine, UI or external infrastructure remain unauthorized.
+The owner admitted **AG-05A through AG-05D** on 26 December 2026 as one bounded reliability, safety and integration-hardening program. Execute in dependency order, integrating each accepted package before dependent work. The lead owns shared runtime/store/host changes and all program documentation; use detached `worktrees/ag-05/`. Reuse AG-01 through AG-04 evidence only while its inputs remain valid. Real provider spending, production rollout, live-profile changes, real-runtime acceptance, distributed coordination and new Agent Loop, router, prompt/context engine, UI or external infrastructure remain unauthorized.
 
 | Work | Status and dependencies | Exclusive ownership, minimum acceptance and verification |
 | --- | --- | --- |

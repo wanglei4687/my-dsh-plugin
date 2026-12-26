@@ -33,7 +33,7 @@ yarn-error.log*
 # pnpm workspace-local store and temp
 .pnpm-store/
 .tmp/
-.worktrees/
+worktrees/
 
 # Local tool state: CodeGraph index, IDE, agent tooling. They are not gate
 # inputs, and their churn would otherwise invalidate the pre-commit stamp.
@@ -51,4 +51,3 @@ yarn-error.log*
 deepseek-harness/
 docs-review/
 ui-review/
-worktrees/

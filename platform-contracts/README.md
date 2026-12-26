@@ -143,5 +143,5 @@ node --test platform-contracts/test/*.test.mjs
 node --test dsh-memory/test-memory-policy.mjs
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs memory
 node .agents/skills/dsh-plugin-dev/scripts/verify.mjs plan
-git -C /Users/lei/my-dsh-plugin/.worktrees/PORT-01 diff --check
+git -C /Users/lei/my-dsh-plugin/worktrees/PORT-01 diff --check
 ```
