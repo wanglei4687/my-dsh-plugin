@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { createGraphStore } from '../core/store.js'
 import { validateGraph } from '../core/validation.js'
-import { agent, adapter, fixture, graph } from './helpers.js'
+import { agent, adapter, fixture, graph, tool } from './helpers.js'
 
 function temporary(t) {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-agent-graph-recovery-'))
@@ -476,4 +476,176 @@ test('legacy schema and digest-less definitions recover compatibly and backfill 
   const persisted = reopened.prepare('SELECT definition_json FROM graph_runs WHERE graph_run_id = ?').get('legacy-run').definition_json
   assert.match(JSON.parse(persisted)._identity, /^[a-f0-9]{64}$/)
   assert.doesNotMatch(persisted, /legacy-private-objective|legacy-implementation-objective|legacy-private-query/)
+})
+
+test('shutdown retains UNKNOWN write protection across reopen until exact reconciliation', async t => {
+  const path = temporary(t)
+  const calls = []
+  const operations = new Map([['repository.write', {
+    readOnly: false,
+    sideEffect: true,
+    execute: ({ node }) => {
+      calls.push(node.id)
+      return node.id === 'uncertain' ? new Promise(() => {}) : { status: 'SUCCEEDED', structured: { node: node.id } }
+    },
+  }]])
+  const definition = graph([tool('uncertain', 'repository.write', {
+    access: 'write', resources: ['repository:write'], timeoutMs: 5,
+  })], { cancellationGraceMs: 1 })
+  const first = fixture({ store: createGraphStore({ path }), operations })
+  const running = first.runtime.run(definition)
+  const uncertain = await running
+  assert.equal(uncertain.status, 'UNKNOWN')
+  await first.runtime.close()
+
+  const second = fixture({ store: createGraphStore({ path }), operations })
+  t.after(() => second.runtime.close())
+  const conflicting = second.runtime.run(graph([tool('after', 'repository.write', {
+    access: 'write', resources: ['repository:write'],
+  })]))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.deepEqual(calls, ['uncertain'])
+  const reconciled = await second.runtime.reconcile(uncertain.graphRunId, 'uncertain', {
+    definition,
+    attemptId: uncertain.attempts[0].attemptId,
+    nodeRunId: uncertain.nodes[0].nodeRunId,
+    outcome: { status: 'CANCELLED', failure: { category: 'owner-confirmed-cancellation', retryable: false } },
+  })
+  assert.equal(reconciled.status, 'CANCELLED')
+  assert.equal((await conflicting).status, 'SUCCEEDED')
+  assert.deepEqual(calls, ['uncertain', 'after'])
+})
+
+test('attempt startup rolls back atomically and reopens without stranded RUNNING state', async t => {
+  const path = temporary(t)
+  createGraphStore({ path }).close()
+  const db = new DatabaseSync(path)
+  db.exec(`CREATE TRIGGER fail_node_started BEFORE INSERT ON graph_events
+    WHEN NEW.type = 'node.started' BEGIN SELECT RAISE(ABORT, 'injected node.started failure'); END;`)
+  db.close()
+  const first = fixture({ store: createGraphStore({ path }) })
+  await assert.rejects(first.runtime.run(graph([agent('only')])))
+  const interrupted = first.runtime.inspect(first.runtime.listRuns()[0].graphRunId)
+  assert.equal(interrupted.status, 'UNKNOWN')
+  assert.equal(interrupted.attempts.length, 0)
+  assert.notEqual(interrupted.nodes[0].status, 'RUNNING')
+  await first.runtime.close()
+
+  const reopened = new DatabaseSync(path)
+  reopened.exec('DROP TRIGGER fail_node_started')
+  reopened.close()
+  const second = fixture({ store: createGraphStore({ path }) })
+  t.after(() => second.runtime.close())
+  const recovered = await second.runtime.recover(interrupted.graphRunId, { definition: graph([agent('only')]) })
+  assert.equal(recovered.status, 'SUCCEEDED')
+  assert.equal(recovered.attempts.length, 1)
+})
+
+test('node success and event failure roll back together and recover as UNKNOWN', async t => {
+  const path = temporary(t)
+  createGraphStore({ path }).close()
+  const db = new DatabaseSync(path)
+  db.exec(`CREATE TRIGGER fail_node_completed BEFORE INSERT ON graph_events
+    WHEN NEW.type = 'node.completed' BEGIN SELECT RAISE(ABORT, 'injected node.completed failure'); END;`)
+  db.close()
+  const definition = graph([agent('only')])
+  const first = fixture({ store: createGraphStore({ path }) })
+  await assert.rejects(first.runtime.run(definition))
+  const interrupted = first.runtime.inspect(first.runtime.listRuns()[0].graphRunId)
+  assert.equal(interrupted.status, 'UNKNOWN')
+  assert.equal(interrupted.nodes[0].status, 'UNKNOWN')
+  assert.equal(interrupted.attempts[0].status, 'UNKNOWN')
+  assert.equal(interrupted.nodes[0].result, null)
+  await first.runtime.close()
+
+  const reopened = new DatabaseSync(path)
+  reopened.exec('DROP TRIGGER fail_node_completed')
+  reopened.close()
+  const second = fixture({ store: createGraphStore({ path }) })
+  t.after(() => second.runtime.close())
+  await assert.rejects(second.runtime.recover(interrupted.graphRunId, { definition }), error => error.code === 'reconciliation-required')
+  const reconciled = await second.runtime.reconcile(interrupted.graphRunId, 'only', {
+    definition,
+    attemptId: interrupted.attempts[0].attemptId,
+    nodeRunId: interrupted.nodes[0].nodeRunId,
+    outcome: { status: 'CANCELLED', failure: { category: 'owner-confirmed-cancellation', retryable: false } },
+  })
+  assert.equal(reconciled.status, 'CANCELLED')
+})
+
+test('failed node and event persistence roll back without a false terminal outcome', async t => {
+  const path = temporary(t)
+  createGraphStore({ path }).close()
+  const db = new DatabaseSync(path)
+  db.exec(`CREATE TRIGGER fail_node_failed BEFORE INSERT ON graph_events
+    WHEN NEW.type = 'node.failed' BEGIN SELECT RAISE(ABORT, 'injected node.failed failure'); END;`)
+  db.close()
+  const first = fixture({
+    store: createGraphStore({ path }),
+    adapter: adapter(async () => { throw Object.assign(Error('execution failed'), { retryable: false }) }),
+  })
+  await assert.rejects(first.runtime.run(graph([agent('only')])))
+  const interrupted = first.runtime.inspect(first.runtime.listRuns()[0].graphRunId)
+  assert.equal(interrupted.status, 'UNKNOWN')
+  assert.equal(interrupted.nodes[0].status, 'UNKNOWN')
+  assert.equal(interrupted.attempts[0].status, 'UNKNOWN')
+  assert.equal(interrupted.events.some(event => event.type === 'node.failed'), false)
+  await first.runtime.close()
+})
+
+test('artifact insertion failure rolls back publication and node success atomically', async t => {
+  const path = temporary(t)
+  createGraphStore({ path }).close()
+  const db = new DatabaseSync(path)
+  db.exec(`CREATE TRIGGER fail_artifact BEFORE INSERT ON artifacts
+    BEGIN SELECT RAISE(ABORT, 'injected artifact failure'); END;`)
+  db.close()
+  const operations = new Map([['project.test', {
+    readOnly: true, sideEffect: false, execute: () => ({ passed: true }),
+  }]])
+  const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
+  const first = fixture({ store: createGraphStore({ path }), operations, artifactContext })
+  await assert.rejects(first.runtime.run(graph([tool('verify', 'project.test', { output: { reuse: true } })])))
+  const interrupted = first.runtime.inspect(first.runtime.listRuns()[0].graphRunId)
+  assert.equal(interrupted.status, 'UNKNOWN')
+  assert.equal(interrupted.nodes[0].status, 'UNKNOWN')
+  assert.equal(interrupted.attempts[0].status, 'UNKNOWN')
+  const reopened = new DatabaseSync(path)
+  t.after(() => reopened.close())
+  assert.equal(reopened.prepare('SELECT COUNT(*) AS count FROM artifacts').get().count, 0)
+  await first.runtime.close()
+})
+
+test('graph completion event failure cannot persist false success and can recover after reopen', async t => {
+  const path = temporary(t)
+  createGraphStore({ path }).close()
+  const db = new DatabaseSync(path)
+  db.exec(`CREATE TRIGGER fail_graph_completed BEFORE INSERT ON graph_events
+    WHEN NEW.type = 'graph.completed' BEGIN SELECT RAISE(ABORT, 'injected graph.completed failure'); END;`)
+  db.close()
+  const definition = graph([agent('only')])
+  let calls = 0
+  const first = fixture({
+    store: createGraphStore({ path }),
+    adapter: adapter(async () => { calls++; return { status: 'SUCCEEDED' } }),
+  })
+  await assert.rejects(first.runtime.run(definition))
+  const runId = first.runtime.listRuns()[0].graphRunId
+  const interrupted = first.runtime.inspect(runId)
+  assert.equal(interrupted.status, 'UNKNOWN')
+  assert.equal(interrupted.nodes[0].status, 'SUCCEEDED')
+  assert.equal(interrupted.events.some(event => event.type === 'graph.completed'), false)
+  await first.runtime.close()
+
+  const reopened = new DatabaseSync(path)
+  reopened.exec('DROP TRIGGER fail_graph_completed')
+  reopened.close()
+  const second = fixture({
+    store: createGraphStore({ path }),
+    adapter: adapter(async () => { calls++; return { status: 'SUCCEEDED' } }),
+  })
+  t.after(() => second.runtime.close())
+  const recovered = await second.runtime.recover(runId, { definition })
+  assert.equal(recovered.status, 'SUCCEEDED')
+  assert.equal(calls, 1)
 })

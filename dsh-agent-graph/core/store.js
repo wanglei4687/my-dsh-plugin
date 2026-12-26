@@ -88,9 +88,16 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     attempts: db.prepare('SELECT * FROM attempts WHERE graph_run_id = ? ORDER BY started_at, attempt_id'),
     eventInsert: db.prepare('INSERT INTO graph_events VALUES (?, ?, ?, ?, ?, ?, ?)'),
     events: db.prepare('SELECT * FROM graph_events WHERE graph_run_id = ? ORDER BY occurred_ms, event_id'),
-    artifactInsert: db.prepare('INSERT INTO artifacts VALUES (?, ?, ?, ?, ?, ?)'),
+    artifactInsert: db.prepare(`INSERT INTO artifacts VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(identity_key) DO NOTHING`),
     artifactId: db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?'),
     artifactKey: db.prepare('SELECT * FROM artifacts WHERE identity_key = ?'),
+    unresolvedRuns: db.prepare(`SELECT * FROM graph_runs AS run
+      WHERE run.status IN ('UNKNOWN', 'WAITING_APPROVAL')
+        OR EXISTS (SELECT 1 FROM node_runs AS node WHERE node.graph_run_id = run.graph_run_id
+          AND (node.status = 'UNKNOWN' OR node.approval_json LIKE '%reconcile-unknown-outcome%'))
+        OR EXISTS (SELECT 1 FROM attempts AS attempt WHERE attempt.graph_run_id = run.graph_run_id
+          AND attempt.status = 'UNKNOWN')`),
   }
   const run = row => row && ({
     graphRunId: row.graph_run_id, graphId: row.graph_id, graphVersion: row.graph_version,
@@ -114,8 +121,29 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     nodeId: row.node_id, value: parse(row.value_json), createdAt: row.created_at,
   })
   let closed = false
+  let transactionDepth = 0
   const open = () => { if (closed) throw Error('agent-graph: store closed') }
   return Object.freeze({
+    transaction(callback) {
+      open()
+      if (typeof callback !== 'function') throw Error('agent-graph: transaction callback required')
+      const outermost = transactionDepth === 0
+      if (outermost) db.exec('BEGIN IMMEDIATE')
+      transactionDepth++
+      try {
+        const result = callback()
+        if (result && typeof result.then === 'function') throw Error('agent-graph: transaction callback must be synchronous')
+        if (outermost) db.exec('COMMIT')
+        return result
+      } catch (error) {
+        if (outermost) {
+          try { db.exec('ROLLBACK') } catch { /* preserve the commit or callback failure */ }
+        }
+        throw error
+      } finally {
+        transactionDepth--
+      }
+    },
     createRun(record) {
       open()
       statements.runInsert.run(record.graphRunId, record.graphId, record.graphVersion, record.revision,
@@ -137,6 +165,7 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw Error('agent-graph: invalid list limit')
       return db.prepare('SELECT * FROM graph_runs ORDER BY updated_at DESC, graph_run_id DESC LIMIT ?').all(limit).map(run)
     },
+    listUnresolvedRuns() { open(); return statements.unresolvedRuns.all().map(run) },
     createNode(record) {
       open()
       statements.nodeInsert.run(record.graphRunId, record.nodeId, record.nodeRunId, record.status,
@@ -191,7 +220,7 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       open()
       statements.artifactInsert.run(record.artifactId, record.identityKey, record.graphRunId, record.nodeId,
         JSON.stringify(record.value), record.createdAt)
-      return this.getArtifact(record.artifactId)
+      return this.findArtifact(record.identityKey)
     },
     getArtifact(id) { open(); return artifact(statements.artifactId.get(id)) },
     findArtifact(key) { open(); return artifact(statements.artifactKey.get(key)) ?? null },

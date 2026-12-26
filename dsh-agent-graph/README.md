@@ -80,7 +80,9 @@ const runtime = createGraphRuntime({
 const inspection = await runtime.run(definition)
 ```
 
-`DIRECT` calls the supplied direct executor and creates no run. `DYNAMIC_GRAPH` validates an untrusted planner proposal before creating a run. `replan()` enforces the declared revision and replan ceilings. `recover()` preserves compatible completed nodes and requires current repository state for write graphs. Unknown attempts require `reconcile()`; owner approval alone cannot replay them.
+`DIRECT` calls the supplied direct executor and creates no run. `DYNAMIC_GRAPH` validates an untrusted planner proposal before creating a run. `replan()` enforces the declared revision and replan ceilings. `recover()` preserves compatible completed nodes and requires current repository state for write graphs. Unknown attempts require exact-identity authorized `reconcile()`; owner approval alone cannot replay them.
+
+Runtimes sharing a store serialize conflicting writes across concurrent Graph runs in the current process. Unresolved attempts retain resource protection through close/reopen until reconciliation. Critical execution state and events commit transactionally. Artifact reuse includes Graph, operation, inputs, upstream values, repository, environment and authorization identity; side-effecting operations never reuse artifacts.
 
 ## Reusable templates
 

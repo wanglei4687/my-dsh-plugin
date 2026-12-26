@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createGraphStore } from '../core/store.js'
 import { agent, adapter, fixture, graph, tool } from './helpers.js'
 
 test('single-node execution persists queryable attempts and redacts objectives', async t => {
@@ -247,6 +248,160 @@ test('read-only agent requirements fail closed without runtime enforcement', asy
   assert.equal(executions, 0)
 })
 
+
+test('conflicting writes serialize across concurrent graph runs', async t => {
+  let active = 0
+  let peak = 0
+  const runtimeAdapter = adapter(async () => {
+    active++
+    peak = Math.max(peak, active)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    active--
+    return { status: 'SUCCEEDED' }
+  })
+  const { runtime } = fixture({ adapter: runtimeAdapter })
+  t.after(() => runtime.close())
+  const definition = graph([agent('write', { access: 'write', resources: ['repository:write'] })])
+  const results = await Promise.all([runtime.run(definition), runtime.run(definition)])
+  assert.deepEqual(results.map(result => result.status), ['SUCCEEDED', 'SUCCEEDED'])
+  assert.equal(peak, 1)
+})
+
+test('same-store runtimes conservatively serialize writes with unknown resource identity', async t => {
+  const store = createGraphStore()
+  let active = 0
+  let peak = 0
+  const sharedAdapter = adapter(async () => {
+    active++
+    peak = Math.max(peak, active)
+    await new Promise(resolve => setTimeout(resolve, 15))
+    active--
+    return { status: 'SUCCEEDED' }
+  })
+  const first = fixture({ store, adapter: sharedAdapter })
+  const second = fixture({ store, adapter: sharedAdapter })
+  t.after(async () => { await second.runtime.close(); await first.runtime.close() })
+  const definition = graph([agent('write', { access: 'write' })])
+  const results = await Promise.all([first.runtime.run(definition), second.runtime.run(definition)])
+  assert.deepEqual(results.map(result => result.status), ['SUCCEEDED', 'SUCCEEDED'])
+  assert.equal(peak, 1)
+})
+
+test('independent resources and read-read work retain cross-run concurrency', async t => {
+  let active = 0
+  let peak = 0
+  const runtimeAdapter = adapter(async () => {
+    active++
+    peak = Math.max(peak, active)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    active--
+    return { status: 'SUCCEEDED' }
+  })
+  const { runtime } = fixture({ adapter: runtimeAdapter })
+  t.after(() => runtime.close())
+  const independent = graph([agent('independent', { access: 'write', resources: ['cache:write'] })])
+  const read = graph([agent('read', { resources: ['repository:read'] })])
+  await Promise.all([runtime.run(independent), runtime.run(read), runtime.run(read)])
+  assert.equal(peak, 3)
+})
+
+test('same-run UNKNOWN resource conflict blocks independently and reconciles without deadlock or replay', async t => {
+  const calls = []
+  const operations = new Map([['repository.operation', {
+    readOnly: true,
+    sideEffect: false,
+    execute: ({ node }) => {
+      calls.push(node.id)
+      return node.id === 'uncertain' ? new Promise(() => {}) : { status: 'SUCCEEDED', structured: { node: node.id } }
+    },
+  }]])
+  const { runtime } = fixture({ operations })
+  t.after(() => runtime.close())
+  const running = runtime.run(graph([
+    tool('uncertain', 'repository.operation', {
+      access: 'write', resources: ['repository:write'], timeoutMs: 5,
+    }),
+    tool('independent', 'repository.operation', { resources: ['repository:read'] }),
+  ], { maxConcurrency: 2, cancellationGraceMs: 1 }))
+  const uncertain = await Promise.race([
+    running,
+    new Promise(resolve => setTimeout(() => resolve(null), 40)),
+  ])
+  assert.ok(uncertain, 'graph must settle UNKNOWN instead of deadlocking')
+  assert.equal(uncertain.status, 'UNKNOWN')
+  assert.equal(uncertain.nodes.find(node => node.nodeId === 'uncertain').status, 'UNKNOWN')
+  assert.equal(uncertain.nodes.find(node => node.nodeId === 'independent').status, 'BLOCKED')
+  assert.deepEqual(calls, ['uncertain'])
+  assert.equal(uncertain.attempts.filter(attempt => attempt.nodeId === 'uncertain').length, 1)
+
+  const target = uncertain.nodes.find(node => node.nodeId === 'uncertain')
+  const reconciled = await runtime.reconcile(uncertain.graphRunId, 'uncertain', {
+    attemptId: uncertain.attempts.find(attempt => attempt.nodeId === 'uncertain').attemptId,
+    nodeRunId: target.nodeRunId,
+    outcome: { status: 'SUCCEEDED', structured: { confirmed: true } },
+  })
+  assert.equal(reconciled.status, 'SUCCEEDED')
+  assert.equal(reconciled.nodes.find(node => node.nodeId === 'independent').status, 'SUCCEEDED')
+  assert.deepEqual(calls, ['uncertain', 'independent'])
+  assert.equal(reconciled.attempts.filter(attempt => attempt.nodeId === 'uncertain').length, 1)
+})
+
+test('definitive late settlement releases UNKNOWN resource protection without replay', async t => {
+  let settle
+  const pending = new Promise(resolve => { settle = resolve })
+  const calls = []
+  const operations = new Map([['repository.write', {
+    readOnly: false,
+    sideEffect: true,
+    execute: ({ node }) => {
+      calls.push(node.id)
+      return node.id === 'uncertain' ? pending : { status: 'SUCCEEDED' }
+    },
+  }]])
+  const { runtime } = fixture({ operations })
+  t.after(() => runtime.close())
+  const uncertain = await runtime.run(graph([tool('uncertain', 'repository.write', {
+    access: 'write', resources: ['repository:write'], timeoutMs: 5,
+  })], { cancellationGraceMs: 1 }))
+  assert.equal(uncertain.status, 'UNKNOWN')
+  const conflicting = runtime.run(graph([tool('after', 'repository.write', {
+    access: 'write', resources: ['repository:write'],
+  })]))
+  await new Promise(resolve => setTimeout(resolve, 15))
+  assert.deepEqual(calls, ['uncertain'])
+  settle({ status: 'SUCCEEDED', structured: { confirmed: true } })
+  assert.equal((await conflicting).status, 'SUCCEEDED')
+  assert.deepEqual(calls, ['uncertain', 'after'])
+  assert.equal(runtime.inspect(uncertain.graphRunId).nodes[0].status, 'SUCCEEDED')
+  assert.equal(uncertain.attempts.length, 1)
+})
+
+test('confirmed cancellation and failure release resource ownership for conflicting runs', async t => {
+  let calls = 0
+  const runtimeAdapter = adapter((request, signal) => {
+    calls++
+    if (request.node.id === 'cancel') {
+      return new Promise(resolve => signal.addEventListener('abort', () => resolve({ status: 'CANCELLED' }), { once: true }))
+    }
+    if (request.node.id === 'failed') throw Object.assign(Error('confirmed failure'), { retryable: false })
+    return { status: 'SUCCEEDED' }
+  })
+  const { runtime } = fixture({ adapter: runtimeAdapter })
+  t.after(() => runtime.close())
+  const controller = new AbortController()
+  const first = runtime.run(graph([agent('cancel', { access: 'write', resources: ['repository:write'] })]), { signal: controller.signal })
+  while (calls !== 1) await new Promise(resolve => setImmediate(resolve))
+  const second = runtime.run(graph([agent('after', { access: 'write', resources: ['repository:write'] })]))
+  controller.abort()
+  assert.equal((await first).status, 'CANCELLED')
+  assert.equal((await second).status, 'SUCCEEDED')
+  assert.equal(calls, 2)
+  const failed = await runtime.run(graph([agent('failed', { access: 'write', resources: ['repository:write'] })]))
+  assert.equal(failed.status, 'FAILED')
+  const afterFailure = await runtime.run(graph([agent('after', { access: 'write', resources: ['repository:write'] })], { timeoutMs: 50 }))
+  assert.equal(afterFailure.status, 'SUCCEEDED')
+  assert.equal(calls, 4)
+})
 
 test('a dependency skipped in the current pass releases its dependent scheduler readiness', async t => {
   const operations = new Map([

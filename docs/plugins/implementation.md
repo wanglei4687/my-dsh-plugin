@@ -25,6 +25,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Agent Graph AG-05D resource and persistence integrity · 26 December 2026
+
+Base `735ac6bd6f5ff2e1e1b42829fbe3634bba34c75e` with integrated AG-05C, detached `.worktrees/ag-05/`, Node `v26.5.0`. Eleven focused pre-fix regressions reproduced cross-Run write overlap, missing persisted-UNKNOWN protection, incomplete artifact identity, duplicate-publication failure and partial startup/success/failure/event persistence. Same-store runtimes now share conservative same-process resource leases; unresolved holders retain protection across close/reopen until committed terminal reconciliation. A lead-review reproduction also found same-Run UNKNOWN/resource deadlock; conflicting independent nodes now become recoverably blocked so exact reconciliation can proceed without replay.
+
+Critical startup, completion, reconciliation, graph and artifact/event transitions use synchronous nested SQLite transactions with rollback and post-commit external emission. Trigger-based disposable fault injection proves no partial success or stranded RUNNING rows and consistent reopen/recovery. Artifact identity now includes Graph ID/version/revision, operation, normalized inputs, all operation-visible upstream values and existing repository/environment/authorization identity. Concurrent identical publication atomically adopts an authorized identity winner; side-effecting operations remain ineligible. No schema or public component interface changed.
+
+Verification: `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs agent-graph` and `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs affected --component agent-graph` each passed **94/94** with zero skipped/unverified. Independent review is pending at this entry's initial recording. Evidence is deterministic source/disposable SQLite scope; cross-process/distributed coordination and real backend execution remain outside acceptance.
+
 ### Agent Graph AG-05C input delivery and prompt safety · 26 December 2026
 
 Base `e9f69c2f954b949b00fc39168817b9506aa351c5` with integrated AG-05B, detached `.worktrees/ag-05/`, Node `v26.5.0`. The baseline preparer omitted initial values, exposed all dependency results and truncated the whole UTF-8 prompt; an 80-byte allowance still emitted 256 bytes without its mandatory tail. The delivery now forwards resolved initial and selected upstream values with untrusted-data labels, excludes unrelated data/raw transcripts, applies field-aware UTF-8 budgets, and fails nonretryably before dispatch when mandatory objective/scope/input/constraint/acceptance content cannot fit. Optional Context/renderer/Memory fallback remains bounded and Memory reads stay explicit without writes.

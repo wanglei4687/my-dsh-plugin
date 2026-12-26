@@ -53,6 +53,138 @@ test('side-effecting operations cannot publish reusable artifacts', async t => {
   assert.equal(store.findArtifact('anything'), null)
 })
 
+test('artifact identity includes graph id, version and revision', async t => {
+  const store = createGraphStore()
+  let calls = 0
+  const operations = new Map([['project.test', {
+    readOnly: true, sideEffect: false,
+    execute: () => { calls++; return { passed: true } },
+  }]])
+  const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
+  const { runtime } = fixture({ store, operations, artifactContext })
+  t.after(() => runtime.close())
+  const base = graph([tool('verify', 'project.test', { output: { reuse: true } })])
+  const definitions = [
+    base,
+    { ...base, id: 'other-graph' },
+    { ...base, version: 2 },
+    { ...base, revision: 2 },
+  ]
+  for (const definition of definitions) {
+    const result = await runtime.run(definition)
+    assert.equal(result.status, 'SUCCEEDED')
+    assert.equal(result.events.some(event => event.type === 'artifact.reused'), false)
+  }
+  assert.equal(calls, 4)
+})
+
+test('artifact identity normalizes resolved input order and rejects changed values', async t => {
+  let calls = 0
+  const operations = new Map([['project.test', {
+    readOnly: true, sideEffect: false, execute: () => { calls++; return { passed: true } },
+  }]])
+  const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
+  const { runtime } = fixture({ operations, artifactContext })
+  t.after(() => runtime.close())
+  const definition = graph([tool('verify', 'project.test', {
+    inputs: { selected: { from: 'input' } }, output: { reuse: true },
+  })])
+  await runtime.run(definition, { input: { selected: { second: 2, first: 1 } } })
+  const reordered = await runtime.run(definition, { input: { selected: { first: 1, second: 2 } } })
+  const changed = await runtime.run(definition, { input: { selected: { first: 9, second: 2 } } })
+  assert.equal(reordered.events.some(event => event.type === 'artifact.reused'), true)
+  assert.equal(changed.events.some(event => event.type === 'artifact.reused'), false)
+  assert.equal(calls, 2)
+})
+
+test('artifact identity includes every operation-visible upstream value', async t => {
+  let upstreamCalls = 0
+  let reusableCalls = 0
+  const operations = new Map([
+    ['source', { readOnly: true, sideEffect: false, execute: () => ({ value: ++upstreamCalls }) }],
+    ['project.test', { readOnly: true, sideEffect: false, execute: () => { reusableCalls++; return { passed: true } } }],
+  ])
+  const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
+  const { runtime } = fixture({ operations, artifactContext })
+  t.after(() => runtime.close())
+  const definition = graph([
+    tool('source', 'source'),
+    tool('verify', 'project.test', { dependsOn: ['source'], output: { reuse: true } }),
+  ])
+  await runtime.run(definition)
+  const second = await runtime.run(definition)
+  assert.equal(second.status, 'SUCCEEDED')
+  assert.equal(upstreamCalls, 2)
+  assert.equal(reusableCalls, 2)
+  assert.equal(second.events.some(event => event.type === 'artifact.reused'), false)
+})
+
+test('an existing artifact never makes a side-effecting operation reusable', async t => {
+  const store = createGraphStore()
+  let calls = 0
+  const operation = {
+    readOnly: true,
+    sideEffect: false,
+    execute: () => { calls++; return { passed: true } },
+  }
+  const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
+  const definition = graph([tool('verify', 'project.test', { output: { reuse: true } })])
+  const first = fixture({ store, operations: new Map([['project.test', operation]]), artifactContext })
+  assert.equal((await first.runtime.run(definition)).status, 'SUCCEEDED')
+  const second = fixture({
+    store,
+    operations: new Map([['project.test', { ...operation, sideEffect: true }]]),
+    artifactContext,
+  })
+  t.after(async () => { await second.runtime.close(); await first.runtime.close() })
+  const result = await second.runtime.run(definition)
+  assert.equal(result.status, 'FAILED')
+  assert.equal(result.nodes[0].failure.category, 'invalid-artifact-operation')
+  assert.equal(result.events.some(event => event.type === 'artifact.reused'), false)
+  assert.equal(calls, 1)
+})
+
+test('concurrent same-identity publication adopts an authorized artifact without rejected or stranded runs', async t => {
+  let calls = 0
+  let artifactAuthorizations = 0
+  let start
+  let release
+  const bothStarted = new Promise(resolve => { start = resolve })
+  const barrier = new Promise(resolve => { release = resolve })
+  const operations = new Map([['project.test', {
+    readOnly: true,
+    sideEffect: false,
+    execute: async () => {
+      calls++
+      if (calls === 2) start()
+      await barrier
+      return { passed: true }
+    },
+  }]])
+  const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
+  const { runtime, store } = fixture({
+    operations,
+    artifactContext,
+    authorize: event => {
+      if (event.phase === 'artifact') artifactAuthorizations++
+      return true
+    },
+  })
+  t.after(() => runtime.close())
+  const definition = graph([tool('verify', 'project.test', { output: { reuse: true } })])
+  const running = [runtime.run(definition), runtime.run(definition)]
+  await bothStarted
+  release()
+  const results = await Promise.all(running)
+  assert.deepEqual(results.map(result => result.status), ['SUCCEEDED', 'SUCCEEDED'])
+  assert.equal(calls, 2)
+  assert.equal(results[0].nodes[0].result.resultRef, results[1].nodes[0].result.resultRef)
+  assert.equal(results.every(result => result.nodes.every(node => node.status !== 'RUNNING')), true)
+  assert.equal(artifactAuthorizations, 1)
+  assert.equal(results.filter(result => result.events.some(event => event.type === 'artifact.reused')).length, 1)
+  assert.equal(store.listRuns().length, 2)
+})
+
 test('diagnostics report measured overhead inputs, reuse and unknown token or cost fields', async t => {
   const operations = new Map([['project.test', { readOnly: true, sideEffect: false, execute: () => ({ passed: true }) }]])
   const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }

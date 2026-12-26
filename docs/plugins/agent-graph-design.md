@@ -111,7 +111,9 @@ Node states are `PENDING`, `READY`, `RUNNING`, `SUCCEEDED`, `FAILED`, `BLOCKED`,
 
 Only explicit transitions are accepted: pending to ready/skipped/blocked; ready to running/blocked/cancelled; running to succeeded/failed/cancelled/unknown; retryable failed to ready; and terminal dependency failure to blocked downstream. Every attempt has its own `attemptId`, timestamps, execution identity and outcome.
 
-A ready queue scans definitions in declaration order. No LLM selects ready nodes. Independent nodes run up to `maxConcurrency`; compatible read-only work may overlap. Overlapping write resources serialize, and repository-wide writes conflict conservatively with repository reads/tests/builds. A failed, cancelled or unknown dependency blocks descendants. Retries never exceed node, graph and total-attempt ceilings.
+A ready queue scans definitions in declaration order. No LLM selects ready nodes. Independent nodes run up to `maxConcurrency`; compatible read-only work may overlap. Same-process runtimes sharing a store coordinate overlapping write resources across Graph runs, and repository-wide writes conflict conservatively with repository reads/tests/builds. Unknown resource identity serializes conservatively. A failed, cancelled or unknown dependency blocks descendants. Retries never exceed node, graph and total-attempt ceilings.
+
+Unresolved executions retain their resource lease or persisted conflict protection through cancellation, close and reopen until an authorized compatible terminal reconciliation commits. An independent same-Run node conflicting with an unresolved holder becomes recoverably `BLOCKED` instead of deadlocking active reconciliation. Resource leases remain same-process scheduling state and provide neither authorization nor filesystem isolation; cross-process and distributed coordination are outside the contract.
 
 Timeout requests exact-activation disposal. A confirmed aborted result becomes `CANCELLED`; a deadline or lost connection without a definitive outcome becomes `UNKNOWN`. No dependent runs after an unknown outcome. Cancellation stops new dispatch and reconciles all accepted handles before the final state whenever the runtime cooperates.
 
@@ -125,11 +127,13 @@ Prompt budgeting is field-aware and uses UTF-8 byte identity rather than whole-p
 
 Template operations preserve bounded text-only Host output as well as structured output and artifact references, handle skipped results explicitly, and declare the upstream inputs needed by review/final report nodes. Read-only target paths are task scope data, not editable `allowed_files`.
 
-Only deterministic, non-side-effecting tool nodes may publish reusable artifacts. Identity includes graph/node versions, normalized input, repository state token, environment/tool version and authorization scope. Side-effecting nodes, stale repository tokens, missing artifacts, changed authorization and semantic similarity alone cannot reuse a result. Reuse emits evidence and performs current authorization checks.
+Only deterministic, non-side-effecting tool nodes may publish reusable artifacts. Identity includes Graph ID/version/revision, node/operation, normalized resolved input and every operation-visible upstream value, repository state token, environment/tool version and authorization scope. Side-effecting nodes, stale repository tokens, missing artifacts, changed authorization and semantic similarity alone cannot reuse a result. Reuse emits evidence and performs current authorization checks. Concurrent publication resolves the existing identity winner atomically and reauthorizes before adoption without leaving a running node or rejected duplicate.
 
 ## Persistence and recovery
 
 A small plugin-owned `node:sqlite` store contains graph identity/version/revision, sanitized executable definitions, node state, attempts, compact structured results/references, failure categories, approvals and metadata-only events. It does not contain full prompts, tool transcripts, provider credentials or raw trace payloads. Agent text remains in memory for the active run unless the caller supplies an artifact reference; downstream recovery requiring unavailable text waits for reconciliation.
+
+Synchronous nested transactions make critical Run creation, Attempt/Node startup and completion, Graph completion, reconciliation and artifact/event publication atomic. A failed commit cannot leave a false success or partially terminal attempt; interrupted running state becomes recoverable `UNKNOWN`. External event sinks run only after commit. The existing tables and rollback-compatible schema remain unchanged.
 
 Recovery reloads compatible completed nodes and preserved artifacts. Failed safe-to-retry nodes may be explicitly resumed within remaining limits. Running attempts become `UNKNOWN` after process interruption until the adapter reconciles them. Unknown or non-idempotent operations are never blindly replayed. Repository writes require a trusted current-state inspection callback before resume; Graph never resets, stashes or discards changes.
 
