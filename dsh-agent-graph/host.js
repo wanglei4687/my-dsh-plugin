@@ -15,19 +15,25 @@ function textOutput(blocks) {
     .map(block => block.text).join('\n')
 }
 
-export function createDshExecutionAdapter({ ctx, resolveParent, nativeProvider = 'spawn', readOnly = false } = {}) {
+export function createDshExecutionAdapter({ ctx, resolveParent, nativeProvider = 'spawn', authorize } = {}) {
   if (!ctx?.subagents || typeof ctx.subagents.startActivation !== 'function' || typeof resolveParent !== 'function') {
     throw graphError('invalid-host-adapter')
   }
   return Object.freeze({
     capabilities: Object.freeze({
-      cancellation: 'supported', statusQuery: 'unsupported', structuredOutput: 'unknown', readOnly,
+      cancellation: 'supported', statusQuery: 'unsupported', structuredOutput: 'unknown', readOnly: false,
     }),
-    async start(request, { signal }) {
+    async start(request, { signal, attemptId, revalidate }) {
       const { node, routing, prompt } = request
       if (routing.agentRoute?.modelSource === 'dynamic') throw graphError('external-model-binding-unavailable', node.id)
+      if (signal?.aborted) throw graphError('execution-cancelled', node.id)
       const parent = await resolveParent({ node, request, signal })
       if (!parent) throw graphError('parent-unavailable', node.id)
+      if (signal?.aborted) throw graphError('execution-cancelled', node.id)
+      if (authorize && authorize({ phase: 'dispatch', graphRunId: request.graphRunId, nodeRunId: request.nodeRunId,
+        attemptId, node, routing, parent }) !== true) throw graphError('unauthorized-node', node.id)
+      revalidate?.(parent)
+      if (signal?.aborted) throw graphError('execution-cancelled', node.id)
       const provider = routing.agentRoute?.provider ?? nativeProvider
       const label = `${routing.descriptionPrefix ? `${routing.descriptionPrefix} ` : ''}${node.id}`
       const agentOptions = routing.route ? {
@@ -92,8 +98,10 @@ export function createHostRouting({ ctx, resolveExecution, fallback } = {}) {
   if (typeof resolveExecution !== 'function') throw graphError('routing-context-required')
   return async ({ node, requirements, signal }) => {
     const tool = ctx.tools?.get?.('select_subagent_model')
+    if (signal?.aborted) throw graphError('execution-cancelled', node.id)
     if (!tool) return fallback ? fallback({ node, requirements, signal }) : null
     const execution = await resolveExecution({ node, signal })
+    if (signal?.aborted) throw graphError('execution-cancelled', node.id)
     const args = {
       workId: node.id,
       task: requirements.task ?? TASK[node.role] ?? 'unknown',
@@ -115,6 +123,7 @@ export function createHostRouting({ ctx, resolveExecution, fallback } = {}) {
     }
     if (node.role === 'coding' || node.role === 'implementation') args.editScope = requirements.risk === 'high' ? 'complex' : 'routine'
     const selected = await tool.execute(args, { ...execution, signal })
+    if (signal?.aborted) throw graphError('execution-cancelled', node.id)
     if (!selected?.route && !selected?.agentRoute) return null
     return { adapter: 'host', ...selected }
   }

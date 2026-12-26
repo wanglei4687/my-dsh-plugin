@@ -145,11 +145,42 @@ export function createGraphRuntime({
   const controllers = new Map()
   const resultCache = new Map()
   const definitionCache = new Map()
+  const pendingWork = new Set()
+  const pendingCleanups = new Set()
+  let cleanupError = null
+  let cleanupFailed = false
+  let closePromise = null
   let closed = false
   let closing = false
 
   const opened = () => { if (closed || closing) throw graphError('runtime-closed') }
   const now = () => clock()
+  const trackWork = promise => {
+    pendingWork.add(promise)
+    promise.then(() => pendingWork.delete(promise), () => pendingWork.delete(promise))
+    return promise
+  }
+  const trackCleanup = (promise, graceMs) => {
+    const record = { promise: Promise.resolve(promise), graceMs }
+    pendingCleanups.add(record)
+    record.promise.then(() => pendingCleanups.delete(record), error => {
+      cleanupFailed = true
+      cleanupError ??= error ?? graphError('cleanup-failed')
+      pendingCleanups.delete(record)
+    })
+    record.promise.catch(() => {})
+    return record.promise
+  }
+  const cleanupGrace = runId => store.getRun(runId)?.definition.policy.cancellationGraceMs ?? 0
+  const stoppedOutcome = (stopReason, error) => {
+    if (stopReason && error?.name === 'AbortError') {
+      return {
+        status: 'UNKNOWN',
+        failure: { category: stopReason === 'cancelled' ? 'cancellation-unconfirmed' : stopReason, retryable: false },
+      }
+    }
+    return null
+  }
   const inactive = runId => {
     opened()
     if (active.has(runId)) throw graphError('run-active', runId)
@@ -170,6 +201,40 @@ export function createGraphRuntime({
     const value = createId()
     if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value)) throw graphError('invalid-id')
     return value
+  }
+
+  function currentAttempt(runId, node, context) {
+    const { nodeRunId, attemptId, revision, definitionIdentity, signal } = context
+    opened()
+    if (signal?.aborted) throw graphError(signal.reason?.code === 'runtime-close' ? 'runtime-closed' : 'execution-cancelled', node.id)
+    const run = store.getRun(runId)
+    const record = store.getNode(runId, node.id)
+    const attempt = store.getAttempt(attemptId)
+    const latest = record && store.getLatestAttempt(runId, node.id, record.nodeRunId)
+    const currentDefinition = definitionCache.get(runId)
+    const currentNode = currentDefinition?.nodes.find(candidate => candidate.id === node.id)
+    if (!run || run.revision !== revision || !record || record.nodeRunId !== nodeRunId || record.status !== 'RUNNING' ||
+        !attempt || attempt.nodeRunId !== nodeRunId || attempt.status !== 'RUNNING' || latest?.attemptId !== attemptId ||
+        !currentDefinition || digest(currentDefinition) !== definitionIdentity || !currentNode || !sameNode(currentNode, node)) {
+      throw graphError('stale-attempt', node.id)
+    }
+    return currentNode
+  }
+
+  function authorizeCurrent(phase, runId, node, context, routing, extra = {}) {
+    const currentNode = currentAttempt(runId, node, context)
+    const event = {
+      phase,
+      graphRunId: runId,
+      node: currentNode,
+      nodeRunId: context.nodeRunId,
+      attemptId: context.attemptId,
+      ...(routing === undefined ? {} : { routing }),
+      ...extra,
+    }
+    if (!authorize(event)) {
+      throw graphError(phase === 'route' ? 'unauthorized-route' : phase === 'disclosure' ? 'unauthorized-disclosure' : 'unauthorized-node', node.id)
+    }
   }
 
   function publish(type, { graphRunId, nodeRunId, attemptId, data = {} }) {
@@ -293,91 +358,131 @@ export function createGraphRuntime({
     })
   }
 
-  function lateSettlement(runId, node, attemptId, promise) {
-    Promise.resolve(promise).then(async value => {
-      const attempt = store.getAttempt(attemptId)
-      if (!attempt || attempt.status !== 'UNKNOWN') return
-      const result = normalizeResult(value)
-      if (result.status === 'SUCCEEDED') persistSuccess(runId, node, result, attemptId)
+  function lateSettlement(runId, node, context, promise) {
+    settled(promise).then(outcome => {
+      if (closed || closing) return
+      const run = store.getRun(runId)
+      const record = store.getNode(runId, node.id)
+      const attempt = store.getAttempt(context.attemptId)
+      const latest = record && store.getLatestAttempt(runId, node.id, record.nodeRunId)
+      const definition = definitionCache.get(runId)
+      const currentNode = definition?.nodes.find(candidate => candidate.id === node.id)
+      if (!run || run.revision !== context.revision || !record || record.nodeRunId !== context.nodeRunId ||
+          record.status !== 'UNKNOWN' || !attempt || attempt.status !== 'UNKNOWN' ||
+          attempt.nodeRunId !== context.nodeRunId || latest?.attemptId !== context.attemptId ||
+          !definition || digest(definition) !== context.definitionIdentity || !currentNode || !sameNode(currentNode, node)) return
+      const result = outcome.error
+        ? { status: 'FAILED', failure: publicFailure(outcome.error, 'late-outcome') }
+        : normalizeResult(outcome.value)
+      if (!authorize({ phase: 'reconcile', graphRunId: runId, node: currentNode, nodeRunId: context.nodeRunId,
+        attemptId: context.attemptId, outcome: result })) return
+      if (result.status === 'SUCCEEDED' && !authorize({ phase: 'disclosure', graphRunId: runId, node: currentNode,
+        nodeRunId: context.nodeRunId, attemptId: context.attemptId, outcome: result, result })) return
+      if (result.status === 'SUCCEEDED') persistSuccess(runId, currentNode, result, context.attemptId)
       else {
         const status = OUTCOMES.has(result.status) ? result.status : 'UNKNOWN'
         const failure = publicFailure(result.failure, 'late-outcome')
-        store.updateAttempt(attemptId, { status, result: persistedResult(result), failure, endedAt: now() })
+        store.updateAttempt(context.attemptId, { status, result: persistedResult(result), failure, endedAt: now() })
         nodeStatus(runId, node.id, status, { result: persistedResult(result), failure })
       }
       publish('node.reconciled', {
         graphRunId: runId,
-        nodeRunId: store.getNode(runId, node.id).nodeRunId,
-        attemptId,
-        data: { nodeId: node.id, outcome: store.getAttempt(attemptId).status },
+        nodeRunId: context.nodeRunId,
+        attemptId: context.attemptId,
+        data: { nodeId: node.id, outcome: store.getAttempt(context.attemptId).status },
       })
     }).catch(() => {})
   }
 
-  async function performAttempt(runId, node, routing, request, attemptId, externalSignal) {
+  async function performAttempt(runId, node, routing, request, context) {
+    const { attemptId, signal: externalSignal } = context
     const adapter = adapterMap.get(routing.adapter ?? 'default')
     if (!adapter || typeof adapter.start !== 'function') throw graphError('unsupported-runtime', routing.adapter)
     if (node.access === 'read_only' && adapter.capabilities?.readOnly !== true) {
       throw graphError('read-only-unenforced', node.id)
     }
+    const graceMs = cleanupGrace(runId)
     const controller = new AbortController()
     let handle
+    let disposal
     let stopReason = null
     let stopResolve
     const stopped = new Promise(resolve => { stopResolve = resolve })
+    const disposeHandle = () => {
+      if (!handle) return Promise.resolve()
+      disposal ??= trackCleanup(Promise.resolve().then(() => handle.dispose(controller.signal)), graceMs)
+      return disposal
+    }
+    const awaitDisposal = async () => {
+      const cleanup = await within(settled(disposeHandle()), graceMs)
+      if (cleanup === null) return { status: 'UNKNOWN', failure: { category: 'cleanup-timeout', retryable: false } }
+      if (Object.hasOwn(cleanup, 'error')) return { status: 'UNKNOWN', failure: publicFailure(cleanup.error, 'cleanup-failed') }
+      return null
+    }
     const stop = reason => {
       if (stopReason) return
       stopReason = reason
       controller.abort()
       stopResolve({ stopReason: true })
-      if (handle) Promise.resolve(handle.dispose?.(controller.signal)).catch(() => {})
+      if (handle) disposeHandle()
     }
     const timer = setTimeout(() => stop('timeout'), node.timeoutMs)
     const aborted = () => stop(externalSignal?.reason?.code === 'graph-timeout' ? 'timeout' : 'cancelled')
     if (externalSignal?.aborted) aborted()
     else externalSignal?.addEventListener('abort', aborted, { once: true })
     try {
-      const starting = settled(adapter.start({ ...request, routing }, {
-        signal: controller.signal,
-        attemptId,
-      }))
-      let started = await Promise.race([starting, stopped])
+      const starting = Promise.resolve().then(() => {
+        authorizeCurrent('dispatch', runId, node, context, routing)
+        return adapter.start({ ...request, routing }, {
+          signal: controller.signal,
+          attemptId,
+          revalidate: parent => authorizeCurrent('dispatch', runId, node, context, routing, { parent }),
+        })
+      })
+      const startingSettled = settled(starting)
+      let started = await Promise.race([startingSettled, stopped])
       if (started?.stopReason) {
-        const late = await within(starting, store.getRun(runId).definition.policy.cancellationGraceMs)
+        const late = await within(startingSettled, graceMs)
         if (!late) {
-          starting.then(outcome => {
-            if (!outcome?.value) return
-            handle = outcome.value
-            Promise.resolve(handle.dispose?.(controller.signal)).finally(() => lateSettlement(runId, node, attemptId, handle.result))
-          }).catch(() => {})
-          return { status: 'UNKNOWN', failure: { category: stopReason, retryable: false } }
+          trackCleanup((async () => {
+            const accepted = await startingSettled
+            if (!accepted.value) return
+            handle = accepted.value
+            await disposeHandle()
+            if (typeof handle.result?.then === 'function') lateSettlement(runId, node, context, handle.result)
+          })(), graceMs)
+          return { status: 'UNKNOWN', failure: { category: stopReason === 'cancelled' ? 'cancellation-unconfirmed' : stopReason, retryable: false } }
         }
         started = late
       }
       if (started.error) {
-        if (stopReason) return { status: stopReason === 'cancelled' && started.error?.name === 'AbortError' ? 'CANCELLED' : 'UNKNOWN', failure: publicFailure(started.error, stopReason) }
+        const unconfirmed = stoppedOutcome(stopReason, started.error)
+        if (unconfirmed) return unconfirmed
+        if (stopReason) return { status: 'UNKNOWN', failure: publicFailure(started.error, stopReason) }
         return { status: 'FAILED', failure: publicFailure(started.error) }
       }
       handle = started.value
       if (!handle || typeof handle.executionId !== 'string' || !handle.executionId || typeof handle.result?.then !== 'function' ||
           typeof handle.dispose !== 'function') throw graphError('invalid-execution-handle', node.id)
       store.updateAttempt(attemptId, { executionId: handle.executionId })
-      if (stopReason) await Promise.resolve(handle.dispose(controller.signal)).catch(() => {})
+      if (stopReason) disposeHandle()
       const executing = settled(handle.result)
       let outcome = await Promise.race([executing, stopped])
       if (outcome?.stopReason) {
-        const late = await within(executing, store.getRun(runId).definition.policy.cancellationGraceMs)
+        const late = await within(executing, graceMs)
         if (!late) {
-          executing.then(result => lateSettlement(runId, node, attemptId, result)).catch(() => {})
-          return { status: 'UNKNOWN', failure: { category: stopReason, retryable: false } }
+          lateSettlement(runId, node, context, handle.result)
+          const cleanupFailure = await awaitDisposal()
+          return cleanupFailure ?? { status: 'UNKNOWN', failure: { category: stopReason === 'cancelled' ? 'cancellation-unconfirmed' : stopReason, retryable: false } }
         }
         outcome = late
       }
-      await Promise.resolve(handle.dispose(controller.signal)).catch(error => {
-        if (!outcome.error) outcome = { value: { status: 'UNKNOWN', failure: publicFailure(error, 'cleanup-failed') } }
-      })
+      const cleanupFailure = await awaitDisposal()
+      if (cleanupFailure && !outcome.error) outcome = { value: cleanupFailure }
       if (outcome.error) {
-        if (stopReason) return { status: stopReason === 'cancelled' && outcome.error?.name === 'AbortError' ? 'CANCELLED' : 'UNKNOWN', failure: publicFailure(outcome.error, stopReason) }
+        const unconfirmed = stoppedOutcome(stopReason, outcome.error)
+        if (unconfirmed) return unconfirmed
+        if (stopReason) return { status: 'UNKNOWN', failure: publicFailure(outcome.error, stopReason) }
         return { status: 'FAILED', failure: publicFailure(outcome.error) }
       }
       const result = normalizeResult(outcome.value)
@@ -389,7 +494,8 @@ export function createGraphRuntime({
     }
   }
 
-  async function performOperation(runId, node, inputs, upstream, signal, attemptId) {
+  async function performOperation(runId, node, inputs, upstream, context) {
+    const { signal, attemptId } = context
     const operation = operationMap.get(node.action)
     if (!operation || typeof operation.execute !== 'function') throw graphError('unsupported-operation', node.action)
     if (node.access === 'read_only' && operation.readOnly !== true) throw graphError('read-only-unenforced', node.id)
@@ -409,24 +515,30 @@ export function createGraphRuntime({
     if (signal?.aborted) abort()
     else signal?.addEventListener('abort', abort, { once: true })
     try {
-      const executing = settled(operation.execute({
-        node,
-        inputs,
-        upstream: Object.fromEntries(upstream),
-        signal: controller.signal,
-        attemptId,
-      }))
+      const executingPromise = Promise.resolve().then(() => {
+        authorizeCurrent('dispatch', runId, node, context)
+        return operation.execute({
+          node,
+          inputs,
+          upstream: Object.fromEntries(upstream),
+          signal: controller.signal,
+          attemptId,
+        })
+      })
+      const executing = settled(executingPromise)
       let outcome = await Promise.race([executing, stopped])
       if (outcome?.stopped) {
-        const late = await within(executing, store.getRun(runId).definition.policy.cancellationGraceMs)
+        const late = await within(executing, cleanupGrace(runId))
         if (!late) {
-          executing.then(result => lateSettlement(runId, node, attemptId, result)).catch(() => {})
-          return { status: 'UNKNOWN', failure: { category: stopReason, retryable: false } }
+          lateSettlement(runId, node, context, executingPromise)
+          return { status: 'UNKNOWN', failure: { category: stopReason === 'cancelled' ? 'cancellation-unconfirmed' : stopReason, retryable: false } }
         }
         outcome = late
       }
       if (outcome.error) {
-        if (stopReason) return { status: stopReason === 'cancelled' ? 'CANCELLED' : 'UNKNOWN', failure: publicFailure(outcome.error, stopReason) }
+        const unconfirmed = stoppedOutcome(stopReason, outcome.error)
+        if (unconfirmed) return unconfirmed
+        if (stopReason) return { status: 'UNKNOWN', failure: publicFailure(outcome.error, stopReason) }
         return { status: 'FAILED', failure: publicFailure(outcome.error) }
       }
       return normalizeResult(outcome.value)
@@ -453,6 +565,8 @@ export function createGraphRuntime({
       const attemptNumber = cumulativeAttempts + 1
       const attemptId = ids()
       const startedAt = now()
+      const revision = store.getRun(runId).revision
+      const definitionIdentity = digest(definitionCache.get(runId))
       store.createAttempt({
         attemptId, graphRunId: runId, nodeId: node.id, nodeRunId: current.nodeRunId,
         attemptNumber, status: 'RUNNING', startedAt,
@@ -463,13 +577,19 @@ export function createGraphRuntime({
         data: { nodeId: node.id, attempt: attemptNumber },
       })
       let result
+      const attemptContext = { graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, revision, definitionIdentity, signal }
       try {
+        if (node.type === 'agent' && node.access === 'read_only') {
+          const selected = node.requirements.runtime ? [adapterMap.get(node.requirements.runtime)] : [...new Set(adapterMap.values())]
+          if (!selected.some(candidate => candidate?.capabilities?.readOnly === true)) throw graphError('read-only-unenforced', node.id)
+        }
         const inputs = resolveInputs(node, input, resultsFor(runId))
         const upstreamResults = new Map(node.dependsOn.map(id => [id, resultsFor(runId).get(id)]))
         if (node.output.reuse) {
           const reuse = reusable(node, inputs)
           if (reuse.artifact) {
             const result = { status: 'SUCCEEDED', structured: reuse.artifact.value, resultRef: reuse.artifact.artifactId }
+            authorizeCurrent('disclosure', runId, node, attemptContext, undefined, { outcome: result, result })
             persistSuccess(runId, node, result, attemptId, true)
             publish('artifact.reused', {
               graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
@@ -479,11 +599,13 @@ export function createGraphRuntime({
           }
         }
         let resultValue
+        let routing
         if (node.type === 'tool') {
-          resultValue = await performOperation(runId, node, inputs, upstreamResults, signal, attemptId)
+          resultValue = await performOperation(runId, node, inputs, upstreamResults, attemptContext)
         } else {
-          if (!authorize({ phase: 'dispatch', graphRunId: runId, node, attemptId })) throw graphError('unauthorized-node', node.id)
-          const routing = await routeNode(node, { graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, signal })
+          authorizeCurrent('dispatch', runId, node, attemptContext)
+          routing = await routeNode(node, attemptContext)
+          currentAttempt(runId, node, attemptContext)
           publish('node.routing', {
             graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
             data: {
@@ -495,11 +617,12 @@ export function createGraphRuntime({
             },
           })
           if (!routing) throw graphError('routing-denied', node.id)
-          if (!authorize({ phase: 'route', graphRunId: runId, node, routing, attemptId })) throw graphError('unauthorized-route', node.id)
+          authorizeCurrent('route', runId, node, attemptContext, routing)
           const upstream = Object.fromEntries(upstreamResults)
           const context = prepareContext ? await prepareContext({
             node, inputs, upstream, routing, graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, signal,
           }) : { prompt: node.objective }
+          currentAttempt(runId, node, attemptContext)
           publish('context.prepared', {
             graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
             data: {
@@ -509,6 +632,7 @@ export function createGraphRuntime({
               memoryReferences: context.context?.memoryReferences?.length ?? 0,
             },
           })
+          authorizeCurrent('dispatch', runId, node, attemptContext, routing)
           resultValue = await performAttempt(runId, node, routing, {
             node,
             inputs,
@@ -518,9 +642,12 @@ export function createGraphRuntime({
             graphRunId: runId,
             nodeRunId: current.nodeRunId,
             sessionId: store.getRun(runId).sessionId,
-          }, attemptId, signal)
+          }, attemptContext)
         }
         result = normalizeResult(resultValue)
+        if (result.status === 'SUCCEEDED') {
+          authorizeCurrent('disclosure', runId, node, attemptContext, routing, { outcome: result, result })
+        }
       } catch (error) {
         result = { status: 'FAILED', failure: publicFailure(error) }
       }
@@ -793,24 +920,30 @@ export function createGraphRuntime({
       return drive(created.graphRunId, created)
     },
 
-    async runDynamic({ planner, input = {}, signal, sessionId } = {}) {
+    runDynamic({ planner, input = {}, signal, sessionId } = {}) {
+      opened()
       if (typeof planner !== 'function') throw graphError('planner-required')
-      const started = now()
-      const proposal = await planner({ input, signal })
-      const definition = proposal?.definition ?? proposal
-      const created = createRun(definition, { mode: 'DYNAMIC_GRAPH', input, signal, sessionId })
-      installDefinition(created.graphRunId, created.executable.definition)
-      publish('graph.planner.completed', {
-        graphRunId: created.graphRunId,
-        data: { durationMs: Math.max(0, now() - started), usage: proposal?.usage ?? null, cost: proposal?.cost ?? null },
-      })
-      return drive(created.graphRunId, created)
+      const planning = (async () => {
+        const started = now()
+        const proposal = await planner({ input, signal })
+        opened()
+        const definition = proposal?.definition ?? proposal
+        const created = createRun(definition, { mode: 'DYNAMIC_GRAPH', input, signal, sessionId })
+        installDefinition(created.graphRunId, created.executable.definition)
+        publish('graph.planner.completed', {
+          graphRunId: created.graphRunId,
+          data: { durationMs: Math.max(0, now() - started), usage: proposal?.usage ?? null, cost: proposal?.cost ?? null },
+        })
+        return drive(created.graphRunId, created)
+      })()
+      return trackWork(planning)
     },
 
     async execute({ mode = 'DIRECT', definition, direct, planner, ...options } = {}) {
       if (mode === 'DIRECT') {
+        opened()
         if (typeof direct !== 'function') throw graphError('direct-executor-required')
-        return direct(options.input ?? {}, options.signal)
+        return trackWork(Promise.resolve(direct(options.input ?? {}, options.signal)))
       }
       if (mode === 'STATIC_GRAPH') return this.run(definition, options)
       if (mode === 'DYNAMIC_GRAPH') return this.runDynamic({ planner, ...options })
@@ -876,6 +1009,10 @@ export function createGraphRuntime({
           !authorize({ phase: 'reconcile', graphRunId: runId, node: definitionNode, nodeRunId: record.nodeRunId,
             attemptId: attempt.attemptId, outcome })) {
         throw graphError('invalid-reconciliation', nodeId)
+      }
+      if (outcome.status === 'SUCCEEDED' && !authorize({ phase: 'disclosure', graphRunId: runId, node: definitionNode,
+        nodeRunId: record.nodeRunId, attemptId: attempt.attemptId, outcome, result: outcome })) {
+        throw graphError('unauthorized-disclosure', nodeId)
       }
       if (definition) materialize(runId, definition)
       if (record.status === 'BLOCKED') nodeStatus(runId, nodeId, 'UNKNOWN', { approval: null })
@@ -983,16 +1120,44 @@ export function createGraphRuntime({
 
     inspect,
     listRuns(limit) { return store.listRuns(limit) },
-    async close() {
-      if (closed || closing) return
+    close() {
+      if (closePromise) return closePromise
       closing = true
-      const pending = [...active.values()]
       for (const controller of controllers.values()) controller.abort({ code: 'runtime-close' })
-      if (pending.length) await Promise.allSettled(pending)
-      closed = true
-      resultCache.clear()
-      definitionCache.clear()
-      store.close()
+      closePromise = (async () => {
+        try {
+          const work = [...new Set([...pendingWork, ...active.values()])]
+          if (work.length) await Promise.allSettled(work)
+          const observed = new Set()
+          while (true) {
+            const cleanups = [...pendingCleanups].filter(record => !observed.has(record))
+            if (!cleanups.length) break
+            for (const record of cleanups) {
+              observed.add(record)
+              const outcome = await within(settled(record.promise), record.graceMs)
+              if (outcome === null) {
+                cleanupFailed = true
+                cleanupError ??= graphError('cleanup-timeout')
+              } else if (Object.hasOwn(outcome, 'error')) {
+                cleanupFailed = true
+                cleanupError ??= outcome.error ?? graphError('cleanup-failed')
+              }
+            }
+          }
+        } finally {
+          closed = true
+          resultCache.clear()
+          definitionCache.clear()
+          try {
+            store.close()
+          } catch (error) {
+            cleanupFailed = true
+            cleanupError ??= error ?? graphError('cleanup-failed')
+          }
+        }
+        if (cleanupFailed) throw cleanupError
+      })()
+      return closePromise
     },
   })
 }

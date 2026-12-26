@@ -28,7 +28,7 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
     ctx,
     resolveParent: trusted.resolveParent,
     nativeProvider: config.nativeProvider ?? 'spawn',
-    readOnly: config.readOnlyEnforcement === true,
+    authorize,
   })
   const trace = createWorkflowTraceEmitter({ ctx })
   const prepareContext = createNodeContextPreparer({
@@ -57,31 +57,39 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
       trusted.emit?.(event)
     },
   })
-  let disposed = false
-  let removal
-  const remove = () => {
-    removal ??= Promise.resolve().then(() => {
-      if (typeof ctx.provide === 'function') return ctx.provide('agentGraphRuntime', runtime)()
-      return undefined
-    })
-    return removal
-  }
+  let registrationDisposer
   if (typeof ctx.provide === 'function') {
     const provided = ctx.provide('agentGraphRuntime', runtime)
-    removal = Promise.resolve().then(() => provided?.())
+    registrationDisposer = typeof provided === 'function' ? provided : undefined
   }
-  return Object.freeze({
-    runtime,
-    async dispose() {
-      if (disposed) return
-      disposed = true
-      for (const run of runtime.listRuns(100)) {
-        if (['PENDING', 'RUNNING', 'WAITING_APPROVAL'].includes(run.status)) await runtime.cancel(run.graphRunId)
+  let removal
+  const remove = () => {
+    removal ??= Promise.resolve().then(() => registrationDisposer?.())
+    return removal
+  }
+  let disposal
+  const dispose = () => {
+    disposal ??= (async () => {
+      let failure
+      let failed = false
+      try {
+        await runtime.close()
+      } catch (error) {
+        failed = true
+        failure = error
       }
-      await remove()
-      runtime.close()
-    },
-  })
+      try {
+        await remove()
+      } catch (error) {
+        if (!failed) failure = error
+        failed = true
+      }
+      if (failed) throw failure
+    })()
+    return disposal
+  }
+  if (typeof ctx.effect === 'function') ctx.effect(() => dispose, 'agent-graph: join runtime and service disposal')
+  return Object.freeze({ runtime, dispose })
 }
 
 export { createGraphRuntime } from './core/runtime.js'

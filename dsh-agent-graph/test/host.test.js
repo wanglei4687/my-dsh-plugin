@@ -7,6 +7,15 @@ import { apply, createAgentGraphHostComposition } from '../index.js'
 import { createDshExecutionAdapter, createHostRouting, createWorkflowTraceEmitter } from '../host.js'
 import { agent, graph } from './helpers.js'
 
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
+}
+
+const flush = () => new Promise(resolve => setImmediate(resolve))
+
 function activationFixture(stopReason = 'completed') {
   const calls = []
   let disposals = 0
@@ -62,10 +71,40 @@ test('DSH adapter reuses external static binding and rejects incomplete dynamic 
   assert.equal((await handle.result).status, 'SUCCEEDED')
   assert.equal(fixture.calls[0].provider, 'codex-native')
   assert.equal(fixture.calls[0].agentOptions, undefined)
+  const kimi = await adapter.start(request({ provider: 'kimi-code', model: 'static-model', modelSource: 'fixed' }), {
+    signal: new AbortController().signal,
+  })
+  assert.equal((await kimi.result).status, 'SUCCEEDED')
+  assert.equal(fixture.calls[1].provider, 'kimi-code')
+  assert.equal(fixture.calls[1].agentOptions, undefined)
   await assert.rejects(adapter.start(request({ provider: 'codex-native', model: 'dynamic-model', modelSource: 'dynamic' }), {
     signal: new AbortController().signal,
   }), error => error.code === 'external-model-binding-unavailable')
-  assert.equal(fixture.calls.length, 1)
+  assert.equal(fixture.calls.length, 2)
+})
+
+test('DSH adapter revalidates authorization after asynchronous parent resolution', async () => {
+  const parent = deferred()
+  const entered = deferred()
+  let allowed = true
+  const fixture = activationFixture()
+  const adapter = createDshExecutionAdapter({
+    ctx: fixture.ctx,
+    resolveParent: async () => { entered.resolve(); return parent.promise },
+    authorize: () => allowed,
+    readOnly: true,
+  })
+  assert.equal(adapter.capabilities.readOnly, false)
+  const starting = adapter.start({
+    node: agent('revoked-parent', { access: 'write' }),
+    routing: { route: { provider: 'p', model: 'm' } },
+    prompt: 'task',
+  }, { signal: new AbortController().signal, attemptId: 'attempt-parent' })
+  await entered.promise
+  allowed = false
+  parent.resolve(fixture.parent)
+  await assert.rejects(starting, error => error.code === 'unauthorized-node')
+  assert.equal(fixture.calls.length, 0)
 })
 
 test('Host routing preserves null decisions and forwards structured requirements', async () => {
@@ -88,6 +127,24 @@ test('Host routing preserves null decisions and forwards structured requirements
   assert.equal(calls[0].exec.agent, parent)
   ctx.tools.get = () => ({ execute: () => ({ route: null, agentRoute: null }) })
   assert.equal(await route({ node, requirements: node.requirements }), null)
+})
+
+test('Host Routing rechecks cancellation before disclosing a request to the Routing tool', async () => {
+  const execution = deferred()
+  const resolving = deferred()
+  const controller = new AbortController()
+  let executions = 0
+  const route = createHostRouting({
+    ctx: { tools: { get: () => ({ execute: () => { executions++; return { route: { provider: 'p', model: 'm' } } } }) } },
+    resolveExecution: async () => { resolving.resolve(); return execution.promise },
+  })
+  const node = agent('routing-close', { access: 'write' })
+  const routing = route({ node, requirements: node.requirements, signal: controller.signal })
+  await resolving.promise
+  controller.abort()
+  execution.resolve({ agent: {} })
+  await assert.rejects(routing, error => error.code === 'execution-cancelled')
+  assert.equal(executions, 0)
 })
 
 test('Workflow Trace bridge uses existing identifiers and metadata-only spans', () => {
@@ -146,4 +203,148 @@ test('disabled plugin has no registration and enabled trusted composition execut
   await composition.dispose()
   assert.equal(provided.size, 0)
   assert.throws(() => composition.runtime.inspect(result.graphRunId), /store closed|runtime-closed/)
+})
+
+test('composition shares awaited disposal with Host unload and unregisters after running cleanup', async t => {
+  const activationStarted = deferred()
+  const disposalStarted = deferred()
+  const finishDisposal = deferred()
+  const provided = new Map()
+  const effects = []
+  let starts = 0
+  let disposals = 0
+  let removals = 0
+  const ctx = {
+    subagents: {
+      async startActivation({ signal }) {
+        starts++
+        activationStarted.resolve()
+        return {
+          childId: 'child-running',
+          result: new Promise(() => {}),
+          async dispose() {
+            disposals++
+            disposalStarted.resolve()
+            await finishDisposal.promise
+          },
+        }
+      },
+    },
+    tools: { get: () => undefined },
+    provide(name, value) {
+      provided.set(name, value)
+      return () => {
+        removals++
+        if (provided.get(name) === value) provided.delete(name)
+      }
+    },
+    effect(register) { effects.push(register()) },
+  }
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-agent-graph-disposal-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const composition = createAgentGraphHostComposition({
+    ctx,
+    config: { enabled: true, databasePath: join(directory, 'graph.db') },
+    trusted: {
+      authorize: () => true,
+      resolveParent: () => activationFixture().parent,
+      fallbackRoute: () => ({ adapter: 'host', route: { provider: 'p', model: 'm' } }),
+    },
+  })
+  assert.equal(provided.get('agentGraphRuntime'), composition.runtime)
+  await flush()
+  assert.equal(provided.get('agentGraphRuntime'), composition.runtime)
+  const running = composition.runtime.run(graph([agent('running', { access: 'write' })], { cancellationGraceMs: 20 }), { sessionId: 'session-parent' })
+  await activationStarted.promise
+  assert.equal(provided.get('agentGraphRuntime'), composition.runtime)
+  const first = composition.dispose()
+  const second = composition.dispose()
+  const unloaded = effects[0]()
+  await disposalStarted.promise
+  assert.equal(provided.get('agentGraphRuntime'), composition.runtime)
+  assert.equal(removals, 0)
+  finishDisposal.resolve()
+  await Promise.all([first, second, unloaded])
+  assert.equal((await running).status, 'UNKNOWN')
+  assert.equal(starts, 1)
+  assert.equal(disposals, 1)
+  assert.equal(removals, 1)
+  assert.equal(provided.size, 0)
+  assert.throws(() => composition.runtime.run(graph([agent('closed')])), error => error.code === 'runtime-closed')
+  await composition.dispose()
+  assert.equal(removals, 1)
+})
+
+test('close during parent resolution prevents activation and waits for the asynchronous boundary', async t => {
+  const parent = deferred()
+  const resolving = deferred()
+  const fixture = activationFixture()
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-agent-graph-parent-close-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const composition = createAgentGraphHostComposition({
+    ctx: { ...fixture.ctx, tools: { get: () => undefined }, provide: () => () => {} },
+    config: { enabled: true, databasePath: join(directory, 'graph.db') },
+    trusted: {
+      authorize: () => true,
+      resolveParent: async () => { resolving.resolve(); return parent.promise },
+      fallbackRoute: () => ({ adapter: 'host', route: { provider: 'p', model: 'm' } }),
+    },
+  })
+  const running = composition.runtime.run(graph([agent('parent-close', { access: 'write' })], { cancellationGraceMs: 20 }))
+  await resolving.promise
+  let disposed = false
+  const disposing = composition.dispose().then(() => { disposed = true })
+  await flush()
+  parent.resolve(fixture.parent)
+  const result = await running
+  await disposing
+  assert.equal(fixture.calls.length, 0)
+  assert.equal(result.status, 'UNKNOWN')
+  assert.equal(disposed, true)
+})
+
+test('composition disposal propagates cleanup failure and still removes the exact registration', async t => {
+  const activationStarted = deferred()
+  const provided = new Map()
+  let removals = 0
+  let disposals = 0
+  const ctx = {
+    subagents: {
+      async startActivation() {
+        activationStarted.resolve()
+        return {
+          childId: 'child-cleanup-failure',
+          result: new Promise(() => {}),
+          async dispose() { disposals++; throw Error('synthetic cleanup failure') },
+        }
+      },
+    },
+    tools: { get: () => undefined },
+    provide(name, value) {
+      provided.set(name, value)
+      return () => { removals++; provided.delete(name) }
+    },
+    effect() {},
+  }
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-agent-graph-cleanup-failure-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const composition = createAgentGraphHostComposition({
+    ctx,
+    config: { enabled: true, databasePath: join(directory, 'graph.db') },
+    trusted: {
+      authorize: () => true,
+      resolveParent: () => activationFixture().parent,
+      fallbackRoute: () => ({ adapter: 'host', route: { provider: 'p', model: 'm' } }),
+    },
+  })
+  const running = composition.runtime.run(graph([agent('cleanup', { access: 'write' })], { cancellationGraceMs: 20 }))
+  await activationStarted.promise
+  const first = composition.dispose()
+  const second = composition.dispose()
+  await assert.rejects(first, /synthetic cleanup failure/)
+  await assert.rejects(second, /synthetic cleanup failure/)
+  assert.equal((await running).status, 'UNKNOWN')
+  assert.equal(disposals, 1)
+  assert.equal(removals, 1)
+  assert.equal(provided.size, 0)
 })

@@ -25,6 +25,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Agent Graph AG-05B Host lifecycle and authorization · 26 December 2026
+
+Base `8e6e3b5` with integrated AG-05A, detached `.worktrees/ag-05/`, Node `v26.5.0`, installed DSH/SDK `0.4.0-alpha.1`. Pre-fix disposable regressions reproduced 13 failures across post-preparation revocation, tool dispatch/disclosure authorization, close races, late-outcome wrapping, unconfirmed cancellation and composition disposal. Corrections retain service registration until shared awaited cleanup, track close/planning/late activation work, bind late mutation to exact compatible attempts, reauthorize Agent/tool dispatch and disclosure, and keep generic Host read-only enforcement false. Native/Codex/Kimi binding fixtures remain compatible; no production Agent was enabled.
+
+Verification: Graph passed **67/67** with zero skipped/unverified. `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs affected --component agent-graph,agent-provider,routing` completed **548/549**; the sole failure is the unchanged `dsh-model-routing/test/shipped-config.test.js` Kimi `enabled:false` expectation against unchanged `enabled:true`, previously recorded under AG-01–AG-04. The first run also had seven Agent Provider dependency-loading failures; frozen-lockfile installation removed all seven without source changes. `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs sdk` passed all Host compatibility, installed validators, Context, Memory and Observability checks after installing the declared/existing SDK test dependencies in the disposable worktree. No real account/provider/profile was used.
+
+Evidence is source, deterministic adapter and synthetic Host composition scope. Real-runtime cleanup, target-backend filesystem isolation and dynamic external model binding remain unverified.
+
 ### Agent Graph AG-05A execution state and recovery · 26 December 2026
 
 Base `a50288f93728bc665f6ae2c0cb3ff72051b7fd26`, detached `.worktrees/ag-05/`, Node `v26.5.0`, DSH/SDK baseline `0.4.0-alpha.1`. Synthetic reproductions confirmed UNKNOWN replay through replan, unrelated-attempt reconciliation, active-run mutation before rejection, retry-count reset and stale downstream completion reuse. The corrections require explicit authorized exact-identity reconciliation, preflight inactive/continuable state before mutation, preserve cumulative attempt ceilings, invalidate transitive changed dependents and make same-pass skipped dependencies observable. Unconfirmed cancellation remains `UNKNOWN`; confirmed cancellation remains distinct.

@@ -1,6 +1,6 @@
 # Agent Graph design
 
-Status: **AG-01 through AG-04 and AG-05A delivered at source/offline scope; AG-05B through AG-05D active**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
+Status: **AG-01 through AG-04 and AG-05A/AG-05B delivered at source/offline or disposable-Host scope; AG-05C/AG-05D active**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
 
 ## Objective and non-goals
 
@@ -88,7 +88,9 @@ const adapter = {
 
 Other narrow injected boundaries are `route(requirements)`, `prepareContext(node, upstream)`, `emit(event)`, `operations.get(action)`, `artifactResolver`, clock and ID factories. The SQLite store and deterministic test adapter run without loading a Host.
 
-A DSH adapter maps a routed native or external descriptor to `startActivation`, uses `delivery:'caller'`, disposes the exact activation, maps known stop reasons and leaves usage/cost unknown when the Host does not report them. A read-only node is rejected when the selected adapter cannot enforce read-only behavior; resource locks are scheduling coordination, not a sandbox.
+A DSH adapter maps a routed native or external descriptor to `startActivation`, uses `delivery:'caller'`, disposes the exact activation, maps known stop reasons and leaves usage/cost unknown when the Host does not report them. A read-only node is rejected before Routing or context disclosure when no adapter declares actual enforcement; the generic Host adapter always declares `readOnly:false`, regardless of configuration. Resource locks are scheduling coordination, not a sandbox.
+
+Composition retains the actual service-registration disposer until one shared, asynchronous runtime cleanup completes, and joins manual disposal with Cordis effects. Runtime closure is idempotent, stops new DIRECT/planned/Graph work and activation startup, tracks asynchronous planning and bounded cleanup, and does not treat an abort notification or cleanup timeout as confirmed backend termination. The exact run/node/attempt/revision/definition identity and current authorization are rechecked after asynchronous Routing, context and parent preparation, before Agent/tool dispatch and before successful result disclosure. Late outcomes preserve their actual result only while the exact unresolved attempt remains compatible and authorized; stale or disposed state is immutable.
 
 ## Definition schema
 
