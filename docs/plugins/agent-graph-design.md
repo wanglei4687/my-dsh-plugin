@@ -1,6 +1,6 @@
 # Agent Graph design
 
-Status: **AG-01 through AG-04 and AG-05A/AG-05B delivered at source/offline or disposable-Host scope; AG-05C/AG-05D active**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
+Status: **AG-01 through AG-04 and AG-05A through AG-05C delivered at source/offline or disposable-Host scope; AG-05D active**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
 
 ## Objective and non-goals
 
@@ -119,7 +119,11 @@ Timeout requests exact-activation disposal. A confirmed aborted result becomes `
 
 The node context contains its objective, applicable role/task template, project/Skill references supplied by the trusted caller, declared upstream results, authorized artifact references, optional explicit Memory results and execution constraints. It excludes full Graph history, upstream conversations, unrelated Memory and tool transcripts.
 
-The existing role-handoff renderer is the only role-prompt composition path. Deterministic fallback text contains the same structured fields when the renderer is unavailable or over budget; it does not create another template registry. Memory reads require an explicit node declaration and trusted execution context. No automatic Memory writes occur.
+The existing role-handoff renderer is the only role-prompt composition path. Deterministic fallback text contains the same structured fields when the renderer is unavailable or over budget; it does not create another template registry. Resolved initial inputs and explicitly selected upstream values reach the executing Agent as labeled untrusted data; unrelated dependencies, raw conversations and unselected fields are excluded. Authorized upstream artifact references remain explicit.
+
+Prompt budgeting is field-aware and uses UTF-8 byte identity rather than whole-prompt slicing. Objective, authorized/read-only scope, required inputs, execution constraints and acceptance are mandatory. Optional references, evidence/history, renderer extras and Memory are reduced first. If mandatory content cannot fit the configured or Context-provided allowance, preparation fails with nonretryable `context-budget-exceeded` before dispatch. CJK, emoji and literal replacement characters retain their identity. Memory reads require an explicit node declaration and trusted execution context. No automatic Memory writes occur.
+
+Template operations preserve bounded text-only Host output as well as structured output and artifact references, handle skipped results explicitly, and declare the upstream inputs needed by review/final report nodes. Read-only target paths are task scope data, not editable `allowed_files`.
 
 Only deterministic, non-side-effecting tool nodes may publish reusable artifacts. Identity includes graph/node versions, normalized input, repository state token, environment/tool version and authorization scope. Side-effecting nodes, stale repository tokens, missing artifacts, changed authorization and semantic similarity alone cannot reuse a result. Reuse emits evidence and performs current authorization checks.
 

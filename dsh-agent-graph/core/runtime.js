@@ -121,6 +121,29 @@ function normalizeResult(value) {
   return { status: 'SUCCEEDED', structured: value === undefined ? null : value }
 }
 
+function compactUpstreamResult(result) {
+  if (result === undefined || result === null) return result
+  return {
+    status: result.status ?? 'SUCCEEDED',
+    structured: result.structured ?? null,
+    resultRef: result.resultRef ?? null,
+    ...(result.structured == null && typeof result.text === 'string' ? { text: result.text } : {}),
+  }
+}
+
+function upstreamFor(node, results) {
+  const selected = node.type === 'tool' ? node.dependsOn : [...new Set(Object.values(node.inputs)
+    .map(reference => reference.from).filter(from => from !== 'input'))]
+  return new Map(selected.map(id => [id, compactUpstreamResult(results.get(id))]))
+}
+
+function agentHandoffUpstream(upstream) {
+  return new Map([...upstream].map(([id, result]) => [id, result === undefined || result === null ? result : {
+    status: result.status,
+    resultRef: result.resultRef,
+  }]))
+}
+
 function sameNode(left, right) {
   const fields = ['id', 'type', 'objective', 'action', 'role', 'dependsOn', 'inputs', 'condition', 'requirements', 'access', 'resources', 'output']
   return fields.every(field => JSON.stringify(left[field]) === JSON.stringify(right[field]))
@@ -583,8 +606,9 @@ export function createGraphRuntime({
           const selected = node.requirements.runtime ? [adapterMap.get(node.requirements.runtime)] : [...new Set(adapterMap.values())]
           if (!selected.some(candidate => candidate?.capabilities?.readOnly === true)) throw graphError('read-only-unenforced', node.id)
         }
-        const inputs = resolveInputs(node, input, resultsFor(runId))
-        const upstreamResults = new Map(node.dependsOn.map(id => [id, resultsFor(runId).get(id)]))
+        const upstreamResults = upstreamFor(node, resultsFor(runId))
+        const inputs = resolveInputs(node, input, node.type === 'agent' ? upstreamResults : resultsFor(runId))
+        const handoffUpstream = node.type === 'agent' ? agentHandoffUpstream(upstreamResults) : upstreamResults
         if (node.output.reuse) {
           const reuse = reusable(node, inputs)
           if (reuse.artifact) {
@@ -618,7 +642,7 @@ export function createGraphRuntime({
           })
           if (!routing) throw graphError('routing-denied', node.id)
           authorizeCurrent('route', runId, node, attemptContext, routing)
-          const upstream = Object.fromEntries(upstreamResults)
+          const upstream = Object.fromEntries(handoffUpstream)
           const context = prepareContext ? await prepareContext({
             node, inputs, upstream, routing, graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, signal,
           }) : { prompt: node.objective }

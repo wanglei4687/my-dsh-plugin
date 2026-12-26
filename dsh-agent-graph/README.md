@@ -13,7 +13,9 @@ The bundle is **disabled by default**. Ordinary direct Agent execution does not 
 - Storage: plugin-owned `node:sqlite` state. Objectives, raw Agent text, transcripts and credentials are not persisted. Recovery requires the original trusted definition.
 - Events: full Graph correlation IDs remain in Graph events; optional Workflow Trace uses existing `taskId`, `spanId`, `attempt` and start/end spans without a schema change.
 
-Tool nodes resolve only authorized registered operations. Resource locks coordinate execution but are not filesystem sandboxes. Read-only Agent nodes fail closed unless the selected adapter declares actual enforcement. Timeouts and lost outcomes remain `UNKNOWN` until reconciled.
+Tool nodes resolve only authorized registered operations. Resource locks coordinate execution but are not filesystem sandboxes. Read-only Agent nodes fail closed unless the selected adapter declares actual enforcement; the generic Host adapter does not claim filesystem enforcement. Timeouts, unconfirmed cancellation and lost outcomes remain `UNKNOWN` until reconciled.
+
+Node prompts include resolved initial inputs and explicitly selected upstream values as untrusted data. Field-aware UTF-8 budgeting preserves objective, scope, inputs, constraints and acceptance; preparation fails with `context-budget-exceeded` before dispatch when mandatory content cannot fit. Optional evidence and Memory are reduced first, and no automatic Memory writes occur.
 
 ## Trusted Host composition
 

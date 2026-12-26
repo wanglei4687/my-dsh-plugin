@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createNodeContextPreparer } from '../core/context.js'
+import { createDshExecutionAdapter } from '../host.js'
 import { renderRoleHandoff } from '../../scripts/prompt-eval/role-handoffs.mjs'
 import { agent, adapter, fixture, graph, tool } from './helpers.js'
 
@@ -28,10 +29,10 @@ test('node context reuses the existing role renderer and scopes upstream and Mem
   const result = await prepare({
     node: agent('review', {
       role: 'review',
-      inputs: {},
+      inputs: { verification: { from: 'verify' } },
       requirements: { allowedFiles: [], memory: { query: 'project decision', limit: 1 } },
     }),
-    inputs: {},
+    inputs: { verification: { structured: { passed: true }, resultRef: 'artifact-1' } },
     upstream: { verify: { structured: { passed: true }, text: 'full transcript must not be copied', resultRef: 'artifact-1' } },
     graphRunId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
     nodeRunId: 'node-1',
@@ -48,7 +49,7 @@ test('node context reuses the existing role renderer and scopes upstream and Mem
 })
 
 test('missing optional renderer and Memory use a deterministic bounded baseline', async () => {
-  const prepare = createNodeContextPreparer({ maxBytes: 512 })
+  const prepare = createNodeContextPreparer({ maxBytes: 1024 })
   const result = await prepare({
     node: agent('explore', { role: 'exploration' }),
     inputs: {},
@@ -56,8 +57,110 @@ test('missing optional renderer and Memory use a deterministic bounded baseline'
     graphRunId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
   })
   assert.match(result.prompt, /role: research/)
-  assert.ok(result.context.bytes <= 512)
+  assert.ok(result.context.bytes <= 1024)
   assert.deepEqual(result.context.memoryReferences, [])
+})
+
+test('initial values and only selected upstream compact data reach the executing Agent', async t => {
+  const requests = []
+  const runtimeAdapter = adapter(async request => {
+    requests.push(request)
+    if (request.node.id === 'first') return {
+      status: 'SUCCEEDED',
+      structured: { selected: 'SELECTED-VALUE', sibling: 'UNSELECTED-STRUCTURED' },
+      text: 'RAW-UPSTREAM-TRANSCRIPT',
+      resultRef: 'artifact-first',
+      sessionId: 'RAW-SESSION',
+      traceId: 'RAW-TRACE',
+    }
+    if (request.node.id === 'unrelated') return { status: 'SUCCEEDED', structured: { secret: 'UNRELATED-UPSTREAM' } }
+    return { status: 'SUCCEEDED', structured: { complete: true } }
+  })
+  const { runtime } = fixture({
+    adapter: runtimeAdapter,
+    prepareContext: createNodeContextPreparer({ maxBytes: 4096 }),
+  })
+  t.after(() => runtime.close())
+  const result = await runtime.run(graph([
+    agent('first'),
+    agent('unrelated'),
+    agent('dependent', {
+      dependsOn: ['first', 'unrelated'],
+      inputs: {
+        selected: { from: 'first', path: 'structured.selected' },
+        initial: { from: 'input', path: 'task' },
+      },
+    }),
+  ]), { input: { task: '保留这个初始值🙂\uFFFD', unrelated: 'UNRELATED-INITIAL' } })
+  assert.equal(result.status, 'SUCCEEDED')
+  const request = requests.find(candidate => candidate.node.id === 'dependent')
+  assert.deepEqual(request.inputs, { selected: 'SELECTED-VALUE', initial: '保留这个初始值🙂\uFFFD' })
+  assert.deepEqual(request.upstream, { first: { status: 'SUCCEEDED', resultRef: 'artifact-first' } })
+  assert.match(request.prompt, /SELECTED-VALUE/)
+  assert.match(request.prompt, /保留这个初始值🙂\uFFFD/)
+  assert.match(request.prompt, /first:artifact-first/)
+  for (const excluded of ['UNSELECTED-STRUCTURED', 'UNRELATED-UPSTREAM', 'UNRELATED-INITIAL', 'RAW-UPSTREAM-TRANSCRIPT', 'RAW-SESSION', 'RAW-TRACE']) {
+    assert.doesNotMatch(request.prompt, new RegExp(excluded))
+  }
+  assert.deepEqual(request.context.upstreamReferences, ['first:artifact-first'])
+})
+
+test('an impossible mandatory context fails without retry or adapter dispatch', async t => {
+  let executions = 0
+  const { runtime } = fixture({
+    adapter: adapter(async () => { executions++; return { status: 'SUCCEEDED' } }),
+    prepareContext: createNodeContextPreparer({ maxBytes: 64 }),
+  })
+  t.after(() => runtime.close())
+  const result = await runtime.run(graph([
+    agent('tight', { objective: 'Mandatory objective must not be truncated' }),
+  ], { maxRetries: 2 }))
+  assert.equal(result.status, 'FAILED')
+  assert.equal(result.nodes[0].failure.category, 'context-budget-exceeded')
+  assert.equal(result.nodes[0].failure.retryable, false)
+  assert.equal(result.attempts.length, 1)
+  assert.equal(executions, 0)
+})
+
+test('Host activation receives the complete rendered prompt with resolved inputs and scope', async t => {
+  const activations = []
+  const host = createDshExecutionAdapter({
+    ctx: {
+      subagents: {
+        async startActivation(spec) {
+          activations.push(spec)
+          return {
+            childId: 'child-complete-prompt',
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'done' }] }),
+            async dispose() {},
+          }
+        },
+      },
+    },
+    resolveParent: () => ({ session: { id: 'parent-session' } }),
+  })
+  const { runtime } = fixture({
+    adapter: host,
+    prepareContext: createNodeContextPreparer({ renderRoleHandoff, references: ['AGENTS.md'] }),
+  })
+  t.after(() => runtime.close())
+  const result = await runtime.run(graph([
+    agent('host-prompt', {
+      role: 'coding',
+      objective: 'Implement the complete bounded prompt fixture',
+      access: 'write',
+      inputs: { detail: { from: 'input', path: 'detail' } },
+      requirements: { allowedFiles: ['dsh-agent-graph/core/context.js'] },
+    }),
+  ]), { input: { detail: 'HOST-COMPLETE-INPUT' } })
+  assert.equal(result.status, 'SUCCEEDED')
+  assert.equal(activations.length, 1)
+  assert.equal(activations[0].prompt.length, 1)
+  const prompt = activations[0].prompt[0].text
+  assert.match(prompt, /Implement the complete bounded prompt fixture/)
+  assert.match(prompt, /dsh-agent-graph\/core\/context\.js/)
+  assert.match(prompt, /HOST-COMPLETE-INPUT/)
+  assert.match(prompt, /Return the declared compact result with actual evidence and unresolved limits\./)
 })
 
 test('dispatch authorization is revalidated with the exact route after asynchronous context preparation', async t => {

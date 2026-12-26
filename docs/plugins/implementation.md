@@ -25,6 +25,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Agent Graph AG-05C input delivery and prompt safety · 26 December 2026
+
+Base `e9f69c2f954b949b00fc39168817b9506aa351c5` with integrated AG-05B, detached `.worktrees/ag-05/`, Node `v26.5.0`. The baseline preparer omitted initial values, exposed all dependency results and truncated the whole UTF-8 prompt; an 80-byte allowance still emitted 256 bytes without its mandatory tail. The delivery now forwards resolved initial and selected upstream values with untrusted-data labels, excludes unrelated data/raw transcripts, applies field-aware UTF-8 budgets, and fails nonretryably before dispatch when mandatory objective/scope/input/constraint/acceptance content cannot fit. Optional Context/renderer/Memory fallback remains bounded and Memory reads stay explicit without writes.
+
+Template flows now preserve bounded text-only and structured results, handle skipped entries, supply implementation/verification evidence to review/finalization, and carry read-only target paths separately from editable scope. Existing `renderRoleHandoff` source and labels are unchanged.
+
+Verification: Graph passed **77/77**; `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs affected --component agent-graph,context,memory` passed **380/380**; `node --test scripts/prompt-eval/role-handoffs.test.mjs` passed **6/6**. No skipped/unverified checks, real inference or live Memory/Context data occurred. Evidence is deterministic source/offline plus synthetic Host activation scope; real-model prompt quality is not measured.
+
 ### Agent Graph AG-05B Host lifecycle and authorization · 26 December 2026
 
 Base `8e6e3b5` with integrated AG-05A, detached `.worktrees/ag-05/`, Node `v26.5.0`, installed DSH/SDK `0.4.0-alpha.1`. Pre-fix disposable regressions reproduced 13 failures across post-preparation revocation, tool dispatch/disclosure authorization, close races, late-outcome wrapping, unconfirmed cancellation and composition disposal. Corrections retain service registration until shared awaited cleanup, track close/planning/late activation work, bind late mutation to exact compatible attempts, reauthorize Agent/tool dispatch and disclosure, and keep generic Host read-only enforcement false. Native/Codex/Kimi binding fixtures remain compatible; no production Agent was enabled.
