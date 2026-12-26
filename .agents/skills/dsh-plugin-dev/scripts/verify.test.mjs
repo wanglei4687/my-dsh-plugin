@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -42,7 +42,7 @@ test('agent provider and agent graph have focused scopes and join full source su
 test('the default and explicit API scopes reach verifier configuration', () => {
   const entry = fileURLToPath(new URL('./verify.mjs', import.meta.url))
   const env = { ...process.env, DSH_VERIFY_TIMEOUT_MS: 'invalid' }
-  for (const args of [[], ['api'], ['agent-provider'], ['all'], ['release'], ['fast'], ['affected'], ['prompt'], ['helpers']]) {
+  for (const args of [[], ['api'], ['agent-provider'], ['all'], ['release'], ['smoke'], ['fast'], ['affected'], ['prompt'], ['helpers']]) {
     const result = spawnSync(process.execPath, [entry, ...args], { env, encoding: 'utf8' })
     assert.equal(result.status, 2)
     assert.match(result.stderr, /DSH_VERIFY_TIMEOUT_MS must be a positive integer/)
@@ -174,8 +174,11 @@ test('clean selection requires an explicit scope and argument parsing remains co
   assert.throws(() => selectedVerification({ mode: 'fast', components: [], tests: [] }, [], repoRoot), /No changed files/)
   assert.deepEqual(parseArguments([]), { mode: 'api', base: null, components: [], tests: [] })
   assert.deepEqual(parseArguments(['api']), { mode: 'api', base: null, components: [], tests: [] })
-  assert.deepEqual(parseArguments(['affected', '--base', 'HEAD~1', '--component', 'memory,docs', '--test', 'dsh-memory/test/memory.test.js']), {
-    mode: 'affected', base: 'HEAD~1', components: ['memory', 'docs'], tests: ['dsh-memory/test/memory.test.js'],
+  assert.deepEqual(parseArguments(['affected', '--base', 'HEAD~1', '--component', 'memory,docs', '--test', 'dsh-memory/test/search-service.test.js']), {
+    mode: 'affected', base: 'HEAD~1', components: ['memory', 'docs'], tests: ['dsh-memory/test/search-service.test.js'],
+  })
+  assert.deepEqual(parseArguments(['smoke', '--test', 'dsh-memory/test/search-service.test.js']), {
+    mode: 'smoke', base: null, components: [], tests: ['dsh-memory/test/search-service.test.js'],
   })
   assert.throws(() => parseArguments(['api', '--base', 'HEAD~1']), /--base is available/)
   assert.throws(() => parseArguments(['fast', '--unknown']), /Expected one scope/)
@@ -191,6 +194,56 @@ test('clean selection requires an explicit scope and argument parsing remains co
   const docs = selectedVerification({ mode: 'fast', components: [], tests: [] }, ['README.md'], repoRoot)
   assert.deepEqual(docs.components, [])
   assert.equal(docs.docs, true)
+})
+
+test('smoke selects only representative primary-flow tests and applicable documentation checks', () => {
+  const testPath = 'dsh-memory/test/search-service.test.js'
+  const selected = selectedVerification({ mode: 'smoke', components: [], tests: [testPath] }, ['dsh-memory/search-service.mjs'], repoRoot)
+  assert.equal(selected.effectiveMode, 'smoke')
+  assert.deepEqual(selected.components, [])
+  assert.deepEqual(selected.tests, [testPath])
+  assert.equal(selected.docs, false)
+  assert.equal(selected.sdk, false)
+
+  const docs = selectedVerification({ mode: 'smoke', components: [], tests: [] }, ['docs/development.md'], repoRoot)
+  assert.equal(docs.effectiveMode, 'smoke')
+  assert.equal(docs.docs, true)
+  assert.equal(docs.plan, false)
+  assert.throws(() => selectedVerification({ mode: 'smoke', components: [], tests: [] }, ['dsh-memory/search-service.mjs'], repoRoot), /representative --test/)
+  assert.throws(() => selectedVerification({ mode: 'smoke', components: ['memory'], tests: [testPath] }, [], repoRoot), /use fast --component/)
+})
+
+test('smoke preserves risk escalation and comprehensive gates', () => {
+  const testPath = 'dsh-memory/test/search-service.test.js'
+  const affected = selectedVerification({ mode: 'smoke', components: [], tests: [testPath] }, ['dsh-memory/storage-sqlite.js'], repoRoot)
+  assert.equal(affected.effectiveMode, 'affected')
+  assert.deepEqual(affected.components, ['memory'])
+  assert.deepEqual(affected.tests, [testPath])
+
+  const shared = selectedVerification({ mode: 'smoke', components: [], tests: [testPath] }, ['platform-contracts/src/scope.mjs'], repoRoot)
+  assert.equal(shared.effectiveMode, 'affected')
+  assert.equal(shared.sdk, true)
+  const api = selectedVerification({ mode: 'smoke', components: [], tests: [testPath] }, ['unowned/artifact.txt'], repoRoot)
+  assert.equal(api.effectiveMode, 'api')
+})
+
+test('prompt and development policies preserve admission, adaptive Agents and independent maturity evidence', () => {
+  const prompt = readFileSync(join(repoRoot, '.agents/skills/dsh-dev-prompt/SKILL.md'), 'utf8')
+  assert.match(prompt, /Active roadmap admission/)
+  assert.match(prompt, /available native Agent types/)
+  assert.match(prompt, /Smoke, Fast, Affected Integration or Full/)
+  assert.match(prompt, /functional maturity/)
+  assert.match(prompt, /use Chinese by default/)
+  assert.match(prompt, /Never reduce an explicit task gate/)
+
+  const development = readFileSync(join(repoRoot, 'docs/development.md'), 'utf8')
+  assert.match(development, /\*\*A — Rapid Development\*\*/)
+  assert.match(development, /\*\*B — Balanced Development\*\*/)
+  assert.match(development, /\*\*C — Release Hardening\*\*/)
+  assert.match(development, /L1 — Functional/)
+  assert.match(development, /L4 — Optimized/)
+  assert.match(development, /PASS/)
+  assert.match(development, /FAIL/)
 })
 
 test('integration evidence reuse requires equivalent content, inputs, environment and complete evidence', () => {
@@ -210,6 +263,10 @@ test('integration evidence reuse requires equivalent content, inputs, environmen
 
 test('roadmap inspection reports dependencies and delivered evidence consistency without authorizing work', () => {
   const roadmap = `## Current work and prerequisites
+### Active feature-first development policy
+| Work | Status and dependencies | File ownership and minimum exit |
+| --- | --- | --- |
+| **DEV-FAST-01** · Policy | **Active** | Development policy and verifier. |
 ### Active context and prompt program
 | Work | Status and dependencies | File ownership and minimum exit |
 | --- | --- | --- |
@@ -219,12 +276,12 @@ test('roadmap inspection reports dependencies and delivered evidence consistency
 ## Next development batch
 `
   const result = inspectRoadmap(roadmap)
-  assert.deepEqual(result.work.map(row => row.id), ['CTX-P01', 'CTX-P02', 'CTX-P03'])
-  assert.deepEqual(result.work[1].dependencies, [
+  assert.deepEqual(result.work.map(row => row.id), ['DEV-FAST-01', 'CTX-P01', 'CTX-P02', 'CTX-P03'])
+  assert.deepEqual(result.work[2].dependencies, [
     { id: 'CTX-P01', status: 'Delivered' },
     { id: 'PROMPT-01', status: 'not-in-current-table' },
   ])
-  assert.equal(result.work[0].evidence, 'linked')
+  assert.equal(result.work[1].evidence, 'linked')
   assert.deepEqual(result.inconsistencies, ['CTX-P03: delivered row lacks implementation evidence'])
 })
 
@@ -344,6 +401,12 @@ test('fast CLI compacts successful tests and preserves complete failures and exi
     assert.match(passing.stdout, /Tests: 1 total, 1 passed, 0 failed, 0 skipped, 0 unverified/)
     assert.match(passing.stdout, /Passed: fast/)
     assert.doesNotMatch(passing.stdout, /compact passing example/)
+
+    const smoke = spawnSync(process.execPath, [entry, 'smoke', '--test', selection], { encoding: 'utf8' })
+    assert.equal(smoke.status, 0, smoke.stderr)
+    assert.match(smoke.stdout, /Tests: 1 total, 1 passed, 0 failed, 0 skipped, 0 unverified/)
+    assert.match(smoke.stdout, /Passed: smoke/)
+    assert.doesNotMatch(smoke.stdout, /compact passing example/)
 
     writeFileSync(file, `import test from 'node:test'\nimport assert from 'node:assert/strict'\ntest('visible failing example', () => assert.equal(1, 2))\n`)
     const failing = spawnSync(process.execPath, [entry, 'fast', '--test', selection], { encoding: 'utf8' })

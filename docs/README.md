@@ -8,7 +8,7 @@ Navigation for the eight local plugins. Start with [repository instructions](../
 | --- | --- | --- |
 | [Development roadmap](roadmap.md) | Sole executable backlog | Work IDs, dependencies, exclusive file ownership, model assignments, and acceptance criteria |
 | [Component architecture](plugins/architecture.md) | Current boundaries, intercomponent contracts, runtime flows, and capability evidence | Native Host reuse, public service and owner-route contracts, plugin independence, storage ownership, risks, and unsupported assumptions |
-| [Development and verification](development.md) | Contributor procedures | Task intake, source checks, SDK/package/Desktop evidence, delegation, release, and rollback |
+| [Development and verification](development.md) | Contributor procedures | Feature-first priorities, development modes, task intake, Smoke/Fast/Affected/Full checks, functional maturity, evidence, delegation, release, and rollback |
 | [Implementation register](plugins/implementation.md) | Current implementation and evidence entry point | Component baseline, verification gaps and links to dated evidence; not a work queue |
 | [Future-capability register](plugins/future-capabilities.md) | Unavailable host contracts | N3–N5b custom write requirements and re-entry conditions; never an execution queue |
 | [Operations](plugins/operations.md) | Operational contracts | Read the affected behavior and its test fixtures |
@@ -24,11 +24,11 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | Task | Read after applicable instructions |
 | --- | --- |
 | Planning | Exact Active roadmap item and task context; relevant public contracts, dependencies, valid evidence and acceptance. Read source only to resolve a named feasibility or ownership question; planning does not authorize edits. |
-| Development prompt generation | [Development prompt skill](../.agents/skills/dsh-dev-prompt/SKILL.md); current task evidence, scope, adaptive Agent allocation and risk-based verification. Generates a prompt only, without executing it. |
-| Implementation | Exact roadmap item and exit; component baseline; relevant public contracts, affected registrations and source, regression tests, acceptance and [checks](development.md#choose-the-checks). Add independent review guidance only when required. |
+| Development prompt generation | [Development prompt skill](../.agents/skills/dsh-dev-prompt/SKILL.md); explicit admission, minimum usable primary flow, development mode, exclusive scope, adaptive Agent allocation and minimum necessary verification. Generates an English prompt only, without executing it; the implementation report defaults to Chinese. |
+| Implementation | Exact roadmap item and exit; component baseline; relevant public contracts, affected registrations and source, primary-flow and regression tests, acceptance and [checks](development.md#choose-the-checks). Default ordinary features to Rapid Development; add independent review guidance only when required. |
 | Code review | Actual diff and task acceptance; relevant contracts, risk-sensitive affected source ranges and actual verification evidence. Read the roadmap only to recover the work item or scope; remain read-only. |
 | Debugging | Observed failure, exact reproduction and affected execution path; targeted source and tests. Consult known gaps or dated evidence only when relevant; no default roadmap or full-component read. |
-| Verification | Deliverable identity, acceptance criteria and applicable runtime/SDK baseline; risk-based Fast, Affected Integration or Full [checks](development.md#choose-the-checks) plus existing evidence to validate. Do not broaden into implementation discovery without a failed check. |
+| Verification | Deliverable identity, acceptance criteria and applicable runtime/SDK baseline; risk-based Smoke, Fast, Affected Integration or Full [checks](development.md#choose-the-checks) plus existing evidence to validate. Keep functional maturity separate from observed results and do not broaden into implementation discovery without a failed check. |
 | Documentation | Affected document and [ownership map](#authoritative-documents); authoritative implementation for the changed behavior, necessary inbound links and focused checks. No unrelated guide or full documentation scan. |
 | Research | Bounded question and decision to inform; authorized sources, relevant contracts and existing evidence. Use a disposable experiment only when authorized and necessary; no default implementation reading path. |
 | Resume | Current Git state and existing handoff; completed steps, changed files, pending verification, invalidated evidence and first incomplete step. Re-read only inputs whose validity changed. |
