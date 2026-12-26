@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createGraphStore } from '../core/store.js'
+import { createGraphRuntime } from '../core/runtime.js'
 import { agent, adapter, fixture, graph, tool } from './helpers.js'
 
 test('single-node execution persists queryable attempts and redacts objectives', async t => {
@@ -248,6 +249,29 @@ test('read-only agent requirements fail closed without runtime enforcement', asy
   assert.equal(executions, 0)
 })
 
+
+test('read-only enforcement checks the routed adapter before context preparation', async t => {
+  let preparations = 0
+  let executions = 0
+  const runtime = createGraphRuntime({
+    store: createGraphStore(),
+    adapters: {
+      default: adapter(async () => { executions++; return { status: 'SUCCEEDED' } }, { readOnly: false }),
+      safe: adapter(async () => { executions++; return { status: 'SUCCEEDED' } }, { readOnly: true }),
+    },
+    authorize: () => true,
+    router: () => ({ adapter: 'default' }),
+    prepareContext: () => { preparations++; return { prompt: 'must not be prepared' } },
+  })
+  t.after(() => runtime.close())
+  const result = await runtime.run(graph([agent('read-only', { retry: { maxRetries: 1 } })], { maxRetries: 1 }))
+  assert.equal(result.status, 'FAILED')
+  assert.equal(result.nodes[0].failure.category, 'read-only-unenforced')
+  assert.equal(result.nodes[0].failure.retryable, false)
+  assert.equal(preparations, 0)
+  assert.equal(executions, 0)
+  assert.equal(result.attempts.length, 1)
+})
 
 test('conflicting writes serialize across concurrent graph runs', async t => {
   let active = 0

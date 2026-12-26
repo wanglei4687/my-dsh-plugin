@@ -358,6 +358,40 @@ test('late settlements preserve actual success, failure and rejection outcomes',
   assert.equal(reconciled.nodes.find(node => node.nodeId === 'late-rejection').failure.category, 'reported-late-rejection')
 })
 
+test('late UNKNOWN success requeues eligible dependents for resume without replay', async t => {
+  const outcome = deferred()
+  const calls = []
+  const runtimeAdapter = {
+    capabilities: { readOnly: true },
+    start(request) {
+      calls.push(request.node.id)
+      return {
+        executionId: `${request.node.id}-execution`,
+        result: request.node.id === 'uncertain' ? outcome.promise : Promise.resolve({ status: 'SUCCEEDED' }),
+        async dispose() {},
+      }
+    },
+  }
+  const { runtime } = fixture({ adapter: runtimeAdapter })
+  t.after(() => runtime.close())
+  const result = await runtime.run(graph([
+    agent('uncertain', { timeoutMs: 2 }),
+    agent('dependent', { dependsOn: ['uncertain'] }),
+  ], { cancellationGraceMs: 0 }))
+  assert.equal(result.status, 'UNKNOWN')
+  assert.equal(result.nodes.find(node => node.nodeId === 'dependent').status, 'BLOCKED')
+  outcome.resolve({ status: 'SUCCEEDED', structured: { confirmed: true } })
+  await flush()
+  await flush()
+  assert.equal(runtime.inspect(result.graphRunId).nodes.find(node => node.nodeId === 'uncertain').status, 'SUCCEEDED')
+
+  const resumed = await runtime.resume(result.graphRunId)
+  assert.equal(resumed.status, 'SUCCEEDED')
+  assert.equal(resumed.nodes.find(node => node.nodeId === 'dependent').status, 'SUCCEEDED')
+  assert.deepEqual(calls, ['uncertain', 'dependent'])
+  assert.equal(resumed.attempts.filter(attempt => attempt.nodeId === 'uncertain').length, 1)
+})
+
 test('stale or incompatible late outcomes cannot mutate the current attempt', async t => {
   const outcome = deferred()
   const runtimeAdapter = {

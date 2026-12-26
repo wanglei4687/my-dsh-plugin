@@ -42,6 +42,50 @@ test('field budgeting preserves multilingual mandatory fields and drops optional
   assert.deepEqual(result.context.memoryReferences, [])
 })
 
+test('a fitting renderer-only candidate falls back with every mandatory field intact', async () => {
+  const renderer = () => ({ decision: 'candidate', handoff: 'RENDERER-ONLY' })
+  for (const access of ['read_only', 'write']) {
+    const prepare = createNodeContextPreparer({
+      renderRoleHandoff: renderer,
+      constraints: ['CONSTRAINT-EXACT🙂', 'CONSTRAINT-TWO'],
+      acceptance: ['ACCEPTANCE-EXACT\uFFFD', 'ACCEPTANCE-TWO'],
+      maxBytes: 2048,
+    })
+    const objective = `OBJECTIVE-EXACT-${access}`
+    const result = await prepare({
+      node: agent(`renderer-${access}`, {
+        role: access === 'read_only' ? 'review' : 'coding',
+        access,
+        objective,
+        inputs: { initial: { from: 'input', path: 'value' } },
+        requirements: { allowedFiles: [access === 'read_only' ? 'src/read-only.js' : 'src/editable.js'] },
+      }),
+      inputs: { initial: 'RESOLVED-INPUT-EXACT' },
+      upstream: {},
+      graphRunId,
+    })
+    assert.ok(result.context.bytes <= 2048)
+    assert.doesNotMatch(result.prompt, /RENDERER-ONLY/)
+    assert.ok(result.prompt.includes(`objective: ${objective}`))
+    assert.ok(result.prompt.includes('- CONSTRAINT-EXACT🙂\n- CONSTRAINT-TWO'))
+    assert.ok(result.prompt.includes('- ACCEPTANCE-EXACT\uFFFD\n- ACCEPTANCE-TWO'))
+    assert.ok(result.prompt.includes('RESOLVED-INPUT-EXACT'))
+    if (access === 'read_only') {
+      assert.ok(result.prompt.includes('allowed_files: none (read-only)'))
+      assert.ok(result.prompt.includes('read_only_scope: src/read-only.js'))
+    } else {
+      assert.ok(result.prompt.includes('allowed_files: src/editable.js'))
+    }
+  }
+  const impossible = createNodeContextPreparer({ renderRoleHandoff: renderer, maxBytes: 80 })
+  await assert.rejects(impossible({
+    node: agent('renderer-impossible', { objective: 'Mandatory content cannot fit this budget' }),
+    inputs: {},
+    upstream: {},
+    graphRunId,
+  }), error => error.code === 'context-budget-exceeded' && error.retryable === false)
+})
+
 test('missing or failing Context allowance falls back and nonpositive allowances fail explicitly', async () => {
   const request = {
     node: agent('allowance', { objective: 'Allowance fallback must preserve mandatory content' }),

@@ -1,6 +1,6 @@
 # Agent Graph design
 
-Status: **AG-01 through AG-04 and AG-05A through AG-05C delivered at source/offline or disposable-Host scope; AG-05D active**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
+Status: **AG-01 through AG-04 and AG-05A through AG-05D delivered at source/offline, disposable-Host or disposable-SQLite scope**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
 
 ## Objective and non-goals
 
@@ -167,6 +167,10 @@ Automatic mode selection and automatic production policy updates are deferred un
 | AG-02 | Routing, Native/Codex/Kimi binding, scoped Context/Memory/Prompt, Observability bridge and two templates | Denial preservation, shared adapter contract, scoped payloads, correlated events, template execution and independent plugin behavior. External real-account execution is separately authorized. |
 | AG-03 | Untrusted dynamic proposals, deterministic conditions, bounded revisions, checkpoint recovery and owner approval | Invalid/unauthorized planner rejection, deterministic branches, replan ceilings, compatible completion reuse, no blind unknown replay and static compatibility. |
 | AG-04 | Explicit modes, deterministic reuse and compact evidence reports | Direct bypass, exact/stale/mismatched artifact cases, observable reuse and unknown usage/cost. No efficiency claim without comparable evidence. |
+| AG-05A | Exact recovery identity, UNKNOWN continuation guards, attempt preservation and transitive invalidation | Replay/replan/resume/recovery/approval denial, active/foreign identity atomic rejection, interrupted writes, cancellation truth, retry ceilings and legacy/current SQLite reopen. |
+| AG-05B | Awaited service lifecycle, exact late outcomes and current dispatch/disclosure authority | Close/unload races, idempotent disposal, Routing/tool denial, post-preparation/parent revocation, unsupported read-only and Native/Codex/Kimi disposable bindings. |
+| AG-05C | Selected untrusted inputs, field-aware prompt budgets and complete template outputs | Unicode/mandatory-field preservation, explicit budget failure, optional services, scoped Memory/no writes, both templates and unchanged role-handoff rendering. |
+| AG-05D | Same-process resource safety, transactional state and complete artifact identity | Cross-Run conflicts, unresolved close/reopen, same-Run deadlock recovery, rollback fault injection, concurrent publication and operation/repository/authorization mismatch. |
 
 Offline mock evidence is labeled separately from source, isolated-package, installed-SDK, disposable-Host and real-account evidence. Lack of real inference authorization does not block deterministic implementation, but it leaves real-runtime acceptance open.
 

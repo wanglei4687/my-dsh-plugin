@@ -649,3 +649,93 @@ test('graph completion event failure cannot persist false success and can recove
   assert.equal(recovered.status, 'SUCCEEDED')
   assert.equal(calls, 1)
 })
+
+
+test('replan rolls back definition, nodes, event and caches when new-node insertion fails', async t => {
+  const path = temporary(t)
+  const { runtime } = fixture({ store: createGraphStore({ path }) })
+  t.after(() => runtime.close())
+  const definition = graph([agent('safe')], { maxReplans: 1 })
+  const completed = await runtime.run(definition)
+  const before = runtime.inspect(completed.graphRunId)
+  const revised = graph([agent('safe'), agent('added')], { maxReplans: 1 })
+  const db = new DatabaseSync(path)
+  db.exec(`CREATE TRIGGER fail_replan_node BEFORE INSERT ON node_runs
+    WHEN NEW.node_id = 'added' BEGIN SELECT RAISE(ABORT, 'injected replan node failure'); END;`)
+  db.close()
+  await assert.rejects(runtime.replan(completed.graphRunId, revised))
+  const cleanup = new DatabaseSync(path)
+  cleanup.exec('DROP TRIGGER fail_replan_node')
+  cleanup.close()
+  assert.deepEqual(runtime.inspect(completed.graphRunId), before)
+
+  const replanned = await runtime.replan(completed.graphRunId, revised)
+  assert.equal(replanned.status, 'SUCCEEDED')
+  assert.equal(replanned.revision, 2)
+  assert.equal(replanned.replanCount, 1)
+  assert.equal(replanned.nodes.length, 2)
+  assert.equal(replanned.attempts.filter(attempt => attempt.nodeId === 'safe').length, 1)
+})
+
+test('approval event failure rolls back node approval and graph running state', async t => {
+  const path = temporary(t)
+  const { runtime } = fixture({ store: createGraphStore({ path }) })
+  t.after(() => runtime.close())
+  const definition = graph([agent('write', {
+    access: 'write', approval: { required: true, reason: 'owner-approval' },
+  })])
+  const waiting = await runtime.run(definition)
+  const before = runtime.inspect(waiting.graphRunId)
+  const db = new DatabaseSync(path)
+  db.exec(`CREATE TRIGGER fail_node_approved BEFORE INSERT ON graph_events
+    WHEN NEW.type = 'node.approved' BEGIN SELECT RAISE(ABORT, 'injected approval event failure'); END;`)
+  db.close()
+  await assert.rejects(runtime.approve(waiting.graphRunId, 'write'))
+  const cleanup = new DatabaseSync(path)
+  cleanup.exec('DROP TRIGGER fail_node_approved')
+  cleanup.close()
+  assert.deepEqual(runtime.inspect(waiting.graphRunId), before)
+
+  const approved = await runtime.approve(waiting.graphRunId, 'write')
+  assert.equal(approved.status, 'SUCCEEDED')
+  assert.equal(approved.attempts.length, 1)
+  assert.equal(approved.events.filter(event => event.type === 'node.approved').length, 1)
+})
+
+test('reconciliation and eligible dependent requeue roll back together', async t => {
+  const path = temporary(t)
+  const calls = []
+  const runtimeAdapter = adapter(async request => {
+    calls.push(request.node.id)
+    if (request.node.id === 'uncertain') return new Promise(() => {})
+    return { status: 'SUCCEEDED' }
+  })
+  const { runtime } = fixture({ store: createGraphStore({ path }), adapter: runtimeAdapter })
+  t.after(() => runtime.close())
+  const uncertain = await runtime.run(graph([
+    agent('uncertain', { timeoutMs: 2 }),
+    agent('dependent', { dependsOn: ['uncertain'] }),
+  ], { cancellationGraceMs: 0 }))
+  const before = runtime.inspect(uncertain.graphRunId)
+  const db = new DatabaseSync(path)
+  db.exec(`CREATE TRIGGER fail_requeue BEFORE UPDATE ON node_runs
+    WHEN NEW.node_id = 'dependent' AND NEW.status = 'PENDING'
+    BEGIN SELECT RAISE(ABORT, 'injected requeue failure'); END;`)
+  db.close()
+  const target = uncertain.nodes.find(node => node.nodeId === 'uncertain')
+  const options = {
+    attemptId: uncertain.attempts.find(attempt => attempt.nodeId === 'uncertain').attemptId,
+    nodeRunId: target.nodeRunId,
+    outcome: { status: 'SUCCEEDED', structured: { confirmed: true } },
+  }
+  await assert.rejects(runtime.reconcile(uncertain.graphRunId, 'uncertain', options))
+  const cleanup = new DatabaseSync(path)
+  cleanup.exec('DROP TRIGGER fail_requeue')
+  cleanup.close()
+  assert.deepEqual(runtime.inspect(uncertain.graphRunId), before)
+
+  const reconciled = await runtime.reconcile(uncertain.graphRunId, 'uncertain', options)
+  assert.equal(reconciled.status, 'SUCCEEDED')
+  assert.deepEqual(calls, ['uncertain', 'dependent'])
+  assert.equal(reconciled.attempts.filter(attempt => attempt.nodeId === 'uncertain').length, 1)
+})

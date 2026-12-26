@@ -205,6 +205,7 @@ export function createGraphRuntime({
 
   const opened = () => { if (closed || closing) throw graphError('runtime-closed') }
   const now = () => clock()
+  const readOnlyError = node => Object.assign(graphError('read-only-unenforced', node.id), { retryable: false })
   const trackWork = promise => {
     pendingWork.add(promise)
     promise.then(() => pendingWork.delete(promise), () => pendingWork.delete(promise))
@@ -377,6 +378,19 @@ export function createGraphRuntime({
     return resultCache.get(runId)
   }
 
+  function requeueEligible(runId) {
+    const definition = definitionCache.get(runId) ?? store.getRun(runId).definition
+    for (const node of definition.nodes) {
+      const record = store.getNode(runId, node.id)
+      if (!record || record.status !== 'BLOCKED') continue
+      const upstreamUnavailable = record.approval?.reason?.startsWith('upstream-result-unavailable:')
+      if (record.approval?.required === true && record.approval.approved !== true && !upstreamUnavailable) continue
+      const eligible = upstreamUnavailable || ['dependency-failed', 'resource-unresolved'].includes(record.failure?.category)
+      if (!eligible || !node.dependsOn.every(id => TERMINAL_SUCCESS.has(store.getNode(runId, id)?.status))) continue
+      nodeStatus(runId, node.id, 'PENDING', { failure: null, approval: null })
+    }
+  }
+
   function resolveInputs(node, input, results) {
     const values = {}
     for (const [name, reference] of Object.entries(node.inputs)) {
@@ -429,7 +443,11 @@ export function createGraphRuntime({
       schema: GRAPH_SCHEMA,
       graph: { id: run.graphId, version: run.graphVersion, revision: run.revision },
       node,
-      operation: node.action,
+      operation: {
+        action: node.action,
+        version: operationMap.get(node.action)?.version ?? null,
+        build: operationMap.get(node.action)?.build ?? null,
+      },
       inputs,
       upstream: Object.fromEntries(upstream),
       repositoryState: artifactContext.repositoryState,
@@ -454,7 +472,7 @@ export function createGraphRuntime({
   }
 
   function persistSuccess(runId, node, result, attemptId, {
-    reused = false, identityKey = null, artifact = null, reconciled = false, prepare = null,
+    reused = false, identityKey = null, artifact = null, reconciled = false, prepare = null, requeue = false,
   } = {}) {
     let compact
     let didReuse = reused
@@ -475,6 +493,7 @@ export function createGraphRuntime({
       const attempt = store.getAttempt(attemptId)
       if (!attempt) throw graphError('stale-attempt', node.id)
       store.updateAttempt(attemptId, { status: 'SUCCEEDED', result: compact, endedAt: now() })
+      if (requeue) requeueEligible(runId)
       const nodeRunId = store.getNode(runId, node.id).nodeRunId
       events.push(createEvent('node.completed', {
         graphRunId: runId,
@@ -514,7 +533,7 @@ export function createGraphRuntime({
   }
 
   function persistOutcome(runId, node, attemptId, status, result, {
-    lifecycle = true, reconciled = false, prepare = null,
+    lifecycle = true, reconciled = false, prepare = null, requeue = false,
   } = {}) {
     const failure = publicFailure(result.failure, status.toLowerCase())
     const compact = persistedResult(result)
@@ -523,6 +542,7 @@ export function createGraphRuntime({
       prepare?.()
       store.updateAttempt(attemptId, { status, result: compact, failure, endedAt: now() })
       nodeStatus(runId, node.id, status, { result: compact, failure })
+      if (requeue) requeueEligible(runId)
       const nodeRunId = store.getNode(runId, node.id).nodeRunId
       if (lifecycle) {
         events.push(createEvent(status === 'CANCELLED' ? 'node.cancelled' : 'node.failed', {
@@ -563,11 +583,13 @@ export function createGraphRuntime({
       if (result.status === 'SUCCEEDED' && !authorize({ phase: 'disclosure', graphRunId: runId, node: currentNode,
         nodeRunId: context.nodeRunId, attemptId: context.attemptId, outcome: result, result })) return
       if (result.status === 'SUCCEEDED') {
-        persistSuccess(runId, currentNode, result, context.attemptId, { reconciled: true })
+        persistSuccess(runId, currentNode, result, context.attemptId, { reconciled: true, requeue: true })
         releaseAttemptResources(runId, node.id, context.nodeRunId)
       } else {
         const status = OUTCOMES.has(result.status) ? result.status : 'UNKNOWN'
-        persistOutcome(runId, currentNode, context.attemptId, status, result, { lifecycle: false, reconciled: true })
+        persistOutcome(runId, currentNode, context.attemptId, status, result, {
+          lifecycle: false, reconciled: true, requeue: status !== 'UNKNOWN',
+        })
         if (status !== 'UNKNOWN') releaseAttemptResources(runId, node.id, context.nodeRunId)
       }
     }).catch(() => {})
@@ -578,7 +600,7 @@ export function createGraphRuntime({
     const adapter = adapterMap.get(routing.adapter ?? 'default')
     if (!adapter || typeof adapter.start !== 'function') throw graphError('unsupported-runtime', routing.adapter)
     if (node.access === 'read_only' && adapter.capabilities?.readOnly !== true) {
-      throw graphError('read-only-unenforced', node.id)
+      throw readOnlyError(node)
     }
     const graceMs = cleanupGrace(runId)
     const controller = new AbortController()
@@ -677,7 +699,7 @@ export function createGraphRuntime({
     const { signal, attemptId } = context
     const operation = operationMap.get(node.action)
     if (!operation || typeof operation.execute !== 'function') throw graphError('unsupported-operation', node.action)
-    if (node.access === 'read_only' && operation.readOnly !== true) throw graphError('read-only-unenforced', node.id)
+    if (node.access === 'read_only' && operation.readOnly !== true) throw readOnlyError(node)
     if (node.output.reuse && operation.sideEffect !== false) throw graphError('invalid-artifact-operation', node.id)
     const controller = new AbortController()
     let stopReason = null
@@ -771,7 +793,7 @@ export function createGraphRuntime({
       try {
         if (node.type === 'agent' && node.access === 'read_only') {
           const selected = node.requirements.runtime ? [adapterMap.get(node.requirements.runtime)] : [...new Set(adapterMap.values())]
-          if (!selected.some(candidate => candidate?.capabilities?.readOnly === true)) throw graphError('read-only-unenforced', node.id)
+          if (!selected.some(candidate => candidate?.capabilities?.readOnly === true)) throw readOnlyError(node)
         }
         const upstreamResults = upstreamFor(node, resultsFor(runId))
         const inputs = resolveInputs(node, input, node.type === 'agent' ? upstreamResults : resultsFor(runId))
@@ -805,6 +827,8 @@ export function createGraphRuntime({
           })
           if (!routing) throw graphError('routing-denied', node.id)
           authorizeCurrent('route', runId, node, attemptContext, routing)
+          const routedAdapter = adapterMap.get(routing.adapter ?? 'default')
+          if (node.access === 'read_only' && routedAdapter?.capabilities?.readOnly !== true) throw readOnlyError(node)
           const upstream = Object.fromEntries(handoffUpstream)
           const context = prepareContext ? await prepareContext({
             node, inputs, upstream, routing, graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, signal,
@@ -1259,18 +1283,13 @@ export function createGraphRuntime({
         if (record.status === 'BLOCKED') nodeStatus(runId, nodeId, 'UNKNOWN', { approval: null })
       }
       if (outcome.status === 'SUCCEEDED') {
-        persistSuccess(runId, definitionNode, outcome, attempt.attemptId, { reconciled: true, prepare })
+        persistSuccess(runId, definitionNode, outcome, attempt.attemptId, { reconciled: true, prepare, requeue: true })
         releaseAttemptResources(runId, nodeId, record.nodeRunId)
       } else {
         persistOutcome(runId, definitionNode, attempt.attemptId, outcome.status, outcome, {
-          lifecycle: false, reconciled: true, prepare,
+          lifecycle: false, reconciled: true, prepare, requeue: outcome.status !== 'UNKNOWN',
         })
         if (outcome.status !== 'UNKNOWN') releaseAttemptResources(runId, nodeId, record.nodeRunId)
-      }
-      for (const dependent of store.getNodes(runId)) {
-        if (dependent.status === 'BLOCKED' && (!dependent.approval?.required || dependent.approval.reason?.startsWith('upstream-result-unavailable:'))) {
-          nodeStatus(runId, dependent.nodeId, 'PENDING', { failure: null, approval: null })
-        }
       }
       if (unresolvedUnknown(runId)) return inspect(runId)
       return drive(runId, { input, signal })
@@ -1290,9 +1309,14 @@ export function createGraphRuntime({
         graphStatus(runId, 'CANCELLED')
         return inspect(runId)
       }
-      nodeStatus(runId, nodeId, 'PENDING', { approval: { ...record.approval, approved: true } })
-      graphStatus(runId, 'RUNNING')
-      publish('node.approved', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId } })
+      let event
+      store.transaction(() => {
+        nodeStatus(runId, nodeId, 'PENDING', { approval: { ...record.approval, approved: true } })
+        graphStatus(runId, 'RUNNING')
+        event = createEvent('node.approved', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId } })
+        store.appendEvent(event)
+      })
+      emitEvents([event])
       return drive(runId, { input, signal })
     },
 
@@ -1322,26 +1346,33 @@ export function createGraphRuntime({
           }
         }
       }
-      definitionCache.set(runId, next)
-      store.updateRun(runId, {
-        definition: persistedDefinition(next),
-        revision: next.revision,
-        replanCount: current.replanCount + 1,
-        updatedAt: now(),
-      })
-      for (const node of next.nodes) {
-        const record = previousRecords.get(node.id)
-        if (!record) {
-          store.createNode({ graphRunId: runId, nodeId: node.id, nodeRunId: ids(), status: 'PENDING', updatedAt: now() })
-        } else if (invalidated.has(node.id)) {
-          nodeStatus(runId, node.id, 'PENDING', { result: null, failure: null, approval: null })
-          resultsFor(runId).delete(node.id)
+      let event
+      store.transaction(() => {
+        store.updateRun(runId, {
+          definition: persistedDefinition(next),
+          revision: next.revision,
+          replanCount: current.replanCount + 1,
+          updatedAt: now(),
+        })
+        for (const node of next.nodes) {
+          const record = previousRecords.get(node.id)
+          if (!record) {
+            store.createNode({ graphRunId: runId, nodeId: node.id, nodeRunId: ids(), status: 'PENDING', updatedAt: now() })
+          } else if (invalidated.has(node.id)) {
+            nodeStatus(runId, node.id, 'PENDING', { result: null, failure: null, approval: null })
+          }
         }
-      }
+        event = createEvent('graph.replanned', {
+          graphRunId: runId, data: { revision: next.revision, replanCount: current.replanCount + 1 },
+        })
+        store.appendEvent(event)
+      })
+      definitionCache.set(runId, next)
+      for (const nodeId of invalidated) resultsFor(runId).delete(nodeId)
       for (const nodeId of previousRecords.keys()) {
         if (!next.nodes.some(node => node.id === nodeId)) resultsFor(runId).delete(nodeId)
       }
-      publish('graph.replanned', { graphRunId: runId, data: { revision: next.revision, replanCount: current.replanCount + 1 } })
+      emitEvents([event])
       return drive(runId, { input, signal })
     },
 

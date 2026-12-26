@@ -1,6 +1,6 @@
 # Component architecture and collaboration
 
-The current component boundaries and contracts describe the checkout on **25 December 2026** against the [DSH 0.4.0-alpha.1 verification baseline](implementation.md#current-baseline). The capability evidence ledger below retains its separate **15 December 2026 · installed runtime and local reference: DSH 0.3.0-rc.2** observation date.
+The current component boundaries and contracts describe the checkout on **26 December 2026** against the [DSH 0.4.0-alpha.1 verification baseline](implementation.md#current-baseline). The capability evidence ledger below retains its separate **15 December 2026 · installed runtime and local reference: DSH 0.3.0-rc.2** observation date.
 
 DSH owns the durable session log, model requests, tools, child execution, stock compaction, and Desktop composition. The eight local plugins remain independently usable. Memory owns durable knowledge and checkpoints; Context owns session estimates and scoped recovery; Routing owns recommendations and feedback; Observability owns metadata projections; Agent Provider composes the official native Codex and Kimi ACP adapters and their Host-owned subagent tools; Agent Graph owns opt-in stateful task orchestration; Model Provider and Airtable own their connector registrations. No mandatory sibling or second transcript is introduced; each stateful plugin retains its own database.
 

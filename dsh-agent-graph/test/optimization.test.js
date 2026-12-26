@@ -185,6 +185,29 @@ test('concurrent same-identity publication adopts an authorized artifact without
   assert.equal(store.listRuns().length, 2)
 })
 
+test('artifact identity includes declared operation version and build identity', async t => {
+  for (const field of ['version', 'build']) {
+    let calls = 0
+    const operation = {
+      readOnly: true,
+      sideEffect: false,
+      [field]: 'identity-a',
+      execute: () => { calls++; return { passed: true } },
+    }
+    const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
+    const { runtime } = fixture({ operations: new Map([['project.test', operation]]), artifactContext })
+    const definition = graph([tool('verify', 'project.test', { output: { reuse: true } })])
+    await runtime.run(definition)
+    operation[field] = 'identity-b'
+    const changed = await runtime.run(definition)
+    const reused = await runtime.run(definition)
+    assert.equal(changed.events.some(event => event.type === 'artifact.reused'), false, field)
+    assert.equal(reused.events.some(event => event.type === 'artifact.reused'), true, field)
+    assert.equal(calls, 2, field)
+    await runtime.close()
+  }
+})
+
 test('diagnostics report measured overhead inputs, reuse and unknown token or cost fields', async t => {
   const operations = new Map([['project.test', { readOnly: true, sideEffect: false, execute: () => ({ passed: true }) }]])
   const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
