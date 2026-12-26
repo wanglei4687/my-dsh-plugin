@@ -24,6 +24,14 @@ The dated [capability ledger](architecture.md#capability-evidence-ledger) descri
 
 ## Detailed evidence
 
+### Agent Graph AG-05A execution state and recovery · 26 December 2026
+
+Base `a50288f93728bc665f6ae2c0cb3ff72051b7fd26`, detached `.worktrees/ag-05/`, Node `v26.5.0`, DSH/SDK baseline `0.4.0-alpha.1`. Synthetic reproductions confirmed UNKNOWN replay through replan, unrelated-attempt reconciliation, active-run mutation before rejection, retry-count reset and stale downstream completion reuse. The corrections require explicit authorized exact-identity reconciliation, preflight inactive/continuable state before mutation, preserve cumulative attempt ceilings, invalidate transitive changed dependents and make same-pass skipped dependencies observable. Unconfirmed cancellation remains `UNKNOWN`; confirmed cancellation remains distinct.
+
+Definition identity uses a SHA-256 `_identity` member inside the existing sanitized definition JSON. No SQLite schema changed. A disposable pre-AG-05 schema fixture reopened without alteration, preserved completed work, recovered the failed node and backfilled the digest; new-run objective mismatch rejects atomically without persisting objective or Memory query plaintext.
+
+Verification: `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs agent-graph` passed **50/50** with zero skipped/unverified; `node .agents/skills/dsh-plugin-dev/scripts/verify.mjs affected --component agent-graph` passed **50/50**. Documentation/plan and whitespace checks passed at package integration. Evidence is source, deterministic adapter and disposable SQLite scope; real runtime/process-loss reconciliation remains unverified.
+
 ### Agent Graph AG-01 through AG-04 · 25 December 2026
 
 Base `fa033d9baa778baef37bde07a27c06ac3fb1ce98` plus only this task's dirty-tree changes, current checkout, Node `v26.5.0`, DSH source/SDK `0.4.0-alpha.1`. The owner admitted the ordered program in the current checkout with no worktree or automatic Git mutation. The [design](agent-graph-design.md) records Phase 0 capabilities and final ownership. The implementation adds the eighth default-disabled bundle, a Cordis-free core, a public `ctx.subagents.startActivation` adapter and a separately named trusted `agentGraphRuntime` service. Agent Provider's existing `agentGraph` API and the AGENT-07F runtime NO-GO remain unchanged.

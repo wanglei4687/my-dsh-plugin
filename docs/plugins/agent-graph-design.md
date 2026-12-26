@@ -1,6 +1,6 @@
 # Agent Graph design
 
-Status: **AG-01 through AG-04 delivered at source/offline scope**. The [roadmap](../roadmap.md#active-agent-graph-delivery-program) owns execution status and the [dated delivery evidence](implementation.md#agent-graph-ag-01-through-ag-04--25-december-2026) owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
+Status: **AG-01 through AG-04 and AG-05A delivered at source/offline scope; AG-05B through AG-05D active**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
 
 ## Objective and non-goals
 
@@ -126,6 +126,8 @@ Only deterministic, non-side-effecting tool nodes may publish reusable artifacts
 A small plugin-owned `node:sqlite` store contains graph identity/version/revision, sanitized executable definitions, node state, attempts, compact structured results/references, failure categories, approvals and metadata-only events. It does not contain full prompts, tool transcripts, provider credentials or raw trace payloads. Agent text remains in memory for the active run unless the caller supplies an artifact reference; downstream recovery requiring unavailable text waits for reconciliation.
 
 Recovery reloads compatible completed nodes and preserved artifacts. Failed safe-to-retry nodes may be explicitly resumed within remaining limits. Running attempts become `UNKNOWN` after process interruption until the adapter reconciles them. Unknown or non-idempotent operations are never blindly replayed. Repository writes require a trusted current-state inspection callback before resume; Graph never resets, stashes or discards changes.
+
+Unresolved `UNKNOWN` blocks resume, recovery, replanning and ordinary approval before any persistent mutation. Reconciliation requires current authorization and the exact run, node, node-run and latest-attempt identity. Recovery and revisions retain cumulative per-node and graph attempt ceilings and monotonic attempt numbering. Active-run mutation APIs reject before cache or database changes. Replanning invalidates the transitive dependents of changed nodes while preserving unaffected compatible completions. The persisted sanitized definition carries a SHA-256 `_identity` digest in its existing JSON field; objective and Memory query plaintext remain omitted. Digest-less legacy rows retain the previous sanitized comparison and receive a digest after successful authorized materialization, without a schema migration.
 
 A replan creates a validated graph revision with a bounded replan count. Compatible succeeded nodes and evidence are retained; dependencies, authorization and artifact identity are revalidated. Scope expansion, new external writes, budget increases and uncertain non-idempotent recovery require owner approval. `WAITING_APPROVAL` dispatches nothing until a trusted approval callback succeeds.
 

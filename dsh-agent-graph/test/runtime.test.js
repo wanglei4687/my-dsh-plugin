@@ -246,3 +246,21 @@ test('read-only agent requirements fail closed without runtime enforcement', asy
   assert.equal(result.nodes[0].failure.category, 'read-only-unenforced')
   assert.equal(executions, 0)
 })
+
+
+test('a dependency skipped in the current pass releases its dependent scheduler readiness', async t => {
+  const operations = new Map([
+    ['project.test', { readOnly: true, sideEffect: false, execute: () => ({ passed: false }) }],
+    ['aggregate', { readOnly: true, sideEffect: false, execute: () => ({ complete: true }) }],
+  ])
+  const { runtime } = fixture({ operations })
+  t.after(() => runtime.close())
+  const result = await runtime.run(graph([
+    tool('verify'),
+    tool('fix', 'aggregate', { dependsOn: ['verify'], condition: { from: 'verify', path: 'structured.passed', equals: true } }),
+    tool('after', 'aggregate', { dependsOn: ['fix'] }),
+  ]))
+  assert.equal(result.status, 'SUCCEEDED')
+  assert.equal(result.nodes.find(node => node.nodeId === 'fix').status, 'SKIPPED')
+  assert.equal(result.nodes.find(node => node.nodeId === 'after').status, 'SUCCEEDED')
+})

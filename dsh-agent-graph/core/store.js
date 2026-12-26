@@ -81,6 +81,9 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     nodes: db.prepare('SELECT * FROM node_runs WHERE graph_run_id = ?'),
     attemptInsert: db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     attemptGet: db.prepare('SELECT * FROM attempts WHERE attempt_id = ?'),
+    latestAttempt: db.prepare(`SELECT * FROM attempts
+      WHERE graph_run_id = ? AND node_id = ? AND node_run_id = ?
+      ORDER BY attempt_number DESC, started_at DESC, attempt_id DESC LIMIT 1`),
     attemptUpdate: db.prepare('UPDATE attempts SET execution_id = ?, status = ?, result_json = ?, failure_json = ?, ended_at = ? WHERE attempt_id = ?'),
     attempts: db.prepare('SELECT * FROM attempts WHERE graph_run_id = ? ORDER BY started_at, attempt_id'),
     eventInsert: db.prepare('INSERT INTO graph_events VALUES (?, ?, ?, ?, ?, ?, ?)'),
@@ -159,6 +162,10 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       return this.getAttempt(record.attemptId)
     },
     getAttempt(id) { open(); return attempt(statements.attemptGet.get(id)) },
+    getLatestAttempt(runId, nodeId, nodeRunId) {
+      open()
+      return attempt(statements.latestAttempt.get(runId, nodeId, nodeRunId))
+    },
     getAttempts(runId) { open(); return statements.attempts.all(runId).map(attempt) },
     updateAttempt(id, patch) {
       open()
