@@ -342,14 +342,14 @@ test('shipped external Agent defaults match the shared native provider and tool 
   const text = await readFile(yamlPath, 'utf8')
   assert.match(text, /- \{ id: dsh, runtime: native, enabled: true \}/)
   const codex = /- id: codex\n\s+runtime: codex\n\s+enabled: true\n\s+providerId: codex\n\s+provider: codex-native\n\s+toolName: subagent_codex/
-  const kimi = /- id: kimi-code\n\s+runtime: acp\n\s+enabled: false\n\s+providerId: kimi-code\n\s+provider: kimi-acp-native\n\s+toolName: subagent_kimi/
+  const kimi = /- id: kimi-code\n\s+runtime: acp\n\s+enabled: true\n\s+providerId: kimi-code\n\s+provider: kimi-acp-native\n\s+toolName: subagent_kimi/
   assert.match(text, codex)
   assert.match(text, kimi)
 
   const providerPatch = await readFile(join(here, '..', '..', 'dsh-agent-provider', 'cordis.patch.yml'), 'utf8')
   assert.match(providerPatch, /codex:\n\s+adapter: codex\n\s+enabled: true/)
   assert.match(providerPatch,
-    /kimi-code:\n\s+adapter: kimi-code\n\s+enabled: false\n\s+adapterOptions:\n\s+nativeProviderName: kimi-acp-native/)
+    /kimi-code:\n\s+adapter: kimi-code\n\s+enabled: true\n\s+adapterOptions:\n\s+nativeProviderName: kimi-acp-native/)
   assert.match(providerPatch, /provider: codex-native\n\s+toolName: subagent_codex/)
   assert.match(providerPatch, /provider: kimi-acp-native\n\s+toolName: subagent_kimi/)
 })
