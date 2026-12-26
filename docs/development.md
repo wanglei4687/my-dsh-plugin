@@ -79,7 +79,19 @@ Use the existing task evidence or authorized checkpoint for this state. No addit
 
 ## Personal-use delivery defaults
 
-Apply **main-flow-first delivery** as the default for authorized personal-use development. Maximize the number of major initiatives with a usable end-to-end primary flow before polishing individual components. These defaults preserve roadmap admission, explicit HOLD/NO-GO decisions, task-specific authorization and spending gates, and all existing worktree, Git, routing, privacy, locality, cancellation, data-isolation and safety requirements. They do not reduce mandatory acceptance.
+Apply **feature-first delivery** as the default for authorized personal-use development. Maximize the number of major initiatives with a usable end-to-end primary flow before polishing individual components. These defaults preserve roadmap admission, explicit HOLD/NO-GO decisions, task-specific authorization and spending gates, and all existing worktree, Git, routing, privacy, locality, cancellation, data-isolation and safety requirements. They do not reduce mandatory acceptance.
+
+Use this priority order:
+
+1. Implement the usable primary flow.
+2. Complete essential functional integrations.
+3. Resolve confirmed functional blockers and mandatory safety issues.
+4. Continue to the next eligible major feature.
+5. Improve non-critical reliability and code quality.
+6. Optimize performance, token consumption, latency and cost.
+7. Improve optional UX and architectural elegance.
+
+Do not automatically optimize an already usable component while another authorized major feature lacks its primary flow. Later priorities require eligibility under the roadmap; this order does not admit them automatically.
 
 ### Build the smallest sufficient solution
 
@@ -91,20 +103,54 @@ Apply **main-flow-first delivery** as the default for authorized personal-use de
 - Minimize the change surface as well as the system surface: modify only the authorized paths and essential behavior, retain compatible defaults, and remove obsolete code only when necessary for the authorized change and verified safe. Record non-blocking simplifications as candidates instead of undertaking unrelated cleanup or refactoring. Minimality is not a reason to omit required authorization, cancellation, data integrity, failure handling, regression tests or acceptance evidence.
 - When sufficient evidence already exists, implement and verify instead of repeating planning or research. Keep documentation concise and progressively disclosed, update the normative owner as implementation changes, and link to existing guidance instead of duplicating it.
 
+### Select the development mode
+
+The main Agent selects one mode from the current task requirements and actual risk. Reassess only when material evidence changes that risk. These are development-policy choices, not production runtime configuration.
+
+| Mode | Application | Execution and verification |
+| --- | --- | --- |
+| **A — Rapid Development** | Default for ordinary personal-use features: new functional entry points, localized implementation, routine integrations, non-critical behavior changes, documentation, configuration and development tooling | Implement the smallest usable flow and essential integrations; run minimum sufficient Smoke or Fast verification; defer non-critical test expansion and optional polish; avoid routine independent reviews; consolidate compatible authorized packages and continue through eligible work without unnecessary confirmation. |
+| **B — Balanced Development** | Public interfaces, cross-component contracts, execution state machines, concurrency or lifecycle, storage or persistence, authorization or data isolation, cancellation and recovery | Run focused functional and risk-specific regression checks, normally through Affected Integration. Expand only enough to prove the affected behavior; bounded cross-component work does not automatically require Full verification. |
+| **C — Release Hardening** | Release preparation, major architecture changes, Harness upgrades, significant dependency changes, broad or uncertain integration risk and explicitly requested quality-consolidation programs | Apply the existing comprehensive `api` and `release` procedures and all task-specific release gates. |
+
+An explicit task gate always overrides the mode default. Mandatory authorization, safety, data-integrity and acceptance checks apply in every mode.
+
 ### Triage issues by main-flow impact
 
 Apply this procedure to design, implementation, debugging, review, verification, integration and recovery. Classify findings by actual impact on the authorized primary flow and mandatory acceptance, not by severity labels alone. Use bounded read-only diagnosis when the impact is not yet established. Do not assume a finding is non-blocking when required acceptance or safety is uncertain.
 
-- **DEFERRED — issue does not affect the primary flow or mandatory acceptance:** Record the observed fact, evidence, affected scope, reason it is non-blocking and possible follow-up in the temporary task evidence or handoff. Continue the primary flow without repairing, refactoring, benchmarking, extending tests or expanding scope solely for that issue. Evaluate the recorded issue later and obtain separate roadmap admission before executing its follow-up.
-- **BLOCKED / PENDING_DECISION — issue blocks the primary flow or mandatory acceptance:** This includes an unusable primary path, unmet required dependency, required contract or authorization change, failed mandatory check, or unresolved safety, authorization or data-integrity concern. Record the evidence, impact, available options (with trade-offs) and a recommendation. Pause only the affected work and its dependent work, and ask the owner for an explicit decision before implementing a repair, workaround or scope expansion. Do not automatically retry or weaken a gate. Resume only after recording the owner's decision and rechecking applicable authorization; reproduce and verify the authorized correction.
-- Keep issue records task-scoped and separate from authorization: work ID, finding, evidence reference, impact on the primary flow or required gate, disposition, options or suggested follow-up, and any owner decision. Independent eligible work may continue when it does not execute the blocked correction or weaken the primary flow's gates. If bounded diagnosis cannot establish that required acceptance remains intact, keep the affected work pending rather than declaring it passed. Apply this policy also to pre-existing findings; discovery does not authorize their repair.
+- **Functional Blocker — the requested primary functionality cannot work or mandatory acceptance fails:** This includes an unusable primary path, unmet required dependency, failed mandatory check, or unresolved safety, authorization or data-integrity concern. Resolve an already authorized in-scope blocker directly and verify the correction. For a newly discovered out-of-scope blocker, record evidence, impact, options and a recommendation; pause only the affected work and its dependents and request an owner decision before implementing a repair, workaround or scope expansion. Do not automatically retry or weaken a gate.
+- **Non-Blocking Issue — the primary flow and mandatory acceptance remain intact:** Record the finding, evidence, affected scope, impact and potential follow-up in the task evidence or handoff. Continue development without immediately repairing, refactoring, benchmarking or expanding tests solely for that issue. Evaluate the recorded issue later and obtain separate roadmap admission before executing its follow-up.
+- **Optional Optimization — improvement is useful but not required for the authorized flow:** Performance, token reduction, code cleanup, additional coverage, better abstraction, optional UX and extended compatibility normally belong here. Defer until the relevant functional initiative is complete and the owner admits the follow-up. Do not turn every review finding into an immediate implementation task.
+- Keep issue records task-scoped and separate from authorization: work ID, finding, evidence reference, impact on the primary flow or required gate, disposition, options or suggested follow-up, and any owner decision. Independent eligible work may continue when it does not execute an out-of-scope blocked correction or weaken the primary flow's gates. If bounded diagnosis cannot establish that required acceptance remains intact, keep the affected work pending rather than declaring it passed. Apply this policy also to pre-existing findings; discovery does not authorize their repair.
 
 ### Continue authorized programs
 
-- Automatically continue through eligible work packages in an authorized development program without requesting confirmation between tasks, except when a main-flow blocker requires the owner decision above. Prefer packages that advance or complete an initiative's primary flow over optional refinement. When one primary flow is delivered, move to the next eligible major initiative within the authorized program instead of automatically starting its deferred improvements. The roadmap and explicit requests determine eligibility; do not reorder required dependencies, admit unrelated features, bypass HOLD/NO-GO decisions or silently expand the authorized program.
-- Combine closely related changes into a bounded package when this reduces overhead and preserves clear ownership and verification. Verify and integrate each completed package before starting dependent work. Parallelize independent work in separate worktrees.
+- Automatically continue through eligible work packages in an authorized development program without requesting confirmation between tasks, except when an out-of-scope blocker requires the owner decision above. Prefer packages that advance or complete an initiative's primary flow over optional refinement. When one primary flow is delivered, move to the next eligible major initiative within the authorized program instead of automatically starting its deferred improvements. The roadmap and explicit requests determine eligibility; do not reorder required dependencies, admit unrelated features, bypass HOLD/NO-GO decisions or silently expand the authorized program.
+- Combine closely related authorized changes into bounded functional batches under the procedure below. Parallelize independent work in separate worktrees and serialize shared ownership.
 - Use authorized subagents when useful without imposing a specific model requirement unless explicitly assigned. Existing delegation, routing and locality procedures still apply.
-- When a task is blocked, record the blocker, pause an affected main-flow correction pending its required owner decision, and continue only independent eligible work. Do not treat an optional unsupported capability as a blocker for otherwise usable functionality; record its limitation and any separate acceptance instead.
+- When a task is blocked, record the blocker, pause an affected out-of-scope main-flow correction pending its required owner decision, and continue only independent eligible work. Do not treat an optional unsupported capability as a blocker for otherwise usable functionality; record its limitation and any separate acceptance instead.
+
+### Deliver bounded functional batches
+
+Consolidate closely related authorized packages when they share a coherent functional boundary. Implement in dependency order, use lightweight checks while iterating, reuse shared fixtures and valid evidence, and avoid repetitive documentation updates after every small modification. Run targeted verification when risk-sensitive behavior changes and broader integration verification at the completed functional boundary. Prefer one meaningful integration and review boundary for the coherent feature over repetitive micro-package gates.
+
+Preserve worktree isolation, exclusive file ownership, required dependency order and every mandatory integration gate. Do not consolidate unrelated changes or tasks with incompatible ownership. A roadmap row that explicitly requires per-package integration keeps that requirement.
+
+### Record functional maturity separately
+
+Functional maturity describes delivered scope; verification outcomes describe observations. Never equate implementation with complete acceptance.
+
+| Maturity | Meaning |
+| --- | --- |
+| **L1 — Functional** | The essential primary flow is implemented and demonstrated at the recorded scope. |
+| **L2 — Integrated** | Required components collaborate successfully and the requested functional flow is complete. |
+| **L3 — Reliable** | Applicable recovery, robustness, failure-handling and risk-sensitive requirements are verified. |
+| **L4 — Optimized** | Relevant performance, efficiency, quality and cost targets are evaluated and achieved. |
+
+Prioritize L2 across major authorized initiatives before substantial optional L3/L4 work. Mandatory safety, authorization, data-integrity and task-specific reliability requirements still apply at every maturity level.
+
+Record actual verification independently as **PASS**, **FAIL**, **DEFERRED**, **SKIPPED**, **UNVERIFIED** or **NOT APPLICABLE**, with scope and evidence. A maturity claim cannot convert a deferred, skipped, unknown or failed check into a pass. Keep roadmap admission and acceptance semantics unchanged; maturity labels are evidence metadata, not another task-management system.
 
 ### Evidence-driven validation programs
 
@@ -137,7 +183,7 @@ git -C "$task_dir" status --short --branch
 
 [Repository instructions](../AGENTS.md) authorize local commits, integration and cleanup of the verified task worktree for requested development. Complete the following steps per task in dependency order unless the user narrows the scope. A review, plan or verification request alone leaves Git unchanged.
 
-1. **Confirm acceptance.** Check the final diff against task ownership and the required checks and reviews. Apply [main-flow issue triage](#triage-issues-by-main-flow-impact) to findings and failures; obtain owner confirmation before implementing repairs for blockers, then rerun affected checks after authorized corrections. A missing or failed required result blocks integration. Record deferred findings, optional exclusions and separately scheduled live acceptance without claiming they passed.
+1. **Confirm acceptance.** Check the final diff against task ownership and the required checks and reviews. Apply [main-flow issue triage](#triage-issues-by-main-flow-impact) to findings and failures: resolve authorized in-scope blockers directly, obtain owner confirmation before out-of-scope repairs, then rerun affected checks after authorized corrections. A missing or failed required result blocks integration. Record deferred findings, optional exclusions and separately scheduled live acceptance without claiming they passed.
 2. **Commit only the verified change.** Recheck both worktree roots, tips, staged and unstaged changes, and untracked files. Inspect all task commits since the recorded base. Stage only task paths or hunks, inspect the staged diff and run `git diff --cached --check`. Stop if unrelated staged changes would enter the commit. Reuse existing task commits on resume.
 3. **Integrate locally.** Locate the checkout of `main` with `git worktree list --porcelain`. Confirm the branch and a clean target. Record its tip as `<main-sha>`. If the task tip is already reachable, skip the merge. Inspect every incoming commit with `git log <main-sha>..<task-sha>` and the incoming changes with `git diff <main-sha>...<task-sha>`, including any commits inherited from the task base. Stop if the range includes unrelated or unverified work. Recheck both tips before merging and repeat the inspection if either changed. Prefer `git merge --ff-only <task-sha>`. If histories diverged, inspect both sides and use a normal merge only for compatible changes. Stop on ambiguous ownership or conflicts. Preserve local work without stashing, resetting or rewriting history.
 4. **Verify the result.** Run `git merge-base --is-ancestor <task-sha> main`, inspect the target diff from its previous tip, confirm the integrated content and clean working tree, and check for unexpected integration differences. For a clean fast-forward, reuse complete pre-integration evidence when relevant committed content, contracts/dependencies, fixtures/configuration and runtime requirements are equivalent. Rerun affected verification after conflict resolution, new interacting changes, dependency/runtime changes, incomplete or stale evidence, or when a task-specific gate requires a fresh run. Repeat required review for material integration changes. Do not repeat the complete API suite after every small integration. If verification fails, report the merge and the failure separately and pause dependent tasks. Resume from the failed step after correction.
@@ -196,9 +242,9 @@ Track actual cumulative provider usage across lead and child calls, including re
 
 ## Delegate and review
 
-The lead owns architecture, integration, and acceptance and can implement and verify authorized work directly. Choose reviewers and implementers by task requirements and available capabilities. Honor explicit user assignments and host restrictions. Historical execution records do not assign future work.
+The lead owns architecture, development scope, task decomposition, dependencies, Agent selection, integration and acceptance and can implement and verify authorized work directly. Inspect the executing host's available native Agent types, registered models, reasoning modes, capability metadata, execution permissions and routing requirements. Decide whether each responsibility needs direct execution, an implementation Agent, a specialized investigation or debugging Agent, an independent reviewer, or deterministic tooling. Choose by actual task requirements and available capabilities. Honor explicit user assignments and host restrictions. Historical execution records do not assign future work.
 
-Delegate only when authorized and useful. On hosts without a required routing service (for example, a Codex or other compatible host), use the host's native delegation controls and enforce applicable authorization, locality, tool, and model restrictions. If a required constraint cannot be enforced, stop that dispatch. An unavailable required selector never permits switching to an unrouted child. Direct work needs no specific selector or model.
+Delegate only when authorized and useful, with expected benefit greater than handoff and integration cost. Combine compatible responsibilities when that reduces context and coordination overhead. Do not hardcode model names, Agent counts, reasoning efforts or role-to-model mappings, and do not require separate architecture, implementation, review and verification Agents for every ordinary feature. On hosts without a required routing service (for example, a Codex or other compatible host), use the host's native delegation controls and enforce applicable authorization, locality, tool, and model restrictions. If a required constraint cannot be enforced, stop that dispatch. An unavailable required selector never permits switching to an unrouted child. Direct work needs no specific selector or model.
 
 Give the child a self-contained objective, allowed files, constraints, verified references, and acceptance criteria. Request a compact report with a task-specific format and length target within the reserved output. Ask for changed files and check outcomes for implementation, evidence and conclusions for investigation, or findings for review. Include blockers and unresolved checks when applicable. Keep the complete parent conversation, private payloads, and recovery IDs out of the handoff. Assign disjoint file scopes for parallel edits.
 
@@ -227,7 +273,7 @@ For every DSH child or other dispatch governed by project routing, use the [sele
 
 Reuse child context for related follow-up work only when the host supports it, the reuse is authorized, and the context remains relevant. Apply the same routing checks on reuse and keep independent reviews isolated from implementation child context.
 
-Use focused diff review and existing checks for routine work. Under the [current roadmap policy](roadmap.md#select-work), external independent review is optional for the current queue and newly admitted work and does not gate admission, integration or acceptance unless the owner explicitly makes it a current task requirement. This supersedes older forward-looking review requirements without changing dated delivery evidence. When review is used or required, use a fresh, independent, read-only reviewer with fresh context, particularly for complex implementation, security or authorization, storage or migration, concurrency, native SDK integration, cross-plugin contracts, or significant architecture changes. For routed reviews use `task: review` and enforce any explicit endpoint assignment. If a required reviewer is unavailable, record the outstanding review and keep acceptance pending. The reviewer checks changed files, high-risk source ranges, acceptance criteria, and actual test evidence. Each finding gives severity, path and symbol or line range, evidence, impact on the primary flow and mandatory acceptance, and a proposed correction. Apply [main-flow issue triage](#triage-issues-by-main-flow-impact) rather than automatically repairing findings based on severity. Do not waive unresolved mandatory safety or acceptance requirements; obtain owner confirmation for blocker corrections and repeat applicable focused review after material authorized corrections.
+Use focused diff review and existing checks for routine work. Under the [current roadmap policy](roadmap.md#select-work), external independent review is optional for the current queue and newly admitted work and does not gate admission, integration or acceptance unless the owner explicitly makes it a current task requirement. This supersedes older forward-looking review requirements without changing dated delivery evidence. When review is used or required, use a fresh, independent, read-only reviewer with fresh context, particularly for complex implementation, security or authorization, storage or migration, concurrency, native SDK integration, cross-plugin contracts, or significant architecture changes. For routed reviews use `task: review` and enforce any explicit endpoint assignment. If a required reviewer is unavailable, record the outstanding review and keep acceptance pending. The reviewer checks changed files, high-risk source ranges, acceptance criteria, and actual test evidence. Each finding gives severity, path and symbol or line range, evidence, impact on the primary flow and mandatory acceptance, and a proposed correction. Apply [main-flow issue triage](#triage-issues-by-main-flow-impact) rather than automatically repairing findings based on severity. Do not waive unresolved mandatory safety or acceptance requirements; resolve authorized in-scope blockers, obtain owner confirmation for out-of-scope corrections and repeat applicable focused review after material authorized corrections.
 
 ### Use available workflow tools
 
@@ -243,9 +289,10 @@ Select the smallest verification level that proves the affected primary flow and
 
 | Level | Default application | Required verification |
 | --- | --- | --- |
+| **Level 0 — Smoke** | Low-risk Rapid Development with a demonstrable representative primary flow | The smallest applicable syntax/compilation, loading/registration, entry-point, configuration/interface checks and one representative primary-flow execution. Require only categories relevant to the change. Use `smoke --test <representative-test>` for code; documentation-only changes need no test fixture. Risk-sensitive paths automatically escalate. |
 | **Level 1 — Fast** | Documentation and Skills, simple configuration, routine fixes, small features, localized code, development helpers and example synchronization | Relevant focused tests and primary-flow regression; applicable docs/schema/configuration and Git checks. Unrelated plugin suites, SDK checks, complete API verification and independent Agent review are not required. Integration may proceed when the applicable Fast checks pass. |
 | **Level 2 — Affected Integration** | Cross-plugin or public/tool contracts, complex features, shared dependencies, storage/migration, concurrency/lifecycle, routing and authorization | Affected component suites, direct dependents/interfaces, required contract/integration checks, applicable SDK/Host verification, and risk-specific failure/recovery checks. Expand only enough to bound and prove the affected primary flow. |
-| **Level 3 — Full** | Harness upgrades, major architecture, broad or uncertain impact, release preparation, significant dependency upgrades, integrated major-batch regression and explicit full-verification requests | Preserve the complete `api` and `release` procedures below. Full verification is never the automatic default for an ordinary localized task. |
+| **Level 3 — Full** | Harness upgrades, major architecture, broad or uncertain impact, release preparation, significant dependency upgrades, integrated major-batch regression and explicit full-verification requests | Preserve the complete `api` and `release` procedures below. Full verification is never the automatic default for an ordinary localized task or development package. |
 
 Use `api` when impact cannot be reliably bounded. An explicit work-package acceptance gate always wins over the default level. Automated inspection and recommendations create no authorization and cannot waive that gate.
 
@@ -265,12 +312,17 @@ Use `api` when impact cannot be reliably bounded. An explicit work-package accep
 | Harness upgrade | Full API, SDK and release verification |
 | Major release | Complete required release verification |
 
+Retain checks that prove primary functionality, existing mandatory task gates, relevant compilation and registration, confirmed primary-flow defect regressions, necessary authorization/isolation/cancellation/state integrity, and existing public contracts. Prefer existing tests or deterministic executable examples over extensive new fixtures.
+
+Where non-critical, defer extensive edge cases, large compatibility matrices, exhaustive mocks, optional UI/Desktop validation, performance and stress benchmarks, multi-model quality evaluation, coverage-driven expansion, repeated validation of unchanged components, and non-blocking robustness or code-quality refinement. Do not delete useful existing tests for speed or introduce arbitrary test-count/coverage targets. Do not repeat successful verification while relevant source, contracts, dependencies, environment and fixtures remain equivalent; preserve valid evidence across compatible development and integration steps.
+
 For a failed mandatory focused check, establish whether it is caused by the current change, an environment limitation or a pre-existing problem. Keep uncertain outcomes open and follow [main-flow issue triage](#triage-issues-by-main-flow-impact). An unrelated failure may be deferred only with evidence that it does not invalidate this task's required acceptance; never weaken a required gate because it fails.
 
 ### Change-aware selection
 
 ```sh
 verify=.agents/skills/dsh-plugin-dev/scripts/verify.mjs
+node "$verify" smoke --test .agents/skills/dsh-plugin-dev/scripts/verify.test.mjs
 node "$verify" fast
 node "$verify" affected
 node "$verify" inspect
@@ -283,11 +335,13 @@ node "$verify" prompt
 node "$verify" helpers
 ```
 
-`fast` and `affected` inspect staged and unstaged paths relative to `HEAD`, relevant untracked files, and renamed/deleted paths. `--base <revision>` adds the explicit ancestor-to-current committed range, so a clean working tree with committed task changes still receives verification. Without changed paths, these scopes stop and require `--base`, `--component` or `--test`; a clean tree alone proves nothing. Repeat `--component` or use a comma-separated list. Explicit `--component`/`--test` selection overrides automatic file mapping when that mapping is insufficient, but does not reduce mandatory task acceptance.
+`smoke`, `fast` and `affected` inspect staged and unstaged paths relative to `HEAD`, relevant untracked files, and renamed/deleted paths. `--base <revision>` adds the explicit ancestor-to-current committed range, so a clean working tree with committed task changes still receives verification. Without changed paths, these scopes stop and require `--base`, `--component` or `--test`; a clean tree alone proves nothing. Repeat `--component` or use a comma-separated list. Explicit `--component`/`--test` selection overrides automatic file mapping when that mapping is insufficient, but does not reduce mandatory task acceptance.
+
+`smoke` runs only representative `--test` paths plus applicable documentation/plan and Git checks. Low-risk runtime changes require an explicit representative test instead of silently running a whole component; use `fast --component` for focused regression. Smoke accepts only `docs`/`plan` component selection. Risk-sensitive or unknown paths escalate to Affected Integration or complete API even when a representative test is explicit, and the requested test is retained during Affected Integration.
 
 The selector reuses component ownership and a deliberately small direct-dependent map: Observability changes add Context, Routing and Agent Graph consumers; Agent Provider changes add Routing and Agent Graph; shared Platform Contracts changes add all eight plugins and the contract suite. Routing, storage/migration, authorization and public contract paths select Affected Integration. Multiple affected components select Affected Integration even when `fast` was requested. Unknown or ambiguous paths select complete `api`. Explicit `affected` expands direct dependents; explicit `fast` stays within the named scope unless automatic risk escalation applies. No source dependency graph or persistent orchestration state is built.
 
-`fast` runs only selected component/helper/Prompt suites and applicable docs/plan checks. `affected` adds direct dependents and SDK checks for mapped Host/tool contract paths. `prompt` runs `scripts/prompt-eval/*.test.mjs`; `helpers` runs deterministic Skill and root development-helper tests. Existing explicit component commands retain their behavior. Bare `verify.mjs` and explicit `api` remain the same comprehensive gate; neither is redefined as a reduced scope.
+`smoke` provides minimum primary-flow selection; `fast` runs only selected component/helper/Prompt suites and applicable docs/plan checks. `affected` adds direct dependents and SDK checks for mapped Host/tool contract paths. `prompt` runs `scripts/prompt-eval/*.test.mjs`; `helpers` runs deterministic Skill and root development-helper tests. Existing explicit component commands retain their behavior. Bare `verify.mjs` and explicit `api` remain the same comprehensive gate; neither is redefined as a reduced scope.
 
 ### Existing explicit scopes and comprehensive gates
 
@@ -385,6 +439,8 @@ When a future public capability arrives, re-inspect the installed contract, inva
 ## Record verification evidence
 
 Keep a temporary, task-scoped evidence ledger, not a second database. Each material row should name **revision or relevant dirty-tree identity · path and symbol/heading/range · observed fact · method and outcome · applicable scope (including runtime/SDK/config) · limitation · invalidation condition**. Link reproducible commands and existing evidence rather than pasting large payloads. A prior agent conclusion without material evidence is a lead, not a verified fact.
+
+Record the selected development mode and [functional maturity](#record-functional-maturity-separately) separately from each actual **PASS**, **FAIL**, **DEFERRED**, **SKIPPED**, **UNVERIFIED** or **NOT APPLICABLE** result. Name explicitly deferred non-critical checks and their follow-up admission boundary. A mandatory unavailable or failed check retains its actual result and cannot be marked passed.
 
 Reuse loaded instructions and observations only while source, runtime/SDK, configuration, authorization assumptions and acceptance criteria remain applicable. Invalidate affected rows on any change to those inputs or on contradictory evidence; refresh only the impacted observations. Give reviewers the changed ranges and evidence references so they can inspect current material independently; never reuse an implementation verdict as an independent review.
 

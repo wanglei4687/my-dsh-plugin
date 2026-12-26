@@ -7,7 +7,7 @@ export const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 const DEFAULT_SCOPE = 'api'
 export const SCOPES = [
   DEFAULT_SCOPE,
-  'fast', 'affected',
+  'smoke', 'fast', 'affected',
   'memory', 'context', 'routing', 'observability', 'airtable', 'model-provider', 'agent-provider', 'agent-graph',
   'docs', 'plan', 'prompt', 'helpers', 'all', 'sdk', 'release', 'inspect',
 ]
@@ -152,6 +152,7 @@ function extractDependencyIds(text) {
 export function inspectRoadmap(markdown) {
   const section = [
     '### Active Agent Graph delivery program\n',
+    '### Active feature-first development policy\n',
     '### Active testing optimization program\n',
     '### Active real-world validation and evidence program\n',
     '### Active optimization program\n',
@@ -436,11 +437,11 @@ export function parseArguments(argv) {
       options.tests.push(value)
     }
   }
-  if (options.base !== null && !['fast', 'affected', 'inspect'].includes(mode)) {
-    throw Error('--base is available only for fast, affected, or inspect')
+  if (options.base !== null && !['smoke', 'fast', 'affected', 'inspect'].includes(mode)) {
+    throw Error('--base is available only for smoke, fast, affected, or inspect')
   }
-  if ((options.components.length || options.tests.length) && !['fast', 'affected'].includes(mode)) {
-    throw Error('--component and --test are available only for fast or affected')
+  if ((options.components.length || options.tests.length) && !['smoke', 'fast', 'affected'].includes(mode)) {
+    throw Error('--component and --test are available only for smoke, fast, or affected')
   }
   return options
 }
@@ -468,6 +469,30 @@ export function selectedVerification(options, changed, root) {
     if (!selectableComponents.has(component)) throw Error('Unknown component: ' + component)
   }
   const tests = options.tests.map(path => normalizeTest(root, path))
+  if (options.mode === 'smoke') {
+    if (components.some(component => !['docs', 'plan'].includes(component))) {
+      throw Error('Smoke uses representative --test paths instead of runtime component suites; use fast --component for focused regression')
+    }
+    if (recommendation.integration === 'api') {
+      return { effectiveMode: 'api', components: [], tests: [], docs: false, plan: false, sdk: false }
+    }
+    const docs = components.includes('docs') || components.includes('plan') || recommendation.focused.includes('docs')
+    const plan = components.includes('plan') || recommendation.focused.includes('plan')
+    if (recommendation.integration === 'affected') {
+      return {
+        effectiveMode: 'affected',
+        components: recommendation.affectedComponents,
+        tests,
+        docs,
+        plan,
+        sdk: recommendation.requiresSdk,
+      }
+    }
+    if (!tests.length && recommendation.components.length) {
+      throw Error('Smoke requires a representative --test for code changes; use fast for component regression suites')
+    }
+    return { effectiveMode: 'smoke', components, tests, docs, plan, sdk: false }
+  }
   if (explicit) {
     const effectiveMode = options.mode === 'fast' && components.some(component =>
       ['routing', 'platform-contracts'].includes(component)) ? 'affected' : options.mode
@@ -507,7 +532,7 @@ function main() {
   }
   process.chdir(root)
   let changed = { base: null, files: [] }
-  if (['fast', 'affected', 'inspect'].includes(options.mode)) {
+  if (['smoke', 'fast', 'affected', 'inspect'].includes(options.mode)) {
     try {
       changed = collectChangedFiles(root, options)
     } catch (error) {
@@ -531,7 +556,7 @@ function main() {
   const { run, state } = createRunner(timeoutMs)
   let mode = options.mode
   let selection = null
-  if (mode === 'fast' || mode === 'affected') {
+  if (mode === 'smoke' || mode === 'fast' || mode === 'affected') {
     try {
       selection = selectedVerification(options, changed.files, root)
       mode = selection.effectiveMode
