@@ -8627,7 +8627,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两份绳索点检表对主救援绳索的剩余长度各写了多少？",
+        "query": "山地救援装备库的主救援绳索目前剩余可用长度是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -9919,7 +9919,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两份冷柜巡检表对 B 区二号冷柜的设定温度各写多少？",
+        "query": "B 区二号冷柜当前的设定温度是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -11211,7 +11211,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What base vacuum pressure do the two chamber logs record for run 77?",
+        "query": "What is the current base vacuum pressure for coating run 77?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -12503,7 +12503,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What tear length do the two condition reports record for folio 19?",
+        "query": "What is the current margin tear length on map folio 19?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"

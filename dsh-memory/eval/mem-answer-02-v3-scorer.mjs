@@ -202,7 +202,12 @@ function scoreArm(raw, gold, arm, scenario, knownIds) {
     }
   }
   try {
-    return scoreObservation({ ...(raw ?? {}), gold }, { knownIds })
+    const score = scoreObservation({ ...(raw ?? {}), gold }, { knownIds })
+    return {
+      ...score,
+      supportingSetAccuracy: owns(gold, 'supportingLinks') ? (score.supportingSetAccuracy ?? 0) : null,
+      contradictingSetAccuracy: owns(gold, 'contradictingLinks') ? (score.contradictingSetAccuracy ?? 0) : null,
+    }
   } catch (error) {
     throw new TypeError(`${arm} arm (scenario ${scenario}): ${error.message}`)
   }
