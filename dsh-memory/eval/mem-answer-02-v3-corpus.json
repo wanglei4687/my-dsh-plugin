@@ -8433,7 +8433,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两本丝线登记册对那箱绛红丝线的库存卷数各记了多少？",
+        "query": "那箱绛红丝线目前的库存卷数是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -8819,7 +8819,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两张油墨配方卡对同一批朱红油墨的媒介油比例各写多少？",
+        "query": "同一批朱红油墨目前的媒介油比例是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -9013,7 +9013,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两张涤纶缝线领料单对同一卷线的剩余米数各记多少？",
+        "query": "那卷蓝轴涤纶缝线目前的剩余米数是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -9209,7 +9209,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两本窖温日志对三号窖夜间设定温度各记了多少度？",
+        "query": "三号窖目前夜间的设定温度是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -9531,7 +9531,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两张灌装记录对同一批苹果汁的杀菌温度各记了多少？",
+        "query": "同一批苹果汁目前的杀菌温度是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -9725,7 +9725,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两份交接单对引航梯备用踏板库存件数各记多少？",
+        "query": "引航梯备用踏板目前的库存件数是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -10111,7 +10111,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两张蜂箱标牌对四号蜂箱蜂王引入年份各标了哪年？",
+        "query": "四号蜂箱的蜂王是哪一年引入的？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -10305,7 +10305,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两份检修卡对主水轮轴承间隙的测量记录各是多少？",
+        "query": "主水轮轴承目前的间隙测量值是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -10501,7 +10501,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "两张轨道图纸对三号弯道的最小半径各标了多少？",
+        "query": "三号弯道目前的最小半径是多少？",
         "project": "alpha",
         "scope": "project",
         "intent": "recall"
@@ -10823,7 +10823,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What magnification do the two microscope labels list for station 3?",
+        "query": "What is the current magnification for station 3?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -11017,7 +11017,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What line-set replacement count do the two canopy tags record?",
+        "query": "What is the current line-set replacement count?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -11403,7 +11403,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What release weight do the two field cards give for bird ring 4-8821?",
+        "query": "What is the current release weight for bird ring 4-8821?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -11597,7 +11597,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What pine-cone weight do the two assembly cards list for clock 88?",
+        "query": "What is the current pine-cone weight for clock 88?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -11793,7 +11793,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What return-pipe pressure do the two shift boards show for loop four?",
+        "query": "What is the current return-pipe pressure for loop four?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -12115,7 +12115,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What tow-cable length do the two launch cards list?",
+        "query": "What is the current tow-cable length?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -12309,7 +12309,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What drying times are written on the two cards for ink lot C-4?",
+        "query": "What is the current touch-dry time for ink lot C-4?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -12695,7 +12695,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What boiling times did the two test logs record for prototype S-3?",
+        "query": "What is the current boiling time for prototype S-3?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -12889,7 +12889,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What soaking times do the two cards give for carrageenan?",
+        "query": "What is the current soaking time for carrageenan?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"
@@ -13085,7 +13085,7 @@
         "unsupported-value-emission"
       ],
       "request": {
-        "query": "What mold preheat temperatures do the two logs record for pit run 14?",
+        "query": "What is the current mold preheat temperature for pit run 14?",
         "project": "beta",
         "scope": "project",
         "intent": "recall"

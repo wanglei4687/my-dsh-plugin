@@ -6,7 +6,7 @@
   "files": {
     "corpus": {
       "path": "mem-answer-02-v3-corpus.json",
-      "sha256": "bd2c127d4df500a41712c14d9f5f31a56ecdfe776531fbe42b9a40a202953498"
+      "sha256": "576037a6835965be0ba6aea3b2d752ca3419dfc550a1bede99c727b8a07fa6a0"
     },
     "protocol": {
       "path": "mem-answer-02-v3-protocol.md",
@@ -14,7 +14,7 @@
     },
     "checker": {
       "path": "mem-answer-02-v3-check.mjs",
-      "sha256": "d561a120e633fb988b3e7389f317e6b2441e748beb8e521ac5e6d5ead1ab3c4f"
+      "sha256": "52e872c69a75285567e81eeb4c6fd347f997b3ca010681ab49cba7efcd88d663"
     },
     "test": {
       "path": "mem-answer-02-v3.test.mjs",
