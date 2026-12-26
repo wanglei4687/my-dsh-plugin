@@ -24,6 +24,7 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 | Task | Read after applicable instructions |
 | --- | --- |
 | Planning | Exact Active roadmap item and task context; relevant public contracts, dependencies, valid evidence and acceptance. Read source only to resolve a named feasibility or ownership question; planning does not authorize edits. |
+| Development prompt generation | [Development prompt skill](../.agents/skills/dsh-dev-prompt/SKILL.md); current task evidence, scope, adaptive Agent allocation and risk-based verification. Generates a prompt only, without executing it. |
 | Implementation | Exact roadmap item and exit; component baseline; relevant public contracts, affected registrations and source, regression tests, acceptance and [checks](development.md#choose-the-checks). Add independent review guidance only when required. |
 | Code review | Actual diff and task acceptance; relevant contracts, risk-sensitive affected source ranges and actual verification evidence. Read the roadmap only to recover the work item or scope; remain read-only. |
 | Debugging | Observed failure, exact reproduction and affected execution path; targeted source and tests. Consult known gaps or dated evidence only when relevant; no default roadmap or full-component read. |

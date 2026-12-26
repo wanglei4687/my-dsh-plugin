@@ -10,6 +10,7 @@ description: Plan, implement, debug, review, verify and integrate my-dsh-plugin 
 Apply [AGENTS.md](../../../AGENTS.md) and narrower instructions. Check Git status, affected untracked files and both staged and unstaged diffs. Preserve existing edits. Use the [task contract](../../../docs/development.md#scope-the-task) to separate analysis, implementation and acceptance.
 
 - Follow the specific request. Planning, review and reporting alone authorize no fixes.
+- Load [dsh-dev-prompt](../dsh-dev-prompt/SKILL.md) when asked to generate or revise a development or execution prompt without executing it.
 - Load [dsh-harness-upgrade](../dsh-harness-upgrade/SKILL.md) for a Harness release comparison or upgrade.
 - Load [dsh-model-config](../dsh-model-config/SKILL.md) to add, update or remove a DSH profile and Routing model. Configuration edits do not authorize a Desktop restart or profile reload.
 - Load [dsh-example-sync](../dsh-example-sync/SKILL.md) to synchronize a delivered feature's verified usage into `examples/`.
