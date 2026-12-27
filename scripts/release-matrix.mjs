@@ -17,11 +17,13 @@ const definitions = [
   { id: 'airtable', source: 'dsh-airtable', rootTest: true, required: ['icon.svg'] },
   { id: 'model-provider', source: 'dsh-model-provider', rootTest: true, required: ['icon.svg','tools.js','direct-tools.js','provider-service.js','provider-transport.js'],
     hostPackages: ['dsh-tools','dsh-credentials','schemastery'] },
-  { id: 'routing', source: 'dsh-model-routing', siblingFile: 'agent-execution.test.js' },
+  { id: 'routing', source: 'dsh-model-routing', siblingFile: 'agent-execution.test.js',
+    siblingTest: '^shipped external Agent defaults match the shared native provider and tool composition$' },
   { id: 'observability', source: 'dsh-observability' },
-  { id: 'agent-provider', source: 'dsh-agent-provider', required: ['adapters/host.js'] },
+  { id: 'agent-provider', source: 'dsh-agent-provider', required: ['adapters/host.js'], install: 'pnpm' },
   { id: 'agent-graph', source: 'dsh-agent-graph', required: ['host.js', 'core/runtime.js', 'core/store.js', 'core/report.js'],
-    siblingFile: 'integration.test.js' },
+    siblingFile: 'integration.test.js',
+    testAssets: ['scripts/prompt-eval/registry.mjs', 'scripts/prompt-eval/task-templates.mjs', 'scripts/prompt-eval/role-handoffs.mjs'] },
 ]
 const selected = requested.length
   ? definitions.filter(item => requested.includes(item.id))
@@ -69,6 +71,14 @@ try {
         resolve(root,definition.source,'node_modules',native),resolve(root,'node_modules',native)].find(path => existsSync(path))
       assert.ok(nativePath, 'Missing platform package ' + native)
       cpSync(realpathSync(nativePath), join(plugin,'node_modules',native), { recursive:true })
+    }
+    if (definition.install) {
+      run(definition.install, ['install', '--frozen-lockfile', '--ignore-scripts'], plugin)
+    }
+    for (const asset of definition.testAssets ?? []) {
+      const target = join(caseRoot, asset)
+      mkdirSync(dirname(target), { recursive: true })
+      cpSync(resolve(root, asset), target)
     }
     const testsDir = join(plugin, 'test')
     const tests = definition.rootTest ? ['index.test.js'] : readdirSync(testsDir).filter(name => name.endsWith('.test.js')).sort().map(name => `test/${name}`)

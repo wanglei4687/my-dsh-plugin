@@ -24,6 +24,14 @@ Current source evidence and remaining acceptance are summarized in the [implemen
 
 This is the current decision point. The specialized sections below retain detailed contracts, historical scope and conditional gates; only an Active row here authorizes the next general development task.
 
+### Active Harness release upgrade
+
+The owner requested the DSH `0.4.0-rc.1` compatibility upgrade and release-driven plugin optimization on 27 December 2026. Use Release Hardening, preserve verified older manifest support, compare the exact release tags, update active pins and records without rewriting dated evidence, and run the exact-target Full gates. Live profiles, real accounts/providers, Desktop installation/restart and publishing remain outside the task.
+
+| Work | Status and dependencies | Exclusive implementation scope and acceptance |
+| --- | --- | --- |
+| **DSH-UPGRADE-040RC1** · Harness 0.4.0-rc.1 alignment | P0 · **Delivered at source/isolated-package/disposable Host scope** | [Delivery evidence](plugins/implementation.md#dsh-040-rc1-compatibility-alignment--27-december-2026): compared alpha.1 `e018ed8` with RC1 `a27af8b`; updated Agent Provider Host helper pins/lockfile, current acceptance defaults and baseline records; added current request-finish capture with legacy compatibility and corrected release fixtures. Exact-target `sdk` and `release`, core API/model-switch and packed native-Agent probes pass. Live profiles, real accounts/providers, Desktop GUI and native E01–E18 remain separate acceptance. |
+
 ### Agent Graph feasibility slice
 
 | Work | Status and dependencies | Exclusive implementation scope and acceptance |

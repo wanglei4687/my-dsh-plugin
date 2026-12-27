@@ -114,6 +114,11 @@ test('owner-only routes, optional projections, waterfall integrity and worker fa
   assert.equal(await handlers['agent/request-error'](payload,()=>{calls++;return nextResult}),nextResult)
   assert.equal(calls,1)
   await assert.rejects(async()=>handlers['agent/request-error'](payload,()=>Promise.reject(Error('unchanged'))),/unchanged/)
+  const finishPayload = { ...payload, config:{provider:'mock',model:'fixture'},
+    reason:{kind:'error',failure:{code:'RATE_LIMIT',message:secret}} }
+  assert.equal(await handlers['agent/request-finish'](finishPayload,()=>{calls++;return nextResult}),nextResult)
+  assert.equal(await handlers['agent/request-finish']({...finishPayload,reason:{kind:'stop'}},()=>{calls++;return nextResult}),nextResult)
+  assert.equal(calls,3)
   async function http(view,url,role,method='GET'){
     let status,body
     const route=routes['/observability/'+view]
@@ -127,7 +132,11 @@ test('owner-only routes, optional projections, waterfall integrity and worker fa
   assert.equal((await http('overview','/','member')).status,403)
   const detail=await http('timeline','/?sessionId=one','owner')
   assert.equal(detail.status,200); assert.equal(detail.body.host.mode,'history')
-  assert.equal(detail.body.rows.length,2)
+  assert.equal(detail.body.rows.length,3)
+  const finish = detail.body.rows.find(row=>row.provider==='mock' && row.failure?.code==='RATE_LIMIT')
+  assert.equal(finish.turn,1)
+  assert.equal(finish.step,2)
+  assert.ok(!JSON.stringify(detail).includes(secret))
   assert.equal(detail.body.liveContext,null)
   ctx.sessions.set('one',s)
   const measuredAt = Date.now()

@@ -5,7 +5,9 @@ Local session diagnostics for DeepSeek Harness Desktop.
 A Host-side Cordis bundle that observes the durable session event feed and
 records a whitelisted, scalar-only subset of turn, step, model, tool, error,
 and subagent-delegation telemetry into a local SQLite database (WAL mode,
-`node:sqlite`). It serves three owner-only read routes over the Host HTTP
+`node:sqlite`). Current DSH model-request failures come from
+`agent/request-finish`; the legacy `agent/request-error` listener remains for
+older supported runtimes. It serves three owner-only read routes over the Host HTTP
 server:
 
 - `GET /observability/overview` — aggregated turn, attempt, token, cost, and

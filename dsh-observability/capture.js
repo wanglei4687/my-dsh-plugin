@@ -337,6 +337,11 @@ export function createCapture(emit, counters, execution = true) {
     send(agent.session, { source, seq: id, time: Date.now(), kind: 'error', id, turn: count(turn), step: count(step),
       patch: { status: 'error', provider: identifier(provider), failure: failure(facts ?? error), source } })
   }
+  function requestFinish(data) {
+    if (data?.reason?.kind !== 'error') return
+    note({ agent:data.agent, turn:data.turn, step:data.step, provider:data.config?.provider,
+      failure:data.reason.failure }, 'agent/request-finish')
+  }
   function tool(exec, result) {
     const session = exec.agent?.session
     if (!session || exec.parent || !identifier(exec.name) || (!result.isError && !['memory_search', 'select_subagent_model'].includes(exec.name))) return
@@ -374,5 +379,5 @@ export function createCapture(emit, counters, execution = true) {
     send(session, { source: 'tools/result', seq: id, time: Date.now(), turn: link.turn, step: link.step,
       kind: 'tool', id, patch })
   }
-  return { event, stream, note, tool }
+  return { event, stream, note, requestFinish, tool }
 }

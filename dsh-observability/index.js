@@ -276,6 +276,8 @@ export function apply(ctx, raw = {}) {
   ctx.on('agent/error',observe(data => capture.note(data,'agent/error')),global)
   const requestError = observe(data => capture.note(data,'agent/request-error'))
   ctx.on('agent/request-error',(data,next) => { requestError(data); return next() },{global:true,prepend:true})
+  const requestFinish = observe(capture.requestFinish)
+  ctx.on('agent/request-finish',(data,next) => { requestFinish(data); return next() },{global:true,prepend:true})
 
   // Workflow trace is opt-in: with the switch off nothing is created or
   // subscribed, so ctx.get('workflowTrace') stays undefined for producers.

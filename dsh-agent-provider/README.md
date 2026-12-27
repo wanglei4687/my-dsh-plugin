@@ -14,7 +14,7 @@ Both adapters run one-shot text without follow-up/resume, structured events, usa
 
 ## Static Host composition
 
-Enabled entries load the package-local modules through ordinary resolution. Runtime dependencies pin `@openai/codex` at `0.180.0`, `@agentclientprotocol/sdk` at `1.4.0`, and the `@deepseek-ai/dsh-subagent` / `@deepseek-ai/dsh-sdk-protocol` Host helpers at `0.4.0-alpha.1`. No official subagent package, custom Loader, trusted resolver, `nativeModules` option or manually staged package is required.
+Enabled entries load the package-local modules through ordinary resolution. Runtime dependencies pin `@openai/codex` at `0.180.0`, `@agentclientprotocol/sdk` at `1.4.0`, and the `@deepseek-ai/dsh-subagent` / `@deepseek-ai/dsh-sdk-protocol` Host helpers at `0.4.0-rc.1`. No official subagent package, custom Loader, trusted resolver, `nativeModules` option or manually staged package is required.
 
 ```yaml
 agents:

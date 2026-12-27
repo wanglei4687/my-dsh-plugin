@@ -381,7 +381,7 @@ The two ACC-CORE-01 probes run separately from the verifier. `core-api.mjs` exer
 
 Run the applicable source suite first for each implementation package and use focused checks during iteration. Focused `memory` runs both production Memory tests and every deterministic `dsh-memory/eval/*.test.mjs` suite; live Ollama/provider evaluations remain separate. Use `sdk` for tool schema, registration or endpoint changes or where the work package requires it. Use `plan` for roadmap or plan changes and `docs` for documentation-only changes where no structural plan changes apply. Use the release procedure for release acceptance.
 
-Run `DSH_EXPECTED_VERSION=0.4.0-alpha.1 node "$verify" release` for the current release target. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
+Run `DSH_EXPECTED_VERSION=0.4.0-rc.1 node "$verify" release` for the current release target. Set `DSH_APP` for an alternate application and `DSH_VERIFY_TIMEOUT_MS` for a longer subprocess timeout. Missing SDK or optional Harness links are unverified, not passes. The helper checks staged and unstaged whitespace; inspect new files separately.
 
 ```sh
 node scripts/release-matrix.mjs
@@ -394,7 +394,7 @@ node dsh-memory/eval/fact-recall.mjs
 node --test experiments/e1/test/*.test.mjs
 ```
 
-The release matrix checks each copied plugin without siblings and validates pack metadata. The Context V2 sibling envelope case, Routing `agent-execution.test.js`, and Agent Graph `integration.test.js` are excluded in isolation, and the Observability lifecycle case skips there; all four repository cases must pass in the repository. Agent Provider uses its host-free composition fixtures; ordinary dependency installation and the disposable Host probe are separate checks. Memory evaluations use deterministic embeddings unless an explicit local Ollama run is requested. Label simulated and real provider evidence separately and do not infer live quality from them.
+The release matrix checks each copied plugin without siblings and validates pack metadata. The Context V2 sibling envelope case, Routing `agent-execution.test.js`, Routing's shipped external-Agent composition case, and Agent Graph `integration.test.js` are excluded in isolation, and the Observability lifecycle case skips there; every excluded repository case must pass in the repository. Agent Provider installs its locked dependencies for isolated source tests; ordinary packed installation and the disposable Host probe are separate checks. Agent Graph's isolated context tests copy their three pure Prompt-renderer development assets without exposing a sibling plugin. Memory evaluations use deterministic embeddings unless an explicit local Ollama run is requested. Label simulated and real provider evidence separately and do not infer live quality from them.
 
 The `all` and `release` scopes run the pure `platform-contracts/test/*.test.mjs` suites and every deterministic `dsh-memory/eval/*.test.mjs` suite (loopback vectors are mocked). Live Ollama runs (`--ollama`, `chinese-recall.mjs`, `benchmark-profiles.mjs`, `compare-recall.mjs --ollama`) and live provider testing remain separate and are never part of the default deterministic suite. Use the focused evaluation commands above when changing their scripts or fixtures.
 

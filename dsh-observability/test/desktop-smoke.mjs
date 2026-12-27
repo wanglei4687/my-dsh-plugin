@@ -67,6 +67,10 @@ try {
     .map(seq=>session.eventAt(seq))
     .filter(event=>event?.type==='tool/result')
   assert.deepEqual(sessionResults.map(({data})=>[data.message.toolCallId,data.error?.code]),expectedCodes)
+  await app.waterfall('agent/request-finish', {
+    agent:{session}, turn:1, step:1, config:{provider:'fixture',model:'fixture'},
+    reason:{kind:'error',failure:{code:'RATE_LIMIT',message:'private-canary'}},
+  }, () => Promise.resolve(undefined))
   session.append('step/end',{turn:1,step:1})
   session.append('turn/end',{turn:1,reason:{kind:'completed'}})
   async function read(view,query='sessionId=desktop-smoke') {
@@ -91,6 +95,10 @@ try {
   assert.equal(tools.filter(s=>s.status==='completed').length,1)
   const page=await read('timeline')
   assert.equal(page.rows.filter(r=>r.kind==='tool').length,3)
+  const requestError = page.rows.find(r=>r.kind==='error' && r.provider==='fixture')
+  assert.equal(requestError.failure.code,'RATE_LIMIT')
+  assert.equal(requestError.turn,1)
+  assert.equal(requestError.step,1)
   assert.ok(!JSON.stringify([overview,trace,page]).includes('private-canary'))
   assert.equal(page.host.mode,'live')
   assert.equal(page.host.steps,1)

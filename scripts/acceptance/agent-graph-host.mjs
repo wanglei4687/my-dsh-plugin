@@ -15,7 +15,7 @@ try {
   await Promise.all([mkdir(home), mkdir(workspace)])
   const env = scrubbedEnv(home)
   const dshVersion = checkedVersion(cli, ['--version'], { cwd: directory, env, timeout: 10_000 }).trim()
-  assert.equal(dshVersion, process.env.DSH_EXPECTED_VERSION ?? '0.4.0-alpha.1')
+  assert.equal(dshVersion, process.env.DSH_EXPECTED_VERSION ?? '0.4.0-rc.1')
   const packageDir = join(resources, 'app.asar/dsh/node_modules/@deepseek-ai')
   const patch = join(directory, 'agent-graph-patch.json')
   await writeFile(patch, JSON.stringify([{ insert: [

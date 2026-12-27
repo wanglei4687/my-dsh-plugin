@@ -230,7 +230,7 @@ try {
   const env = { PATH: process.env.PATH, DSH_HOME: join(directory, 'profile'),
     DSH_TELEMETRY_DISABLED: '1', DSH_PRIMARY_RUNTIME: '', DSH_TOOLS_MODE: 'native' }
   const version = execFileSync(cli, ['--version'], { cwd: directory, env, encoding: 'utf8', timeout: 5000 }).trim()
-  assert.equal(version, process.env.DSH_EXPECTED_VERSION || '0.4.0-alpha.1')
+  assert.equal(version, process.env.DSH_EXPECTED_VERSION || '0.4.0-rc.1')
   const routes = [...authorizedRoutes, { provider, model: rejectedModel }]
     .map(route => ({ ...route, enabled: true, local: true, tier: 'frontier', tools: true, contextWindow: 65_536 }))
   await writeFile(patch, JSON.stringify([
