@@ -37,6 +37,9 @@ function normalize(raw, kind, source) {
     id,
     kind: text(raw.kind, kind),
     source,
+    discovered: true,
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : null,
+    authorized: typeof raw.authorized === 'boolean' ? raw.authorized : null,
     capabilities: bounded(raw.capabilities ?? raw.capability ?? null),
     availability,
     health,
@@ -65,6 +68,220 @@ async function resolve(source, context) {
   } catch (error) {
     if (context.signal?.aborted || error?.name === 'AbortError') return { entries: [], status: 'cancelled', reason: 'cancelled' }
     return { entries: [], status: 'unavailable', reason: text(error?.code, 'catalog-unavailable') }
+  }
+}
+
+function catalogLimit(value, fallback, label) {
+  const limit = value ?? fallback
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > RESULT_LIMIT) throw graphError('invalid-catalog-limit', label)
+  return limit
+}
+
+function diagnostic(error, fallback) {
+  const code = text(error?.code)
+  return code && /^[A-Za-z0-9_.:-]+$/.test(code) ? code : fallback
+}
+
+function cancelled(error, signal) {
+  if (signal?.aborted || error?.name === 'AbortError') throw graphError('execution-cancelled')
+}
+
+function optionalNumber(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : null
+}
+
+function modalities(value) {
+  if (!Array.isArray(value)) return null
+  return [...new Set(value.filter(item => typeof item === 'string' && item.length <= 64 && item.isWellFormed()))].slice(0, 16)
+}
+
+function locality(...values) {
+  for (const value of values) {
+    if (['local', 'remote'].includes(value)) return value
+    if (value === 'unknown') return 'unknown'
+  }
+  return 'unknown'
+}
+
+function optionalBoolean(...values) {
+  return values.find(value => typeof value === 'boolean') ?? null
+}
+
+function modelDescriptor(provider, listed, info, metadata) {
+  const listedModel = typeof listed === 'string' ? { id: listed } : listed
+  const model = text(info?.id) ?? text(listedModel?.id ?? listedModel?.model)
+  const inputModalities = modalities(info?.inputModalities) ?? modalities(listedModel?.inputModalities)
+  const tools = optionalBoolean(info?.tools, info?.capabilities?.tools, listedModel?.tools, listedModel?.capabilities?.tools)
+  const images = inputModalities === null ? null : inputModalities.includes('image')
+  const contextWindow = optionalNumber(info?.context?.contextWindow) ?? optionalNumber(info?.contextWindow) ??
+    optionalNumber(listedModel?.contextWindow)
+  const inferenceLocation = locality(info?.capabilities?.inferenceLocation, info?.locality,
+    listedModel?.capabilities?.inferenceLocation, listedModel?.locality)
+  return {
+    provider: provider.id,
+    model,
+    name: text(info?.name ?? listedModel?.name, model),
+    discovered: true,
+    available: true,
+    enabled: optionalBoolean(info?.enabled, listedModel?.enabled),
+    authorized: null,
+    contextWindow,
+    maxTokens: optionalNumber(info?.maxTokens) ?? optionalNumber(listedModel?.maxTokens),
+    defaultMaxTokens: optionalNumber(info?.defaultMaxTokens),
+    inputModalities,
+    tools,
+    images,
+    locality: inferenceLocation,
+    local: inferenceLocation === 'unknown' ? null : inferenceLocation === 'local',
+    capabilities: {
+      answer: true,
+      tools,
+      images,
+      contextWindow,
+      inferenceLocation,
+    },
+    metadataStatus: metadata.status,
+    metadataReason: metadata.reason,
+  }
+}
+
+export async function discoverSdkModelCatalog({
+  llm, signal, providerLimit = 32, modelLimit = RESULT_LIMIT, limit = RESULT_LIMIT,
+} = {}) {
+  providerLimit = catalogLimit(providerLimit, 32, 'providers')
+  modelLimit = catalogLimit(modelLimit, RESULT_LIMIT, 'models-per-provider')
+  limit = catalogLimit(limit, RESULT_LIMIT, 'models')
+  if (signal?.aborted) throw graphError('execution-cancelled')
+  const sources = []
+  let rawProviders
+  try {
+    if (typeof llm?.listProviders !== 'function') throw Object.assign(Error(), { code: 'providers-unsupported' })
+    rawProviders = await llm.listProviders()
+  } catch (error) {
+    cancelled(error, signal)
+    return {
+      schema: CAPABILITY_CATALOG_SCHEMA,
+      providers: [],
+      models: [],
+      sources: [{ source: 'llm.listProviders', status: 'unavailable', reason: diagnostic(error, 'providers-unavailable') }],
+      status: 'unavailable',
+      truncated: false,
+      limits: { providers: providerLimit, modelsPerProvider: modelLimit, models: limit },
+    }
+  }
+  if (!Array.isArray(rawProviders)) {
+    return {
+      schema: CAPABILITY_CATALOG_SCHEMA,
+      providers: [],
+      models: [],
+      sources: [{ source: 'llm.listProviders', status: 'unavailable', reason: 'invalid-providers' }],
+      status: 'unavailable',
+      truncated: false,
+      limits: { providers: providerLimit, modelsPerProvider: modelLimit, models: limit },
+    }
+  }
+  sources.push({ source: 'llm.listProviders', status: 'ok', reason: null })
+  const identities = new Set()
+  const providers = []
+  let invalid = false
+  for (const raw of rawProviders.slice(0, providerLimit)) {
+    const id = text(raw?.id)
+    if (!id || identities.has(id)) {
+      invalid = true
+      continue
+    }
+    identities.add(id)
+    providers.push({ id, name: text(raw.name, id), raw })
+  }
+  let truncated = rawProviders.length > providerLimit
+  const selectedProviders = providers.slice(0, providerLimit)
+  const listed = await Promise.all(selectedProviders.map(async provider => {
+    try {
+      if (typeof llm.listModels !== 'function') throw Object.assign(Error(), { code: 'models-unsupported' })
+      const value = await llm.listModels(provider.id)
+      if (signal?.aborted) throw graphError('execution-cancelled')
+      const models = Array.isArray(value) ? value : Array.isArray(value?.models) ? value.models : null
+      if (!models) throw Object.assign(Error(), { code: 'invalid-models' })
+      if (models.length > modelLimit) truncated = true
+      return {
+        provider,
+        models: models.slice(0, modelLimit),
+        source: { source: `llm.listModels:${provider.id}`, status: 'ok', reason: null },
+      }
+    } catch (error) {
+      cancelled(error, signal)
+      return {
+        provider,
+        models: [],
+        source: { source: `llm.listModels:${provider.id}`, status: 'unavailable', reason: diagnostic(error, 'models-unavailable') },
+      }
+    }
+  }))
+  sources.push(...listed.map(result => result.source))
+  const candidates = []
+  for (const result of listed) {
+    const identities = new Set()
+    for (const model of result.models) {
+      const id = text(typeof model === 'string' ? model : model?.id ?? model?.model)
+      if (!id || identities.has(id)) {
+        invalid = true
+        continue
+      }
+      identities.add(id)
+      if (candidates.length >= limit) {
+        truncated = true
+        break
+      }
+      candidates.push({ provider: result.provider, listed: { ...(typeof model === 'string' ? {} : model), id } })
+    }
+  }
+  const resolved = await Promise.all(candidates.map(async candidate => {
+    let info = {}
+    let metadata = { status: 'ok', reason: null }
+    try {
+      if (typeof llm.resolveModelInfo !== 'function') throw Object.assign(Error(), { code: 'metadata-unsupported' })
+      info = await llm.resolveModelInfo(candidate.provider.id, candidate.listed.id, signal)
+      if (signal?.aborted) throw graphError('execution-cancelled')
+      if (!info || typeof info !== 'object' || Array.isArray(info)) {
+        info = {}
+        metadata = { status: 'unavailable', reason: 'invalid-metadata' }
+      }
+    } catch (error) {
+      cancelled(error, signal)
+      info = {}
+      metadata = { status: 'unavailable', reason: diagnostic(error, 'metadata-unavailable') }
+    }
+    return {
+      model: modelDescriptor(candidate.provider, candidate.listed, info, metadata),
+      source: {
+        source: `llm.resolveModelInfo:${candidate.provider.id}/${candidate.listed.id}`,
+        status: metadata.status,
+        reason: metadata.reason,
+      },
+    }
+  }))
+  const models = resolved.map(result => result.model)
+  sources.push(...resolved.map(result => result.source))
+  const providerEntries = listed.map(result => ({
+    id: result.provider.id,
+    name: result.provider.name,
+    discovered: true,
+    available: true,
+    enabled: optionalBoolean(result.provider.raw.enabled),
+    authorized: null,
+    locality: locality(result.provider.raw.locality),
+    catalogStatus: result.source.status,
+    catalogReason: result.source.reason,
+  }))
+  const partial = invalid || truncated || sources.some(source => source.status !== 'ok')
+  return {
+    schema: CAPABILITY_CATALOG_SCHEMA,
+    providers: providerEntries,
+    models,
+    sources,
+    status: partial ? 'partial' : 'ok',
+    truncated,
+    limits: { providers: providerLimit, modelsPerProvider: modelLimit, models: limit },
   }
 }
 

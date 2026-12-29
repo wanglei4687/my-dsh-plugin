@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createGraphStore } from './store.js'
 import { GRAPH_SCHEMA, graphError, resourcesConflict, validateGraph, valueAtPath } from './validation.js'
+import { boundResultContent, canonicalResultValue, classifyResultContent, RESULT_CONTENT_LIMIT } from './results.js'
 
 const TERMINAL_SUCCESS = new Set(['SUCCEEDED', 'SKIPPED'])
 const TERMINAL_FAILURE = new Set(['FAILED', 'BLOCKED', 'CANCELLED', 'UNKNOWN'])
@@ -10,7 +11,7 @@ const TRANSITIONS = {
   READY: ['RUNNING', 'FAILED', 'BLOCKED', 'CANCELLED', 'PENDING'],
   RUNNING: ['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN', 'BLOCKED'],
   FAILED: ['READY', 'PENDING', 'BLOCKED', 'CANCELLED'],
-  BLOCKED: ['READY', 'PENDING', 'UNKNOWN'],
+  BLOCKED: ['READY', 'PENDING', 'UNKNOWN', 'CANCELLED'],
   CANCELLED: ['PENDING', 'BLOCKED'],
   UNKNOWN: ['SUCCEEDED', 'FAILED', 'CANCELLED', 'BLOCKED'],
   SUCCEEDED: ['PENDING'],
@@ -114,37 +115,30 @@ function safeJson(value, depth = 0) {
 function persistedResult(result) {
   const structured = safeJson(result.structured)
   const blocks = safeJson(result.blocks)
-  const maximumTextBytes = 1_000_000
-  let finalText = typeof result.text === 'string' ? result.text : null
-  let textTruncated = result.truncated === true
-  if (finalText !== null && Buffer.byteLength(finalText, 'utf8') > maximumTextBytes) {
-    let bytes = 0
-    let end = 0
-    for (const character of finalText) {
-      const size = Buffer.byteLength(character, 'utf8')
-      if (bytes + size > maximumTextBytes) break
-      bytes += size
-      end += character.length
-    }
-    finalText = finalText.slice(0, end)
-    textTruncated = true
-  }
-  const hasBlocks = blocks.safe && Array.isArray(blocks.value) && blocks.value.length > 0
-  const available = finalText !== null || (structured.safe && structured.value !== null && structured.value !== undefined) ||
-    Boolean(result.resultRef) || hasBlocks
-  const availability = result.availability ?? (result.status === 'SUCCEEDED' ? (available ? 'available' : 'missing') : 'unavailable')
-  return {
-    text: finalText,
+  const bounded = boundResultContent({
+    ...result,
+    text: typeof result.text === 'string' ? result.text : null,
     blocks: blocks.safe && Array.isArray(blocks.value) ? blocks.value : null,
     structured: structured.safe ? structured.value : null,
+  }, { limit: RESULT_CONTENT_LIMIT })
+  const classification = classifyResultContent(bounded)
+  const available = classification.meaningful
+  const empty = ['explicitly-empty-output', 'whitespace-only-text'].includes(classification.classification)
+  const availability = result.availability ?? (result.status === 'SUCCEEDED'
+    ? available ? 'available' : empty ? 'empty' : 'missing'
+    : 'unavailable')
+  return {
+    text: bounded.text,
+    blocks: bounded.blocks,
+    structured: bounded.structured,
     resultRef: result.resultRef ?? null,
     availability,
-    resultType: result.resultType ?? (hasBlocks ? 'blocks' : finalText !== null ? 'text' :
-      structured.safe && structured.value !== null ? 'structured' : result.resultRef ? 'reference' : 'none'),
-    contentSize: Number.isSafeInteger(result.contentSize) && result.contentSize >= 0 ? result.contentSize :
-      finalText !== null ? Buffer.byteLength(finalText, 'utf8') : null,
-    truncated: textTruncated,
-    partial: result.partial === true,
+    resultType: classification.classification,
+    contentSize: bounded.contentSize,
+    persistedContentSize: bounded.persistedContentSize,
+    truncated: bounded.truncated,
+    partial: result.partial === true || bounded.truncated && result.status === 'SUCCEEDED' && result.partial === true,
+    ...(bounded.omittedContent ? { omittedContent: bounded.omittedContent } : {}),
     sensitivity: result.sensitivity ?? 'owner',
     source: safeJson(result.source).safe ? result.source ?? null : null,
     verificationStatus: result.verificationStatus ?? 'PENDING',
@@ -189,13 +183,21 @@ function normalizeResult(value) {
 
 function compactUpstreamResult(result) {
   if (result === undefined || result === null) return result
-  return {
-    status: result.status ?? 'SUCCEEDED',
-    structured: result.structured ?? null,
-    resultRef: result.resultRef ?? null,
-    ...(result.structured == null && typeof result.text === 'string' ? { text: result.text } : {}),
-    ...(result.structured == null && Array.isArray(result.blocks) ? { blocks: result.blocks } : {}),
+  const compact = { status: result.status ?? 'SUCCEEDED' }
+  if (result.structured !== null && result.structured !== undefined) compact.structured = result.structured
+  if (typeof result.text === 'string' && result.text.trim()) compact.text = result.text
+  if (result.resultRef) compact.resultRef = result.resultRef
+  const blocks = (Array.isArray(result.blocks) ? result.blocks : []).filter(block => {
+    if (block?.type === 'text') return compact.text === undefined && typeof block.text === 'string' && block.text.trim().length > 0
+    if (['json', 'data', 'structured'].includes(block?.type)) return compact.structured === undefined
+    return ['file', 'artifact'].includes(block?.type)
+  })
+  if (blocks.length) compact.blocks = blocks
+  if (!Object.keys(compact).some(key => key !== 'status')) {
+    const value = canonicalResultValue(result)
+    if (value !== null) compact.structured = value
   }
+  return compact
 }
 
 function upstreamFor(node, results) {
@@ -205,15 +207,9 @@ function upstreamFor(node, results) {
 }
 
 function agentHandoffUpstream(upstream) {
-  return new Map([...upstream].map(([id, result]) => [id, result === undefined || result === null ? result : {
-    status: result.status,
-    resultRef: result.resultRef,
-    ...(result.resultRef ? {} : {
-      ...(result.structured !== undefined && result.structured !== null ? { structured: result.structured } : {}),
-      ...(typeof result.text === 'string' ? { text: result.text } : {}),
-      ...(Array.isArray(result.blocks) ? { blocks: result.blocks } : {}),
-    }),
-  }]))
+  return new Map([...upstream].map(([id, result]) => [id, result?.resultRef
+    ? { status: result.status ?? 'SUCCEEDED', resultRef: result.resultRef }
+    : compactUpstreamResult(result)]))
 }
 
 function sameNode(left, right) {
@@ -222,8 +218,13 @@ function sameNode(left, right) {
 }
 
 function operationSafety(operation) {
+  const classifications = ['pure', 'read_only', 'deterministic', 'idempotent', 'reversible', 'side_effecting', 'irreversible', 'unknown']
   const declared = operation?.safety ?? operation?.replaySafety
-  if (['pure', 'read_only', 'deterministic', 'idempotent', 'reversible', 'side_effecting', 'irreversible', 'unknown'].includes(declared)) return declared
+  if (operation?.safety !== undefined && operation?.replaySafety !== undefined && operation.safety !== operation.replaySafety) return 'unknown'
+  if (operation?.sideEffect === true && operation?.readOnly === true) return 'unknown'
+  if (operation?.sideEffect === true && ['pure', 'read_only', 'deterministic'].includes(declared)) return 'unknown'
+  if (operation?.sideEffect === false && ['side_effecting', 'irreversible', 'unknown'].includes(declared)) return 'unknown'
+  if (classifications.includes(declared)) return declared
   if (operation?.sideEffect === true) return 'side_effecting'
   if (operation?.readOnly === true) return 'read_only'
   if (operation?.sideEffect === false) return 'deterministic'
@@ -246,6 +247,24 @@ function usageTotal(usage) {
 function costMicros(cost, currency) {
   if (!cost || cost.currency !== currency || typeof cost.amount !== 'number' || !Number.isFinite(cost.amount) || cost.amount < 0) return null
   return Math.round(cost.amount * 1_000_000)
+}
+
+function logicalOperationIdentity(store, runId, node, operation, inputs, upstream) {
+  const task = store.getTask(runId)
+  const run = store.getRun(runId)
+  return {
+    schema: 'dsh-logical-operation/v1',
+    taskId: runId,
+    rootTaskId: task?.rootTaskId ?? runId,
+    nodeId: node.id,
+    action: node.action,
+    operationVersion: operation?.version ?? 'unversioned',
+    operationBuild: operation?.build ?? null,
+    generation: operation?.generation ?? 0,
+    inputs,
+    upstream: Object.fromEntries(upstream),
+    executionScope: task ? { ownerKey: task.ownerKey, projectKey: task.projectKey, sessionId: run?.sessionId ?? null } : { graphRunId: runId },
+  }
 }
 
 export function createGraphRuntime({
@@ -321,6 +340,7 @@ export function createGraphRuntime({
     inactive(runId)
     const run = store.getRun(runId)
     if (!run) throw graphError('run-not-found', runId)
+    configurationFor(runId)
     if (unresolvedUnknown(runId)) throw graphError('reconciliation-required', runId)
     return run
   }
@@ -391,6 +411,8 @@ export function createGraphRuntime({
       node: currentNode,
       nodeRunId: context.nodeRunId,
       attemptId: context.attemptId,
+      task: configurationFor(runId)?.context ?? null,
+      authorization: configurationFor(runId)?.context?.authorization ?? null,
       ...(routing === undefined ? {} : { routing }),
       ...extra,
     }
@@ -495,7 +517,8 @@ export function createGraphRuntime({
       nodeRunId: context.nodeRunId,
       attemptId: context.attemptId,
       sessionId: store.getRun(context.graphRunId)?.sessionId ?? null,
-      taskLocalOnly: taskConfigurations.get(context.graphRunId)?.context?.authorization?.localOnly === true,
+      taskLocalOnly: configurationFor(context.graphRunId)?.context?.authorization?.localOnly === true,
+      task: configurationFor(context.graphRunId)?.context ?? null,
       signal: context.signal,
     })
     if (!routing || (!routing.route && !routing.agentRoute && !routing.adapter)) return null
@@ -615,7 +638,7 @@ export function createGraphRuntime({
           cost: compact.cost,
         },
       }))
-      if (didReuse) {
+      if (didReuse && identityKey) {
         events.push(createEvent('artifact.reused', {
           graphRunId: runId, nodeRunId, attemptId,
           data: { nodeId: node.id, artifactId: compact.resultRef, identityKey },
@@ -630,7 +653,7 @@ export function createGraphRuntime({
       for (const event of events) store.appendEvent(event)
     })
     releaseBudget(attemptId)
-    resultsFor(runId).set(node.id, { ...published, status: 'SUCCEEDED' })
+    resultsFor(runId).set(node.id, { ...compact, status: 'SUCCEEDED' })
     emitEvents(events)
     return published
   }
@@ -682,8 +705,9 @@ export function createGraphRuntime({
       const result = outcome.error
         ? { status: 'FAILED', failure: publicFailure(outcome.error, 'late-outcome') }
         : normalizeResult(outcome.value)
+      configurationFor(runId)
       if (!authorize({ phase: 'reconcile', graphRunId: runId, node: currentNode, nodeRunId: context.nodeRunId,
-        attemptId: context.attemptId, outcome: result })) return
+        attemptId: context.attemptId, outcome: result, task: configurationFor(runId)?.context ?? null })) return
       if (result.status === 'SUCCEEDED' && !authorize({ phase: 'disclosure', graphRunId: runId, node: currentNode,
         nodeRunId: context.nodeRunId, attemptId: context.attemptId, outcome: result, result })) return
       if (result.status === 'SUCCEEDED') {
@@ -805,6 +829,31 @@ export function createGraphRuntime({
     if (!operation || typeof operation.execute !== 'function') throw graphError('unsupported-operation', node.action)
     if (node.access === 'read_only' && operation.readOnly !== true) throw readOnlyError(node)
     if (node.output.reuse && operation.sideEffect !== false) throw graphError('invalid-artifact-operation', node.id)
+    const safety = operationSafety(operation)
+    const identity = logicalOperationIdentity(store, runId, node, operation, inputs, upstream)
+    const operationKey = `dsh-operation:v1:${digest(identity)}`
+    const previous = store.getAttempts(runId).filter(attempt => attempt.nodeId === node.id && attempt.attemptId !== attemptId)
+    const preservesSuccessfulExternalResult = ['idempotent', 'reversible', 'side_effecting', 'irreversible', 'unknown'].includes(safety)
+    const successful = preservesSuccessfulExternalResult
+      ? [...previous].reverse().find(attempt => attempt.status === 'SUCCEEDED' && attempt.operationKey === operationKey && attempt.result)
+      : null
+    store.updateAttempt(attemptId, {
+      operationKey,
+      replay: { schema: identity.schema, generation: identity.generation, safety, decision: successful ? 'reuse-success' : 'execute' },
+    })
+    if (successful) {
+      publish('node.replay', {
+        graphRunId: runId,
+        nodeRunId: context.nodeRunId,
+        attemptId,
+        data: { nodeId: node.id, decision: 'reuse-success', reason: 'compatible-successful-operation', operationKey, safety },
+      })
+      return { ...successful.result, status: 'SUCCEEDED', replayedOperation: true }
+    }
+    if (['reversible', 'side_effecting', 'irreversible', 'unknown'].includes(safety) && operation.repairSafe !== true &&
+        previous.some(attempt => attempt.status === 'SUCCEEDED' && attempt.operationKey)) {
+      throw graphError('unsafe-successful-side-effect-replay', node.id)
+    }
     const controller = new AbortController()
     let stopReason = null
     let stopResolve
@@ -829,8 +878,10 @@ export function createGraphRuntime({
           signal: controller.signal,
           attemptId,
           operationId: `${node.action}:${operation.version ?? 'unversioned'}`,
-          idempotencyKey: operation.idempotency === true || operationSafety(operation) === 'idempotent' ? `${runId}:${node.id}:${attemptId}` : null,
-          safety: operationSafety(operation),
+          idempotencyKey: operation.idempotency === true || safety === 'idempotent' ? operationKey : null,
+          operationKey,
+          logicalOperationId: operationKey,
+          safety,
         })
       })
       const executing = settled(executingPromise)
@@ -856,17 +907,73 @@ export function createGraphRuntime({
     }
   }
 
+  function restoreTaskConfiguration(runId) {
+    opened()
+    const run = store.getRun(runId)
+    if (!run) throw graphError('run-not-found', runId)
+    const record = store.getTask(runId)
+    if (!record) return taskConfigurations.get(runId) ?? null
+    try {
+      if (record.taskId !== runId || typeof record.ownerKey !== 'string' || !record.ownerKey ||
+          typeof record.objective?.text !== 'string' || !record.objective.text ||
+          !record.budget || typeof record.budget !== 'object' || !record.authorization || typeof record.authorization !== 'object' ||
+          !record.inputs || typeof record.inputs !== 'object' || Array.isArray(record.inputs) ||
+          !Array.isArray(record.constraints) || !Array.isArray(record.acceptanceCriteria)) throw Error('invalid managed task record')
+      const parent = record.parentTaskId ? store.getTask(record.parentTaskId) : null
+      if (record.parentTaskId && !parent) throw Error('missing parent task record')
+      const root = record.rootTaskId ? store.getTask(record.rootTaskId) : null
+      if (record.rootTaskId && !root) throw Error('missing root task record')
+      const definition = record.plan?.definition ?? record.plan
+      const restored = {
+        budget: structuredClone(record.budget),
+        context: {
+          taskId: record.taskId,
+          ownerKey: record.ownerKey,
+          parentTaskId: record.parentTaskId,
+          rootTaskId: record.rootTaskId,
+          root,
+          projectKey: record.projectKey,
+          sessionId: run.sessionId ?? null,
+          objective: record.objective.text,
+          originalObjective: record.objective.text,
+          constraints: structuredClone(record.constraints),
+          parentConstraints: parent ? structuredClone(parent.constraints) : [],
+          acceptanceCriteria: structuredClone(record.acceptanceCriteria),
+          inputs: structuredClone(record.inputs),
+          originalInputs: structuredClone(record.inputs),
+          authorization: structuredClone(record.authorization),
+          localOnly: record.authorization.localOnly === true,
+          budget: structuredClone(record.budget),
+          policy: structuredClone(definition?.policy ?? run.definition.policy),
+          planningEvidence: structuredClone(record.lifecycle?.planningEvidence ?? null),
+          parent,
+        },
+      }
+      taskConfigurations.set(runId, restored)
+      return restored
+    } catch (error) {
+      throw graphError('task-configuration-required', `${runId}:${error.message}`)
+    }
+  }
+
+  function configurationFor(runId) {
+    return store.getTask(runId) ? restoreTaskConfiguration(runId) : taskConfigurations.get(runId) ?? null
+  }
+
   function configureTask(runId, { budget = null, context = null } = {}) {
     opened()
     if (!store.getRun(runId)) throw graphError('run-not-found', runId)
+    if (store.getTask(runId)) return restoreTaskConfiguration(runId)
     taskConfigurations.set(runId, {
       budget: budget ? structuredClone(budget) : null,
       context: context ? structuredClone(context) : null,
     })
+    return taskConfigurations.get(runId)
   }
 
   function consumedBudget(runId) {
-    const budget = taskConfigurations.get(runId)?.budget
+    const configuration = configurationFor(runId)
+    const budget = configuration?.budget
     const consumed = { tokens: 0, costMicros: 0, unknownTokens: 0, unknownCost: 0 }
     if (!budget) return consumed
     for (const attempt of store.getAttempts(runId)) {
@@ -879,11 +986,20 @@ export function createGraphRuntime({
         else consumed.costMicros += cost
       }
     }
+    const planning = configuration?.context?.planningEvidence
+    const planningTokens = usageTotal(planning?.usage)
+    if (planningTokens !== null) consumed.tokens += planningTokens
+    else if (planning?.modelAttempted === true) consumed.unknownTokens++
+    if (budget.maxCost) {
+      const planningCost = costMicros(planning?.cost, budget.maxCost.currency)
+      if (planningCost !== null) consumed.costMicros += planningCost
+      else if (planning?.modelAttempted === true) consumed.unknownCost++
+    }
     return consumed
   }
 
   function reserveBudget(runId, node, attemptId) {
-    const budget = taskConfigurations.get(runId)?.budget
+    const budget = configurationFor(runId)?.budget
     if (!budget) return
     const consumed = consumedBudget(runId)
     const reserved = [...budgetReservations.values()].filter(value => value.runId === runId)
@@ -911,7 +1027,7 @@ export function createGraphRuntime({
   }
 
   function budgetSerializes(runId, node, running, definition) {
-    const budget = taskConfigurations.get(runId)?.budget
+    const budget = configurationFor(runId)?.budget
     if (!budget || (!budget.maxTokens && !budget.maxCost) || running.size === 0) return false
     if (budget.maxCost) return true
     if (!node.requirements?.tokens) return true
@@ -922,6 +1038,7 @@ export function createGraphRuntime({
     const definition = definitionCache.get(runId) ?? store.getRun(runId)?.definition
     if (!definition) throw graphError('run-not-found', runId)
     const blocked = []
+    const reusable = []
     for (const nodeId of nodeIds) {
       const node = definition.nodes.find(candidate => candidate.id === nodeId)
       const record = store.getNode(runId, nodeId)
@@ -934,21 +1051,24 @@ export function createGraphRuntime({
         blocked.push({ nodeId, reason: 'reconciliation-required', safety: 'unknown' })
         continue
       }
+      const attempts = store.getAttempts(runId).filter(attempt => attempt.nodeId === nodeId)
+      const hasRecordedSuccess = attempts.some(attempt => attempt.status === 'SUCCEEDED' && attempt.operationKey && attempt.result)
+      const safety = node.type === 'tool' ? operationSafety(operationMap.get(node.action)) : node.access === 'write' ? 'side_effecting' : 'read_only'
       if (record.status !== 'SUCCEEDED') {
-        const hasAttempts = store.getAttempts(runId).some(attempt => attempt.nodeId === nodeId)
-        const safety = node.type === 'tool' ? operationSafety(operationMap.get(node.action)) : node.access === 'write' ? 'side_effecting' : 'read_only'
-        const replayable = node.type === 'agent' ? node.access !== 'write' : safeAutomaticReplay(operationMap.get(node.action))
-        if (hasAttempts && !replayable) blocked.push({ nodeId, reason: 'unsafe-operation-retry', safety })
+        const replayable = hasRecordedSuccess || (node.type === 'agent' ? node.access !== 'write' : safeAutomaticReplay(operationMap.get(node.action)))
+        if (attempts.length && !replayable) blocked.push({ nodeId, reason: 'unsafe-operation-retry', safety })
         continue
       }
-      const safety = node.type === 'tool' ? operationSafety(operationMap.get(node.action)) : node.access === 'write' ? 'side_effecting' : 'read_only'
-      const replayable = node.type === 'agent' ? node.access === 'read_only' : safeAutomaticReplay(operationMap.get(node.action))
+      const replayable = hasRecordedSuccess || (node.type === 'agent' ? node.access === 'read_only' : safeAutomaticReplay(operationMap.get(node.action)))
+      if (hasRecordedSuccess && node.type === 'tool' && ['idempotent', 'reversible', 'side_effecting', 'irreversible', 'unknown'].includes(safety)) {
+        reusable.push({ nodeId, reason: 'compatible-successful-operation', safety })
+      }
       const repeatable = node.type === 'tool' && operationMap.get(node.action)?.repairSafe === true
       if (!replayable && !repeatable) {
         blocked.push({ nodeId, reason: 'unsafe-successful-side-effect-replay', safety })
       }
     }
-    return { eligible: blocked.length === 0, blocked }
+    return { eligible: blocked.length === 0, blocked, reusable }
   }
 
   async function executeNode(runId, node, input, signal) {
@@ -1019,6 +1139,11 @@ export function createGraphRuntime({
         }
         if (node.type === 'tool') {
           resultValue = await performOperation(runId, node, inputs, upstreamResults, attemptContext)
+          if (resultValue?.replayedOperation === true) {
+            const { replayedOperation: _replayedOperation, ...replayed } = resultValue
+            persistSuccess(runId, node, replayed, attemptId, { reused: true })
+            return
+          }
         } else {
           authorizeCurrent('dispatch', runId, node, attemptContext)
           routing = await routeNode(node, attemptContext)
@@ -1041,7 +1166,7 @@ export function createGraphRuntime({
           const upstream = Object.fromEntries(handoffUpstream)
           const context = prepareContext ? await prepareContext({
             node, inputs, upstream, routing, graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, signal,
-            task: taskConfigurations.get(runId)?.context ?? null,
+            task: configurationFor(runId)?.context ?? null,
           }) : { prompt: node.objective }
           currentAttempt(runId, node, attemptContext)
           publish('context.prepared', {
@@ -1277,7 +1402,7 @@ export function createGraphRuntime({
               })
               continue
             }
-            if (waiting || running.size >= definition.policy.maxConcurrency) continue
+            if (waiting && !node.approval?.required || running.size >= definition.policy.maxConcurrency) continue
             if (budgetSerializes(runId, node, running, definition)) continue
             const conflict = [...running.keys()].some(id => resourcesConflict(node, definition.nodes.find(candidate => candidate.id === id)))
             if (conflict) continue
@@ -1455,6 +1580,12 @@ export function createGraphRuntime({
       if (executable.nodes.some(node => node.access === 'write') && typeof repositoryState !== 'string') {
         throw graphError('repository-state-required', runId)
       }
+      const replayNodes = executable.nodes.filter(node => {
+        const record = store.getNode(runId, node.id)
+        return record && ['FAILED', 'CANCELLED'].includes(record.status) && !record.approval?.required
+      }).map(node => node.id)
+      const eligibility = replayEligibility(runId, replayNodes)
+      if (!eligibility.eligible) throw graphError('unsafe-retry-replay', JSON.stringify(eligibility.blocked))
       let waiting = false
       store.transaction(() => {
         installDefinition(runId, executable)
@@ -1487,6 +1618,7 @@ export function createGraphRuntime({
 
     async reconcile(runId, nodeId, { attemptId, nodeRunId, outcome, definition, input = {}, signal } = {}) {
       inactive(runId)
+      configurationFor(runId)
       const node = store.getRun(runId)?.definition.nodes.find(node => node.id === nodeId)
       const executable = definition ? matchingDefinition(runId, definition) : executableDefinition(runId)
       const definitionNode = executable.nodes.find(node => node.id === nodeId)
@@ -1503,7 +1635,7 @@ export function createGraphRuntime({
       if (!attempt || (attemptId !== undefined && attempt.attemptId !== attemptId) ||
           (!reconcilingUnknown && !supplyingMissingResult) ||
           !authorize({ phase: 'reconcile', graphRunId: runId, node: definitionNode, nodeRunId: record.nodeRunId,
-            attemptId: attempt.attemptId, outcome })) {
+            attemptId: attempt.attemptId, outcome, task: configurationFor(runId)?.context ?? null })) {
         throw graphError('invalid-reconciliation', nodeId)
       }
       if (outcome.status === 'SUCCEEDED' && !authorize({ phase: 'disclosure', graphRunId: runId, node: definitionNode,
@@ -1527,10 +1659,10 @@ export function createGraphRuntime({
       return drive(runId, { input, signal })
     },
 
-    async approve(runId, nodeId, { input = {}, signal, approved = true } = {}) {
+    async approve(runId, nodeId, { input = {}, signal, approved = true, definition: suppliedDefinition } = {}) {
       continuable(runId)
       const record = store.getNode(runId, nodeId)
-      const definition = executableDefinition(runId)
+      const definition = executableDefinition(runId, suppliedDefinition)
       const node = definition.nodes.find(node => node.id === nodeId)
       if (!record || !node || record.status !== 'BLOCKED' || record.approval?.required !== true ||
           !authorize({ phase: 'approval', graphRunId: runId, node, approved })) throw graphError('approval-denied', nodeId)
@@ -1538,7 +1670,19 @@ export function createGraphRuntime({
         throw graphError('reconciliation-required', nodeId)
       }
       if (!approved) {
-        graphStatus(runId, 'CANCELLED')
+        let rejectedEvent
+        store.transaction(() => {
+          nodeStatus(runId, nodeId, 'CANCELLED', {
+            approval: { ...record.approval, approved: false, rejected: true },
+            failure: { category: 'approval-rejected', retryable: false },
+          })
+          const remaining = store.getNodes(runId).some(candidate => candidate.status === 'BLOCKED' &&
+            candidate.approval?.required === true && candidate.approval?.approved !== true)
+          graphStatus(runId, remaining ? 'WAITING_APPROVAL' : 'CANCELLED')
+          rejectedEvent = createEvent('node.rejected', { graphRunId: runId, nodeRunId: record.nodeRunId, data: { nodeId } })
+          store.appendEvent(rejectedEvent)
+        })
+        emitEvents([rejectedEvent])
         return inspect(runId)
       }
       let event
@@ -1552,11 +1696,11 @@ export function createGraphRuntime({
       return drive(runId, { input, signal })
     },
 
-    async replan(runId, proposal, { input = {}, signal, invalidate = [] } = {}) {
+    async replan(runId, proposal, { input = {}, signal, invalidate = [], previousDefinition } = {}) {
       const current = continuable(runId)
       if (!Array.isArray(invalidate) || invalidate.some(id => typeof id !== 'string')) throw graphError('invalid-repair-scope', runId)
       const requestedInvalidation = new Set(invalidate)
-      const previous = executableDefinition(runId)
+      const previous = executableDefinition(runId, previousDefinition)
       if ([...requestedInvalidation].some(id => !previous.nodes.some(node => node.id === id))) {
         throw graphError('invalid-repair-scope', runId)
       }
@@ -1581,6 +1725,19 @@ export function createGraphRuntime({
             invalidated.add(node.id)
             expanded = true
           }
+        }
+      }
+      const existingInvalidated = [...invalidated].filter(nodeId => previousRecords.has(nodeId))
+      const eligibility = replayEligibility(runId, existingInvalidated)
+      if (!eligibility.eligible) throw graphError('unsafe-repair-replay', JSON.stringify(eligibility.blocked))
+      for (const node of next.nodes) {
+        const oldNode = previous.nodes.find(candidate => candidate.id === node.id)
+        const record = previousRecords.get(node.id)
+        if (!oldNode || !record || sameNode(oldNode, node) || !invalidated.has(node.id) || node.type !== 'tool') continue
+        const safety = operationSafety(operationMap.get(node.action))
+        const hasSuccess = store.getAttempts(runId).some(attempt => attempt.nodeId === node.id && attempt.status === 'SUCCEEDED' && attempt.operationKey)
+        if (hasSuccess && ['reversible', 'side_effecting', 'irreversible', 'unknown'].includes(safety) && operationMap.get(node.action)?.repairSafe !== true) {
+          throw graphError('unsafe-successful-side-effect-replay', node.id)
         }
       }
       let event

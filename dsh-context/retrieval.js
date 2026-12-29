@@ -70,6 +70,7 @@ function sourceStatus(source, status, reason, hits = 0, details = {}) {
     status,
     hits,
     resultCount: hits,
+    ...(typeof source?.layer === 'string' ? { layer: source.layer } : {}),
     ...(reason ? { reason } : {}),
     ...details,
   }
@@ -112,7 +113,10 @@ function sourceLocalities(source) {
 }
 
 function scopeIdentity(scope) {
-  return JSON.stringify(['ownerKey', 'owner', 'ownerId', 'projectKey', 'sessionId', 'taskId'].map(key => scope?.[key] ?? null))
+  return JSON.stringify([
+    'ownerKey', 'owner', 'ownerId', 'projectKey', 'sessionId', 'taskId',
+    'localOnly', 'private', 'accessScope', 'visibility', 'sensitivity', 'locality',
+  ].map(key => scope?.[key] ?? null))
 }
 
 function staleScopeError() {
@@ -392,6 +396,7 @@ function publicCandidate(candidate, cost) {
     provenance: hit.provenance ?? null,
     metadata: hit.metadata ?? null,
     freshness: hit.freshness ?? hit.updatedAt ?? hit.timestamp ?? null,
+    updatedAt: hit.updatedAt ?? hit.freshness ?? hit.timestamp ?? null,
     accessScope: hit.accessScope ?? (typeof hit.scope === 'string' ? hit.scope : 'unknown'),
     recoveryReference: candidate.recoveryReference,
     estimatedContextCost: cost,
@@ -507,9 +512,25 @@ export function createRetrieval({
       const restrictedSemantic = semantic.enabled && restricted
 
       async function processSource(source) {
-        const id = source?.id
+        let id = source?.id
         if (typeof id !== 'string' || !id || typeof source?.search !== 'function') {
           return { status: sourceStatus(source, 'unavailable', 'source-invalid'), candidates: [], truncated: false }
+        }
+        if (typeof source.resolveIdentity === 'function') {
+          try {
+            const identity = await runWithSignal(() => source.resolveIdentity(baseContext), signal)
+            source = typeof identity === 'string' ? { ...source, id: identity } : { ...source, ...identity }
+            id = source.id
+            if (typeof id !== 'string' || !id) {
+              return { status: sourceStatus(source, 'unavailable', 'source-invalid'), candidates: [], truncated: false }
+            }
+          } catch (error) {
+            if (isCancellation(error, signal)) return { status: sourceStatus(source, 'cancelled', 'cancelled'), candidates: [], truncated: false }
+            if (error?.code === 'SOURCE_SCOPE_STALE' || error?.code === 'ERR_MEMORY_KNOWLEDGE_STALE') {
+              return { status: sourceStatus(source, 'stale', 'source-scope-stale'), candidates: [], truncated: false }
+            }
+            return { status: sourceStatus(source, 'unavailable', 'source-error'), candidates: [], truncated: false }
+          }
         }
         const localities = sourceLocalities(source)
         let effectiveRequest = searchRequest
@@ -602,8 +623,7 @@ export function createRetrieval({
       let candidates = []
       let truncated = false
       for (const [index, outcome] of outcomes.entries()) {
-        const source = selected[index]
-        statuses.set(source?.id ?? `index:${index}`, outcome.status)
+        statuses.set(`source:${index}`, outcome.status)
         if (outcome.status.status === 'ok') candidates.push(...outcome.candidates)
         truncated ||= outcome.truncated
       }
@@ -647,16 +667,32 @@ export function createRetrieval({
         const cost = candidate.result.estimatedContextCost
         if (estimatedTokens + cost > budget) {
           truncated = true
-          break
+          continue
         }
         results.push(candidate.result)
         estimatedTokens += cost
       }
 
+      const sourceStates = [...statuses.values()]
+      const countStatus = status => sourceStates.filter(source => source.status === status).length
+      const coverage = {
+        sources: sourceStates.length,
+        ok: countStatus('ok'),
+        unavailable: countStatus('unavailable'),
+        denied: countStatus('denied'),
+        stale: countStatus('stale'),
+        cancelled: countStatus('cancelled'),
+        hits: sourceStates.reduce((total, source) => total + source.hits, 0),
+        selected: results.length,
+        complete: sourceStates.every(source => source.status === 'ok'),
+        partial: sourceStates.some(source => source.status === 'ok') && sourceStates.some(source => source.status !== 'ok'),
+      }
+
       return {
         schema: RETRIEVAL_SCHEMA,
         results,
-        sources: [...statuses.values()],
+        sources: sourceStates,
+        coverage,
         truncated,
         estimatedTokens,
         policyVersion: POLICY_VERSION,
@@ -668,7 +704,7 @@ export function createRetrieval({
   }
 }
 
-export function createMemoryRetrievalSource({ service, resolveScope, id = 'memory', locality = 'unknown', authorize } = {}) {
+export function createMemoryRetrievalSource({ service, resolveScope, id, locality = 'unknown', authorize } = {}) {
   if (!service || typeof service.search !== 'function' || typeof resolveScope !== 'function') {
     throw new TypeError('Memory retrieval source requires a knowledge service and trusted scope resolver')
   }
@@ -678,39 +714,62 @@ export function createMemoryRetrievalSource({ service, resolveScope, id = 'memor
     embedding: localityValue(service.locality?.embedding),
     modelInference: localityValue(service.locality?.modelInference),
   })
+  const layerScope = scope => ({
+    ...scope,
+    projectKey: scope.layer === 'personal' ? null : scope.projectKey ?? null,
+  })
   return Object.freeze({
-    id,
+    id: id ?? 'memory',
     type: 'memory',
     locality: localities.retrieval,
     localities,
     disclosureAuthorization: service.disclosureAuthorization ?? 'unknown',
     ...(authorize ? { authorize } : {}),
-    async search(request, context) {
+    async resolveIdentity(context) {
       const scope = await resolveScope(context.trustedScope)
+      return {
+        id: id ?? `memory:${scope.layer ?? 'unknown'}`,
+        ...(typeof scope.layer === 'string' ? { layer: scope.layer } : {}),
+      }
+    },
+    async search(request, context) {
+      const resolved = await resolveScope(context.trustedScope)
+      const scope = layerScope(resolved)
       const lookup = {
         ...scope,
         ...(request.exactId ? { id: request.exactId } : { query: request.query }),
         limit: Math.min(request.limit ?? 20, 100),
         ...(request.semantic ? { mode: 'hybrid' } : { mode: 'keyword' }),
-        localOnly: localOnlyScope(context.trustedScope),
-        refreshScope: () => refreshSourceScope(resolveScope, context, scope),
+        localOnly: localOnlyScope(scope) || localOnlyScope(context.trustedScope),
+        signal: context.signal,
+        refreshScope: async () => {
+          const fresh = layerScope(await refreshSourceScope(resolveScope, context, resolved))
+          return { ...fresh, localOnly: localOnlyScope(fresh) || localOnlyScope(context.trustedScope) }
+        },
       }
       const records = await service.search(lookup)
       return records.map(record => ({
         id: record.id,
         excerpt: record.content,
         relevanceScore: record.retrievalEvidence?.score ?? null,
-        provenance: record.provenance,
+        provenance: { ...record.provenance, layer: record.layer, kind: record.kind ?? null },
         freshness: record.updatedAt,
         updatedAt: record.updatedAt,
         accessScope: record.scope,
-        recoveryReference: { source: 'memory', id: record.id, layer: record.layer },
+        recoveryReference: {
+          source: 'memory', id: record.id, layer: record.layer,
+          projectKey: record.access?.projectKey ?? null,
+          sessionId: record.access?.sessionId ?? null,
+          taskId: record.access?.taskId ?? null,
+        },
         estimatedContextCost: null,
         importance: record.importance,
         matchedBy: record.retrievalEvidence?.matchedBy ?? ['keyword'],
         relationships: record.relationships,
         metadata: {
-          layer: record.layer, tags: record.tags, confidence: record.confidence, sensitivity: record.sensitivity,
+          layer: record.layer, kind: record.kind ?? null, recordKey: record.recordKey ?? null,
+          recordValue: record.recordValue ?? null, pinEligible: record.pinEligible === true,
+          tags: record.tags, confidence: record.confidence, sensitivity: record.sensitivity,
           sessionId: record.access?.sessionId ?? null, taskId: record.access?.taskId ?? null,
           projectKey: record.access?.projectKey ?? null, validity: record.validity,
           retrievalMode: record.retrievalEvidence?.mode ?? records.mode ?? 'keyword',
@@ -732,11 +791,36 @@ function taskInScope(task, scope) {
     (!scope.taskId || task.taskId === scope.taskId)
 }
 
+function canonicalOptionalContent(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  if (typeof value.text === 'string' && value.text.trim()) return value.text
+  if (value.structured !== null && value.structured !== undefined) return value.structured
+  if (Array.isArray(value.blocks) && value.blocks.length) return value.blocks
+  return value
+}
+
+function hasTaskOutput(task) {
+  return Object.values(task.outputs ?? {}).some(value => {
+    if (value == null) return false
+    if (typeof value === 'string') return value.trim().length > 0
+    if (Array.isArray(value)) return value.length > 0
+    if (typeof value === 'object') {
+      if (Object.hasOwn(value, 'text') || Object.hasOwn(value, 'structured') || Object.hasOwn(value, 'blocks')) {
+        return typeof value.text === 'string' && value.text.trim().length > 0 ||
+          value.structured !== null && value.structured !== undefined ||
+          Array.isArray(value.blocks) && value.blocks.length > 0
+      }
+      return Object.keys(value).length > 0
+    }
+    return true
+  })
+}
+
 function taskEvidence(task, terms, exact) {
   const outputs = Object.entries(task.outputs ?? {})
   if (!exact && terms.length) {
     for (const [nodeId, value] of outputs) {
-      const preview = boundedPreview(value)
+      const preview = boundedPreview(canonicalOptionalContent(value))
       const haystack = `${nodeId}\n${preview.text}`.toLocaleLowerCase()
       if (terms.some(term => haystack.includes(term))) {
         return { ...preview, evidenceKind: 'task-output', outputNodeId: nodeId }
@@ -770,6 +854,7 @@ export function createTaskRetrievalSource({ service, resolveScope, id = 'tasks',
       }
       const terms = String(request.query ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean)
       const hits = tasks.filter(task => taskInScope(task, scope))
+        .filter(task => request.exactId || task.taskId !== scope.taskId || hasTaskOutput(task))
         .filter(task => {
           if (request.exactId || !terms.length) return true
           const outputText = boundedPreview(task.outputs ?? {}, 32000).text
@@ -839,12 +924,12 @@ export function createArtifactRetrievalSource({ service, resolveScope, id = 'art
           const identity = `Artifact ${artifact.artifactId} produced by ${artifact.nodeId} in task ${task.taskId}`
           if (request.exactId && !exact) continue
           const loaded = exact || terms.length ? await service.artifact(task.taskId, artifact.artifactId, { ownerKey: scope.ownerKey }) : null
-          const searchableValue = loaded ? boundedPreview(loaded.value, 32000) : { text: '', truncated: false }
+          const searchableValue = loaded ? boundedPreview(canonicalOptionalContent(loaded.value), 32000) : { text: '', truncated: false }
           const haystack = `${identity}\n${searchableValue.text}`.toLocaleLowerCase()
           if (!request.exactId && terms.length && !terms.some(term => haystack.includes(term))) continue
           const valueMatches = terms.length && terms.some(term => searchableValue.text.toLocaleLowerCase().includes(term))
           const useValue = loaded && (exact || valueMatches)
-          const preview = useValue ? boundedPreview(loaded.value) : {
+          const preview = useValue ? boundedPreview(canonicalOptionalContent(loaded.value)) : {
             text: identity || `Artifact ${artifact.artifactId}`, truncated: searchableValue.truncated,
           }
           hits.push({

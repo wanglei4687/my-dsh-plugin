@@ -4,7 +4,7 @@ import { createGraphStore } from './core/store.js'
 import { createNodeContextPreparer, createMemorySearch } from './core/context.js'
 import { createDshExecutionAdapter, createHostRouting, createWorkflowTraceEmitter, createHostModelPlanner } from './host.js'
 import { createExecutionPlan } from './core/planning.js'
-import { createCapabilityCatalog } from './core/capabilities.js'
+import { createCapabilityCatalog, discoverSdkModelCatalog } from './core/capabilities.js'
 import { createTaskKernel } from './core/task-kernel.js'
 import { registerTaskRoutes } from './task-routes.js'
 import { graphError } from './core/validation.js'
@@ -77,12 +77,22 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
   let tasks
   const knowledgeSearch = trusted.knowledgeSearch ?? (async ({ query, task, node, signal }) => {
     const candidates = []
+    const sourceStatuses = []
     const trustedScope = () => ({
       ownerKey: task.ownerKey,
       projectKey: task.projectKey,
       sessionId: task.sessionId ?? null,
       taskId: task.taskId,
       localOnly: node.requirements?.localOnly === true || task.authorization?.localOnly === true,
+    })
+    const memoryScope = layer => ({
+      ...trustedScope(),
+      owner: task.ownerKey,
+      ownerId: task.ownerKey,
+      layer,
+      projectKey: ['personal', 'experience'].includes(layer) ? null : task.projectKey,
+      taskId: layer === 'task' ? task.taskId : null,
+      sessionId: layer === 'working' ? task.sessionId : null,
     })
     if (contextIntelligence?.createRetrieval && contextIntelligence?.createMemorySource && memoryKnowledge?.search) {
       try {
@@ -92,12 +102,14 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
         if (task.sessionId) layers.push('working')
         const sources = layers.map(layer => contextIntelligence.createMemorySource({
           service: memoryKnowledge,
-          resolveScope: () => ({ ...trustedScope(), layer, projectKey: layer === 'personal' ? null : task.projectKey }),
+          resolveScope: () => memoryScope(layer),
         }))
         if (contextIntelligence.createTaskSource) sources.push(contextIntelligence.createTaskSource({ service: tasks, resolveScope: trustedScope }))
         if (contextIntelligence.createArtifactSource) sources.push(contextIntelligence.createArtifactSource({ service: tasks, resolveScope: trustedScope }))
         const retrieval = contextIntelligence.createRetrieval({ sources })
         const found = await retrieval.retrieve({ query, semantic: true, limit: 16, signal }, trustedScope())
+        const foundSources = found.sources ?? found.sourceStatuses ?? found.diagnostics?.sources ?? []
+        if (Array.isArray(foundSources)) sourceStatuses.push(...foundSources)
         for (const [index, hit] of (found.results ?? []).entries()) {
           const reference = JSON.stringify(hit.recoveryReference ?? { source: hit.sourceId, index }).slice(0, 2048)
           candidates.push({
@@ -110,9 +122,11 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
             updatedAt: hit.updatedAt ?? undefined,
           })
         }
-        if (candidates.length) return candidates
-      } catch {
-        candidates.length = 0
+        return { candidates, sources: sourceStatuses, coverage: found.coverage ?? null }
+      } catch (error) {
+        sourceStatuses.push({ source: 'unified-retrieval', status: 'unavailable', reason: error?.code ?? 'retrieval-failed' })
+        if (signal?.aborted) throw error
+        if (/denied|unauthoriz/i.test(String(error?.code))) return { candidates: [], sources: sourceStatuses }
       }
     }
     if (memoryKnowledge?.search) {
@@ -123,16 +137,12 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
       const searches = layers.map(async layer => {
         try {
           const result = await memoryKnowledge.search({
-            layer,
+            ...memoryScope(layer),
             query,
-            owner: task.ownerKey,
-            projectKey: layer === 'personal' ? null : task.projectKey,
-            taskId: layer === 'task' ? task.taskId : undefined,
-            sessionId: layer === 'working' ? task.sessionId : undefined,
             limit: 3,
-            localOnly: task.authorization?.localOnly === true || node.requirements?.localOnly === true,
             signal,
           })
+          sourceStatuses.push({ source: `memory:${layer}`, status: 'ok', count: (result?.records ?? result?.results ?? result ?? []).length })
           for (const record of result?.records ?? result?.results ?? result ?? []) {
             candidates.push({
               id: `memory:${layer}:${record.id}`,
@@ -144,20 +154,22 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
               scope: { ownerKey: task.ownerKey, projectKey: task.projectKey ?? null },
             })
           }
-        } catch {
+        } catch (error) {
+          sourceStatuses.push({ source: `memory:${layer}`, status: 'unavailable', reason: error?.code ?? 'memory-search-failed' })
           return []
         }
         return []
       })
       await Promise.all(searches)
     }
+    const queryTerms = new Set(query.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(term => term.length >= 3))
     for (const prior of store.listTasks({ ownerKey: task.ownerKey, limit: 20 })) {
       if (prior.taskId === task.taskId || prior.projectKey !== task.projectKey || prior.phase !== 'COMPLETED' ||
           !['PASS', 'NOT_APPLICABLE'].includes(prior.verification?.overall ?? 'NOT_APPLICABLE')) continue
       const inspection = runtime.inspect(prior.taskId)
       const output = inspection.nodes.map(node => node.result).find(result => result?.text || result?.structured !== null && result?.structured !== undefined)
       const content = output?.text ?? (output?.structured ? JSON.stringify(output.structured) : null)
-      if (!content) continue
+      if (!content || ![...queryTerms].some(term => `${prior.objective?.text ?? ''}\n${content}`.toLowerCase().includes(term))) continue
       candidates.push({
         id: `task-result:${prior.taskId}`,
         sourceType: 'recent-result',
@@ -169,7 +181,8 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
       })
       if (candidates.length >= 16) break
     }
-    return candidates
+    sourceStatuses.push({ source: 'task-history', status: 'ok', count: candidates.filter(candidate => candidate.sourceType === 'recent-result').length })
+    return { candidates, sources: sourceStatuses }
   })
   const prepareContext = createNodeContextPreparer({
     renderRoleHandoff: trusted.renderRoleHandoff,
@@ -191,30 +204,22 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
   const capabilityRecommendation = trusted.capabilityRecommendation ?? (async ({ requirements, args, signal }) => {
     const service = ctx.get?.('routingRecommendations')
     if (typeof service?.recommend !== 'function' || !ctx.llm?.listProviders) return null
-    const modelPool = []
-    for (const provider of ctx.llm.listProviders().slice(0, 32)) {
-      const listed = await ctx.llm.listModels(provider)
-      for (const entry of (listed?.models ?? listed ?? []).slice(0, 256)) {
-        const model = typeof entry === 'string' ? entry : entry.id ?? entry.model
-        if (typeof model !== 'string' || !model) continue
-        const info = ctx.llm.resolveModelInfo?.(provider, model) ?? (typeof entry === 'object' ? entry : {})
-        modelPool.push({
-          provider,
-          model,
-          ...info,
-          contextWindow: info.contextWindow ?? info.context?.contextWindow ?? null,
-          capabilities: { answer: true, tools: info.tools ?? info.capabilities?.tools, images: info.images ?? info.capabilities?.images },
-        })
-      }
-    }
+    const sdkCatalog = await discoverSdkModelCatalog({
+      llm: ctx.llm,
+      signal,
+      providerLimit: 32,
+      modelLimit: 256,
+      limit: 256,
+    })
+    const modelPool = sdkCatalog.models
     const discovered = await capabilityCatalog.discover({ signal, scope: { operation: 'managed-task-routing' } })
     const descriptors = discovered.entries.filter(entry => entry.kind === 'agent')
     const agentPool = [
       { id: 'dsh', runtime: 'native', enabled: true, authorized: true },
       ...descriptors.filter(agent => agent.availability !== 'disabled').map(agent => ({
         ...agent,
-        enabled: true,
-        authorized: true,
+        enabled: agent.authorized === true && trusted.routingPolicy?.authorizedAgents?.includes(agent.id) === true,
+        authorized: agent.authorized === true && trusted.routingPolicy?.authorizedAgents?.includes(agent.id) === true,
         capabilities: { answer: true, ...agent.execution, ...agent.capabilities },
       })),
     ]
@@ -234,8 +239,9 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
       modelPool,
       agentPool,
       facts: {
-        authorizedModels: modelPool.map(({ provider, model }) => ({ provider, model })),
-        authorizedAgents: agentPool.map(agent => agent.id),
+        discovery: { authorization: 'selector-owned', catalogAuthorization: 'unknown' },
+        ...(trusted.routingPolicy?.authorizedModels ? { authorizedModels: trusted.routingPolicy.authorizedModels } : {}),
+        ...(trusted.routingPolicy?.authorizedAgents ? { authorizedAgents: trusted.routingPolicy.authorizedAgents } : {}),
       },
       policy: trusted.routingPolicy ?? {},
       signal,
@@ -247,20 +253,22 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
         entries: discovered.entries.length,
         agents: descriptors.length,
         tools: discovered.entries.filter(entry => entry.kind === 'tool').length,
-        sources: discovered.sources,
+        sources: [...sdkCatalog.sources, ...discovered.sources],
+        sdk: { status: sdkCatalog.status, providers: sdkCatalog.providers.length, models: sdkCatalog.models.length, truncated: sdkCatalog.truncated },
       },
     }
+  })
+  const hostRouting = createHostRouting({
+    ctx,
+    resolveExecution: trusted.resolveExecution ?? trusted.resolveParent,
+    fallback: trusted.fallbackRoute,
+    capabilityRecommendation,
   })
   const runtime = createGraphRuntime({
     store,
     adapters: { host: adapter, default: adapter },
     operations: trusted.operations ?? new Map(),
-    router: createHostRouting({
-      ctx,
-      resolveExecution: trusted.resolveExecution ?? trusted.resolveParent,
-      fallback: trusted.fallbackRoute,
-      capabilityRecommendation,
-    }),
+    router: hostRouting,
     prepareContext,
     authorize,
     artifactContext: trusted.artifactContext,
@@ -274,10 +282,37 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
     resolveParent: trusted.resolveParent,
     authorize,
     nativeProvider: config.nativeProvider ?? 'spawn',
+    operations: trusted.operations ?? new Map(),
+    resolvePlanningRoute: async options => {
+      const localOnly = options.authorization?.localOnly === true
+      const selected = await hostRouting({
+        node: { id: 'task-planning', objective: options.objective, role: 'planning' },
+        requirements: { task: 'plan', role: 'planner', capabilities: ['planning'], tools: false, localOnly },
+        sessionId: options.sessionId,
+        signal: options.signal,
+        task: options,
+      })
+      if (!selected) return null
+      return {
+        activationProvider: selected.agentRoute?.provider ?? config.nativeProvider ?? 'spawn',
+        route: selected.route ?? null,
+        agentOptions: selected.agentOptions ?? {},
+        locality: selected.locality ?? (localOnly ? 'local' : 'unknown'),
+        spendingAuthorization: options.budget,
+      }
+    },
     deterministicFallback: options => createExecutionPlan({
       objective: options.objective,
       constraints: options.constraints.map(constraint => typeof constraint === 'string' ? constraint : constraint?.description ?? JSON.stringify(constraint)),
       acceptanceCriteria: options.acceptanceCriteria.map(criterion => typeof criterion === 'string' ? criterion : criterion.description),
+      inputs: options.inputs,
+      steps: options.steps,
+      ownerKey: options.ownerKey,
+      projectKey: options.projectKey,
+      sessionId: options.sessionId,
+      authorization: options.authorization,
+      budget: options.budget,
+      signal: options.signal,
       id: 'managed-task',
       policy: options.policy,
     }),
@@ -375,5 +410,6 @@ export { createGraphReport } from './core/report.js'
 export { createExecutionPlan, validateExecutionPlan } from './core/planning.js'
 export { VERIFICATION_STATUSES, verifyAcceptance, summarizeVerification, repairScope } from './core/verification.js'
 export { TASK_STATES, createTaskKernel } from './core/task-kernel.js'
-export { CAPABILITY_CATALOG_SCHEMA, createCapabilityCatalog } from './core/capabilities.js'
+export { CAPABILITY_CATALOG_SCHEMA, createCapabilityCatalog, discoverSdkModelCatalog } from './core/capabilities.js'
+export { RESULT_CONTENT_LIMIT, boundResultContent, canonicalResultValue, classifyResultContent } from './core/results.js'
 export { registerTaskRoutes } from './task-routes.js'

@@ -34,6 +34,10 @@ function truncateContent(s, max = 80) {
   return chars.length <= max ? chars.join('') : chars.slice(0, max).join('') + '…'
 }
 
+function knowledgeStoreError(code, message) {
+  return Object.assign(new Error(message), { code })
+}
+
 const visible = '(project_key IS NULL OR project_key=?)'
 
 // Reusable search engine: the main write connection and a worker's read-only
@@ -612,11 +616,14 @@ export function openStore(path) {
     },
     // v4 pin/unpin for a directive. Pin state is metadata, not a new row, so no
     // embedding or content rewrite is involved; only directives are pinnable.
-    updatePin(id, key, pinned) {
+    updatePin(id, key, pinned, checkPin) {
       return transaction(() => {
         const target = db.prepare(`SELECT kind FROM dsh_memories WHERE id=? AND ${visible}`).get(id, key)
-        if (!target) throw new Error('memory #' + id + ' not found')
-        if (target.kind !== 'directive') throw new Error('only directives support pinning')
+        if (!target) throw knowledgeStoreError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', 'memory #' + id + ' not found')
+        if (target.kind !== 'directive') {
+          throw knowledgeStoreError('ERR_MEMORY_KNOWLEDGE_PIN_INELIGIBLE', 'only directives support pinning')
+        }
+        if (checkPin) checkPin()
         db.prepare(`UPDATE dsh_memories SET pinned=?, updated_at=${timestamp} WHERE id=? AND ${visible}`)
           .run(pinned ? 1 : 0, id, key)
         return { id, pinned: !!pinned }

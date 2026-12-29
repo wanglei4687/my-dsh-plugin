@@ -446,6 +446,7 @@ test('all literal t keys exist and endpoints are restricted to owner routes with
     '/intelligence/tasks/restart',
     '/intelligence/tasks/approve',
     '/intelligence/tasks/reconcile',
+    '/intelligence/tasks/result',
     '/intelligence/tasks/artifacts',
     '/intelligence/tasks/artifact',
     '/intelligence/memory',
@@ -529,8 +530,8 @@ test('Tasks renders real payloads, creates READY or started tasks and gates lega
         start: { status: 'RUNNING', executionStatus: 'RUNNING' },
         pause: { status: 'PAUSED', executionStatus: 'PAUSED' },
         resume: { status: 'RUNNING', executionStatus: 'RUNNING' },
-        cancel: { status: 'CANCELLED', executionStatus: 'CANCELLED' },
-        retry: { status: 'RUNNING', executionStatus: 'RUNNING' },
+        cancel: { status: 'CANCELLED', executionStatus: 'CANCELLED', availableActions: { restart: true } },
+        retry: { status: 'RUNNING', executionStatus: 'RUNNING', availableActions: { pause: true, cancel: true } },
         repair: { status: 'REPAIRING', executionStatus: 'RUNNING' },
         reverify: { status: 'COMPLETED', executionStatus: 'SUCCEEDED', verificationStatus: 'PASS' },
         reconcile: { status: 'RUNNING', executionStatus: 'RUNNING' },
@@ -621,7 +622,7 @@ test('Tasks renders real payloads, creates READY or started tasks and gates lega
   assert.equal(actionButton('retry').props.disabled, true)
   assert.equal(actionButton('restart').props.disabled, false)
   assert.equal(actionButton('start').props.disabled, true)
-  enTasks['task-3'] = { ...enTasks['task-3'], status: 'FAILED', executionStatus: 'FAILED' }
+  enTasks['task-3'] = { ...enTasks['task-3'], status: 'FAILED', executionStatus: 'FAILED', availableActions: { retry: true } }
   findButton(driven.runner.tree, en.refresh).props.onClick()
   await driven.runner.settle()
   await clickAction('retry')
@@ -636,7 +637,7 @@ test('Tasks renders real payloads, creates READY or started tasks and gates lega
 
   // Force FAILED verification failure -> repair enabled, reverify on completed PASS.
   enTasks['task-3'] = {
-    ...enTasks['task-3'], status: 'FAILED', executionStatus: 'SUCCEEDED', verificationStatus: 'FAIL',
+    ...enTasks['task-3'], status: 'FAILED', executionStatus: 'SUCCEEDED', verificationStatus: 'FAIL', availableActions: { repair: true, reverify: true },
     failure: { category: 'check-failed', retryable: true },
   }
   findButton(driven.runner.tree, en.refresh).props.onClick()

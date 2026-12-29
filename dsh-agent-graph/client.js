@@ -62,6 +62,21 @@ window.__ModuleLoader__.load({
       retryableLabel: 'retryable',
       none: 'None',
       outputsLabel: 'Outputs',
+      resultOriginalSizeLabel: 'Original size',
+      resultPersistedSizeLabel: 'Persisted size',
+      resultPagedSizeLabel: 'Loaded page size',
+      resultTotalSizeLabel: 'Paged total size',
+      resultOffsetLabel: 'Page offset',
+      resultNextOffsetLabel: 'Next page offset',
+      resultTruncatedLabel: 'Truncated',
+      resultPartialLabel: 'Partial',
+      resultOmittedLabel: 'Omitted content',
+      resultRecoveryLabel: 'Recovery',
+      resultLoadPage: 'Load result page',
+      resultNextPage: 'Load next page',
+      bytesValue: '{count} bytes',
+      yesLabel: 'Yes',
+      noLabel: 'No',
       outputUnavailable: 'Output content unavailable.',
       noOutputs: 'No outputs available yet.',
       resultRefsLabel: 'Result references',
@@ -71,6 +86,11 @@ window.__ModuleLoader__.load({
       tokensLabel: 'Tokens',
       startTask: 'Start',
       approveTask: 'Approve',
+      rejectTask: 'Reject',
+      approvalsTitle: 'Pending approvals',
+      approvalReasonLabel: 'Reason',
+      approvalAccessLabel: 'Access',
+      approvalStateLabel: 'Approval state',
       restartTask: 'Restart as new task',
       retryTask: 'Retry task',
       repairTask: 'Repair',
@@ -117,6 +137,21 @@ window.__ModuleLoader__.load({
       memoryNewContentPlaceholder: 'Content to save explicitly',
       memoryTagsLabel: 'Tags (comma separated, optional)',
       memorySaveNew: 'Save new memory',
+      memoryKindLabel: 'Record kind',
+      memoryKindFact: 'Fact / note',
+      memoryKindDirective: 'Directive (pinnable rule)',
+      memoryDirectiveKeyLabel: 'Directive key',
+      memoryDirectiveKeyPlaceholder: 'e.g. docs.language',
+      memoryDirectiveValueLabel: 'Directive value',
+      memoryDirectiveValuePlaceholder: 'Canonical directive value',
+      memoryDirectiveKeyError: 'Enter a non-empty directive key (at most 128 characters).',
+      memoryDirectiveValueError: 'Enter a non-empty directive value (at most 512 characters).',
+      memorySaveAndPin: 'Save and pin directive',
+      pinEligibilityLabel: 'Pin eligibility',
+      pinEligibleYes: 'Eligible',
+      pinEligibleNo: 'Not eligible',
+      supportedOperationsLabel: 'Supported operations',
+      pinUnsupportedHint: 'Pinning is not supported for this record.',
       memoryPin: 'Pin',
       memoryUnpin: 'Unpin',
       memoryPinnedLabel: 'Pinned',
@@ -194,6 +229,21 @@ window.__ModuleLoader__.load({
       retryableLabel: '可重试',
       none: '无',
       outputsLabel: '任务输出',
+      resultOriginalSizeLabel: '原始大小',
+      resultPersistedSizeLabel: '持久化大小',
+      resultPagedSizeLabel: '已加载分页大小',
+      resultTotalSizeLabel: '分页内容总大小',
+      resultOffsetLabel: '分页偏移',
+      resultNextOffsetLabel: '下一页偏移',
+      resultTruncatedLabel: '已截断',
+      resultPartialLabel: '部分结果',
+      resultOmittedLabel: '已省略内容',
+      resultRecoveryLabel: '恢复信息',
+      resultLoadPage: '加载结果分页',
+      resultNextPage: '加载下一页',
+      bytesValue: '{count} 字节',
+      yesLabel: '是',
+      noLabel: '否',
       outputUnavailable: '输出内容不可用。',
       noOutputs: '暂无可用输出。',
       resultRefsLabel: '结果引用',
@@ -203,6 +253,11 @@ window.__ModuleLoader__.load({
       tokensLabel: 'Token 用量',
       startTask: '开始执行',
       approveTask: '批准继续',
+      rejectTask: '拒绝',
+      approvalsTitle: '待审批节点',
+      approvalReasonLabel: '原因',
+      approvalAccessLabel: '访问权限',
+      approvalStateLabel: '审批状态',
       restartTask: '作为新任务重建',
       retryTask: '重试任务',
       repairTask: '修复',
@@ -249,6 +304,21 @@ window.__ModuleLoader__.load({
       memoryNewContentPlaceholder: '要显式保存的内容',
       memoryTagsLabel: '标签（逗号分隔，可选）',
       memorySaveNew: '保存新记忆',
+      memoryKindLabel: '记录类型',
+      memoryKindFact: '事实 / 笔记',
+      memoryKindDirective: '指令（可固定规则）',
+      memoryDirectiveKeyLabel: '指令键',
+      memoryDirectiveKeyPlaceholder: '例如 docs.language',
+      memoryDirectiveValueLabel: '指令值',
+      memoryDirectiveValuePlaceholder: '规范的指令值',
+      memoryDirectiveKeyError: '请输入非空指令键（最多 128 个字符）。',
+      memoryDirectiveValueError: '请输入非空指令值（最多 512 个字符）。',
+      memorySaveAndPin: '保存并固定指令',
+      pinEligibilityLabel: '固定资格',
+      pinEligibleYes: '可固定',
+      pinEligibleNo: '不可固定',
+      supportedOperationsLabel: '支持的操作',
+      pinUnsupportedHint: '此记忆记录不支持固定。',
       memoryPin: '固定',
       memoryUnpin: '取消固定',
       memoryPinnedLabel: '已固定',
@@ -480,11 +550,63 @@ window.__ModuleLoader__.load({
         actions.add('repair')
       }
       if (execution === 'SUCCEEDED' && !['RUNNING', 'VERIFYING', 'REPAIRING'].includes(status)) actions.add('reverify')
-      if (['COMPLETED', 'FAILED', 'CANCELLED', 'BLOCKED', 'UNKNOWN'].includes(status)) actions.add('restart')
-      const approvals = Array.isArray(task.nodes) ? task.nodes.filter(node => node?.status === 'BLOCKED' && node?.approval?.required === true && node?.approval?.approved !== true) : []
+      if (task.availableActions?.restart === true) actions.add('restart')
+      const approvals = pendingApprovalsOf(task)
       if (execution === 'WAITING_APPROVAL' && approvals.length === 1) actions.add('approve')
       if (execution === 'UNKNOWN') actions.add('reconcile')
       return actions
+    }
+
+    function approvalReasonOf(value) {
+      const reason = value?.approval?.reason ?? value?.reason
+      return typeof reason === 'string' ? reason : null
+    }
+
+    function isOrdinaryApproval(value) {
+      const reason = approvalReasonOf(value)
+      if (reason === 'reconcile-unknown-outcome' || (reason && reason.startsWith('upstream-result-unavailable:'))) return false
+      if (value?.kind === 'reconcile' || value?.approval?.kind === 'reconcile' || value?.reconcile === true) return false
+      return true
+    }
+
+    function pendingApprovalsOf(task) {
+      if (!task || typeof task !== 'object') return []
+      const explicit = Array.isArray(task.pendingApprovals) ? task.pendingApprovals :
+        Array.isArray(task.approvalNodes) ? task.approvalNodes : null
+      const candidates = explicit || (Array.isArray(task.nodes) ? task.nodes.filter(node =>
+        node?.status === 'BLOCKED' && node?.approval?.required === true && node?.approval?.approved !== true) : [])
+      const found = []
+      const seen = new Set()
+      for (const entry of candidates) {
+        if (!entry || typeof entry !== 'object') continue
+        const node = entry.node && typeof entry.node === 'object' ? entry.node : entry
+        const nodeId = firstString(entry.nodeId, node.nodeId)
+        if (!nodeId || seen.has(nodeId)) continue
+        if (entry.status === 'UNKNOWN' || node.status === 'UNKNOWN') continue
+        if (entry.approval?.approved === true || node.approval?.approved === true) continue
+        if (!explicit && (node.approval?.required !== true || node.status !== 'BLOCKED')) continue
+        if (!isOrdinaryApproval(entry) || !isOrdinaryApproval(node)) continue
+        seen.add(nodeId)
+        found.push(entry)
+      }
+      return found
+    }
+
+    function approvalNodeDetails(task, entry) {
+      const node = entry?.node && typeof entry.node === 'object' ? entry.node : entry
+      const nodeId = firstString(entry?.nodeId, node?.nodeId)
+      const planNodes = task?.definition?.nodes || task?.plan?.definition?.nodes || task?.plan?.nodes
+      const definitionNode = Array.isArray(planNodes) ? planNodes.find(item => item?.nodeId === nodeId) : null
+      const objective = objectiveText(firstNonNull(entry?.objective, node?.objective, definitionNode?.objective))
+      const reason = approvalReasonOf(entry) || approvalReasonOf(node) || ''
+      const resources = firstNonNull(entry?.resources, node?.resources, entry?.approval?.resources)
+      const access = firstNonNull(entry?.access, node?.access, entry?.approval?.access)
+      const state = firstString(entry?.state, entry?.status, node?.state, node?.status)
+      return { nodeId, objective, reason, resources, access, state }
+    }
+
+    function firstNonNull(...values) {
+      return values.find(value => value !== undefined && value !== null)
     }
 
     function hasOutputEnvelope(value) {
@@ -502,10 +624,11 @@ window.__ModuleLoader__.load({
       if (typeof value.text === 'string' && value.text) texts.push(value.text)
       if (typeof value.content === 'string' && value.content && value.content !== value.text) texts.push(value.content)
       if (Array.isArray(value.blocks)) {
+        const boundedLoss = value.truncated === true || (Array.isArray(value.omittedContent) && value.omittedContent.length > 0)
         for (const block of value.blocks) {
-          if (typeof block === 'string' && block) texts.push(block)
-          else if (block && typeof block.text === 'string' && block.text) texts.push(block.text)
-          else if (block && typeof block === 'object') texts.push(jsonText(block))
+          if (typeof block === 'string' && block && !boundedLoss && !texts.includes(block)) texts.push(block)
+          else if (block && typeof block.text === 'string' && block.text && !boundedLoss && !texts.includes(block.text)) texts.push(block.text)
+          else if (block && typeof block === 'object' && !(boundedLoss && block.type === 'text')) texts.push(jsonText(block))
         }
       }
       const structured = value.structured !== undefined && value.structured !== null ? [value.structured] : []
@@ -664,6 +787,87 @@ window.__ModuleLoader__.load({
       return record?.access?.pinned === true || record?.pinned === true
     }
 
+    function directiveKeyValid(value) {
+      const key = typeof value === 'string' ? value.trim() : ''
+      return key.length > 0 && [...key].length <= 128
+    }
+
+    function directiveValueValid(value) {
+      const text = typeof value === 'string' ? value.trim() : ''
+      return text.length > 0 && [...text].length <= 512
+    }
+
+    function memoryPinSupport(record, pinned = memoryRecordPinned(record)) {
+      const checks = []
+      const rawOps = firstNonNull(record?.supportedOperations, record?.operations, record?.availableOperations,
+        record?.access?.supportedOperations, record?.capabilities?.supportedOperations,
+        Array.isArray(record?.capabilities) ? record.capabilities : undefined)
+      const operation = pinned ? 'unpin' : 'pin'
+      if (Array.isArray(rawOps)) checks.push(rawOps.includes(operation))
+      else if (rawOps && typeof rawOps === 'object' && Object.hasOwn(rawOps, operation)) {
+        const entry = rawOps[operation]
+        checks.push(entry === true || entry?.supported === true || entry?.eligible === true)
+      }
+      const capabilityPin = record?.capabilities && !Array.isArray(record.capabilities) ? record.capabilities.pin : undefined
+      for (const flag of [record?.pinEligible, record?.canPin, record?.access?.pinEligible,
+        typeof capabilityPin === 'boolean' ? capabilityPin : undefined,
+        typeof record?.pin?.supported === 'boolean' ? record.pin.supported : undefined]) {
+        if (typeof flag === 'boolean') checks.push(flag)
+      }
+      if (checks.length) return checks.every(Boolean)
+      const kind = firstString(record?.kind, record?.metadata?.kind,
+        ['directive', 'fact', 'task', 'experience'].includes(record?.type) ? record.type : undefined)
+      if (kind) return kind === 'directive'
+      return true
+    }
+
+    function memorySupportedOperationsList(record, pinned = memoryRecordPinned(record)) {
+      const rawOps = firstNonNull(record?.supportedOperations, record?.operations, record?.availableOperations,
+        record?.access?.supportedOperations, record?.capabilities?.supportedOperations,
+        Array.isArray(record?.capabilities) ? record.capabilities : undefined)
+      if (Array.isArray(rawOps)) return rawOps.filter(item => typeof item === 'string' && item)
+      if (rawOps && typeof rawOps === 'object') {
+        return Object.entries(rawOps).filter(([, value]) => value === true || value?.supported === true || value?.eligible === true).map(([key]) => key)
+      }
+      const ops = ['update', 'delete', 'history']
+      if (memoryPinSupport(record, pinned)) ops.push(pinned ? 'unpin' : 'pin')
+      return ops
+    }
+
+    function utf8ByteLength(value) {
+      if (typeof value !== 'string') return null
+      let bytes = 0
+      for (let index = 0; index < value.length; index++) {
+        const code = value.charCodeAt(index)
+        if (code < 0x80) bytes += 1
+        else if (code < 0x800) bytes += 2
+        else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length &&
+          value.charCodeAt(index + 1) >= 0xdc00 && value.charCodeAt(index + 1) <= 0xdfff) {
+          bytes += 4
+          index += 1
+        } else bytes += 3
+      }
+      return bytes
+    }
+
+    function resultOriginalSize(value) {
+      const size = firstNonNull(value?.contentSize, value?.originalContentSize)
+      return Number.isSafeInteger(size) ? size : null
+    }
+
+    function resultPersistedSize(value) {
+      if (!value || typeof value !== 'object') return typeof value === 'string' ? utf8ByteLength(value) : null
+      if (Number.isSafeInteger(value.persistedContentSize)) return value.persistedContentSize
+      let total = 0
+      if (typeof value.text === 'string') total += utf8ByteLength(value.text) || 0
+      if (value.structured !== null && value.structured !== undefined) total += utf8ByteLength(jsonText(value.structured)) || 0
+      if (Array.isArray(value.blocks) && value.blocks.length) total += utf8ByteLength(jsonText(value.blocks)) || 0
+      if (total === 0 && value.content !== null && value.content !== undefined) {
+        total += typeof value.content === 'string' ? utf8ByteLength(value.content) || 0 : utf8ByteLength(jsonText(value.content)) || 0
+      }
+      return total
+    }
+
     function memoryWritePayload(kind, record, layer, content, searchScope, selectedTaskId, selectedSessionId) {
       const { scopeLayer, taskId, sessionId } = memoryOperationScope(record, layer, searchScope, selectedTaskId, selectedSessionId)
       const base = {
@@ -710,6 +914,9 @@ window.__ModuleLoader__.load({
       const [actionBusy, setActionBusy] = React.useState(false)
       const [actionError, setActionError] = React.useState(null)
       const actionController = React.useRef(null)
+      const [actionTask, setActionTask] = React.useState(null)
+      const [resultPages, setResultPages] = React.useState({})
+      const resultPageControllers = React.useRef({})
 
       const [layer, setLayer] = React.useState('personal')
       const [query, setQuery] = React.useState('')
@@ -725,6 +932,9 @@ window.__ModuleLoader__.load({
       const memoryWriteGeneration = React.useRef(0)
       const [newMemoryContent, setNewMemoryContent] = React.useState('')
       const [newMemoryTags, setNewMemoryTags] = React.useState('')
+      const [newMemoryKind, setNewMemoryKind] = React.useState('fact')
+      const [newMemoryKey, setNewMemoryKey] = React.useState('')
+      const [newMemoryValue, setNewMemoryValue] = React.useState('')
       const [memoryHistory, setMemoryHistory] = React.useState({ id: null, loading: false, data: null, error: null })
       const memoryHistoryController = React.useRef(null)
       const memoryHistoryGeneration = React.useRef(0)
@@ -756,15 +966,19 @@ window.__ModuleLoader__.load({
 
       const taskList = Array.isArray(tasksState.data?.tasks) ? tasksState.data.tasks : []
       const rawDetailTask = detailState.data?.task
-      const detailTask = rawDetailTask && selectedTaskId && rawDetailTask.taskId && rawDetailTask.taskId !== selectedTaskId ? null : (rawDetailTask || null)
+      const fetchedDetailTask = rawDetailTask && selectedTaskId && rawDetailTask.taskId && rawDetailTask.taskId !== selectedTaskId ? null : (rawDetailTask || null)
+      const detailTask = actionTask && actionTask.taskId === selectedTaskId ? actionTask : fetchedDetailTask
       const selectedSummary = taskList.find(task => task?.taskId === selectedTaskId) || null
       const taskForControls = detailTask || selectedSummary
       const legalActions = legalTaskActions(taskForControls)
+      const pendingApprovals = pendingApprovalsOf(taskForControls)
       const selectedSessionId = firstString(detailTask?.sessionId, selectedSummary?.sessionId)
       const unknownNodes = unknownNodesOf(detailTask || taskForControls)
 
       React.useEffect(() => () => {
         actionController.current?.abort()
+        for (const controller of Object.values(resultPageControllers.current)) controller.abort()
+        resultPageControllers.current = {}
         artifactPreviewController.current?.abort()
         artifactPreviewGeneration.current += 1
         memoryController.current?.abort()
@@ -777,6 +991,19 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         setReconcileForm(previous => (previous.nodeId || previous.outcome || previous.resultText || previous.attemptId || previous.nodeRunId ? emptyReconcileForm() : previous))
       }, [selectedTaskId])
+      React.useEffect(() => {
+        for (const controller of Object.values(resultPageControllers.current)) controller.abort()
+        resultPageControllers.current = {}
+        setResultPages(previous => (Object.keys(previous).length ? {} : previous))
+      }, [section, selectedTaskId])
+      React.useEffect(() => {
+        const fetched = detailState.data?.task
+        setActionTask(previous => {
+          if (!previous || fetched?.taskId !== previous.taskId) return previous
+          if (Number.isFinite(previous.revision) && Number.isFinite(fetched.revision) && fetched.revision < previous.revision) return previous
+          return null
+        })
+      }, [detailState.data])
       React.useEffect(() => {
         artifactPreviewGeneration.current += 1
         artifactPreviewController.current?.abort()
@@ -841,27 +1068,52 @@ window.__ModuleLoader__.load({
           const createdId = result?.task?.taskId
           if (typeof createdId !== 'string' || !createdId) throw Object.assign(new Error('invalid response'), { code: 'invalid-response' })
           setObjective('')
+          setActionTask(result.task)
           setSelectedTaskId(createdId)
           refreshTasks()
+          refreshDetail()
         })
+      }
+
+      const applyControlResult = (result, refreshAll = true) => {
+        const persistedTask = result?.task && typeof result.task === 'object' ? result.task : null
+        if (persistedTask && typeof persistedTask.taskId === 'string' && persistedTask.taskId) {
+          setActionTask(persistedTask.taskId === selectedTaskId && detailTask ? { ...detailTask, ...persistedTask } : persistedTask)
+          if (persistedTask.taskId !== selectedTaskId) setSelectedTaskId(persistedTask.taskId)
+        }
+        refreshTasks()
+        refreshDetail()
+        if (refreshAll) refreshArtifacts()
       }
 
       const controlTask = action => {
         const path = TASK_CONTROL_PATHS[action]
-        if (!selectedTaskId || !path || actionBusy || !legalActions.has(action)) return
-        const approvalNode = action === 'approve' && Array.isArray(taskForControls?.nodes)
-          ? taskForControls.nodes.find(node => node?.status === 'BLOCKED' && node?.approval?.required === true && node?.approval?.approved !== true)
-          : null
-        if (action === 'approve' && !approvalNode?.nodeId) return
+        if (!selectedTaskId || !path || actionBusy) return
+        if (action === 'restart' && taskForControls?.availableActions?.restart !== true) return
+        if (action === 'approve') {
+          if (pendingApprovals.length !== 1 || !legalActions.has('approve')) return
+          controlTaskDecision(pendingApprovals[0], true)
+          return
+        }
+        if (!legalActions.has(action)) return
         const body = {
           taskId: selectedTaskId,
-          ...(approvalNode ? { nodeId: approvalNode.nodeId, approved: true } : {}),
           ...(action === 'restart' ? { start: false } : {}),
         }
         runAction(async signal => {
-          await fetchJson(path, { method: 'POST', body, signal })
-          refreshTasks()
-          refreshDetail()
+          const result = await fetchJson(path, { method: 'POST', body, signal })
+          applyControlResult(result)
+        })
+      }
+
+      const controlTaskDecision = (entry, approved) => {
+        const details = approvalNodeDetails(taskForControls, entry)
+        if (!selectedTaskId || !details.nodeId || actionBusy || !legalActions.has('approve') || typeof approved !== 'boolean') return
+        if (!pendingApprovals.some(item => approvalNodeDetails(taskForControls, item).nodeId === details.nodeId)) return
+        const body = { taskId: selectedTaskId, nodeId: details.nodeId, approved }
+        runAction(async signal => {
+          const result = await fetchJson('/intelligence/tasks/approve', { method: 'POST', body, signal })
+          applyControlResult(result)
         })
       }
 
@@ -870,10 +1122,58 @@ window.__ModuleLoader__.load({
         if (!selectedTaskId || !reconcileFormValid(reconcileForm, unknownNodes, actionBusy)) return
         const body = reconcileRequestBody(selectedTaskId, reconcileForm)
         runAction(async signal => {
-          await fetchJson('/intelligence/tasks/reconcile', { method: 'POST', body, signal })
+          const result = await fetchJson('/intelligence/tasks/reconcile', { method: 'POST', body, signal })
           setReconcileForm(emptyReconcileForm())
-          refreshTasks()
-          refreshDetail()
+          applyControlResult(result)
+        })
+      }
+
+      const loadResultPage = (nodeId, useNextOffset = false) => {
+        const taskId = selectedTaskId
+        if (!taskId || typeof nodeId !== 'string' || !nodeId) return Promise.resolve()
+        const key = `${taskId}:${nodeId}`
+        const previousPage = resultPages[key]
+        if (useNextOffset && !Number.isSafeInteger(previousPage?.nextOffset)) return Promise.resolve()
+        const offset = useNextOffset && Number.isSafeInteger(previousPage?.nextOffset) ? previousPage.nextOffset : 0
+        const limit = 65_536
+        resultPageControllers.current[key]?.abort()
+        const controller = new AbortController()
+        resultPageControllers.current[key] = controller
+        setResultPages(previous => ({ ...previous, [key]: { ...(previous[key] || {}), loading: true, error: null } }))
+        const params = new URLSearchParams({ taskId, nodeId, offset: String(offset), limit: String(limit) })
+        let pending
+        try {
+          pending = fetchJson(`/intelligence/tasks/result?${params.toString()}`, { signal: controller.signal })
+        } catch (error) {
+          pending = Promise.reject(error)
+        }
+        return Promise.resolve(pending).then(data => {
+          if (controller.signal.aborted || resultPageControllers.current[key] !== controller) return
+          delete resultPageControllers.current[key]
+          const envelope = data?.result && typeof data.result === 'object' ? data.result : data
+          const text = typeof envelope?.content === 'string' ? envelope.content :
+            typeof envelope?.serializedPage === 'string' ? envelope.serializedPage :
+              envelope?.content !== undefined && envelope?.content !== null ? jsonText(envelope.content) : ''
+          const nextOffset = Number.isSafeInteger(envelope?.nextOffset) ? envelope.nextOffset : null
+          setResultPages(previous => ({
+            ...previous,
+            [key]: {
+              loading: false,
+              error: null,
+              text,
+              pageBytes: utf8ByteLength(text) || 0,
+              offset: Number.isSafeInteger(envelope?.offset) ? envelope.offset : offset,
+              nextOffset,
+              totalSize: Number.isSafeInteger(envelope?.totalSize) ? envelope.totalSize : null,
+              contentSize: resultOriginalSize(envelope) ?? previous[key]?.contentSize ?? null,
+              persistedContentSize: Number.isSafeInteger(envelope?.persistedContentSize) ? envelope.persistedContentSize : previous[key]?.persistedContentSize ?? null,
+              metadata: envelope,
+            },
+          }))
+        }, error => {
+          if (controller.signal.aborted || error?.name === 'AbortError' || resultPageControllers.current[key] !== controller) return
+          delete resultPageControllers.current[key]
+          setResultPages(previous => ({ ...previous, [key]: { ...(previous[key] || {}), loading: false, error: errorText(error, t) } }))
         })
       }
 
@@ -1013,6 +1313,7 @@ window.__ModuleLoader__.load({
         const id = memoryRecordId(record)
         if (!id || memoryWriteBusy || memoryWriteController.current) return Promise.resolve()
         if (kind === 'update' && !memoryDraft.trim()) return Promise.resolve()
+        if ((kind === 'pin' || kind === 'unpin') && !memoryPinSupport(record, kind === 'unpin')) return Promise.resolve()
         const scope = lastMemorySearch.current || { layer, query: query.trim() }
         const resolved = memoryOperationScope(record, layer, scope, selectedTaskId, selectedSessionId)
         if (memoryScopeBlocked(resolved.scopeLayer, resolved.taskId, resolved.sessionId)) return Promise.resolve()
@@ -1027,24 +1328,94 @@ window.__ModuleLoader__.load({
         })
       }
 
-      const runMemorySaveNew = event => {
+      const runMemorySaveNew = (event, pinAfter = false) => {
         event?.preventDefault?.()
-        if (memoryWriteBusy || memoryWriteController.current || !newMemoryContent.trim()) return Promise.resolve()
+        const directiveMode = newMemoryKind === 'directive' && (layer === 'personal' || layer === 'project')
+        const contentText = newMemoryContent.trim()
+        const keyText = newMemoryKey.trim()
+        const valueText = newMemoryValue.trim()
+        const keyValid = directiveKeyValid(keyText)
+        const valueValid = directiveValueValid(valueText)
+        if (memoryWriteBusy || memoryWriteController.current) return Promise.resolve()
+        if (directiveMode ? !keyValid || !valueValid : !contentText) return Promise.resolve()
         const scope = lastMemorySearch.current
         const resolved = memoryOperationScope(null, layer, scope, selectedTaskId, selectedSessionId)
         if (memoryScopeBlocked(resolved.scopeLayer, resolved.taskId, resolved.sessionId)) return Promise.resolve()
         const tags = newMemoryTags.split(/[,，]/).map(tag => tag.trim()).filter(Boolean).slice(0, 64)
         const body = {
           layer: resolved.scopeLayer,
-          content: newMemoryContent.trim(),
+          content: contentText || `${keyText} = ${valueText}`,
+          ...(directiveMode ? { kind: 'directive', key: keyText, value: valueText } : {}),
           ...(resolved.taskId ? { taskId: resolved.taskId } : {}),
           ...(resolved.sessionId ? { sessionId: resolved.sessionId } : {}),
           ...(tags.length ? { tags } : {}),
         }
-        return runMemoryPost('/intelligence/memory/save', body, () => {
-          setNewMemoryContent('')
-          setNewMemoryTags('')
-        })
+        memoryWriteGeneration.current += 1
+        const generation = memoryWriteGeneration.current
+        const controller = new AbortController()
+        memoryWriteController.current = controller
+        setMemoryWriteBusy(true)
+        setMemoryWriteError(null)
+        return (async () => {
+          let pinError = null
+          try {
+            const data = await fetchJson('/intelligence/memory/save', { method: 'POST', body, signal: controller.signal })
+            if (generation !== memoryWriteGeneration.current || controller.signal.aborted) return
+            if (data?.available === false || data?.status === 'unavailable') {
+              memoryWriteController.current = null
+              setMemoryWriteBusy(false)
+              setMemoryWriteError(t('memoryUnavailable'))
+              return
+            }
+            setNewMemoryContent('')
+            setNewMemoryTags('')
+            if (directiveMode) {
+              setNewMemoryKey('')
+              setNewMemoryValue('')
+            }
+            if (pinAfter) {
+              const savedRecord = data?.record && typeof data.record === 'object' ? data.record : null
+              const savedId = memoryRecordId(savedRecord)
+              const pinCandidate = { ...(savedRecord || {}), id: savedId, layer: resolved.scopeLayer, kind: 'directive' }
+              if (savedId && memoryPinSupport(pinCandidate, false)) {
+                const pinBody = {
+                  id: savedId, layer: resolved.scopeLayer, pinned: true,
+                  ...(resolved.taskId ? { taskId: resolved.taskId } : {}),
+                  ...(resolved.sessionId ? { sessionId: resolved.sessionId } : {}),
+                }
+                try {
+                  await fetchJson('/intelligence/memory/pin', { method: 'POST', body: pinBody, signal: controller.signal })
+                } catch (error) {
+                  pinError = errorText(error, t)
+                }
+              } else pinError = t('pinUnsupportedHint')
+            }
+          } catch (error) {
+            if (generation !== memoryWriteGeneration.current || controller.signal.aborted || error?.name === 'AbortError') return
+            memoryWriteController.current = null
+            setMemoryWriteBusy(false)
+            setMemoryWriteError(errorText(error, t))
+            return
+          }
+          if (generation !== memoryWriteGeneration.current || controller.signal.aborted) return
+          memoryWriteController.current = null
+          setMemoryWriteBusy(false)
+          setMemoryWriteError(pinError)
+          const fallbackQuery = directiveMode
+            ? (contentText.toLowerCase().includes(keyText.toLowerCase()) ? keyText : contentText.slice(0, 200))
+            : contentText.slice(0, 200)
+          const effectiveQuery = (scope?.layer === resolved.scopeLayer && scope?.query) || fallbackQuery
+          if (effectiveQuery) {
+            setQuery(effectiveQuery)
+            return runMemorySearch({
+              layer: resolved.scopeLayer,
+              query: effectiveQuery,
+              ...(resolved.taskId ? { taskId: resolved.taskId } : {}),
+              ...((resolved.scopeLayer === 'working' || resolved.scopeLayer === 'task') && resolved.sessionId ? { sessionId: resolved.sessionId } : {}),
+            })
+          }
+          return undefined
+        })()
       }
 
       const runMemoryHistory = (record, event) => {
@@ -1095,15 +1466,66 @@ window.__ModuleLoader__.load({
         state.error && onRetry ? h('button', { type: 'button', style: buttonStyle(false), onClick: onRetry }, t('retry')) : null,
       )
 
+      const renderResultMetadata = value => {
+        if (!value || typeof value !== 'object') return null
+        const originalSize = resultOriginalSize(value)
+        const persistedSize = resultPersistedSize(value)
+        const omitted = value.omittedContent
+        const omittedItems = Array.isArray(omitted) ? omitted : omitted !== undefined && omitted !== null && omitted !== false ? [omitted] : []
+        const recovery = value.recovery
+        return h('div', { style: { margin: '4px 0' }, 'data-result-metadata': 'true' },
+          h('div', null, `${t('resultOriginalSizeLabel')}: ${originalSize !== null ? t('bytesValue', { count: String(originalSize) }) : t('unknown')}`),
+          h('div', null, `${t('resultPersistedSizeLabel')}: ${persistedSize !== null ? t('bytesValue', { count: String(persistedSize) }) : t('unknown')}`),
+          h('div', null, `${t('resultTruncatedLabel')}: ${value.truncated === true ? t('yesLabel') : t('noLabel')}`),
+          h('div', null, `${t('resultPartialLabel')}: ${value.partial === true ? t('yesLabel') : t('noLabel')}`),
+          h('div', null, `${t('resultOmittedLabel')}: ${omittedItems.length ? '' : t('none')}`),
+          omittedItems.length ? h('ul', { style: { margin: '2px 0', paddingLeft: '18px' } }, omittedItems.map((item, index) =>
+            h('li', { key: index }, item && typeof item === 'object' ? jsonText(item) : String(item)))) : null,
+          recovery !== undefined && recovery !== null
+            ? h('div', null, `${t('resultRecoveryLabel')}: ${typeof recovery === 'string' ? recovery : jsonText(recovery)}`)
+            : omittedItems.length ? h('div', null, `${t('resultRecoveryLabel')}: ${omittedItems.some(item => item?.recoveryAvailable === true) ? t('yesLabel') : t('noLabel')}`) : null,
+        )
+      }
+
       const renderContentParts = (value, unavailableLabel) => {
         const parts = outputParts(value)
         if (!parts.texts.length && !parts.structured.length && !parts.refs.length) {
-          return h('p', { style: styles.muted }, unavailableLabel)
+          return h('div', null, renderResultMetadata(value), h('p', { style: styles.muted }, unavailableLabel))
         }
         return h('div', null,
+          renderResultMetadata(value),
           parts.texts.map((text, index) => h('p', { key: `text-${index}`, style: { whiteSpace: 'pre-wrap', margin: '4px 0' } }, text)),
           parts.structured.map((item, index) => h('pre', { key: `structured-${index}`, style: styles.pre }, jsonText(item))),
           parts.refs.map((ref, index) => h('div', { key: `ref-${index}` }, `${t('resultRefLabel')}: ${ref}`)),
+        )
+      }
+
+      const renderResultPages = (taskId, nodeId, detailValue) => {
+        const page = resultPages[`${taskId}:${nodeId}`]
+        return h('div', { style: { marginTop: '6px' } },
+          h('div', { style: styles.row },
+            h('button', {
+              type: 'button', 'data-result-page-load': nodeId, disabled: Boolean(page?.loading), style: buttonStyle(false),
+              onClick: () => loadResultPage(nodeId, false),
+            }, t('resultLoadPage')),
+            Number.isSafeInteger(page?.nextOffset) ? h('button', {
+              type: 'button', 'data-result-page-next': nodeId, disabled: Boolean(page?.loading), style: buttonStyle(false),
+              onClick: () => loadResultPage(nodeId, true),
+            }, t('resultNextPage')) : null,
+          ),
+          page?.loading ? h('p', { role: 'status', style: styles.muted }, t('loading')) : null,
+          page?.error ? h('p', { role: 'alert', style: styles.error }, page.error) : null,
+          page && !page.loading && page.text !== undefined && (page.offset > 0 || page.pageBytes > 0 || page.metadata) ? h('div', { style: styles.card, 'data-result-page': nodeId },
+            h('div', null, `${t('resultOriginalSizeLabel')}: ${page.contentSize !== null && page.contentSize !== undefined ? t('bytesValue', { count: String(page.contentSize) }) : resultOriginalSize(detailValue) !== null ? t('bytesValue', { count: String(resultOriginalSize(detailValue)) }) : t('unknown')}`),
+            h('div', null, `${t('resultPersistedSizeLabel')}: ${(page.persistedContentSize ?? resultPersistedSize(detailValue)) !== null && (page.persistedContentSize ?? resultPersistedSize(detailValue)) !== undefined ? t('bytesValue', { count: String(page.persistedContentSize ?? resultPersistedSize(detailValue)) }) : t('unknown')}`),
+            h('div', null, `${t('resultPagedSizeLabel')}: ${t('bytesValue', { count: String(page.pageBytes) })}`),
+            h('div', null, `${t('resultTotalSizeLabel')}: ${page.totalSize !== null ? t('bytesValue', { count: String(page.totalSize) }) : t('unknown')}`),
+            h('div', null, `${t('resultOffsetLabel')}: ${page.offset} · ${t('resultNextOffsetLabel')}: ${page.nextOffset !== null ? page.nextOffset : t('none')}`),
+            page.metadata ? h('div', null,
+              `${t('resultTruncatedLabel')}: ${page.metadata.truncated === true ? t('yesLabel') : t('noLabel')} · `,
+              `${t('resultPartialLabel')}: ${page.metadata.partial === true ? t('yesLabel') : t('noLabel')}`) : null,
+            h('pre', { style: styles.pre }, page.text),
+          ) : null,
         )
       }
 
@@ -1151,10 +1573,17 @@ window.__ModuleLoader__.load({
           h('div', { style: { marginTop: '6px' } }, t('failureLabel')),
           h('p', { style: failure ? undefined : styles.muted }, failureText(failure, t)),
           h('div', { style: { marginTop: '6px' } }, t('outputsLabel')),
-          outputs.length ? h('div', null, outputs.map(entry => h('div', { key: entry.key, 'data-output-node': entry.key, style: styles.card },
-            h('div', { style: styles.muted }, `${t('nodeLabel')}: ${entry.key}`),
-            renderContentParts(entry.value, t('outputUnavailable')),
-          ))) : h('p', { style: styles.muted }, t('noOutputs')),
+          outputs.length ? h('div', null, outputs.map(entry => {
+            const nodeResult = Boolean(task.resultDetails && typeof task.resultDetails === 'object' && Object.hasOwn(task.resultDetails, entry.key)) ||
+              Array.isArray(task.nodes) && task.nodes.some(node => node?.nodeId === entry.key)
+            const outputNodeId = firstString(entry.value?.nodeId, nodeResult ? entry.key : undefined)
+            const taskId = task.taskId || selectedTaskId
+            return h('div', { key: entry.key, 'data-output-node': entry.key, style: styles.card },
+              h('div', { style: styles.muted }, `${t('nodeLabel')}: ${entry.key}`),
+              renderContentParts(entry.value, t('outputUnavailable')),
+              outputNodeId && taskId ? renderResultPages(taskId, outputNodeId, entry.value) : null,
+            )
+          })) : h('p', { style: styles.muted }, t('noOutputs')),
           h('div', { style: { marginTop: '6px' } }, t('resultRefsLabel')),
           refs.length ? h('ul', { style: { margin: '4px 0', paddingLeft: '18px' } }, refs.map((item, index) =>
             h('li', { key: `${item.ref}-${index}` },
@@ -1204,10 +1633,36 @@ window.__ModuleLoader__.load({
           !selectedTaskId ? h('p', { style: styles.muted }, t('selectTaskHint')) : null,
           selectedTaskId ? renderLoadingOrError(detailState, refreshDetail) : null,
           detailTask ? renderTaskDetailBody(detailTask) : null,
+          selectedTaskId && pendingApprovals.length ? h('div', { style: { marginTop: '8px' }, 'data-pending-approvals': 'true' },
+            h('h4', { style: { margin: '0 0 6px', fontSize: '13px' } }, t('approvalsTitle')),
+            pendingApprovals.map(entry => {
+              const details = approvalNodeDetails(taskForControls, entry)
+              return h('div', { key: details.nodeId, style: styles.card, 'data-pending-approval': details.nodeId, 'data-approval-card': details.nodeId },
+                h('div', null, `${t('nodeLabel')}: ${details.nodeId}`),
+                h('div', null, `${t('objectiveLabel')}: ${details.objective || t('unknown')}`),
+                h('div', null, `${t('approvalReasonLabel')}: ${details.reason || t('none')}`),
+                h('div', null, `${t('resourcesLabel')}: ${details.resources !== undefined ? jsonText(details.resources) : t('unknown')}`),
+                h('div', null, `${t('approvalAccessLabel')}: ${details.access !== undefined ? jsonText(details.access) : t('unknown')}`),
+                h('div', null, `${t('approvalStateLabel')}: ${details.state || t('unknown')}`),
+                h('div', { style: styles.row },
+                  h('button', {
+                    type: 'button', disabled: actionBusy || !legalActions.has('approve'), 'data-approval-action': 'approve', 'data-approval-node': details.nodeId,
+                    'aria-label': `${t('approveTask')}: ${details.nodeId}`, style: buttonStyle(false),
+                    onClick: () => controlTaskDecision(entry, true),
+                  }, t('approveTask')),
+                  h('button', {
+                    type: 'button', disabled: actionBusy || !legalActions.has('approve'), 'data-approval-action': 'reject', 'data-approval-node': details.nodeId,
+                    'aria-label': `${t('rejectTask')}: ${details.nodeId}`, style: buttonStyle(false),
+                    onClick: () => controlTaskDecision(entry, false),
+                  }, t('rejectTask')),
+                ),
+              )
+            }),
+          ) : null,
           selectedTaskId ? h('div', { style: styles.row },
             Object.keys(TASK_CONTROL_PATHS).filter(action => action !== 'reconcile' || unknownNodes.length === 0).map(action => h('button', {
               key: action, type: 'button', 'data-task-action': action,
-              disabled: actionBusy || !taskForControls || !legalActions.has(action),
+              disabled: actionBusy || !taskForControls || !legalActions.has(action) || (action === 'approve' && pendingApprovals.length !== 1),
               style: buttonStyle(false), onClick: () => controlTask(action),
             }, t(TASK_ACTION_LABELS[action]))),
           ) : null,
@@ -1314,6 +1769,35 @@ window.__ModuleLoader__.load({
           workingLayerBlocked ? h('p', { style: styles.muted, 'data-memory-scope-hint': 'working' }, t('selectTaskForWorkingMemory')) : null,
           h('form', { onSubmit: runMemorySaveNew, style: styles.card, 'data-memory-save-form': 'true' },
             h('div', { style: styles.muted }, `${t('memoryNewSectionLabel')}: ${layer}`),
+            (layer === 'personal' || layer === 'project') ? h('label', { style: styles.muted },
+              t('memoryKindLabel'),
+              h('select', {
+                value: newMemoryKind, 'aria-label': t('memoryKindLabel'), style: styles.input,
+                onChange: event => setNewMemoryKind(event.target.value === 'directive' ? 'directive' : 'fact'),
+              },
+              h('option', { value: 'fact' }, t('memoryKindFact')),
+              h('option', { value: 'directive' }, t('memoryKindDirective'))),
+            ) : null,
+            (layer === 'personal' || layer === 'project') && newMemoryKind === 'directive' ? h('div', null,
+              h('label', { style: styles.muted },
+                t('memoryDirectiveKeyLabel'),
+                h('input', {
+                  type: 'text', value: newMemoryKey, 'aria-label': t('memoryDirectiveKeyLabel'),
+                  placeholder: t('memoryDirectiveKeyPlaceholder'), style: styles.input,
+                  onChange: event => setNewMemoryKey(event.target.value),
+                }),
+              ),
+              !directiveKeyValid(newMemoryKey) ? h('p', { style: styles.error, 'data-memory-directive-error': 'key' }, t('memoryDirectiveKeyError')) : null,
+              h('label', { style: styles.muted },
+                t('memoryDirectiveValueLabel'),
+                h('input', {
+                  type: 'text', value: newMemoryValue, 'aria-label': t('memoryDirectiveValueLabel'),
+                  placeholder: t('memoryDirectiveValuePlaceholder'), style: styles.input,
+                  onChange: event => setNewMemoryValue(event.target.value),
+                }),
+              ),
+              !directiveValueValid(newMemoryValue) ? h('p', { style: styles.error, 'data-memory-directive-error': 'value' }, t('memoryDirectiveValueError')) : null,
+            ) : null,
             h('label', { style: styles.muted },
               t('memoryNewContentLabel'),
               h('input', { type: 'text', value: newMemoryContent, 'aria-label': t('memoryNewContentLabel'), placeholder: t('memoryNewContentPlaceholder'), style: styles.input, onChange: event => setNewMemoryContent(event.target.value) }),
@@ -1322,11 +1806,20 @@ window.__ModuleLoader__.load({
               t('memoryTagsLabel'),
               h('input', { type: 'text', value: newMemoryTags, 'aria-label': t('memoryTagsLabel'), placeholder: t('memoryTagsLabel'), style: styles.input, onChange: event => setNewMemoryTags(event.target.value) }),
             ),
-            h('button', {
-              type: 'submit',
-              disabled: memoryWriteBusy || !newMemoryContent.trim() || taskLayerBlocked || workingLayerBlocked,
-              style: buttonStyle(false),
-            }, t('memorySaveNew')),
+            h('div', { style: styles.row },
+              h('button', {
+                type: 'submit',
+                disabled: memoryWriteBusy || (newMemoryKind === 'directive' && (layer === 'personal' || layer === 'project')
+                  ? !directiveKeyValid(newMemoryKey) || !directiveValueValid(newMemoryValue) : !newMemoryContent.trim()) || taskLayerBlocked || workingLayerBlocked,
+                style: buttonStyle(false),
+              }, t('memorySaveNew')),
+              (layer === 'personal' || layer === 'project') && newMemoryKind === 'directive' ? h('button', {
+                type: 'button',
+                disabled: memoryWriteBusy || !directiveKeyValid(newMemoryKey) || !directiveValueValid(newMemoryValue) || taskLayerBlocked || workingLayerBlocked,
+                'data-memory-save-pin': 'true', style: buttonStyle(false),
+                onClick: event => runMemorySaveNew(event, true),
+              }, t('memorySaveAndPin')) : null,
+            ),
             taskLayerBlocked ? h('p', { style: styles.muted }, t('taskScopeNeedsTask')) : null,
             workingLayerBlocked ? h('p', { style: styles.muted }, t('workingScopeNeedsSession')) : null,
           ),
@@ -1342,6 +1835,8 @@ window.__ModuleLoader__.load({
             const recordScope = memoryOperationScope(record, layer, lastMemorySearch.current, selectedTaskId, selectedSessionId)
             const scopeBlocked = memoryScopeBlocked(recordScope.scopeLayer, recordScope.taskId, recordScope.sessionId)
             const pinned = memoryRecordPinned(record)
+            const pinSupported = memoryPinSupport(record, pinned)
+            const supportedOperations = memorySupportedOperationsList(record, pinned)
             const showingHistory = id !== null && memoryHistory.id === id
             const historyRecords = showingHistory
               ? Array.isArray(memoryHistory.data?.records) ? memoryHistory.data.records : Array.isArray(memoryHistory.data) ? memoryHistory.data : []
@@ -1359,11 +1854,14 @@ window.__ModuleLoader__.load({
                 ),
               ) : h('div', null, memoryRecordContent(record)),
               pinned ? h('div', { style: styles.muted }, t('memoryPinnedLabel')) : null,
+              h('div', { style: styles.muted }, `${t('pinEligibilityLabel')}: ${pinSupported ? t('pinEligibleYes') : t('pinEligibleNo')}`),
+              h('div', { style: styles.muted }, `${t('supportedOperationsLabel')}: ${supportedOperations.length ? supportedOperations.join(', ') : t('none')}`),
+              !pinSupported ? h('p', { style: styles.muted, 'data-pin-unsupported-hint': id ?? undefined }, t('pinUnsupportedHint')) : null,
               !isEditing && id !== null ? h('div', { style: styles.row },
                 h('button', { type: 'button', disabled: memoryWriteBusy, style: buttonStyle(false), onClick: () => startMemoryEdit(record) }, t('memoryEdit')),
                 h('button', { type: 'button', disabled: memoryWriteBusy, 'aria-busy': memoryWriteBusy, style: buttonStyle(false), onClick: event => runMemoryWrite('delete', record, event) }, t('memoryDelete')),
                 h('button', {
-                  type: 'button', disabled: memoryWriteBusy || scopeBlocked, 'aria-busy': memoryWriteBusy,
+                  type: 'button', disabled: memoryWriteBusy || scopeBlocked || !pinSupported, 'aria-busy': memoryWriteBusy,
                   'data-memory-pin-toggle': pinned ? 'unpin' : 'pin', style: buttonStyle(false),
                   onClick: event => runMemoryWrite(pinned ? 'unpin' : 'pin', record, event),
                 }, t(pinned ? 'memoryUnpin' : 'memoryPin')),

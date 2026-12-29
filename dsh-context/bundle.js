@@ -211,6 +211,8 @@ function validateCandidate(candidate, index) {
       checkString(candidate.recoveryRef, `${name}.recoveryRef`, LIMITS.refChars)
     } else if (Number.isSafeInteger(candidate.recoveryRef) && candidate.recoveryRef >= 0) {
       // Numeric sequence references are valid recovery handles.
+    } else if (isPlainObject(candidate.recoveryRef)) {
+      checkBoundedJson(candidate.recoveryRef, `${name}.recoveryRef`, LIMITS.refChars, 4)
     } else {
       fail('context-invalid-request', `Invalid recoveryRef: ${name}`)
     }
@@ -354,7 +356,8 @@ function heuristicTokens(text) {
 }
 
 function fingerprintOf(content) {
-  return `sha256:${createHash('sha256').update(content, 'utf8').digest('hex')}`
+  const canonical = content.normalize('NFC').replaceAll('\r\n', '\n').replaceAll('\r', '\n')
+  return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`
 }
 
 function compareWinner(a, b) {
@@ -474,15 +477,16 @@ export function buildContextBundle(request, dependencies = {}) {
     fingerprint: fingerprintOf(candidate.content),
   }))
 
+  const omitted = []
+  const winners = entries.filter(entry => entry.candidate.mandatory === true)
   const byFingerprint = new Map()
   for (const entry of entries) {
+    if (entry.candidate.mandatory === true) continue
     const group = byFingerprint.get(entry.fingerprint)
     if (!group) byFingerprint.set(entry.fingerprint, [entry])
     else group.push(entry)
   }
 
-  const omitted = []
-  const winners = []
   for (const group of byFingerprint.values()) {
     const ordered = group.slice().sort(compareWinner)
     const winner = ordered[0]
@@ -492,6 +496,7 @@ export function buildContextBundle(request, dependencies = {}) {
         id: ordered[i].candidate.id,
         sourceType: ordered[i].candidate.sourceType,
         sourceRef: ordered[i].candidate.sourceRef,
+        recoveryRef: ordered[i].candidate.recoveryRef ?? null,
         reason: 'duplicate',
         duplicateOf: winner.candidate.id,
         fingerprint: winner.fingerprint,
@@ -555,6 +560,7 @@ export function buildContextBundle(request, dependencies = {}) {
       candidateId: c.id,
       sourceType: c.sourceType,
       sourceRef: c.sourceRef,
+      sourceProvenance: c.provenance ?? null,
       fingerprint: entry.fingerprint,
       updatedAt: c.updatedAt ?? null,
       summaryReused,
@@ -588,6 +594,7 @@ export function buildContextBundle(request, dependencies = {}) {
       id: entry.candidate.id,
       sourceType: entry.candidate.sourceType,
       sourceRef: entry.candidate.sourceRef,
+      recoveryRef: entry.candidate.recoveryRef ?? null,
       reason,
       estimatedTokens,
       fingerprint: entry.fingerprint,

@@ -3,6 +3,7 @@ import { createExecutionPlan, validateExecutionPlan } from './planning.js'
 import { repairScope, summarizeVerification, verifyAcceptance } from './verification.js'
 import { graphError } from './validation.js'
 import { createGraphReport } from './report.js'
+import { canonicalResultValue, classifyResultContent } from './results.js'
 
 export const TASK_STATES = Object.freeze([
   'CREATED', 'PLANNING', 'READY', 'RUNNING', 'WAITING', 'PAUSED', 'VERIFYING',
@@ -75,6 +76,26 @@ function boundedBudget(budget = {}, policy = {}) {
   })
 }
 
+function externalBudget(budget) {
+  return {
+    maxRepairs: budget.maxRepairs,
+    maxTokens: budget.maxTokens,
+    maxCost: budget.maxCost ? { ...budget.maxCost } : null,
+    maxOptionalNodes: budget.maxOptionalNodes,
+    warningThreshold: budget.warningThreshold,
+  }
+}
+
+function withInitialInputs(proposal, inputs) {
+  if (!proposal || Object.keys(inputs).length === 0) return proposal
+  const copy = structuredClone(proposal)
+  const definition = copy.definition ?? copy
+  for (const node of definition.nodes ?? []) {
+    if (node.inputs === undefined || Object.keys(node.inputs).length === 0) node.inputs = { initial: { from: 'input' } }
+  }
+  return copy
+}
+
 function normalizeCriteria(criteria) {
   if (!Array.isArray(criteria) || criteria.length > 64) throw graphError('invalid-task', 'acceptanceCriteria')
   return criteria.map(criterion => {
@@ -85,44 +106,44 @@ function normalizeCriteria(criteria) {
   })
 }
 
-function resultValue(result) {
-  if (!result) return null
-  if (result.structured !== null && result.structured !== undefined) return result.structured
-  if (typeof result.text === 'string' && (result.text.length > 0 || !Array.isArray(result.blocks) || result.blocks.length === 0)) return result.text
-  if (Array.isArray(result.blocks) && result.blocks.length) return result.blocks
-  if (result.resultRef) return { artifactId: result.resultRef }
-  return null
+function allowsEmptyOutput(record, nodeId) {
+  return record.acceptanceCriteria.some(criterion => criterion.type === 'required_output' &&
+    criterion.nodeId === nodeId && criterion.allowEmpty === true)
 }
 
-function resultAvailable(result) {
-  return Boolean(result && (result.availability === 'empty' || result.availability === 'available' ||
-    result.structured !== null && result.structured !== undefined || typeof result.text === 'string' ||
-    Array.isArray(result.blocks) && result.blocks.length || result.resultRef))
+function nodeOutputs(record, inspection) {
+  return Object.fromEntries(inspection.nodes.map(node => [node.nodeId, canonicalResultValue(node.result, {
+    allowEmpty: allowsEmptyOutput(record, node.nodeId),
+  })]))
 }
 
-function nodeOutputs(inspection) {
-  return Object.fromEntries(inspection.nodes.map(node => [node.nodeId, resultValue(node.result)]))
-}
-
-function resultDetails(inspection, verificationStatus) {
-  return Object.fromEntries(inspection.nodes.map(node => [node.nodeId, {
-    nodeId: node.nodeId,
-    taskId: inspection.graphRunId,
-    availability: resultAvailable(node.result) ? node.result?.availability ?? 'available' : 'unavailable',
-    type: node.result?.resultType ?? 'none',
-    content: resultValue(node.result),
-    text: node.result?.text ?? null,
-    structured: node.result?.structured ?? null,
-    blocks: node.result?.blocks ?? null,
-    resultRef: node.result?.resultRef ?? null,
-    contentSize: node.result?.contentSize ?? null,
-    truncated: node.result?.truncated === true,
-    partial: node.result?.partial === true,
-    sensitivity: node.result?.sensitivity ?? 'owner',
-    source: node.result?.source ?? { taskId: inspection.graphRunId, nodeId: node.nodeId },
-    verificationStatus,
-    recovery: node.result?.recovery ?? null,
-  }]))
+function resultDetails(record, inspection, verificationStatus) {
+  return Object.fromEntries(inspection.nodes.map(node => {
+    const options = { allowEmpty: allowsEmptyOutput(record, node.nodeId) }
+    const classification = classifyResultContent(node.result, options)
+    return [node.nodeId, {
+      nodeId: node.nodeId,
+      taskId: inspection.graphRunId,
+      availability: classification.available ? 'available' : 'unavailable',
+      classification: classification.classification,
+      type: node.result?.resultType ?? 'none',
+      content: canonicalResultValue(node.result, options),
+      text: node.result?.text ?? null,
+      structured: node.result?.structured ?? null,
+      blocks: node.result?.blocks ?? null,
+      resultRef: node.result?.resultRef ?? null,
+      contentSize: node.result?.contentSize ?? null,
+      persistedContentSize: node.result?.persistedContentSize ?? null,
+      originalContentSize: classification.originalContentSize ?? node.result?.contentSize ?? null,
+      omittedContent: node.result?.omittedContent ?? null,
+      truncated: node.result?.truncated === true,
+      partial: node.result?.partial === true,
+      sensitivity: node.result?.sensitivity ?? 'owner',
+      source: node.result?.source ?? { taskId: inspection.graphRunId, nodeId: node.nodeId },
+      verificationStatus,
+      recovery: node.result?.recovery ?? null,
+    }]
+  }))
 }
 
 function publicProgress(inspection) {
@@ -136,12 +157,28 @@ function verificationSummary(results) {
   return { ...summarizeVerification(results), results }
 }
 
-function resourceSummary(inspection, budget) {
+function usageTokens(usage) {
+  if (Number.isSafeInteger(usage?.total) && usage.total >= 0) return usage.total
+  if (Number.isSafeInteger(usage?.input) && usage.input >= 0 && Number.isSafeInteger(usage?.output) && usage.output >= 0) {
+    return usage.input + usage.output
+  }
+  return null
+}
+
+function resourceSummary(inspection, budget, planning = null) {
   const report = createGraphReport(inspection)
   const usage = report.usage.totals
-  const tokens = Number.isSafeInteger(usage.total) ? usage.total :
-    Number.isSafeInteger(usage.input) && Number.isSafeInteger(usage.output) ? usage.input + usage.output : null
-  const costs = report.cost.byCurrency
+  const executionTokens = usageTokens(usage)
+  const planningTokens = usageTokens(planning?.usage)
+  const tokens = executionTokens === null ? planningTokens : planningTokens === null ? executionTokens : executionTokens + planningTokens
+  const costs = { ...report.cost.byCurrency }
+  if (planning?.cost && typeof planning.cost.amount === 'number' && Number.isFinite(planning.cost.amount) &&
+      planning.cost.amount >= 0 && typeof planning.cost.currency === 'string') {
+    const previous = costs[planning.cost.currency]?.amount ?? 0
+    costs[planning.cost.currency] = { amount: previous + planning.cost.amount, currency: planning.cost.currency }
+  }
+  const planningCostKnown = Boolean(budget.maxCost && planning?.cost?.currency === budget.maxCost.currency &&
+    typeof planning.cost.amount === 'number' && Number.isFinite(planning.cost.amount) && planning.cost.amount >= 0)
   const selectedCost = budget.maxCost ? costs[budget.maxCost.currency]?.amount ?? null : null
   const warnings = []
   const exceeded = []
@@ -161,15 +198,19 @@ function resourceSummary(inspection, budget) {
     totalNodes: report.usage.totalNodes,
     coveredAttempts: report.usage.tokenCoveredAttempts,
     totalAttempts: report.usage.totalAttempts,
-    complete: report.usage.totalAttempts > 0 && report.usage.tokenCoveredAttempts === report.usage.totalAttempts && tokens !== null,
+    complete: report.usage.totalAttempts > 0 && report.usage.tokenCoveredAttempts === report.usage.totalAttempts && tokens !== null &&
+      (planning?.modelAttempted !== true || planningTokens !== null),
+    planning: { attempted: planning?.modelAttempted === true, known: planning?.modelAttempted === true ? planningTokens !== null : null, tokens: planningTokens },
   }
   const costCoverage = budget.maxCost ? {
     currency: budget.maxCost.currency,
     known: Object.hasOwn(costs, budget.maxCost.currency),
     unknownNodes: report.cost.unknownNodes,
-    unknownAttempts: report.cost.unknownAttempts,
+    unknownAttempts: report.cost.unknownAttempts + (planning?.modelAttempted === true && !planningCostKnown ? 1 : 0),
     totalAttempts: report.cost.totalAttempts,
-    complete: report.cost.totalAttempts > 0 && report.cost.unknownAttempts === 0 && Object.hasOwn(costs, budget.maxCost.currency),
+    complete: report.cost.totalAttempts > 0 && report.cost.unknownAttempts === 0 && Object.hasOwn(costs, budget.maxCost.currency) &&
+      (planning?.modelAttempted !== true || planningCostKnown),
+    planning: { attempted: planning?.modelAttempted === true, known: planning?.modelAttempted === true ? planningCostKnown : null },
   } : null
   return {
     tokens,
@@ -243,6 +284,18 @@ export function createTaskKernel({
     return validatePlan(proposal, { operations })
   }
 
+  function plannerResult(proposal) {
+    if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal) || !Object.hasOwn(proposal, 'plan')) {
+      return { plan: proposal, planningEvidence: null }
+    }
+    if (Object.keys(proposal).some(key => !['plan', 'planningEvidence'].includes(key))) throw graphError('invalid-planner')
+    const planningEvidence = json(proposal.planningEvidence, 'planningEvidence', null)
+    if (Buffer.byteLength(JSON.stringify(planningEvidence), 'utf8') > 16_384) {
+      throw graphError('invalid-planner', 'planningEvidence')
+    }
+    return { plan: proposal.plan, planningEvidence }
+  }
+
   function owned(taskId, owner, phase) {
     const record = store.getTask(taskId)
     if (!record || record.ownerKey !== ownerKey(owner)) throw graphError('task-not-found', taskId)
@@ -260,8 +313,23 @@ export function createTaskKernel({
     })
   }
 
-  function configure(record) {
-    runtime.configureTask?.(record.taskId, {
+  function configure(taskId) {
+    const record = store.getTask(taskId)
+    const run = store.getRun(taskId)
+    const definition = record?.plan?.definition ?? record?.plan
+    const parent = record?.parentTaskId ? store.getTask(record.parentTaskId) : null
+    const root = record?.rootTaskId ? store.getTask(record.rootTaskId) : null
+    if (!record || !run || !root || record.rootTaskId !== root.taskId ||
+        (record.parentTaskId !== null && !parent) || typeof runtime.configureTask !== 'function' ||
+        typeof record.objective?.text !== 'string' || !record.objective.text ||
+        !Array.isArray(record.constraints) || !Array.isArray(record.acceptanceCriteria) ||
+        !record.inputs || typeof record.inputs !== 'object' || Array.isArray(record.inputs) ||
+        !record.authorization || typeof record.authorization !== 'object' || Array.isArray(record.authorization) ||
+        !record.budget || typeof record.budget !== 'object' || Array.isArray(record.budget) ||
+        !definition?.policy || typeof definition.policy !== 'object' || Array.isArray(definition.policy)) {
+      throw graphError('task-configuration-required', taskId)
+    }
+    runtime.configureTask(taskId, {
       budget: record.budget,
       context: {
         taskId: record.taskId,
@@ -269,23 +337,24 @@ export function createTaskKernel({
         parentTaskId: record.parentTaskId,
         rootTaskId: record.rootTaskId,
         projectKey: record.projectKey,
-        sessionId: runtime.inspect(record.taskId)?.sessionId ?? null,
+        sessionId: run.sessionId ?? null,
         objective: record.objective.text,
+        originalObjective: record.objective.text,
         constraints: record.constraints,
+        parentConstraints: parent?.constraints ?? [],
         acceptanceCriteria: record.acceptanceCriteria,
         inputs: record.inputs,
+        originalInputs: record.inputs,
         authorization: record.authorization,
+        localOnly: record.authorization.localOnly === true,
         budget: record.budget,
-        parent: record.parentTaskId ? store.getTask(record.parentTaskId) : null,
+        policy: definition.policy,
+        task: record,
+        root,
+        parent,
       },
     })
-  }
-
-  function assertBudget(record) {
-    const resources = resourceSummary(runtime.inspect(record.taskId), record.budget)
-    const code = resources.exceeded[0] ?? resources.exhausted[0]
-    if (code) throw graphError(code, record.taskId)
-    return resources
+    return record
   }
 
   function requiredOutputResults(record, inspection) {
@@ -294,42 +363,111 @@ export function createTaskKernel({
     const missing = inspection.nodes.filter(node => {
       const definitionNode = definition.nodes.find(candidate => candidate.id === node.nodeId)
       if (definitionNode?.type !== 'agent' || node.status !== 'SUCCEEDED') return false
-      const hasPayload = node.result?.structured !== null && node.result?.structured !== undefined ||
-        typeof node.result?.text === 'string' && node.result.text.trim().length > 0 ||
-        Array.isArray(node.result?.blocks) && node.result.blocks.length > 0 || Boolean(node.result?.resultRef)
-      const emptyAllowed = node.result?.availability === 'empty' && record.acceptanceCriteria.some(criterion =>
-        criterion.type === 'required_output' && criterion.nodeId === node.nodeId && criterion.allowEmpty === true)
-      return !hasPayload && !emptyAllowed
+      return !classifyResultContent(node.result, { allowEmpty: allowsEmptyOutput(record, node.nodeId) }).meaningful
     })
     return missing.map(node => ({ ...criterionFailure(`required-output:${node.nodeId}`, 'required-output-missing'), nodeId: node.nodeId }))
   }
 
-  function availableActions(record, inspection) {
-    const active = controls.has(record.taskId)
-    const verification = record.verification?.overall
-    const resources = resourceSummary(inspection, record.budget)
-    const exhausted = resources.exceeded.length + resources.exhausted.length > 0
-    const approvalNodes = inspection.nodes.filter(node => node.status === 'BLOCKED' && node.approval?.required === true &&
+  function ordinaryApprovals(inspection) {
+    return inspection.nodes.filter(node => node.status === 'BLOCKED' && node.approval?.required === true &&
       node.approval?.approved !== true && node.approval?.reason !== 'reconcile-unknown-outcome' &&
       !String(node.approval?.reason ?? '').startsWith('upstream-result-unavailable:'))
-    return {
-      start: !active && record.phase === 'READY' && inspection.status === 'PENDING' && !exhausted,
-      pause: ['READY', 'RUNNING', 'WAITING', 'VERIFYING', 'REPAIRING', 'PAUSED'].includes(record.phase) &&
+  }
+
+  function replayEligibility(taskId, nodeIds) {
+    return runtime.replayEligibility?.(taskId, nodeIds) ?? { eligible: true, blocked: [] }
+  }
+
+  function actionState(record, inspection, { ignoreActive = false } = {}) {
+    const active = controls.has(record.taskId)
+    const idle = ignoreActive || !active
+    const resources = resourceSummary({ ...inspection, taskRepairCount: record.repairCount }, record.budget, record.lifecycle?.planningEvidence)
+    const resourceBlocked = resources.exceeded.length > 0 || resources.exhausted.length > 0
+    const dispatch = !resourceBlocked && resources.remaining.attempts > 0
+    const approvals = ordinaryApprovals(inspection)
+    const verification = record.verification?.overall
+    const interrupted = ['VERIFYING', 'REPAIRING'].includes(record.phase) && !active && ['SUCCEEDED', 'FAILED'].includes(inspection.status)
+    const effectivePhase = interrupted ? inspection.status === 'FAILED' ? 'FAILED' : 'BLOCKED' : record.phase
+    const base = {
+      start: idle && effectivePhase === 'READY' && inspection.status === 'PENDING',
+      pause: ['READY', 'RUNNING', 'WAITING', 'VERIFYING', 'REPAIRING', 'PAUSED'].includes(effectivePhase) &&
         ['PENDING', 'RUNNING', 'WAITING_APPROVAL'].includes(inspection.status),
-      resume: !active && record.phase === 'PAUSED' && inspection.status === 'PAUSED' && !exhausted,
-      cancel: !['COMPLETED', 'FAILED', 'CANCELLED'].includes(record.phase) && inspection.status !== 'UNKNOWN',
-      retry: !active && record.phase === 'FAILED' && inspection.status === 'FAILED' && !exhausted,
-      repair: !active && ['FAILED', 'BLOCKED'].includes(record.phase) && inspection.status === 'SUCCEEDED' &&
-        ['FAIL', 'UNKNOWN', 'PARTIAL'].includes(verification) && record.repairCount < record.budget.maxRepairs && !exhausted,
-      reverify: !active && inspection.status === 'SUCCEEDED' && !['VERIFYING', 'REPAIRING'].includes(record.phase),
-      approve: !active && inspection.status === 'WAITING_APPROVAL' && approvalNodes.length === 1,
-      reconcile: ['UNKNOWN', 'WAITING_APPROVAL'].includes(inspection.status),
-      restart: ['COMPLETED', 'FAILED', 'CANCELLED', 'BLOCKED', 'UNKNOWN'].includes(record.phase) && !active,
+      resume: idle && effectivePhase === 'PAUSED' && inspection.status === 'PAUSED',
+      cancel: !['COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].includes(effectivePhase) && inspection.status !== 'UNKNOWN',
+      retry: idle && effectivePhase === 'FAILED' && inspection.status === 'FAILED',
+      repair: idle && ['FAILED', 'BLOCKED'].includes(effectivePhase) && inspection.status === 'SUCCEEDED' &&
+        ['FAIL', 'UNKNOWN', 'PARTIAL'].includes(verification) && record.repairCount < record.budget.maxRepairs,
+      reverify: idle && inspection.status === 'SUCCEEDED' && !['VERIFYING', 'REPAIRING'].includes(effectivePhase),
+      approve: idle && inspection.status === 'WAITING_APPROVAL' && approvals.length > 0,
+      restart: TERMINAL.has(effectivePhase) && idle,
+    }
+    const failed = base.retry ? inspection.nodes.filter(node => node.status === 'FAILED').map(node => node.nodeId) : []
+    const retryReplay = failed.length ? replayEligibility(record.taskId, failed) : { eligible: false, blocked: [] }
+    const definition = record.plan.definition ?? record.plan
+    const invalidated = base.repair ? [...(findRepairScope(record.verification?.results ?? [], definition) ?? [])] : []
+    const repairReplay = invalidated.length ? replayEligibility(record.taskId, invalidated) : { eligible: false, blocked: [] }
+    const unresolved = inspection.nodes.some(node => node.status === 'UNKNOWN') || inspection.attempts.some(attempt => attempt.status === 'UNKNOWN')
+    const reconcileNodes = inspection.nodes.filter(node => {
+      const latest = inspection.attempts.filter(attempt => attempt.nodeId === node.nodeId && attempt.nodeRunId === node.nodeRunId)
+        .sort((left, right) => right.attemptNumber - left.attemptNumber).at(0)
+      if (node.status === 'SUCCEEDED' && node.result?.resultOmitted === true) return latest?.status === 'SUCCEEDED'
+      if (node.status !== 'UNKNOWN' && !(node.status === 'BLOCKED' && node.approval?.reason === 'reconcile-unknown-outcome')) return false
+      return latest?.status === 'UNKNOWN'
+    })
+    const exactReconcile = idle && ['UNKNOWN', 'WAITING_APPROVAL'].includes(inspection.status) && reconcileNodes.length > 0
+    const nullReconcile = idle && inspection.status === 'UNKNOWN' && !unresolved
+    return {
+      active,
+      effectivePhase,
+      resources,
+      resourceBlocked,
+      dispatch,
+      approvals,
+      retry: { scope: failed, replay: retryReplay },
+      repair: { scope: invalidated, replay: repairReplay },
+      reconcileNodes,
+      nullReconcile,
+      base,
+      actions: {
+        start: base.start && dispatch,
+        pause: base.pause,
+        resume: base.resume && dispatch,
+        cancel: base.cancel,
+        retry: base.retry && dispatch && retryReplay.eligible,
+        repair: base.repair && dispatch && resources.remaining.replans > 0 && repairReplay.eligible,
+        reverify: base.reverify,
+        approve: base.approve && dispatch,
+        reconcile: exactReconcile || nullReconcile && dispatch,
+        restart: base.restart,
+      },
     }
   }
 
+  function requireAction(action, record, inspection) {
+    const state = actionState(record, inspection)
+    if (state.actions[action]) return state
+    const base = action === 'reconcile' ? state.nullReconcile : state.base[action]
+    if (base && state.resourceBlocked) {
+      throw graphError(state.resources.exceeded[0] ?? state.resources.exhausted[0], record.taskId)
+    }
+    if (base && action !== 'reverify' && action !== 'restart' && state.resources.remaining.attempts <= 0) {
+      throw graphError('attempt-limit', record.taskId)
+    }
+    if (action === 'repair' && state.base.repair && state.resources.remaining.replans <= 0) {
+      throw graphError('replan-limit', record.taskId)
+    }
+    if (action === 'retry' && state.base.retry && state.retry.scope.length > 0 && !state.retry.replay.eligible) {
+      throw graphError('unsafe-retry-replay', JSON.stringify(state.retry.replay.blocked))
+    }
+    if (action === 'repair' && state.base.repair && state.repair.scope.length > 0 && !state.repair.replay.eligible) {
+      throw graphError('unsafe-repair-replay', JSON.stringify(state.repair.replay.blocked))
+    }
+    throw graphError('invalid-task-transition', record.phase)
+  }
+
   function project(record, inspection = runtime.inspect(record.taskId)) {
-    const resources = resourceSummary({ ...inspection, taskRepairCount: record.repairCount }, record.budget)
+    const state = actionState(record, inspection)
+    const resources = state.resources
     const missingOutputs = requiredOutputResults(record, inspection)
     const staleInterruption = ['VERIFYING', 'REPAIRING'].includes(record.phase) && !controls.has(record.taskId) &&
       ['SUCCEEDED', 'FAILED'].includes(inspection.status)
@@ -341,17 +479,31 @@ export function createTaskKernel({
       else if (record.phase !== 'COMPLETED') status = 'VERIFYING'
     } else if (inspection.status === 'RUNNING' && record.phase === 'PAUSED') status = 'PAUSED'
     else if (['VERIFYING', 'REPAIRING'].includes(record.phase) && ['RUNNING', 'FAILED'].includes(inspection.status) && !staleInterruption) status = record.phase
-    if (staleInterruption) status = 'BLOCKED'
-    const details = resultDetails(inspection, record.verification?.overall ?? 'PENDING')
+    if (staleInterruption) status = state.effectivePhase
+    const details = resultDetails(record, inspection, record.verification?.overall ?? 'PENDING')
     const artifacts = inspection.nodes.filter(node => node.result?.resultRef).map(node => ({
       nodeId: node.nodeId,
       artifactId: node.result.resultRef,
       producerTaskId: store.getArtifact(node.result.resultRef)?.graphRunId ?? null,
     }))
     const definition = record.plan.definition ?? record.plan
+    const pendingApprovals = state.approvals.map(node => {
+      const requested = definition.nodes.find(candidate => candidate.id === node.nodeId)
+      return {
+        nodeId: node.nodeId,
+        objective: requested?.objective ?? null,
+        reason: node.approval?.reason ?? null,
+        resources: structuredClone(requested?.resources ?? []),
+        action: requested?.action ?? null,
+        requestedAction: requested?.action ?? null,
+        risk: requested?.requirements?.risk ?? null,
+        access: requested?.access ?? null,
+        state: node.status,
+      }
+    })
     const current = inspection.nodes.find(node => ['RUNNING', 'UNKNOWN', 'BLOCKED'].includes(node.status)) ??
       inspection.nodes.find(node => !['SUCCEEDED', 'SKIPPED'].includes(node.status))
-    const outputs = nodeOutputs(inspection)
+    const outputs = nodeOutputs(record, inspection)
     const sinkIds = definition.nodes.filter(node => !definition.nodes.some(candidate => candidate.dependsOn?.includes(node.id))).map(node => node.id)
     const sinkValues = sinkIds.map(id => details[id]).filter(detail => detail && detail.availability !== 'unavailable')
     return {
@@ -387,8 +539,14 @@ export function createTaskKernel({
       resultDetails: details,
       finalOutput: sinkValues.length === 1 ? sinkValues[0] : sinkValues.length ? sinkValues : null,
       artifacts,
-      availableActions: availableActions(record, inspection),
-      evidence: { verification: record.verification, events: inspection.events },
+      availableActions: state.actions,
+      pendingApprovals,
+      planningEvidence: record.lifecycle?.planningEvidence ?? null,
+      evidence: {
+        verification: record.verification,
+        planningEvidence: record.lifecycle?.planningEvidence ?? null,
+        events: inspection.events,
+      },
       failure: record.lifecycle?.failure ?? inspection.nodes.find(node => node.failure)?.failure ?? null,
       sessionId: inspection.sessionId,
       createdAt: record.createdAt,
@@ -422,11 +580,11 @@ export function createTaskKernel({
   }
 
   async function check(record, inspection, context = {}) {
-    configure(record)
+    record = configure(record.taskId)
     const outputFailures = requiredOutputResults(record, inspection)
     if (!record.acceptanceCriteria.length && !outputFailures.length) {
       const verification = verificationSummary([])
-      const resources = resourceSummary(inspection, record.budget)
+      const resources = resourceSummary(inspection, record.budget, record.lifecycle?.planningEvidence)
       const phase = resources.exceeded.length || resources.exhausted.length || inspection.status !== 'SUCCEEDED' ? 'FAILED' : 'COMPLETED'
       const updated = mutate(record, {
         verification,
@@ -443,8 +601,8 @@ export function createTaskKernel({
       results = await verify(record.acceptanceCriteria, {
         ...verificationContext,
         ...context,
-        outputs: nodeOutputs(inspection),
-        resultDetails: resultDetails(inspection, 'PENDING'),
+        outputs: nodeOutputs(record, inspection),
+        resultDetails: resultDetails(record, inspection, 'PENDING'),
         task: project(verifying, inspection),
       })
       if (!Array.isArray(results)) throw Error('verification result must be an array')
@@ -463,10 +621,10 @@ export function createTaskKernel({
     let phase
     if (inspection.status === 'UNKNOWN') phase = 'UNKNOWN'
     else if (inspection.status === 'CANCELLED') phase = 'CANCELLED'
-    else if (verification.overall === 'UNKNOWN' || requiredIncomplete) phase = 'BLOCKED'
+    else if (['UNKNOWN', 'PARTIAL'].includes(verification.overall) || requiredIncomplete) phase = 'BLOCKED'
     else if (verification.overall === 'FAIL' || inspection.status !== 'SUCCEEDED') phase = 'FAILED'
     else phase = 'COMPLETED'
-    const resources = resourceSummary(inspection, record.budget)
+    const resources = resourceSummary(inspection, record.budget, record.lifecycle?.planningEvidence)
     if (resources.exceeded.length || resources.exhausted.length) phase = 'FAILED'
     const latest = store.getTask(record.taskId)
     if (['PAUSED', 'CANCELLED'].includes(latest.phase) && !['CANCELLED'].includes(phase)) return project(latest, inspection)
@@ -485,34 +643,42 @@ export function createTaskKernel({
     }
     let completed = await check(record, inspection, options.verification)
     while (options.autoRepair !== false && ['FAILED', 'BLOCKED'].includes(completed.status)) {
-      record = store.getTask(taskId)
-      if (resourceSummary(runtime.inspect(taskId), record.budget).exhausted.length) break
-      const overall = record.verification?.overall
-      if (!['FAIL', 'UNKNOWN', 'PARTIAL'].includes(overall) || record.repairCount >= record.budget.maxRepairs) break
-      const definition = record.plan.definition ?? record.plan
-      const scope = findRepairScope(record.verification.results, definition)
-      const invalidated = Array.isArray(scope) ? scope : [...scope]
-      if (!invalidated.length) break
-      const eligibility = runtime.replayEligibility?.(taskId, invalidated) ?? { eligible: true, blocked: [] }
-      if (!eligibility.eligible) {
+      record = configure(taskId)
+      inspection = runtime.inspect(taskId)
+      const state = actionState(record, inspection, { ignoreActive: true })
+      if (!state.base.repair || !state.repair.scope.length || !state.dispatch || state.resources.remaining.replans <= 0) break
+      if (!state.repair.replay.eligible) {
         const blocked = mutate(record, {
           phase: 'BLOCKED',
           lifecycle: {
             repairStatus: 'BLOCKED',
-            failure: { category: 'unsafe-repair-replay', retryable: false, operations: eligibility.blocked },
+            failure: { category: 'unsafe-repair-replay', retryable: false, operations: state.repair.replay.blocked },
           },
         })
-        return project(blocked, runtime.inspect(taskId))
+        return project(blocked, inspection)
       }
-      const repairing = mutate(record, {
+      const reusable = new Set((state.repair.replay.reusable ?? []).map(operation => operation.nodeId))
+      if (state.repair.scope.every(nodeId => reusable.has(nodeId))) {
+        const blocked = mutate(record, {
+          phase: 'BLOCKED',
+          lifecycle: {
+            repairStatus: 'BLOCKED',
+            failure: { category: 'unsafe-repair-replay', retryable: false, operations: state.repair.replay.reusable },
+          },
+        })
+        return project(blocked, inspection)
+      }
+      const definition = record.plan.definition ?? record.plan
+      mutate(record, {
         phase: 'REPAIRING',
         repairCount: record.repairCount + 1,
         lifecycle: { repairStatus: 'RUNNING', failure: null },
       })
       inspection = await runtime.replan(taskId, definition, {
+        previousDefinition: definition,
         input: options.input ?? record.inputs,
         signal: options.signal,
-        invalidate: invalidated,
+        invalidate: state.repair.scope,
       })
       record = store.getTask(taskId)
       if (['PAUSED', 'WAITING_APPROVAL', 'UNKNOWN', 'CANCELLED'].includes(inspection.status)) {
@@ -527,17 +693,17 @@ export function createTaskKernel({
     return project(store.getTask(taskId), runtime.inspect(taskId))
   }
 
-  async function executeControl(record, kind, inspection, options = {}) {
+  async function executeControl(record, kind, options = {}) {
     const control = beginControl(record, kind)
     try {
-      configure(record)
+      record = configure(record.taskId)
       const running = mutate(record, { phase: 'RUNNING', lifecycle: { controlState: kind, failure: null } })
       const result = await runtime.resume(record.taskId, {
-        definition: record.plan.definition ?? record.plan,
-        input: options.input ?? record.inputs,
+        definition: running.plan.definition ?? running.plan,
+        input: options.input ?? running.inputs,
         signal: options.signal,
       })
-      return await settle(record.taskId, result, { input: options.input ?? record.inputs, signal: options.signal, verification: options.verification })
+      await settle(record.taskId, result, { input: options.input ?? running.inputs, signal: options.signal, verification: options.verification })
     } catch (error) {
       const latest = store.getTask(record.taskId)
       if (!['PAUSED', 'CANCELLED', 'COMPLETED'].includes(latest.phase)) {
@@ -547,6 +713,7 @@ export function createTaskKernel({
     } finally {
       endControl(record, control)
     }
+    return project(store.getTask(record.taskId), runtime.inspect(record.taskId))
   }
 
   function artifactState(item) {
@@ -570,6 +737,9 @@ export function createTaskKernel({
       producerTaskId: item.graphRunId,
       nodeId: item.nodeId,
       createdAt: item.createdAt,
+      generation: item.generation ?? 1,
+      replacedBy: item.replacedBy ?? null,
+      historicalPublicationState: item.publicationState ?? 'CURRENT',
       contentDigest: createHash('sha256').update(JSON.stringify(item.value)).digest('hex'),
       ...artifactState(item),
     }
@@ -578,9 +748,12 @@ export function createTaskKernel({
   function referencedArtifact(taskId, artifactId, owner) {
     const consumer = owned(taskId, owner, 'artifact-read')
     const inspection = runtime.inspect(taskId)
-    if (!inspection.nodes.some(node => node.result?.resultRef === artifactId)) throw graphError('artifact-not-found', artifactId)
     const item = store.getArtifact(artifactId)
     if (!item) throw graphError('artifact-not-found', artifactId)
+    const currentReferences = inspection.nodes.map(node => node.result?.resultRef).filter(Boolean)
+    const producedByConsumer = store.listArtifacts(taskId).some(candidate => candidate.artifactId === artifactId)
+    const sameLogicalGeneration = currentReferences.some(reference => store.getArtifact(reference)?.identityKey === item.identityKey)
+    if (!currentReferences.includes(artifactId) && !producedByConsumer && !sameLogicalGeneration) throw graphError('artifact-not-found', artifactId)
     const producer = store.getTask(item.graphRunId)
     if (producer && (producer.ownerKey !== consumer.ownerKey || producer.projectKey !== consumer.projectKey)) throw graphError('artifact-not-found', artifactId)
     if (producer && authorize({ phase: 'artifact-disclose', task: consumer, producerTask: producer, artifactId }) !== true) {
@@ -618,33 +791,54 @@ export function createTaskKernel({
           typeof safeAuthorization !== 'object' || Array.isArray(safeAuthorization)) throw graphError('invalid-task')
       let parent = null
       if (parentTaskId !== null) parent = owned(parentTaskId, owner, 'create-child')
+      const planningBudget = plan === undefined ? boundedBudget(budget, policy) : null
+      if (plan === undefined && authorize({ phase: 'planning', task: {
+        taskId: null, parentTaskId, rootTaskId: parent?.rootTaskId ?? null, ownerKey: owner, projectKey,
+        objective: { text: objectiveText }, constraints: safeConstraints, acceptanceCriteria: criteria,
+        inputs: safeInputs, authorization: safeAuthorization, budget: planningBudget, policy, parent,
+      } }) !== true) throw graphError('unauthorized-planning')
       let executionPlan
+      let planningEvidence = null
       if (planCallback !== undefined) {
         if (typeof planCallback !== 'function') throw graphError('invalid-planner')
-        executionPlan = proposalPlan(await planCallback({
+        const result = plannerResult(await planCallback({
           objective: objectiveText,
           constraints: safeConstraints,
           acceptanceCriteria: criteria,
           inputs: safeInputs,
+          steps,
           ownerKey: owner,
           projectKey,
           sessionId,
           authorization: safeAuthorization,
+          budget: planningBudget,
           policy,
           signal,
         }))
+        executionPlan = proposalPlan(withInitialInputs(result.plan, safeInputs))
+        planningEvidence = result.planningEvidence
       } else if (plan !== undefined) {
-        executionPlan = proposalPlan(plan)
+        const result = plannerResult(plan)
+        executionPlan = proposalPlan(withInitialInputs(result.plan, safeInputs))
+        planningEvidence = result.planningEvidence
       } else {
-        executionPlan = await planner({
+        const result = plannerResult(await planner({
           objective: objectiveText,
-          constraints: safeConstraints.map(constraint => typeof constraint === 'string' ? constraint : constraint?.description ?? JSON.stringify(constraint)),
-          acceptanceCriteria: criteria.map(criterion => criterion.description),
+          constraints: safeConstraints,
+          acceptanceCriteria: criteria,
+          inputs: safeInputs,
           steps,
+          ownerKey: owner,
+          projectKey,
+          sessionId,
+          authorization: safeAuthorization,
+          budget: planningBudget,
           id: 'managed-task',
           policy,
-        })
-        executionPlan = proposalPlan(executionPlan)
+          signal,
+        }))
+        executionPlan = proposalPlan(withInitialInputs(result.plan, safeInputs))
+        planningEvidence = result.planningEvidence
       }
       const definition = executionPlan.definition ?? executionPlan
       const normalizedBudget = boundedBudget(budget, definition.policy)
@@ -667,22 +861,22 @@ export function createTaskKernel({
           budget: normalizedBudget,
           authorization: safeAuthorization,
           phase: 'READY',
-          lifecycle: { repairStatus: 'NOT_STARTED', controlState: 'IDLE', failure: null },
+          lifecycle: { repairStatus: 'NOT_STARTED', controlState: 'IDLE', failure: null, planningEvidence },
           createdAt: timestamp,
           updatedAt: timestamp,
         })
         if (authorize({ phase: 'create', task: store.getTask(taskId) }) !== true) throw graphError('unauthorized-task', taskId)
-        configure(store.getTask(taskId))
+        configure(taskId)
       })
       return project(store.getTask(taskId))
     },
 
     async start(taskId, { ownerKey: owner, input, signal, verification } = {}) {
-      const record = owned(taskId, owner, 'start')
+      owned(taskId, owner, 'start')
+      const record = configure(taskId)
       const inspection = runtime.inspect(taskId)
-      if (record.phase !== 'READY' || inspection.status !== 'PENDING') throw graphError('invalid-task-transition', record.phase)
-      assertBudget(record)
-      return executeControl(record, 'start', inspection, { input, signal, verification })
+      requireAction('start', record, inspection)
+      return executeControl(record, 'start', { input, signal, verification })
     },
 
     async run(request, options = {}) {
@@ -703,9 +897,9 @@ export function createTaskKernel({
     async pause(taskId, { ownerKey: owner } = {}) {
       const record = owned(taskId, owner, 'pause')
       const current = runtime.inspect(taskId)
-      if (!['PENDING', 'RUNNING', 'WAITING_APPROVAL'].includes(current.status)) throw graphError('invalid-task-transition', current.status)
+      requireAction('pause', record, current)
       const previous = record.phase
-      const pausing = mutate(record, { phase: 'PAUSED', lifecycle: { controlState: 'PAUSE_REQUESTED' } })
+      mutate(record, { phase: 'PAUSED', lifecycle: { controlState: 'PAUSE_REQUESTED' } })
       try {
         const inspection = await runtime.pause(taskId)
         const latest = store.getTask(taskId)
@@ -719,75 +913,77 @@ export function createTaskKernel({
     },
 
     async resume(taskId, { ownerKey: owner, input, signal, verification } = {}) {
-      const record = owned(taskId, owner, 'resume')
+      owned(taskId, owner, 'resume')
+      const record = configure(taskId)
       const current = runtime.inspect(taskId)
-      if (record.phase !== 'PAUSED' || current.status !== 'PAUSED') throw graphError('invalid-task-transition', current.status)
-      assertBudget(record)
-      return executeControl(record, 'resume', current, { input, signal, verification })
+      requireAction('resume', record, current)
+      return executeControl(record, 'resume', { input, signal, verification })
     },
 
     async retry(taskId, { ownerKey: owner, input, signal, verification, repositoryState } = {}) {
-      const record = owned(taskId, owner, 'retry')
+      owned(taskId, owner, 'retry')
+      let record = configure(taskId)
       const current = runtime.inspect(taskId)
-      if (record.phase !== 'FAILED' || current.status !== 'FAILED') throw graphError('invalid-task-transition', current.status)
-      assertBudget(record)
-      const failed = current.nodes.filter(node => node.status === 'FAILED').map(node => node.nodeId)
-      const eligibility = runtime.replayEligibility?.(taskId, failed) ?? { eligible: true, blocked: [] }
-      if (!eligibility.eligible) throw graphError('unsafe-retry-replay', JSON.stringify(eligibility.blocked))
+      requireAction('retry', record, current)
       const control = beginControl(record, 'retry')
       try {
-        configure(record)
-        mutate(record, { phase: 'RUNNING', lifecycle: { controlState: 'RETRY', failure: null } })
+        record = configure(taskId)
+        const running = mutate(record, { phase: 'RUNNING', lifecycle: { controlState: 'RETRY', failure: null } })
         const inspection = await runtime.recover(taskId, {
-          definition: record.plan.definition ?? record.plan,
-          input: input ?? record.inputs,
+          definition: running.plan.definition ?? running.plan,
+          input: input ?? running.inputs,
           signal,
           repositoryState,
         })
-        return await settle(taskId, inspection, { input: input ?? record.inputs, signal, verification })
+        await settle(taskId, inspection, { input: input ?? running.inputs, signal, verification })
       } catch (error) {
         preserveControlFailure(record, error)
         throw error
       } finally {
         endControl(record, control)
       }
+      return project(store.getTask(taskId), runtime.inspect(taskId))
     },
 
     async repair(taskId, { ownerKey: owner, input, signal, verification } = {}) {
-      const record = owned(taskId, owner, 'repair')
+      owned(taskId, owner, 'repair')
+      const record = configure(taskId)
       const current = runtime.inspect(taskId)
-      if (!['FAILED', 'BLOCKED'].includes(record.phase) || current.status !== 'SUCCEEDED' || record.repairCount >= record.budget.maxRepairs) {
-        throw graphError('invalid-task-transition', record.phase)
-      }
-      assertBudget(record)
+      requireAction('repair', record, current)
       const control = beginControl(record, 'repair')
       try {
-        return await settle(taskId, current, { input: input ?? record.inputs, signal, verification, autoRepair: true })
+        await settle(taskId, current, { input: input ?? record.inputs, signal, verification, autoRepair: true })
       } catch (error) {
         preserveControlFailure(record, error)
         throw error
       } finally {
         endControl(record, control)
       }
+      return project(store.getTask(taskId), runtime.inspect(taskId))
     },
 
     async reverify(taskId, { ownerKey: owner, verification } = {}) {
       const record = owned(taskId, owner, 'reverify')
       const current = runtime.inspect(taskId)
-      if (current.status !== 'SUCCEEDED' || ['VERIFYING', 'REPAIRING'].includes(record.phase) && controls.has(taskId)) {
-        throw graphError('invalid-task-transition', current.status)
-      }
+      requireAction('reverify', record, current)
       const control = beginControl(record, 'reverify')
       try {
-        return await check(record, current, verification)
+        await check(record, current, verification)
       } finally {
         endControl(record, control)
       }
+      return project(store.getTask(taskId), runtime.inspect(taskId))
     },
 
     async restart(taskId, { ownerKey: owner, start = false, ...options } = {}) {
       const record = owned(taskId, owner, 'restart')
-      if (!TERMINAL.has(record.phase)) throw graphError('invalid-task-transition', record.phase)
+      const current = runtime.inspect(taskId)
+      requireAction('restart', record, current)
+      if (typeof start !== 'boolean') throw graphError('invalid-task', 'start')
+      const definition = record.plan.definition ?? record.plan
+      const repeatedRisk = current.attempts.some(attempt => attempt.status === 'UNKNOWN') ||
+        definition.nodes.some(node => node.access === 'write')
+      if (start && repeatedRisk && options.confirmReplay !== true) throw graphError('restart-confirmation-required', taskId)
       const created = await this.create({
         ownerKey: owner,
         projectKey: record.projectKey,
@@ -797,9 +993,13 @@ export function createTaskKernel({
         acceptanceCriteria: record.acceptanceCriteria,
         inputs: record.inputs,
         authorization: record.authorization,
-        budget: record.budget,
-        plan: structuredClone(record.plan),
-        sessionId: runtime.inspect(taskId).sessionId,
+        budget: externalBudget(record.budget),
+        plan: {
+          plan: structuredClone(record.plan),
+          planningEvidence: structuredClone(record.lifecycle?.planningEvidence ?? null),
+        },
+        policy: structuredClone(definition.policy),
+        sessionId: store.getRun(taskId).sessionId,
       })
       if (!start) return created
       return this.start(created.taskId, { ownerKey: owner, ...options })
@@ -807,7 +1007,7 @@ export function createTaskKernel({
 
     async cancel(taskId, { ownerKey: owner } = {}) {
       const record = owned(taskId, owner, 'cancel')
-      if (['COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].includes(record.phase)) throw graphError('invalid-task-transition', record.phase)
+      requireAction('cancel', record, runtime.inspect(taskId))
       const inspection = await runtime.cancel(taskId)
       if (!['CANCELLED', 'UNKNOWN'].includes(inspection.status)) throw graphError('invalid-task-transition', inspection.status)
       const phase = inspection.status === 'UNKNOWN' ? 'UNKNOWN' : 'CANCELLED'
@@ -816,61 +1016,64 @@ export function createTaskKernel({
     },
 
     async approve(taskId, nodeId, { ownerKey: owner, approved = true, input, signal, verification } = {}) {
-      const record = owned(taskId, owner, 'approve')
+      owned(taskId, owner, 'approve')
+      let record = configure(taskId)
       const current = runtime.inspect(taskId)
-      const target = current.nodes.find(node => node.nodeId === nodeId)
-      if (current.status !== 'WAITING_APPROVAL' || typeof nodeId !== 'string' || !target ||
-          target.status !== 'BLOCKED' || target.approval?.required !== true || target.approval?.approved === true ||
-          target.approval?.reason === 'reconcile-unknown-outcome' || String(target.approval?.reason ?? '').startsWith('upstream-result-unavailable:')) {
-        throw graphError('invalid-task-transition', current.status)
-      }
       if (typeof approved !== 'boolean') throw graphError('invalid-task', 'approved')
+      const target = ordinaryApprovals(current).find(node => node.nodeId === nodeId)
+      if (typeof nodeId !== 'string' || !target) throw graphError('invalid-task-transition', current.status)
+      requireAction('approve', record, current)
       const control = beginControl(record, 'approve')
       try {
-        configure(record)
-        mutate(record, { phase: 'RUNNING', lifecycle: { controlState: 'APPROVE', failure: null } })
+        record = configure(taskId)
+        const running = mutate(record, { phase: 'RUNNING', lifecycle: { controlState: 'APPROVE', failure: null } })
         const inspection = await runtime.approve(taskId, nodeId, {
           approved,
-          input: input ?? record.inputs,
+          definition: running.plan.definition ?? running.plan,
+          input: input ?? running.inputs,
           signal,
         })
-        return await settle(taskId, inspection, { input: input ?? record.inputs, signal, verification })
+        await settle(taskId, inspection, { input: input ?? running.inputs, signal, verification })
       } catch (error) {
         preserveControlFailure(record, error)
         throw error
       } finally {
         endControl(record, control)
       }
+      return project(store.getTask(taskId), runtime.inspect(taskId))
     },
 
     async reconcile(taskId, nodeId, { ownerKey: owner, verification, ...options } = {}) {
-      const record = owned(taskId, owner, 'reconcile')
+      owned(taskId, owner, 'reconcile')
+      const record = configure(taskId)
       const current = runtime.inspect(taskId)
       if (!['UNKNOWN', 'WAITING_APPROVAL'].includes(current.status)) throw graphError('invalid-task-transition', current.status)
       const unresolved = current.nodes.some(node => node.status === 'UNKNOWN') || current.attempts.some(attempt => attempt.status === 'UNKNOWN')
       if (nodeId === null && (current.status !== 'UNKNOWN' || unresolved)) throw graphError('reconciliation-required', taskId)
       if (nodeId !== null && typeof nodeId !== 'string') throw graphError('invalid-reconciliation', taskId)
+      if (nodeId === null) requireAction('reconcile', record, current)
       const control = beginControl(record, 'reconcile')
       try {
         if (nodeId === null) {
-          configure(record)
-          mutate(record, { phase: 'RUNNING', lifecycle: { controlState: 'RECONCILE', failure: null } })
+          const running = mutate(record, { phase: 'RUNNING', lifecycle: { controlState: 'RECONCILE', failure: null } })
           const inspection = await runtime.resume(taskId, {
-            definition: record.plan.definition ?? record.plan,
-            input: options.input ?? record.inputs,
+            definition: running.plan.definition ?? running.plan,
+            input: options.input ?? running.inputs,
             signal: options.signal,
           })
-          return await settle(taskId, inspection, { input: options.input ?? record.inputs, signal: options.signal, verification })
+          await settle(taskId, inspection, { input: options.input ?? running.inputs, signal: options.signal, verification })
+        } else {
+          const inspection = await runtime.reconcile(taskId, nodeId, {
+            ...options,
+            definition: record.plan.definition ?? record.plan,
+            input: options.input ?? record.inputs,
+          })
+          await settle(taskId, inspection, { input: options.input ?? record.inputs, signal: options.signal, verification })
         }
-        const inspection = await runtime.reconcile(taskId, nodeId, {
-          ...options,
-          definition: record.plan.definition ?? record.plan,
-          input: options.input ?? record.inputs,
-        })
-        return await settle(taskId, inspection, { input: options.input ?? record.inputs, signal: options.signal, verification })
       } finally {
         endControl(record, control)
       }
+      return project(store.getTask(taskId), runtime.inspect(taskId))
     },
 
     result(taskId, nodeId, { ownerKey: owner, offset = 0, limit = 65_536 } = {}) {
@@ -881,7 +1084,8 @@ export function createTaskKernel({
       const inspection = runtime.inspect(taskId)
       const node = inspection.nodes.find(candidate => candidate.nodeId === nodeId)
       if (!node) throw graphError('node-not-found', nodeId)
-      const detail = resultDetails(inspection, store.getTask(taskId).verification?.overall ?? 'PENDING')[nodeId]
+      const record = store.getTask(taskId)
+      const detail = resultDetails(record, inspection, record.verification?.overall ?? 'PENDING')[nodeId]
       const serialized = typeof detail.content === 'string' ? detail.content : JSON.stringify(detail.content)
       const buffer = Buffer.from(serialized ?? '', 'utf8')
       const { start, end, page } = utf8Page(buffer, offset, limit)

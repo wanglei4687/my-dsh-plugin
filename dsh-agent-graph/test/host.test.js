@@ -249,10 +249,14 @@ test('Host model planner returns a validated complex proposal through caller-del
     authorize: event => { authorizations.push(event); return true },
   })
   const result = await planner(options)
-  assert.deepEqual(result, proposal)
-  assert.notDeepEqual(result, baseline)
+  assert.deepEqual(result.plan, proposal)
+  assert.notDeepEqual(result.plan, baseline)
+  assert.equal(result.planningEvidence.actualMode, 'MODEL')
+  assert.equal(result.planningEvidence.modelAccepted, true)
   assert.equal(fallbackCalls, 1)
-  assert.deepEqual(parentRequest.request, { sessionId: options.sessionId })
+  assert.equal(parentRequest.request.sessionId, options.sessionId)
+  assert.equal(parentRequest.request.objective, options.objective)
+  assert.deepEqual(parentRequest.request.inputs, options.inputs)
   assert.equal(fixture.calls.length, 1)
   assert.equal(fixture.calls[0].parent, fixture.parent)
   assert.equal(fixture.calls[0].delivery, 'caller')
@@ -280,7 +284,7 @@ test('Host model planner keeps a simple DIRECT baseline without resolving a pare
     deterministicFallback: received => { fallbackCalls++; assert.equal(received, options); return baseline },
     authorize: () => { throw Error('planning authorization must not be requested') },
   })
-  assert.equal(await planner(options), baseline)
+  assert.equal((await planner(options)).plan, baseline)
   assert.equal(fallbackCalls, 1)
   assert.equal(hostCalls, 0)
 })
@@ -302,8 +306,9 @@ test('Host model planner falls back for invalid JSON, empty output, oversized pl
     const fixture = activationFixture('completed', output)
     const planner = createHostModelPlanner({
       ctx: fixture.ctx, resolveParent: () => fixture.parent, deterministicFallback: () => baseline,
+      authorize: () => true,
     })
-    assert.deepEqual(await planner(options), baseline)
+    assert.deepEqual((await planner(options)).plan, baseline)
     assert.equal(fixture.disposals(), 1)
   }
   let hostCalls = 0
@@ -311,8 +316,9 @@ test('Host model planner falls back for invalid JSON, empty output, oversized pl
     ctx: { subagents: { startActivation: async () => { hostCalls++ } } },
     resolveParent: () => null,
     deterministicFallback: () => baseline,
+    authorize: () => true,
   })
-  assert.deepEqual(await unavailable(options), baseline)
+  assert.deepEqual((await unavailable(options)).plan, baseline)
   assert.equal(hostCalls, 0)
 })
 
@@ -330,6 +336,7 @@ test('Host model planner fails closed on dispatch, Host, and disclosure denial',
   const hostDenied = createHostModelPlanner({
     ctx: { subagents: { startActivation: async () => { throw Object.assign(Error('denied'), { code: 'UNAUTHORIZED' }) } } },
     resolveParent: () => dispatchFixture.parent, deterministicFallback: () => baseline,
+    authorize: () => true,
   })
   await assert.rejects(hostDenied(options), error => error.code === 'unauthorized-planning')
   const disclosureFixture = activationFixture('completed', [{ type: 'json', data: proposal }])
@@ -356,6 +363,7 @@ test('Host model planner cancellation disposes exactly once and ignores late res
     } } },
     resolveParent: () => parent,
     deterministicFallback: () => baseline,
+    authorize: () => true,
   })
   const pending = planner(options)
   await started.promise
@@ -374,14 +382,16 @@ test('Host model planner falls back after noncompleted results and cleanup failu
   const failed = activationFixture('error', [{ type: 'json', data: proposal }])
   const failedPlanner = createHostModelPlanner({
     ctx: failed.ctx, resolveParent: () => failed.parent, deterministicFallback: () => baseline,
+    authorize: () => true,
   })
-  assert.deepEqual(await failedPlanner(options), baseline)
+  assert.deepEqual((await failedPlanner(options)).plan, baseline)
   assert.equal(failed.disposals(), 1)
   const cleanup = activationFixture('completed', [{ type: 'json', data: proposal }], () => { throw Error('cleanup failed') })
   const cleanupPlanner = createHostModelPlanner({
     ctx: cleanup.ctx, resolveParent: () => cleanup.parent, deterministicFallback: () => baseline,
+    authorize: () => true,
   })
-  assert.deepEqual(await cleanupPlanner(options), baseline)
+  assert.deepEqual((await cleanupPlanner(options)).plan, baseline)
   assert.equal(cleanup.disposals(), 1)
 })
 

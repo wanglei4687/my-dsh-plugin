@@ -15,7 +15,10 @@ const COMPLEXITIES = ['low', 'medium', 'high']
 const STEP_KEYS = [
   'id', 'objective', 'action', 'type', 'dependsOn', 'inputs', 'role', 'requirements', 'access', 'resources',
 ]
-const OPTION_KEYS = ['objective', 'acceptanceCriteria', 'constraints', 'steps', 'id', 'version', 'policy']
+const OPTION_KEYS = [
+  'objective', 'acceptanceCriteria', 'constraints', 'steps', 'id', 'version', 'policy',
+  'inputs', 'ownerKey', 'projectKey', 'sessionId', 'authorization', 'budget', 'signal',
+]
 const ENVELOPE_KEYS = [
   'schema', 'objective', 'strategy', 'requiredInformation', 'deliverables',
   'estimatedComplexity', 'verificationMethods', 'definition',
@@ -108,13 +111,14 @@ function sameList(left, right) {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
-function defaultNode(objectiveText) {
+function defaultNode(objectiveText, includeInputs) {
   return {
     id: 'execute',
     type: 'agent',
     objective: objectiveText,
     access: 'none',
     requirements: { tools: false, capabilities: ['answer'] },
+    ...(includeInputs ? { inputs: { initial: { from: 'input' } } } : {}),
   }
 }
 
@@ -288,6 +292,14 @@ function generatedPlan(kind) {
   }
 }
 
+function withOriginalInputs(steps) {
+  return steps.map(step => {
+    const inputs = { ...(step.inputs ?? {}) }
+    if (!Object.hasOwn(inputs, 'initial')) inputs.initial = { from: 'input' }
+    return { ...step, inputs }
+  })
+}
+
 function inferGeneratedPlan(objectiveText) {
   const value = objectiveText.trim().toLowerCase()
   if (simpleCalculation(value) || SIMPLE_QUESTION.test(value)) return null
@@ -303,6 +315,12 @@ function inferGeneratedPlan(objectiveText) {
   if (data) return generatedPlan('data-analysis')
   if (review) return generatedPlan('review')
   return null
+}
+
+function withImplicitOriginalInputs(steps) {
+  return steps.map(step => step.inputs === undefined || Object.keys(step.inputs).length === 0
+    ? { ...step, inputs: { initial: { from: 'input' } } }
+    : step)
 }
 
 function stepNode(step, index, previousId) {
@@ -348,13 +366,15 @@ export function createExecutionPlan(options = {}) {
   const version = options.version ?? 1
   if (typeof id !== 'string' || !ID.test(id)) throw graphError('invalid-plan-id')
   if (!integer(version, 1, 1_000_000)) throw graphError('invalid-plan-version')
+  const constraintInput = options.constraints?.map(constraint => typeof constraint === 'string' ? constraint : constraint?.description ?? JSON.stringify(constraint))
+  const acceptanceInput = options.acceptanceCriteria?.map(criterion => typeof criterion === 'string' ? criterion : criterion?.description ?? JSON.stringify(criterion))
   const constraints = options.constraints === undefined
     ? []
-    : boundedList(options.constraints, PLAN_LIMITS.maxListItems, PLAN_LIMITS.maxConstraintLength, 'constraints')
+    : boundedList(constraintInput, PLAN_LIMITS.maxListItems, PLAN_LIMITS.maxConstraintLength, 'constraints')
   const acceptanceMethods = options.acceptanceCriteria === undefined
     ? []
     : boundedList(
-      options.acceptanceCriteria,
+      acceptanceInput,
       PLAN_LIMITS.maxListItems,
       PLAN_LIMITS.maxListItemLength,
       'acceptanceCriteria',
@@ -362,13 +382,19 @@ export function createExecutionPlan(options = {}) {
   if (options.steps !== undefined && !list(options.steps, PLAN_LIMITS.maxSteps)) {
     throw graphError('invalid-plan-steps')
   }
+  if (options.inputs !== undefined && (options.inputs === null || typeof options.inputs !== 'object' ||
+      !plain(options.inputs, Object.keys(options.inputs)))) {
+    throw graphError('invalid-plan-inputs')
+  }
 
+  const includeInputs = Object.keys(options.inputs ?? {}).length > 0
   const generated = options.steps === undefined || options.steps.length === 0
     ? inferGeneratedPlan(objectiveText)
     : null
-  const steps = generated?.steps ?? options.steps
+  const generatedSteps = generated && includeInputs ? withOriginalInputs(generated.steps) : generated?.steps
+  const steps = generatedSteps ?? (includeInputs && options.steps ? withImplicitOriginalInputs(options.steps) : options.steps)
   const nodes = steps === undefined || steps.length === 0
-    ? [defaultNode(objectiveText)]
+    ? [defaultNode(objectiveText, includeInputs)]
     : steps.map((step, index) => stepNode(
       step,
       index,

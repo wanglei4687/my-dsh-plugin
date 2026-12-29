@@ -61,11 +61,14 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     );
     CREATE TABLE IF NOT EXISTS artifacts (
       artifact_id TEXT PRIMARY KEY,
-      identity_key TEXT NOT NULL UNIQUE,
+      identity_key TEXT NOT NULL,
       graph_run_id TEXT NOT NULL,
       node_id TEXT NOT NULL,
       value_json TEXT NOT NULL,
       created_at INTEGER NOT NULL,
+      generation INTEGER NOT NULL DEFAULT 1,
+      publication_state TEXT NOT NULL DEFAULT 'CURRENT',
+      replaced_by TEXT,
       FOREIGN KEY (graph_run_id) REFERENCES graph_runs(graph_run_id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS task_records (
@@ -107,6 +110,48 @@ export function createGraphStore({ path = ':memory:' } = {}) {
   if (!db.prepare('PRAGMA table_info(task_records)').all().some(column => column.name === 'lifecycle_json')) {
     db.exec('ALTER TABLE task_records ADD COLUMN lifecycle_json TEXT')
   }
+  for (const [name, definition] of [['operation_key', 'TEXT'], ['replay_json', 'TEXT']]) {
+    if (!db.prepare('PRAGMA table_info(attempts)').all().some(column => column.name === name)) {
+      db.exec(`ALTER TABLE attempts ADD COLUMN ${name} ${definition}`)
+    }
+  }
+  const artifactHasUniqueIdentity = db.prepare('PRAGMA index_list(artifacts)').all().filter(index => index.unique).some(index => {
+    const columns = db.prepare(`PRAGMA index_info("${index.name.replaceAll('"', '""')}")`).all()
+    return columns.length === 1 && columns[0].name === 'identity_key'
+  })
+  if (artifactHasUniqueIdentity) {
+    db.exec(`
+      BEGIN IMMEDIATE;
+      ALTER TABLE artifacts RENAME TO artifacts_r3_legacy;
+      CREATE TABLE artifacts (
+        artifact_id TEXT PRIMARY KEY,
+        identity_key TEXT NOT NULL,
+        graph_run_id TEXT NOT NULL,
+        node_id TEXT NOT NULL,
+        value_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        generation INTEGER NOT NULL DEFAULT 1,
+        publication_state TEXT NOT NULL DEFAULT 'CURRENT',
+        replaced_by TEXT,
+        FOREIGN KEY (graph_run_id) REFERENCES graph_runs(graph_run_id) ON DELETE CASCADE
+      );
+      INSERT INTO artifacts (artifact_id, identity_key, graph_run_id, node_id, value_json, created_at, generation, publication_state, replaced_by)
+        SELECT artifact_id, identity_key, graph_run_id, node_id, value_json, created_at, 1, 'CURRENT', NULL FROM artifacts_r3_legacy;
+      DROP TABLE artifacts_r3_legacy;
+      COMMIT;
+    `)
+  } else {
+    for (const [name, definition] of [
+      ['generation', "INTEGER NOT NULL DEFAULT 1"],
+      ['publication_state', "TEXT NOT NULL DEFAULT 'CURRENT'"],
+      ['replaced_by', 'TEXT'],
+    ]) {
+      if (!db.prepare('PRAGMA table_info(artifacts)').all().some(column => column.name === name)) {
+        db.exec(`ALTER TABLE artifacts ADD COLUMN ${name} ${definition}`)
+      }
+    }
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS artifacts_identity_idx ON artifacts(identity_key, generation, created_at, artifact_id);')
   const statements = {
     runInsert: db.prepare(`INSERT INTO graph_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     runGet: db.prepare('SELECT * FROM graph_runs WHERE graph_run_id = ?'),
@@ -115,20 +160,27 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     nodeGet: db.prepare('SELECT * FROM node_runs WHERE graph_run_id = ? AND node_id = ?'),
     nodeUpdate: db.prepare('UPDATE node_runs SET status = ?, attempt_count = ?, result_json = ?, failure_json = ?, approval_json = ?, updated_at = ? WHERE graph_run_id = ? AND node_id = ?'),
     nodes: db.prepare('SELECT * FROM node_runs WHERE graph_run_id = ?'),
-    attemptInsert: db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    attemptInsert: db.prepare(`INSERT INTO attempts (
+      attempt_id, graph_run_id, node_id, node_run_id, attempt_number, execution_id, status,
+      result_json, failure_json, started_at, ended_at, operation_key, replay_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     attemptGet: db.prepare('SELECT * FROM attempts WHERE attempt_id = ?'),
     latestAttempt: db.prepare(`SELECT * FROM attempts
       WHERE graph_run_id = ? AND node_id = ? AND node_run_id = ?
       ORDER BY attempt_number DESC, started_at DESC, attempt_id DESC LIMIT 1`),
-    attemptUpdate: db.prepare('UPDATE attempts SET execution_id = ?, status = ?, result_json = ?, failure_json = ?, ended_at = ? WHERE attempt_id = ?'),
+    attemptUpdate: db.prepare(`UPDATE attempts SET execution_id = ?, status = ?, result_json = ?, failure_json = ?, ended_at = ?,
+      operation_key = ?, replay_json = ? WHERE attempt_id = ?`),
     attempts: db.prepare('SELECT * FROM attempts WHERE graph_run_id = ? ORDER BY started_at, attempt_id'),
     eventInsert: db.prepare('INSERT INTO graph_events VALUES (?, ?, ?, ?, ?, ?, ?)'),
     events: db.prepare('SELECT * FROM graph_events WHERE graph_run_id = ? ORDER BY occurred_ms, event_id'),
-    artifactInsert: db.prepare(`INSERT INTO artifacts VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(identity_key) DO NOTHING`),
+    artifactInsert: db.prepare(`INSERT INTO artifacts (
+      artifact_id, identity_key, graph_run_id, node_id, value_json, created_at, generation, publication_state, replaced_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'CURRENT', NULL) ON CONFLICT(artifact_id) DO NOTHING`),
     artifactId: db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?'),
-    artifactKey: db.prepare('SELECT * FROM artifacts WHERE identity_key = ?'),
-    artifactsForRun: db.prepare('SELECT * FROM artifacts WHERE graph_run_id = ? ORDER BY created_at, artifact_id'),
+    artifactKey: db.prepare(`SELECT * FROM artifacts WHERE identity_key = ? AND publication_state = 'CURRENT'
+      ORDER BY generation DESC, created_at DESC, artifact_id DESC LIMIT 1`),
+    artifactsForRun: db.prepare('SELECT * FROM artifacts WHERE graph_run_id = ? ORDER BY created_at, generation, artifact_id'),
+    artifactReplace: db.prepare(`UPDATE artifacts SET publication_state = 'REPLACED', replaced_by = ? WHERE artifact_id = ?`),
     taskInsert: db.prepare(`INSERT INTO task_records (
       task_id, parent_task_id, root_task_id, owner_key, project_key, objective_json,
       constraints_json, acceptance_json, inputs_json, plan_json, budget_json,
@@ -164,10 +216,12 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     nodeRunId: row.node_run_id, attemptNumber: row.attempt_number, executionId: row.execution_id,
     status: row.status, result: parse(row.result_json), failure: parse(row.failure_json),
     startedAt: row.started_at, endedAt: row.ended_at,
+    operationKey: row.operation_key ?? null, replay: parse(row.replay_json),
   })
   const artifact = row => row && ({
     artifactId: row.artifact_id, identityKey: row.identity_key, graphRunId: row.graph_run_id,
     nodeId: row.node_id, value: parse(row.value_json), createdAt: row.created_at,
+    generation: row.generation ?? 1, publicationState: row.publication_state ?? 'CURRENT', replacedBy: row.replaced_by ?? null,
   })
   const task = row => row && ({
     taskId: row.task_id, parentTaskId: row.parent_task_id, rootTaskId: row.root_task_id,
@@ -250,7 +304,7 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       open()
       statements.attemptInsert.run(record.attemptId, record.graphRunId, record.nodeId, record.nodeRunId,
         record.attemptNumber, record.executionId ?? null, record.status, json(record.result), json(record.failure),
-        record.startedAt, record.endedAt ?? null)
+        record.startedAt, record.endedAt ?? null, record.operationKey ?? null, json(record.replay))
       return this.getAttempt(record.attemptId)
     },
     getAttempt(id) { open(); return attempt(statements.attemptGet.get(id)) },
@@ -264,7 +318,8 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       const current = this.getAttempt(id)
       if (!current) throw Error('agent-graph: attempt not found')
       const next = { ...current, ...clean(patch) }
-      statements.attemptUpdate.run(next.executionId, next.status, json(next.result), json(next.failure), next.endedAt, id)
+      statements.attemptUpdate.run(next.executionId, next.status, json(next.result), json(next.failure), next.endedAt,
+        next.operationKey ?? null, json(next.replay), id)
       return this.getAttempt(id)
     },
     appendEvent(record) {
@@ -283,12 +338,13 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       open()
       const existing = this.findArtifact(record.identityKey)
       const producerTask = existing ? this.getTask(existing.graphRunId) : null
-      if (existing && producerTask && (producerTask.phase !== 'COMPLETED' ||
-          !['PASS', 'NOT_APPLICABLE'].includes(producerTask.verification?.overall ?? 'NOT_APPLICABLE'))) {
-        db.prepare('DELETE FROM artifacts WHERE identity_key = ?').run(record.identityKey)
-      }
+      const replacement = existing && producerTask && (producerTask.phase !== 'COMPLETED' ||
+        !['PASS', 'NOT_APPLICABLE'].includes(producerTask.verification?.overall ?? 'NOT_APPLICABLE'))
+      if (existing && !replacement) return existing
+      const generation = replacement ? existing.generation + 1 : 1
+      if (replacement) statements.artifactReplace.run(record.artifactId, existing.artifactId)
       statements.artifactInsert.run(record.artifactId, record.identityKey, record.graphRunId, record.nodeId,
-        JSON.stringify(record.value), record.createdAt)
+        JSON.stringify(record.value), record.createdAt, generation)
       return this.findArtifact(record.identityKey)
     },
     getArtifact(id) { open(); return artifact(statements.artifactId.get(id)) },

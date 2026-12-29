@@ -16,6 +16,14 @@ function pinned(value) {
   return value === true || value === 1
 }
 
+function throwIfCancelled(request) {
+  if (!request.signal?.aborted) return
+  const error = new Error('Memory knowledge operation cancelled')
+  error.name = 'AbortError'
+  error.code = 'ABORT_ERR'
+  throw error
+}
+
 function text(value, name, max = 512) {
   if (typeof value !== 'string' || !value.trim()) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', `${name} must be a non-empty string`)
   const normalized = value.normalize('NFC').trim()
@@ -52,12 +60,18 @@ function normalizeLayer(value) {
 function normalizeScope(request, layer) {
   const nested = request.scope && typeof request.scope === 'object' && !Array.isArray(request.scope) ? request.scope : {}
   const project = request.project ?? nested.project ?? {}
-  const owner = request.owner ?? request.ownerId ?? nested.owner ?? nested.ownerId
+  const ownerValues = [request.owner, request.ownerId, request.ownerKey, nested.owner, nested.ownerId, nested.ownerKey]
+    .filter(value => value != null)
+  if (!ownerValues.length) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'scope.owner is required')
+  const owners = ownerValues.map(value => text(value, 'owner', 256))
+  if (owners.some(value => value !== owners[0])) {
+    throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'owner, ownerId and ownerKey must identify the same owner')
+  }
+  const owner = owners[0]
   const projectKey = request.projectKey ?? nested.projectKey ?? project?.key ?? null
   const projectPath = request.projectPath ?? nested.projectPath ?? project?.path ?? null
   const sessionId = request.sessionId ?? nested.sessionId ?? null
   const taskId = request.taskId ?? nested.taskId ?? null
-  if (typeof owner !== 'string' || !owner.trim()) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'scope.owner is required')
   if (layer === 'working' && (typeof sessionId !== 'string' || !sessionId.trim())) {
     throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'working scope requires sessionId')
   }
@@ -72,11 +86,14 @@ function normalizeScope(request, layer) {
   }
   return {
     layer,
-    owner: owner.trim(),
+    owner,
+    ownerId: owner,
+    ownerKey: owner,
     projectKey: projectKey == null ? null : text(String(projectKey), 'projectKey', 256),
     projectPath: projectPath == null ? null : String(projectPath),
-    sessionId: sessionId == null ? null : String(sessionId),
-    taskId: taskId == null ? null : String(taskId),
+    sessionId: sessionId == null ? null : text(String(sessionId), 'sessionId', 256),
+    taskId: taskId == null ? null : text(String(taskId), 'taskId', 256),
+    localOnly: localOnlyRequest(request),
   }
 }
 
@@ -196,10 +213,16 @@ function inLayer(row, layer, scope) {
 }
 
 function durableRecord(row, layer, scope, retrieval = null, action = null) {
+  const pinEligible = row.kind === 'directive'
   const record = {
     id: String(row.id),
     layer,
     scope: row.projectKey == null ? 'global' : 'project',
+    kind: row.kind ?? null,
+    recordKey: row.recordKey ?? null,
+    recordValue: row.recordValue ?? null,
+    pinEligible,
+    pinIneligibleReason: pinEligible ? null : 'only-directive-records-support-pinning',
     content: row.content,
     source: row.sourceType ?? 'unknown',
     provenance: {
@@ -224,10 +247,12 @@ function durableRecord(row, layer, scope, retrieval = null, action = null) {
     supersedes: row.supersedesId ?? null,
     access: {
       owner: scope.owner,
+      ownerId: scope.ownerId,
       projectKey: row.projectKey ?? null,
-      sessionId: scope.sessionId ?? row.sessionId ?? null,
-      taskId: scope.taskId ?? null,
+      sessionId: row.sessionId ?? null,
+      taskId: row.kind === 'task' ? scope.taskId ?? null : null,
       pinned: row.pinned === true,
+      pinEligible,
       lineageId: row.lineageId ?? String(row.id),
     },
     retrievalEvidence: retrieval ? {
@@ -309,13 +334,16 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
   }
 
   async function revalidateScope(request, layer, scope) {
+    throwIfCancelled(request)
     if (typeof request.refreshScope !== 'function') return
-    let refreshed
     try {
-      refreshed = await request.refreshScope()
+      const refreshed = await request.refreshScope()
+      throwIfCancelled(request)
       const freshScope = normalizeScope({ ...refreshed, layer }, layer)
       if (JSON.stringify(freshScope) !== JSON.stringify(scope)) throw new Error('scope changed')
-    } catch {
+    } catch (error) {
+      if (request.signal?.aborted) throwIfCancelled(request)
+      if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error
       throw knowledgeError('ERR_MEMORY_KNOWLEDGE_STALE', 'Memory knowledge scope changed during retrieval')
     }
   }
@@ -345,6 +373,11 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       id,
       layer: 'working',
       scope: 'session',
+      kind: 'working',
+      recordKey: null,
+      recordValue: null,
+      pinEligible: true,
+      pinIneligibleReason: null,
       content: request.content !== undefined ? text(request.content, 'content') : existing.content,
       source: source.sourceType,
       provenance: {
@@ -369,10 +402,12 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       supersedes: existing?.id ?? null,
       access: {
         owner: scope.owner,
+        ownerId: scope.ownerId,
         projectKey: null,
         sessionId: scope.sessionId,
         taskId: null,
         pinned: request.pinned !== undefined ? request.pinned === true : existing?.access.pinned ?? false,
+        pinEligible: true,
         lineageId: existing?.access.lineageId ?? id,
       },
       retrievalEvidence: null,
@@ -410,8 +445,8 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     if (needsPin) await check('begin', 'pin', scope, existing ? durableRecord(existing, scope.layer, scope) : null)
     let embedding = ZERO_VECTOR
     if (typeof embedDocument === 'function') embedding = asVector(await embedDocument(content))
-    await check('disclose', operation, scope)
-    if (needsPin) await check('disclose', 'pin', scope)
+    await check('disclose', operation, scope, existing ? durableRecord(existing, scope.layer, scope) : null)
+    if (needsPin) await check('disclose', 'pin', scope, existing ? durableRecord(existing, scope.layer, scope) : null)
     let pinPermit = false
     const checkPin = () => {
       if (!pinPermit) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_DENIED', 'Memory knowledge pin authorization required')
@@ -448,9 +483,11 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
 
   async function retrieve(operation, value, patch = {}) {
     const request = requestOf(value, patch)
+    throwIfCancelled(request)
     const layer = normalizeLayer(request.layer)
     const scope = normalizeScope(request, layer)
     await check('begin', operation, scope)
+    throwIfCancelled(request)
     const at = now()
     if (request.id != null) {
       let record = null
@@ -466,6 +503,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       }
       await revalidateScope(request, layer, scope)
       await check('disclose', operation, scope, record)
+      throwIfCancelled(request)
       return searchResults(record ? [record] : [], 'exact', false)
     }
     const query = text(request.query, 'query')
@@ -483,6 +521,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
         .map(record => ({ ...copy(record), retrievalEvidence: { score: null, matchedBy: ['keyword'], rrfScore: null, mode: 'keyword', fallback: false } }))
       await revalidateScope(request, layer, scope)
       await check('disclose', operation, scope)
+      throwIfCancelled(request)
       return searchResults(rows, 'keyword')
     }
     let mode = request.mode ?? (typeof embedQuery === 'function' ? 'hybrid' : 'keyword')
@@ -490,7 +529,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     let vector = null
     let fallback = false
     let fallbackReason = null
-    const localOnly = localOnlyRequest(request)
+    const localOnly = scope.localOnly
     const localSemantic = Object.values(locality).every(value => value === 'local')
     if (mode !== 'keyword' && localOnly && !localSemantic) {
       mode = 'keyword'
@@ -537,18 +576,44 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     }
     await revalidateScope(request, layer, scope)
     await check('disclose', operation, scope)
+    throwIfCancelled(request)
     return searchResults(records, mode, fallback, fallbackReason)
+  }
+
+  function mutationId(value) {
+    if (value == null) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'id is required')
+    return text(String(value), 'id', 256)
+  }
+
+  function durableMutationTarget(request, layer, scope) {
+    const id = mutationId(request.id)
+    const row = store.get(id, scope.projectKey)
+    if (!row) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${id} not found`)
+    if (!inLayer(row, layer, scope)) {
+      const code = layer === 'task' && row.kind === 'task' ? 'ERR_MEMORY_KNOWLEDGE_SCOPE_MISMATCH' : 'ERR_MEMORY_KNOWLEDGE_LAYER_MISMATCH'
+      throw knowledgeError(code, `Memory #${id} does not belong to the requested ${layer} scope`)
+    }
+    if (scope.sessionId != null && row.sessionId !== scope.sessionId) {
+      throw knowledgeError('ERR_MEMORY_KNOWLEDGE_SCOPE_MISMATCH', `Memory #${id} does not belong to the requested session`)
+    }
+    if (request.kind !== undefined && request.kind !== (row.kind ?? null)) {
+      throw knowledgeError('ERR_MEMORY_KNOWLEDGE_KIND_MISMATCH', `Memory #${id} kind cannot be changed`)
+    }
+    return row
   }
 
   async function update(value, patch = {}) {
     const request = typeof value === 'object' && value !== null ? value : { ...patch, id: value }
     const layer = normalizeLayer(request.layer)
     const scope = normalizeScope(request, layer)
-    await check('begin', 'update', scope)
-    const existing = layer === 'working' ? findWorking(request.id, scope) : store.get(request.id, scope.projectKey)
-    if (!existing || (layer !== 'working' && !inLayer(existing, layer, scope))) {
-      throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${request.id} not found`)
+    const id = mutationId(request.id)
+    const existing = layer === 'working' ? findWorking(id, scope) : durableMutationTarget(request, layer, scope)
+    if (!existing) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${id} not found`)
+    if (layer === 'working' && request.kind !== undefined && request.kind !== 'working') {
+      throw knowledgeError('ERR_MEMORY_KNOWLEDGE_KIND_MISMATCH', `Memory #${id} kind cannot be changed`)
     }
+    const authorizedRecord = layer === 'working' ? copy(existing) : durableRecord(existing, layer, scope)
+    await check('begin', 'update', scope, authorizedRecord)
     if (layer === 'working') return writeWorking(request, scope, existing)
     return writeDurable(request, scope, 'update', existing)
   }
@@ -557,23 +622,28 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     const request = typeof value === 'object' && value !== null ? value : { ...patch, id: value }
     const layer = normalizeLayer(request.layer)
     const scope = normalizeScope(request, layer)
-    await check('begin', 'remove', scope)
+    const id = mutationId(request.id)
     if (layer === 'working') {
-      const records = sessionRecords(scope)
-      if (!records.delete(String(request.id))) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${request.id} not found`)
+      const record = findWorking(id, scope)
+      if (!record) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${id} not found`)
+      await check('begin', 'remove', scope, record)
+      sessionRecords(scope).delete(id)
       return { deleted: true }
     }
-    const target = store.get(request.id, scope.projectKey)
-    if (!target || !inLayer(target, layer, scope)) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${request.id} not found`)
+    const target = durableMutationTarget(request, layer, scope)
+    const authorizedRecord = durableRecord(target, layer, scope)
+    await check('begin', 'remove', scope, authorizedRecord)
     const targetPinned = pinned(target.pinned)
-    if (targetPinned) await check('begin', 'pin', scope, durableRecord(target, layer, scope))
+    if (targetPinned) await check('begin', 'pin', scope, authorizedRecord)
     let pinPermit = targetPinned
     const checkPin = () => {
       if (!pinPermit) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_DENIED', 'Memory knowledge pin authorization required')
     }
-    const result = store.remove(request.id, scope.projectKey, checkPin)
-    pinPermit = false
-    return result
+    try {
+      return store.remove(id, scope.projectKey, checkPin)
+    } finally {
+      pinPermit = false
+    }
   }
 
   async function setPinned(pinned, value, patch = {}) {
@@ -581,17 +651,32 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     const request = typeof value === 'object' && value !== null ? value : { ...patch, id: value }
     const layer = normalizeLayer(request.layer)
     const scope = normalizeScope(request, layer)
-    await check('begin', operation, scope)
+    const id = mutationId(request.id)
     if (layer === 'working') {
-      const record = findWorking(request.id, scope)
-      if (!record) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${request.id} not found`)
+      const record = findWorking(id, scope)
+      if (!record) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${id} not found`)
+      await check('begin', operation, scope, record)
       record.access.pinned = pinned
       record.updatedAt = now()
       return copy(record)
     }
-    store.updatePin(request.id, scope.projectKey, pinned)
-    const row = store.get(request.id, scope.projectKey)
-    if (!row || !inLayer(row, layer, scope)) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${request.id} not found`)
+    const target = durableMutationTarget(request, layer, scope)
+    if (target.kind !== 'directive') {
+      throw knowledgeError('ERR_MEMORY_KNOWLEDGE_PIN_INELIGIBLE', 'Only directive records support durable pinning')
+    }
+    const authorizedRecord = durableRecord(target, layer, scope)
+    await check('begin', operation, scope, authorizedRecord)
+    let pinPermit = true
+    const checkPin = () => {
+      if (!pinPermit) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_DENIED', 'Memory knowledge pin authorization required')
+    }
+    try {
+      store.updatePin(id, scope.projectKey, pinned, checkPin)
+    } finally {
+      pinPermit = false
+    }
+    const row = store.get(id, scope.projectKey)
+    if (!row) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${id} not found after pinning`)
     return durableRecord(row, layer, scope)
   }
 

@@ -169,8 +169,14 @@ function errorReply(error) {
   if (code === 'ERR_MEMORY_KNOWLEDGE_AUTH_UNAVAILABLE') {
     return reply(503, { available: false, status: 'unavailable', error: 'Memory knowledge unavailable' })
   }
-  if (code === 'task-control-conflict' || code === 'task-revision-conflict' || code === 'run-active') {
+  if (code === 'restart-confirmation-required') {
+    return reply(409, { error: 'Starting this restart requires confirmReplay: true' })
+  }
+  if (code === 'task-control-conflict' || code === 'task-revision-conflict' || code === 'run-active' || code === 'ERR_MEMORY_KNOWLEDGE_STALE') {
     return reply(409, { error: 'Another task control operation is active' })
+  }
+  if (['ERR_MEMORY_KNOWLEDGE_PIN_INELIGIBLE', 'ERR_MEMORY_KNOWLEDGE_LAYER_MISMATCH', 'ERR_MEMORY_KNOWLEDGE_SCOPE_MISMATCH', 'ERR_MEMORY_KNOWLEDGE_KIND_MISMATCH'].includes(code)) {
+    return reply(400, { error: 'The requested Memory operation is not supported for this record or scope' })
   }
   if (code === 'task-not-found' || code === 'ERR_MEMORY_KNOWLEDGE_NOT_FOUND' || code.endsWith('-not-found')) {
     return reply(404, { error: 'Not found' })
@@ -284,6 +290,10 @@ export function registerTaskRoutes(ctx, {
       if (action === 'restart' && body.start !== undefined) {
         if (typeof body.start !== 'boolean') throw httpError(400, 'start is invalid')
         options.start = body.start
+      }
+      if (action === 'restart' && body.confirmReplay !== undefined) {
+        if (typeof body.confirmReplay !== 'boolean') throw httpError(400, 'confirmReplay is invalid')
+        options.confirmReplay = body.confirmReplay
       }
       const result = await tasks[action](taskId, options)
       return reply(200, action === 'checkpoint' ? { checkpoint: result } : { task: result })
@@ -403,6 +413,9 @@ export function registerTaskRoutes(ctx, {
         ...(body.taskId !== undefined ? { taskId: boundedText(body.taskId, 'taskId') } : {}),
         ...(body.sessionId !== undefined ? { sessionId: boundedText(body.sessionId, 'sessionId') } : {}),
         ...(Array.isArray(body.tags) ? { tags: body.tags.slice(0, 64).map(tag => boundedText(tag, 'tag', 64)) } : {}),
+        ...(body.kind !== undefined ? { kind: boundedText(body.kind, 'kind', 32) } : {}),
+        ...(body.key !== undefined ? { key: boundedText(body.key, 'key', 128) } : {}),
+        ...(body.value !== undefined ? { value: boundedText(body.value, 'value', 512) } : {}),
       }
       return reply(200, { record: await knowledge.save(request) })
     }),
