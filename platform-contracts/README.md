@@ -6,14 +6,13 @@ This directory is **not** a package or plugin: it has no `package.json`, no
 `apply`, no registration, no storage and no runtime entry point. It imports
 nothing from the six bundles and nothing from Cordis or the DSH SDK.
 
-The two source modules are synchronous, deterministic, side-effect-free ES
-modules with **zero imports**. Inputs and outputs are JSON-like plain data.
-Expected security failures return a decision object — they never throw.
+The two original scope modules and the execution contract module are synchronous, deterministic, side-effect-free ES modules with **zero imports**. Inputs and outputs are JSON-like plain data. Expected security and validation failures return a decision object — they never throw.
 
 ## Modules
 
 - `src/scope.mjs` — `authorizeScope({ phase, operation, binding, hostCapability, authorization, lifecycle, ticket })`.
 - `src/dsh-compat.mjs` — `resolveDshProject({ cwd, git })` and `resolveDshPinScope({ enabled, autoRecall, cwd, resolution, projectKey })`.
+- `src/execution.mjs` — `validateContract(kind, value)` for versioned Task, Plan, Execution, Capability, Routing, Context, Memory, Retrieval, Artifact, Verification, Budget, Cost, Evidence, Event and Authorization envelopes. It exports the shared Task/Verification states, error categories and sensitivity levels. Unknown cost and usage remain `null`; malformed or non-plain JSON returns a structured validation error.
 
 ### `scope.mjs` data model
 

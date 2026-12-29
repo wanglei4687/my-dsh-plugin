@@ -17,10 +17,11 @@ const TRANSITIONS = {
   SKIPPED: ['PENDING'],
 }
 const GRAPH_TRANSITIONS = {
-  PENDING: ['RUNNING', 'CANCELLED'],
-  RUNNING: ['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN', 'WAITING_APPROVAL'],
-  WAITING_APPROVAL: ['RUNNING', 'CANCELLED'],
-  FAILED: ['RUNNING'],
+  PENDING: ['RUNNING', 'CANCELLED', 'PAUSED'],
+  RUNNING: ['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN', 'WAITING_APPROVAL', 'PAUSED'],
+  WAITING_APPROVAL: ['RUNNING', 'CANCELLED', 'PAUSED'],
+  PAUSED: ['RUNNING', 'CANCELLED'],
+  FAILED: ['RUNNING', 'PAUSED'],
   UNKNOWN: ['RUNNING'],
   CANCELLED: ['RUNNING'],
   SUCCEEDED: ['RUNNING'],
@@ -171,7 +172,7 @@ function agentHandoffUpstream(upstream) {
 }
 
 function sameNode(left, right) {
-  const fields = ['id', 'type', 'objective', 'action', 'role', 'dependsOn', 'inputs', 'condition', 'requirements', 'access', 'resources', 'output']
+  const fields = ['id', 'type', 'objective', 'action', 'role', 'dependsOn', 'inputs', 'condition', 'requirements', 'access', 'resources', 'timeoutMs', 'retry', 'approval', 'output']
   return fields.every(field => JSON.stringify(left[field]) === JSON.stringify(right[field]))
 }
 
@@ -192,6 +193,7 @@ export function createGraphRuntime({
   const adapterMap = adapters instanceof Map ? adapters : new Map(Object.entries(adapters))
   const active = new Map()
   const controllers = new Map()
+  const pauseRequests = new Set()
   const resources = resourceCoordinator(store)
   const resultCache = new Map()
   const definitionCache = new Map()
@@ -960,6 +962,7 @@ export function createGraphRuntime({
 
   function drive(runId, { input = {}, signal } = {}) {
     continuable(runId)
+    pauseRequests.delete(runId)
     const controller = new AbortController()
     controllers.set(runId, controller)
     if (signal?.aborted) controller.abort()
@@ -984,7 +987,7 @@ export function createGraphRuntime({
           const run = store.getRun(runId)
           const definition = definitionCache.get(runId) ?? run.definition
           const records = new Map(store.getNodes(runId).map(record => [record.nodeId, record]))
-          let waiting = run.status === 'WAITING_APPROVAL'
+          let waiting = run.status === 'WAITING_APPROVAL' || pauseRequests.has(runId)
           for (const node of definition.nodes) {
             const record = records.get(node.id)
             if (!record || record.status !== 'BLOCKED' || record.approval?.approved === true) continue
@@ -1065,8 +1068,10 @@ export function createGraphRuntime({
           if (!running.size) break
           await Promise.race(running.values())
         }
-        const status = finalStatus(runId, controller.signal, graphTimedOut)
-        commitGraphStatus(runId, status, 'graph.completed', {
+        const outcome = finalStatus(runId, controller.signal, graphTimedOut)
+        const pausable = store.getNodes(runId).some(node => ['PENDING', 'READY', 'RUNNING'].includes(node.status))
+        const status = pauseRequests.has(runId) && pausable ? 'PAUSED' : outcome
+        commitGraphStatus(runId, status, status === 'PAUSED' ? 'graph.paused' : 'graph.completed', {
           outcome: status, schedulerDurationMs: Math.max(0, now() - startedAt),
         })
         return inspect(runId)
@@ -1174,6 +1179,11 @@ export function createGraphRuntime({
   }
 
   return Object.freeze({
+    create(definition, options = {}) {
+      const created = createRun(definition, { ...options, mode: options.mode ?? 'STATIC_GRAPH' })
+      return inspect(created.graphRunId)
+    },
+
     run(definition, options = {}) {
       const created = createRun(definition, { ...options, mode: options.mode ?? 'STATIC_GRAPH' })
       installDefinition(created.graphRunId, created.executable.definition)
@@ -1211,6 +1221,7 @@ export function createGraphRuntime({
     },
 
     resume(runId, options = {}) {
+      if (options.definition) materialize(runId, options.definition)
       return drive(runId, options)
     },
 
@@ -1320,10 +1331,15 @@ export function createGraphRuntime({
       return drive(runId, { input, signal })
     },
 
-    async replan(runId, proposal, { input = {}, signal } = {}) {
+    async replan(runId, proposal, { input = {}, signal, invalidate = [] } = {}) {
       const current = continuable(runId)
-      if (current.replanCount >= current.definition.policy.maxReplans) throw graphError('replan-limit', runId)
+      if (!Array.isArray(invalidate) || invalidate.some(id => typeof id !== 'string')) throw graphError('invalid-repair-scope', runId)
+      const requestedInvalidation = new Set(invalidate)
       const previous = executableDefinition(runId)
+      if ([...requestedInvalidation].some(id => !previous.nodes.some(node => node.id === id))) {
+        throw graphError('invalid-repair-scope', runId)
+      }
+      if (current.replanCount >= current.definition.policy.maxReplans) throw graphError('replan-limit', runId)
       const next = validateGraph({ ...proposal, id: previous.id, version: previous.version, revision: previous.revision + 1 }, {
         operations: operationMap,
         authorize: event => authorize({ ...event, phase: 'validate' }),
@@ -1334,7 +1350,7 @@ export function createGraphRuntime({
       for (const node of next.nodes) {
         const oldNode = previous.nodes.find(candidate => candidate.id === node.id)
         const record = previousRecords.get(node.id)
-        if (!record || !oldNode || !sameNode(oldNode, node) || !TERMINAL_SUCCESS.has(record.status)) invalidated.add(node.id)
+        if (!record || !oldNode || requestedInvalidation.has(node.id) || !sameNode(oldNode, node) || !TERMINAL_SUCCESS.has(record.status)) invalidated.add(node.id)
       }
       let expanded = true
       while (expanded) {
@@ -1374,6 +1390,20 @@ export function createGraphRuntime({
       }
       emitEvents([event])
       return drive(runId, { input, signal })
+    },
+
+    async pause(runId) {
+      opened()
+      const controller = controllers.get(runId)
+      if (controller) {
+        pauseRequests.add(runId)
+        publish('graph.pause_requested', { graphRunId: runId, data: {} })
+        return active.get(runId)
+      }
+      const run = store.getRun(runId)
+      if (!run) throw graphError('run-not-found', runId)
+      commitGraphStatus(runId, 'PAUSED', 'graph.paused', { outcome: 'PAUSED' })
+      return inspect(runId)
     },
 
     async cancel(runId) {

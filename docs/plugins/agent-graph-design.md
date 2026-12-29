@@ -107,7 +107,7 @@ Tool actions resolve only from the injected authorized operation registry. Plann
 
 ## State machine and scheduling
 
-Node states are `PENDING`, `READY`, `RUNNING`, `SUCCEEDED`, `FAILED`, `BLOCKED`, `CANCELLED`, `SKIPPED` and `UNKNOWN`. Graph states are `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`, `UNKNOWN` and `WAITING_APPROVAL`.
+Node states are `PENDING`, `READY`, `RUNNING`, `SUCCEEDED`, `FAILED`, `BLOCKED`, `CANCELLED`, `SKIPPED` and `UNKNOWN`. Graph states are `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`, `UNKNOWN`, `WAITING_APPROVAL` and `PAUSED`.
 
 Only explicit transitions are accepted: pending to ready/skipped/blocked; ready to running/blocked/cancelled; running to succeeded/failed/cancelled/unknown; retryable failed to ready; and terminal dependency failure to blocked downstream. Every attempt has its own `attemptId`, timestamps, execution identity and outcome.
 
@@ -137,7 +137,7 @@ Synchronous nested transactions make critical Run creation, Attempt/Node startup
 
 Recovery reloads compatible completed nodes and preserved artifacts. Failed safe-to-retry nodes may be explicitly resumed within remaining limits. Running attempts become `UNKNOWN` after process interruption until the adapter reconciles them. Unknown or non-idempotent operations are never blindly replayed. Repository writes require a trusted current-state inspection callback before resume; Graph never resets, stashes or discards changes.
 
-Unresolved `UNKNOWN` blocks resume, recovery, replanning and ordinary approval before any persistent mutation. Reconciliation requires current authorization and the exact run, node, node-run and latest-attempt identity. Recovery and revisions retain cumulative per-node and graph attempt ceilings and monotonic attempt numbering. Active-run mutation APIs reject before cache or database changes. Replanning invalidates the transitive dependents of changed nodes while preserving unaffected compatible completions. The persisted sanitized definition carries a SHA-256 `_identity` digest in its existing JSON field; objective and Memory query plaintext remain omitted. Digest-less legacy rows retain the previous sanitized comparison and receive a digest after successful authorized materialization, without a schema migration.
+Unresolved `UNKNOWN` blocks resume, recovery, replanning and ordinary approval before any persistent mutation. Reconciliation requires current authorization and the exact run, node, node-run and latest-attempt identity. Recovery and revisions retain cumulative per-node and graph attempt ceilings and monotonic attempt numbering. Active-run mutation APIs reject before cache or database changes. Replanning invalidates the transitive dependents of changed nodes while preserving unaffected compatible completions. Its optional explicit `invalidate` scope forces only the responsible nodes and their transitive downstream dependents to rerun for bounded acceptance repair. Node identity comparison includes timeout, retry and approval policy as well as the original execution fields. The persisted sanitized definition carries a SHA-256 `_identity` digest in its existing JSON field; objective and Memory query plaintext remain omitted. Digest-less legacy rows retain the previous sanitized comparison and receive a digest after successful authorized materialization, without a schema migration.
 
 A replan creates a validated graph revision with a bounded replan count. Compatible succeeded nodes and evidence are retained; dependencies, authorization and artifact identity are revalidated. Scope expansion, new external writes, budget increases and uncertain non-idempotent recovery require owner approval. `WAITING_APPROVAL` dispatches nothing until a trusted approval callback succeeds.
 
@@ -157,7 +157,15 @@ Modes are explicit:
 - `STATIC_GRAPH`: execute a supplied or reusable validated definition.
 - `DYNAMIC_GRAPH`: validate an untrusted planner proposal, execute it and allow only bounded validated revisions.
 
-Automatic mode selection and automatic production policy updates are deferred until comparable authorized evidence exists.
+Automatic mode selection and automatic production policy updates remain deferred until comparable authorized evidence exists.
+
+## Managed Task facade
+
+IP-00 through IP-02 and initial IP-08 add a managed Task facade over this same runtime. `createTaskKernel` owns owner-scoped task metadata, planning and acceptance orchestration; Graph remains the only execution scheduler and attempt state machine. Task identity equals Graph run identity. Additive `task_records` and `task_checkpoints` tables hold the full trusted recovery plan, objective/constraints/criteria, authorization references, budgets, verification projections and compact checkpoints. Existing Graph tables keep their rollback-compatible shape.
+
+Task states map Graph execution state to `CREATED`, `PLANNING`, `READY`, `RUNNING`, `WAITING`, `PAUSED`, `VERIFYING`, `REPAIRING`, `COMPLETED`, `FAILED`, `CANCELLED`, `BLOCKED` and `UNKNOWN`. Pause stops new node dispatch, lets accepted in-flight work settle and persists pending work for resume. The facade requires the matching trusted owner key plus current task authorization for every query/control operation, closing the lower-level runtime's lack of owner inspection/control policy.
+
+Deterministic planning emits a validated `dsh-execution-plan/v1` envelope and Graph definition for DIRECT, SEQUENTIAL, PARALLEL and DAG strategies. Injected planners are untrusted proposal producers. Acceptance verification returns six explicit states and maps failed required criteria to responsible nodes and downstream invalidation. Repair uses bounded Graph replans, retains unrelated valid work and never marks a task COMPLETED while required criteria remain failed or unknown. Time, concurrency, attempt and repair limits are enforced by Graph/Task policy; token and cost limits remain contract fields pending IP-10 governance.
 
 ## Phases and acceptance
 

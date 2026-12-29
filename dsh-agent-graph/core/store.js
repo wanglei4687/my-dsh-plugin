@@ -68,6 +68,38 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       created_at INTEGER NOT NULL,
       FOREIGN KEY (graph_run_id) REFERENCES graph_runs(graph_run_id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS task_records (
+      task_id TEXT PRIMARY KEY,
+      parent_task_id TEXT,
+      root_task_id TEXT,
+      owner_key TEXT NOT NULL,
+      project_key TEXT,
+      objective_json TEXT NOT NULL,
+      constraints_json TEXT NOT NULL,
+      acceptance_json TEXT NOT NULL,
+      inputs_json TEXT NOT NULL,
+      plan_json TEXT NOT NULL,
+      budget_json TEXT NOT NULL,
+      authorization_json TEXT NOT NULL,
+      phase TEXT NOT NULL,
+      repair_count INTEGER NOT NULL DEFAULT 0,
+      revision INTEGER NOT NULL DEFAULT 1,
+      verification_json TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      FOREIGN KEY (task_id) REFERENCES graph_runs(graph_run_id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS task_checkpoints (
+      checkpoint_id TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      state_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      UNIQUE (task_id, revision),
+      FOREIGN KEY (task_id) REFERENCES task_records(task_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS task_owner_idx ON task_records(owner_key, updated_at, task_id);
+    CREATE INDEX IF NOT EXISTS task_parent_idx ON task_records(parent_task_id, updated_at, task_id);
     CREATE INDEX IF NOT EXISTS attempts_run_idx ON attempts(graph_run_id, node_id, attempt_number);
     CREATE INDEX IF NOT EXISTS events_run_idx ON graph_events(graph_run_id, occurred_ms, event_id);
   `)
@@ -92,6 +124,18 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       ON CONFLICT(identity_key) DO NOTHING`),
     artifactId: db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?'),
     artifactKey: db.prepare('SELECT * FROM artifacts WHERE identity_key = ?'),
+    taskInsert: db.prepare(`INSERT INTO task_records (
+      task_id, parent_task_id, root_task_id, owner_key, project_key, objective_json,
+      constraints_json, acceptance_json, inputs_json, plan_json, budget_json,
+      authorization_json, phase, repair_count, revision, verification_json, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    taskGet: db.prepare('SELECT * FROM task_records WHERE task_id = ?'),
+    taskUpdate: db.prepare(`UPDATE task_records SET phase = ?, repair_count = ?, revision = ?,
+      verification_json = ?, plan_json = ?, updated_at = ? WHERE task_id = ?`),
+    checkpointInsert: db.prepare(`INSERT INTO task_checkpoints
+      (checkpoint_id, task_id, revision, state_json, created_at) VALUES (?, ?, ?, ?, ?)`),
+    checkpointGet: db.prepare('SELECT * FROM task_checkpoints WHERE task_id = ? AND revision = ?'),
+    checkpointList: db.prepare('SELECT * FROM task_checkpoints WHERE task_id = ? ORDER BY revision DESC LIMIT ?'),
     unresolvedRuns: db.prepare(`SELECT * FROM graph_runs AS run
       WHERE run.status IN ('UNKNOWN', 'WAITING_APPROVAL')
         OR EXISTS (SELECT 1 FROM node_runs AS node WHERE node.graph_run_id = run.graph_run_id
@@ -119,6 +163,19 @@ export function createGraphStore({ path = ':memory:' } = {}) {
   const artifact = row => row && ({
     artifactId: row.artifact_id, identityKey: row.identity_key, graphRunId: row.graph_run_id,
     nodeId: row.node_id, value: parse(row.value_json), createdAt: row.created_at,
+  })
+  const task = row => row && ({
+    taskId: row.task_id, parentTaskId: row.parent_task_id, rootTaskId: row.root_task_id,
+    ownerKey: row.owner_key, projectKey: row.project_key, objective: parse(row.objective_json),
+    constraints: parse(row.constraints_json), acceptanceCriteria: parse(row.acceptance_json),
+    inputs: parse(row.inputs_json), plan: parse(row.plan_json), budget: parse(row.budget_json),
+    authorization: parse(row.authorization_json), phase: row.phase, repairCount: row.repair_count,
+    revision: row.revision, verification: parse(row.verification_json),
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  })
+  const checkpoint = row => row && ({
+    checkpointId: row.checkpoint_id, taskId: row.task_id, revision: row.revision,
+    state: parse(row.state_json), createdAt: row.created_at,
   })
   let closed = false
   let transactionDepth = 0
@@ -224,6 +281,49 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     },
     getArtifact(id) { open(); return artifact(statements.artifactId.get(id)) },
     findArtifact(key) { open(); return artifact(statements.artifactKey.get(key)) ?? null },
+    createTask(record) {
+      open()
+      statements.taskInsert.run(record.taskId, record.parentTaskId ?? null, record.rootTaskId ?? record.taskId,
+        record.ownerKey, record.projectKey ?? null, JSON.stringify(record.objective), JSON.stringify(record.constraints),
+        JSON.stringify(record.acceptanceCriteria), JSON.stringify(record.inputs), JSON.stringify(record.plan),
+        JSON.stringify(record.budget), JSON.stringify(record.authorization), record.phase, record.repairCount ?? 0,
+        record.revision ?? 1, json(record.verification), record.createdAt, record.updatedAt ?? record.createdAt)
+      return this.getTask(record.taskId)
+    },
+    getTask(id) { open(); return task(statements.taskGet.get(id)) },
+    updateTask(id, patch) {
+      open()
+      const current = this.getTask(id)
+      if (!current) throw Error('agent-graph: task not found')
+      const next = { ...current, ...clean(patch) }
+      statements.taskUpdate.run(next.phase, next.repairCount, next.revision, json(next.verification),
+        JSON.stringify(next.plan), next.updatedAt, id)
+      return this.getTask(id)
+    },
+    listTasks({ ownerKey, parentTaskId, limit = 50 } = {}) {
+      open()
+      if (typeof ownerKey !== 'string' || !ownerKey || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+        throw Error('agent-graph: invalid task query')
+      }
+      if (parentTaskId !== undefined && (typeof parentTaskId !== 'string' || !parentTaskId)) {
+        throw Error('agent-graph: invalid task query')
+      }
+      return db.prepare(`SELECT * FROM task_records WHERE owner_key = ?
+        ${parentTaskId === undefined ? '' : 'AND parent_task_id = ?'}
+        ORDER BY updated_at DESC, task_id DESC LIMIT ?`).all(...(parentTaskId === undefined ? [ownerKey, limit] : [ownerKey, parentTaskId, limit])).map(task)
+    },
+    createCheckpoint(record) {
+      open()
+      statements.checkpointInsert.run(record.checkpointId, record.taskId, record.revision,
+        JSON.stringify(record.state), record.createdAt)
+      return this.getCheckpoint(record.taskId, record.revision)
+    },
+    getCheckpoint(taskId, revision) { open(); return checkpoint(statements.checkpointGet.get(taskId, revision)) },
+    listCheckpoints(taskId, limit = 20) {
+      open()
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw Error('agent-graph: invalid checkpoint limit')
+      return statements.checkpointList.all(taskId, limit).map(checkpoint)
+    },
     close() { if (!closed) { closed = true; db.close() } },
   })
 }

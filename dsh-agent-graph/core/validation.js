@@ -1,6 +1,6 @@
 export const GRAPH_SCHEMA = 'dsh-agent-graph/v1'
 export const NODE_STATES = Object.freeze(['PENDING', 'READY', 'RUNNING', 'SUCCEEDED', 'FAILED', 'BLOCKED', 'CANCELLED', 'SKIPPED', 'UNKNOWN'])
-export const GRAPH_STATES = Object.freeze(['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN', 'WAITING_APPROVAL'])
+export const GRAPH_STATES = Object.freeze(['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN', 'WAITING_APPROVAL', 'PAUSED'])
 
 const ROLES = new Set(['exploration', 'planning', 'coding', 'implementation', 'review', 'verification', 'debugging', 'research'])
 const REQUIREMENT_KEYS = ['task', 'role', 'complexity', 'risk', 'capabilities', 'runtime', 'provider', 'model', 'modelSource', 'effort', 'localOnly', 'tokens', 'outputTokens', 'tools', 'images', 'workspace', 'agentId', 'allowedFiles', 'memory']

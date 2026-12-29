@@ -3,6 +3,7 @@ import { createGraphRuntime } from './core/runtime.js'
 import { createGraphStore } from './core/store.js'
 import { createNodeContextPreparer, createMemorySearch } from './core/context.js'
 import { createDshExecutionAdapter, createHostRouting, createWorkflowTraceEmitter } from './host.js'
+import { createTaskKernel } from './core/task-kernel.js'
 import { graphError } from './core/validation.js'
 
 export const name = 'agent-graph'
@@ -40,8 +41,9 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
     constraints: config.constraints,
     acceptance: config.acceptance,
   })
+  const store = createGraphStore({ path: config.databasePath })
   const runtime = createGraphRuntime({
-    store: createGraphStore({ path: config.databasePath }),
+    store,
     adapters: { host: adapter, default: adapter },
     operations: trusted.operations ?? new Map(),
     router: createHostRouting({
@@ -56,6 +58,11 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
       trace(event)
       trusted.emit?.(event)
     },
+  })
+  const tasks = createTaskKernel({
+    runtime,
+    store,
+    authorize: trusted.authorizeTask ?? (() => false),
   })
   let registrationDisposer
   if (typeof ctx.provide === 'function') {
@@ -89,7 +96,7 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
     return disposal
   }
   if (typeof ctx.effect === 'function') ctx.effect(() => dispose, 'agent-graph: join runtime and service disposal')
-  return Object.freeze({ runtime, dispose })
+  return Object.freeze({ runtime, tasks, dispose })
 }
 
 export { createGraphRuntime } from './core/runtime.js'
@@ -98,3 +105,6 @@ export { createNodeContextPreparer, createMemorySearch } from './core/context.js
 export { createDshExecutionAdapter, createHostRouting, createWorkflowTraceEmitter } from './host.js'
 export { featureDevelopmentGraph, codeReviewGraph, createTemplateOperations } from './core/templates.js'
 export { createGraphReport } from './core/report.js'
+export { createExecutionPlan, validateExecutionPlan } from './core/planning.js'
+export { VERIFICATION_STATUSES, verifyAcceptance, summarizeVerification, repairScope } from './core/verification.js'
+export { TASK_STATES, createTaskKernel } from './core/task-kernel.js'

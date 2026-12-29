@@ -82,6 +82,35 @@ const inspection = await runtime.run(definition)
 
 `DIRECT` calls the supplied direct executor and creates no run. `DYNAMIC_GRAPH` validates an untrusted planner proposal before creating a run. `replan()` enforces the declared revision and replan ceilings. `recover()` preserves compatible completed nodes and requires current repository state for write graphs. Unknown attempts require exact-identity authorized `reconcile()`; owner approval alone cannot replay them.
 
+## Managed task workflow
+
+`createTaskKernel({runtime, store, authorize})` adds the persistent Task facade over the same Graph runtime and SQLite store. It does not create another scheduler. `createExecutionPlan()` compiles a natural-language objective plus optional structured steps into DIRECT, SEQUENTIAL, PARALLEL or DAG definitions; `validateExecutionPlan()` validates untrusted planner proposals before Graph authorization.
+
+```js
+import {
+  createExecutionPlan,
+  createGraphRuntime,
+  createGraphStore,
+  createTaskKernel,
+} from '@local/dsh-agent-graph/core'
+
+const store = createGraphStore({ path: '/absolute/disposable/path/tasks.db' })
+const runtime = createGraphRuntime({ store, operations, adapters, authorize: authorizeGraph })
+const tasks = createTaskKernel({ runtime, store, authorize: authorizeTask })
+const created = await tasks.create({
+  ownerKey: trustedOwnerKey,
+  objective: 'Produce a verified answer',
+  steps: [{ id: 'execute', objective: 'Produce the answer', type: 'tool', action: 'task.answer' }],
+  acceptanceCriteria: [{ id: 'answer', description: 'Answer exists', type: 'required_output', nodeId: 'execute', path: 'answer' }],
+  policy: { maxReplans: 1, maxRetries: 1 },
+})
+const completed = await tasks.start(created.taskId, { ownerKey: trustedOwnerKey })
+```
+
+The facade supports owner-scoped `create/start/run/inspect/list`, safe `pause/resume`, `cancel`, exact UNKNOWN `reconcile`, and compact revisioned `checkpoint/checkpoints`. Task metadata, full recovery definitions and verification results use additive `task_records` and `task_checkpoints` tables in the existing Graph database. Execution attempts and events remain in their original tables. Every task control/query requires the matching trusted `ownerKey` and current task authorization.
+
+`verifyAcceptance()` supports required-output, file, schema, consistency, calculation, source-coverage, test and custom checks through injected authorized capabilities. Required failures select the responsible node and transitive downstream scope; bounded `replan(..., {invalidate})` preserves unrelated successful work and rechecks acceptance. Critical UNKNOWN or unverified criteria prevent `COMPLETED`. Token/cost budgets are represented but enforced by the later governance integration; Graph time, concurrency, attempt and repair limits are active now.
+
 Runtimes sharing a store serialize conflicting writes across concurrent Graph runs in the current process. Unresolved attempts retain resource protection through close/reopen until reconciliation. Critical execution state and events commit transactionally. Artifact reuse includes Graph, operation, inputs, upstream values, repository, environment and authorization identity; side-effecting operations never reuse artifacts.
 
 ## Reusable templates

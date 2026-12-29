@@ -6,9 +6,10 @@ import { dirname, join } from 'node:path'
 
 import { authorizeScope } from '../src/scope.mjs'
 import { resolveDshProject, resolveDshPinScope } from '../src/dsh-compat.mjs'
+import { validateContract } from '../src/execution.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const SRC_FILES = ['scope.mjs', 'dsh-compat.mjs'].map(name => join(here, '..', 'src', name))
+const SRC_FILES = ['scope.mjs', 'dsh-compat.mjs', 'execution.mjs'].map(name => join(here, '..', 'src', name))
 
 // Each forbidden pattern is a dependency or side-effecting surface the contract
 // modules must not reference: imports, the host SDK surface, the compute
@@ -44,6 +45,7 @@ test('src modules export the required pure functions', () => {
   assert.equal(typeof authorizeScope, 'function')
   assert.equal(typeof resolveDshProject, 'function')
   assert.equal(typeof resolveDshPinScope, 'function')
+  assert.equal(typeof validateContract, 'function')
 })
 
 test('src modules run synchronously and deterministically on plain data', () => {
