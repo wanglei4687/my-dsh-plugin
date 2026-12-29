@@ -105,6 +105,15 @@ window.__ModuleLoader__.load({
       reconcileAttemptIdLabel: 'Attempt ID (optional)',
       reconcileNodeRunIdLabel: 'Node run ID (optional)',
       reconcileRequiresContent: 'SUCCEEDED requires actual result text or JSON.',
+      replayConfirmRequired: 'This restart may repeat write effects or uncertain work. Confirm replay before executing this task.',
+      replayConfirmCheckbox: 'I confirm replay for this specific task',
+      replayConfirmAction: 'Confirm replay and execute',
+      replayConfirmCancel: 'Cancel replay confirmation',
+      repositoryStateLabel: 'Repository state (revision or commit)',
+      repositoryStatePlaceholder: 'Current repository revision for write recovery',
+      repositoryStateHint: 'Write retries require current repository state. Missing state is rejected by the server with a 4xx error.',
+      actionPrerequisitesLabel: 'Control prerequisites',
+      resultPreviewTruncatedLabel: 'Preview is bounded; load result pages to inspect the persisted content.',
       retry: 'Retry',
       pause: 'Pause',
       resume: 'Resume',
@@ -272,6 +281,15 @@ window.__ModuleLoader__.load({
       reconcileAttemptIdLabel: 'Attempt ID（可选）',
       reconcileNodeRunIdLabel: 'Node run ID（可选）',
       reconcileRequiresContent: 'SUCCEEDED 必须填写实际结果文本或 JSON。',
+      replayConfirmRequired: '此重建任务可能重复写入或不确定的外部操作，执行前必须明确确认重放。',
+      replayConfirmCheckbox: '我确认针对此特定任务重放',
+      replayConfirmAction: '确认重放并执行',
+      replayConfirmCancel: '取消重放确认',
+      repositoryStateLabel: '仓库状态（版本或提交）',
+      repositoryStatePlaceholder: '用于写入恢复的当前仓库版本',
+      repositoryStateHint: '写入重试需要当前仓库状态；缺失时服务器将返回 4xx 错误。',
+      actionPrerequisitesLabel: '控制操作前置条件',
+      resultPreviewTruncatedLabel: '预览有长度上限；请加载结果分页以查看持久化内容。',
       retry: '重试',
       pause: '暂停',
       resume: '恢复',
@@ -383,14 +401,24 @@ window.__ModuleLoader__.load({
         throw Object.assign(new Error('invalid response'), { code: 'invalid-response' })
       }
       if (!response.ok) {
-        throw Object.assign(new Error('request failed'), { status: response.status, detail: typeof data?.error === 'string' ? data.error : null })
+        const detail = typeof data?.error === 'string' ? data.error : typeof data?.message === 'string' ? data.message : null
+        const nestedError = data?.error && typeof data.error === 'object' ? data.error : null
+        throw Object.assign(new Error('request failed'), {
+          status: response.status,
+          detail: detail || (nestedError ? firstString(nestedError.message, nestedError.detail, nestedError.code) : null),
+          code: typeof data?.code === 'string' ? data.code : typeof nestedError?.code === 'string' ? nestedError.code : null,
+          restartConfirmationRequired: data?.restartConfirmationRequired === true || data?.requiresConfirmation === true,
+        })
       }
       return data
     }
 
     function errorText(error, t) {
       if (error?.code === 'invalid-response') return t('invalidResponse')
-      if (Number.isInteger(error?.status)) return t('httpError', { status: String(error.status), message: error.detail || t('unknownError') })
+      if (Number.isInteger(error?.status)) {
+        const hint = error.code === 'repository-state-required' ? ` ${t('repositoryStateHint')}` : ''
+        return `${t('httpError', { status: String(error.status), message: error.detail || error.code || t('unknownError') })}${hint}`
+      }
       if (error instanceof TypeError) return t('networkError')
       return t('requestFailed')
     }
@@ -494,19 +522,172 @@ window.__ModuleLoader__.load({
       restart: 'restartTask', approve: 'approveTask', reconcile: 'reconcileTask',
     }
     const RECONCILE_OUTCOMES = ['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN']
+    const EXECUTION_ENTRY_ACTIONS = new Set(['start', 'resume', 'retry', 'repair', 'approve', 'reconcile'])
+    const RESULT_PREVIEW_CHARS = 16_384
+    const RESULT_PREVIEW_TOTAL_CHARS = 24_576
     const emptyReconcileForm = () => ({ nodeId: '', outcome: '', resultText: '', attemptId: '', nodeRunId: '' })
 
-    function unknownNodesOf(task) {
-      return Array.isArray(task?.nodes) ? task.nodes.filter(node => node?.status === 'UNKNOWN' && typeof node?.nodeId === 'string' && node.nodeId) : []
+    function prerequisiteSource(task, action) {
+      if (!task || typeof task !== 'object') return undefined
+      for (const container of [task.actionRequirements, task.prerequisites, task.actionPrerequisites, task.controlPrerequisites]) {
+        if (Array.isArray(container)) {
+          const matches = container.filter(item => item && typeof item === 'object' && (item.action === action || item.control === action))
+          if (matches.length) return matches
+        } else if (container && typeof container === 'object' && Object.hasOwn(container, action)) {
+          return container[action]
+        }
+      }
+      const entry = task.availableActions?.[action]
+      return entry && typeof entry === 'object' ? (entry.prerequisites ?? entry) : undefined
     }
 
-    function reconcileFormValid(form, unknownNodes, busy) {
-      return !busy && Boolean(form.nodeId) && unknownNodes.some(node => node.nodeId === form.nodeId) &&
+    function matchesPrerequisiteField(value, field) {
+      if (typeof value !== 'string') return false
+      const normalized = value.toLowerCase().replace(/[-_ ]/g, '')
+      return normalized === field.toLowerCase() || normalized.includes(field.toLowerCase())
+    }
+
+    function prerequisiteFieldEntry(source, field) {
+      if (!source || typeof source !== 'object') return undefined
+      if (Array.isArray(source)) {
+        for (const item of source) {
+          if (matchesPrerequisiteField(item, field)) return true
+          if (!item || typeof item !== 'object') continue
+          const name = firstString(item.field, item.name, item.input, item.key, item.parameter)
+          if (name === field || matchesPrerequisiteField(item.code, field)) return item
+        }
+        return undefined
+      }
+      if (Object.hasOwn(source, field)) return source[field]
+      for (const key of ['inputs', 'requiredInputs', 'fields', 'requiredFields', 'requirements', 'parameters', 'options']) {
+        const nested = prerequisiteFieldEntry(source[key], field)
+        if (nested !== undefined) return nested
+      }
+      if (Array.isArray(source.required) && source.required.includes(field)) return true
+      if (Array.isArray(source.missing) && source.missing.some(item => item === field || item?.field === field)) return true
+      return undefined
+    }
+
+    function prerequisiteRequired(task, action, field) {
+      const entry = prerequisiteFieldEntry(prerequisiteSource(task, action), field)
+      if (entry === true) return true
+      if (typeof entry === 'string') return entry === 'required'
+      if (entry && typeof entry === 'object') {
+        if (typeof entry.required === 'boolean') return entry.required
+        if (typeof entry.confirmationRequired === 'boolean') return entry.confirmationRequired
+        if (entry.satisfied === true || entry.missing === false) return false
+        return true
+      }
+      return false
+    }
+
+    function prerequisiteMessages(task) {
+      if (!task || typeof task !== 'object') return []
+      const found = []
+      const add = value => {
+        if (typeof value !== 'string' || !value.trim() || found.includes(value.trim())) return
+        found.push(value.trim().slice(0, 300))
+      }
+      const collect = source => {
+        if (typeof source === 'string') { add(source); return }
+        if (!source || typeof source !== 'object') return
+        if (Array.isArray(source)) {
+          for (const item of source.slice(0, 20)) {
+            if (typeof item === 'string') add(item)
+            else if (item && typeof item === 'object' && (item.satisfied === false || item.missing === true || item.required === true || item.message)) {
+              add(firstString(item.message, item.description, item.reason, item.label, item.code))
+            }
+          }
+          return
+        }
+        add(firstString(source.message, source.reason, source.detail))
+        let count = 0
+        for (const key in source) {
+          if (!Object.prototype.hasOwnProperty.call(source, key) || count++ >= 16) break
+          if (['message', 'reason', 'detail'].includes(key)) continue
+          const value = source[key]
+          if (Array.isArray(value) && key === 'missing') collect(value)
+          else if (value && typeof value === 'object') {
+            if (value.satisfied === false || value.missing === true || value.required === true || value.message) {
+              add(firstString(value.message, value.description, value.reason, value.label))
+            } else if (key === 'inputs' || key === 'fields' || key === 'requirements') collect(value)
+          }
+        }
+      }
+      for (const action of Object.keys(TASK_CONTROL_PATHS)) collect(prerequisiteSource(task, action))
+      return found.slice(0, 8)
+    }
+
+    function hasAvailableActionsProjection(task) {
+      return Boolean(task?.availableActions && typeof task.availableActions === 'object' && !Array.isArray(task.availableActions))
+    }
+
+    function normalizeReconcileTarget(entry, nodes) {
+      const nodeId = typeof entry === 'string' ? entry : firstString(entry?.nodeId, entry?.id, entry?.node?.nodeId)
+      if (!nodeId) return null
+      const node = Array.isArray(nodes) ? nodes.find(item => item?.nodeId === nodeId) : null
+      return {
+        nodeId,
+        nodeRunId: firstString(entry?.nodeRunId, node?.nodeRunId) || null,
+        attemptId: firstString(entry?.attemptId, entry?.attempt?.attemptId, node?.attemptId) || null,
+        status: firstString(entry?.status, node?.status) || null,
+      }
+    }
+
+    function reconcileTargetsOf(task) {
+      if (!task || typeof task !== 'object') return []
+      const prereq = prerequisiteSource(task, 'reconcile')
+      const explicitCandidates = [
+        task.reconcileNodes,
+        task.reconcileTargets,
+        task.recovery?.reconcileNodes,
+        task.recovery?.reconcilableNodes,
+        task.reconciliation?.nodes,
+        task.reconciliation?.targets,
+        task.availableActions?.reconcile?.nodes,
+        prereq?.nodes,
+        prereq?.targets,
+      ]
+      let explicit
+      for (const candidate of explicitCandidates) {
+        if (Array.isArray(candidate)) { explicit = candidate; break }
+      }
+      if (explicit) {
+        const result = []
+        const seen = new Set()
+        for (const entry of explicit) {
+          const target = normalizeReconcileTarget(entry, task.nodes)
+          if (target && !seen.has(target.nodeId)) { seen.add(target.nodeId); result.push(target) }
+        }
+        return result
+      }
+      const nodes = Array.isArray(task.nodes) ? task.nodes : []
+      return nodes.filter(node => node?.nodeId && (node.status === 'UNKNOWN' ||
+        (node.status === 'BLOCKED' && approvalReasonOf(node) === 'reconcile-unknown-outcome') ||
+        (node.status === 'SUCCEEDED' && node.result?.resultOmitted === true))).map(node => normalizeReconcileTarget(node, nodes)).filter(Boolean)
+    }
+
+    function reconcileIdentity(task, form) {
+      const target = reconcileTargetsOf(task).find(item => item.nodeId === form.nodeId)
+      const node = Array.isArray(task?.nodes) ? task.nodes.find(item => item?.nodeId === form.nodeId) : null
+      const nodeRunId = firstString(target?.nodeRunId, node?.nodeRunId, form.nodeRunId)
+      let attemptId = firstString(target?.attemptId, node?.attemptId)
+      if (!attemptId && Array.isArray(task?.attempts)) {
+        const candidates = task.attempts.filter(attempt => attempt?.nodeId === form.nodeId && attempt?.attemptId &&
+          (!nodeRunId || !attempt.nodeRunId || attempt.nodeRunId === nodeRunId))
+          .sort((left, right) => (right.attemptNumber ?? 0) - (left.attemptNumber ?? 0))
+        attemptId = candidates[0]?.attemptId || null
+      }
+      return { nodeRunId: nodeRunId || '', attemptId: attemptId || form.attemptId.trim() || '' }
+    }
+
+    function reconcileFormValid(form, targets, busy, canReconcile = true) {
+      return canReconcile && !busy && Boolean(form.nodeId) && targets.some(node => node.nodeId === form.nodeId) &&
         RECONCILE_OUTCOMES.includes(form.outcome) &&
         (form.outcome !== 'SUCCEEDED' || Boolean(form.resultText.trim()))
     }
 
-    function reconcileRequestBody(taskId, form) {
+    function reconcileRequestBody(taskId, form, identity = {}) {
       const outcome = { status: form.outcome }
       const raw = form.resultText.trim()
       if (raw) {
@@ -517,21 +698,25 @@ window.__ModuleLoader__.load({
         else if (parsedOk && parsed !== null && parsed !== undefined) outcome.structured = parsed
         else outcome.text = raw
       }
+      const attemptId = identity.attemptId || form.attemptId.trim()
+      const nodeRunId = identity.nodeRunId || form.nodeRunId.trim()
       return {
         taskId,
         nodeId: form.nodeId,
         outcome,
-        ...(form.attemptId.trim() ? { attemptId: form.attemptId.trim() } : {}),
-        ...(form.nodeRunId.trim() ? { nodeRunId: form.nodeRunId.trim() } : {}),
+        ...(attemptId ? { attemptId } : {}),
+        ...(nodeRunId ? { nodeRunId } : {}),
       }
     }
 
     function legalTaskActions(task) {
       const actions = new Set()
       if (!task || typeof task !== 'object') return actions
-      if (task.availableActions && typeof task.availableActions === 'object' && !Array.isArray(task.availableActions)) {
+      if (hasAvailableActionsProjection(task)) {
         for (const [action, available] of Object.entries(task.availableActions)) {
-          if (available === true && Object.hasOwn(TASK_CONTROL_PATHS, action)) actions.add(action)
+          if (!Object.hasOwn(TASK_CONTROL_PATHS, action)) continue
+          if (available === true || (available && typeof available === 'object' &&
+              (available.available === true || available.enabled === true || available.allowed === true))) actions.add(action)
         }
         return actions
       }
@@ -550,11 +735,33 @@ window.__ModuleLoader__.load({
         actions.add('repair')
       }
       if (execution === 'SUCCEEDED' && !['RUNNING', 'VERIFYING', 'REPAIRING'].includes(status)) actions.add('reverify')
-      if (task.availableActions?.restart === true) actions.add('restart')
       const approvals = pendingApprovalsOf(task)
       if (execution === 'WAITING_APPROVAL' && approvals.length === 1) actions.add('approve')
       if (execution === 'UNKNOWN') actions.add('reconcile')
       return actions
+    }
+
+    function needsReplayConfirmation(task, action, deferredRestarts) {
+      if (!task?.taskId || !EXECUTION_ENTRY_ACTIONS.has(action)) return false
+      if (task.replayConfirmation && typeof task.replayConfirmation === 'object') {
+        return task.replayConfirmation.required === true && task.replayConfirmation.confirmed !== true
+      }
+      if (prerequisiteRequired(task, action, 'confirmReplay') || task.prerequisites?.confirmReplay === true) return true
+      if (task.requiresReplayConfirmation === true || task.replayConfirmationRequired === true ||
+          task.lifecycle?.requiresReplayConfirmation === true || task.restart?.confirmReplayRequired === true) return true
+      if (deferredRestarts?.[task.taskId]) return true
+      const provenance = task.restartProvenance
+      if (provenance && typeof provenance === 'object') {
+        if (provenance.confirmed === true || provenance.requiresReplayConfirmation === false) return false
+        return provenance.requiresReplayConfirmation === true || action === 'start'
+      }
+      return typeof provenance === 'string' && Boolean(provenance) && action === 'start'
+    }
+
+    function isReplayConfirmationError(error) {
+      if (error?.restartConfirmationRequired === true || error?.code === 'restart-confirmation-required') return true
+      return Number.isInteger(error?.status) && error.status >= 400 && error.status < 500 &&
+        typeof error.detail === 'string' && /confirmReplay|replay confirmation/i.test(error.detail)
     }
 
     function approvalReasonOf(value) {
@@ -611,31 +818,123 @@ window.__ModuleLoader__.load({
 
     function hasOutputEnvelope(value) {
       return value !== null && typeof value === 'object' && !Array.isArray(value) &&
-        ['text', 'content', 'structured', 'blocks', 'resultRef', 'available'].some(key => Object.hasOwn(value, key))
+        ['text', 'content', 'structured', 'blocks', 'resultRef', 'available', 'preview', 'previewText', 'textPreview'].some(key => Object.hasOwn(value, key))
+    }
+
+    function boundedText(value, limit) {
+      if (typeof value !== 'string') return { text: '', truncated: false }
+      if (value.length <= limit) return { text: value, truncated: false }
+      let end = Math.max(0, limit)
+      const last = value.charCodeAt(end - 1)
+      if (end > 0 && last >= 0xd800 && last <= 0xdbff) end -= 1
+      return { text: value.slice(0, end), truncated: true }
+    }
+
+    function boundedJsonPreview(value, limit = RESULT_PREVIEW_CHARS) {
+      const ancestors = new Set()
+      const budget = { nodes: 96 }
+      const visit = (item, depth) => {
+        if (item === null || typeof item === 'boolean') return item
+        if (typeof item === 'number') return Number.isFinite(item) ? item : String(item)
+        if (typeof item === 'string') return boundedText(item, 2048).text
+        if (item === undefined || typeof item === 'function' || typeof item === 'symbol') return undefined
+        if (typeof item !== 'object') return String(item)
+        if (depth >= 4 || budget.nodes-- <= 0) return '…'
+        if (ancestors.has(item)) return '[circular]'
+        ancestors.add(item)
+        try {
+          if (Array.isArray(item)) {
+            const output = []
+            const count = Math.min(item.length, 16)
+            for (let index = 0; index < count; index++) {
+              const child = visit(item[index], depth + 1)
+              output.push(child === undefined ? null : child)
+            }
+            if (item.length > count) output.push('…')
+            return output
+          }
+          const output = {}
+          let count = 0
+          for (const key in item) {
+            if (!Object.prototype.hasOwnProperty.call(item, key)) continue
+            if (count >= 16 || budget.nodes <= 0) { output['…'] = '…'; break }
+            count += 1
+            let child
+            try { child = visit(item[key], depth + 1) } catch { child = '[unreadable]' }
+            if (child !== undefined) output[key.slice(0, 128)] = child
+          }
+          return output
+        } finally {
+          ancestors.delete(item)
+        }
+      }
+      let text
+      try { text = JSON.stringify(visit(value, 0), null, 2) } catch { text = '[unserializable preview]' }
+      return boundedText(text || 'null', limit)
     }
 
     function outputParts(value) {
-      if (value === null || value === undefined) return { texts: [], structured: [], refs: [] }
-      if (typeof value === 'string') return { texts: value ? [value] : [], structured: [], refs: [] }
-      if (typeof value === 'number' || typeof value === 'boolean') return { texts: [String(value)], structured: [], refs: [] }
-      if (typeof value !== 'object') return { texts: [], structured: [], refs: [] }
-      if (!hasOutputEnvelope(value)) return { texts: [], structured: [value], refs: [] }
+      const empty = { texts: [], structured: [], refs: [], previewTruncated: false }
+      if (value === null || value === undefined) return empty
+      if (typeof value === 'string') {
+        const bounded = boundedText(value, RESULT_PREVIEW_CHARS)
+        return { texts: bounded.text ? [bounded.text] : [], structured: [], refs: [], previewTruncated: bounded.truncated }
+      }
+      if (typeof value === 'number' || typeof value === 'boolean') return { ...empty, texts: [String(value)] }
+      if (typeof value !== 'object') return empty
+      if (!hasOutputEnvelope(value)) {
+        const preview = boundedJsonPreview(value)
+        return { ...empty, structured: [preview.text], previewTruncated: preview.truncated }
+      }
+      const previewObject = value.preview && typeof value.preview === 'object' && !Array.isArray(value.preview) ? value.preview : null
+      const explicitPreview = value.preview !== undefined && value.preview !== null || typeof value.previewText === 'string' ||
+        typeof value.textPreview === 'string' || Object.hasOwn(value, 'structuredPreview')
       const texts = []
-      if (typeof value.text === 'string' && value.text) texts.push(value.text)
-      if (typeof value.content === 'string' && value.content && value.content !== value.text) texts.push(value.content)
-      if (Array.isArray(value.blocks)) {
-        const boundedLoss = value.truncated === true || (Array.isArray(value.omittedContent) && value.omittedContent.length > 0)
-        for (const block of value.blocks) {
-          if (typeof block === 'string' && block && !boundedLoss && !texts.includes(block)) texts.push(block)
-          else if (block && typeof block.text === 'string' && block.text && !boundedLoss && !texts.includes(block.text)) texts.push(block.text)
-          else if (block && typeof block === 'object' && !(boundedLoss && block.type === 'text')) texts.push(jsonText(block))
+      const structured = []
+      const refs = []
+      let previewTruncated = value.previewTruncated === true || previewObject?.truncated === true
+      let remaining = RESULT_PREVIEW_TOTAL_CHARS
+      const addText = raw => {
+        if (typeof raw !== 'string' || !raw || remaining <= 0) return
+        const bounded = boundedText(raw, Math.min(RESULT_PREVIEW_CHARS, remaining))
+        previewTruncated = previewTruncated || bounded.truncated
+        if (bounded.text && !texts.includes(bounded.text)) { texts.push(bounded.text); remaining -= bounded.text.length }
+      }
+      if (typeof value.preview === 'string') addText(value.preview)
+      else if (typeof value.previewText === 'string') addText(value.previewText)
+      else if (typeof value.textPreview === 'string') addText(value.textPreview)
+      else if (typeof previewObject?.text === 'string') addText(previewObject.text)
+      else if (typeof value.contentPreview === 'string') addText(value.contentPreview)
+      else {
+        addText(value.text)
+        addText(value.content)
+        if (!explicitPreview && Array.isArray(value.blocks)) {
+          for (const block of value.blocks.slice(0, 16)) {
+            if (typeof block === 'string') addText(block)
+            else if (block && typeof block.text === 'string') addText(block.text)
+            else if (block && typeof block === 'object' && block.type !== 'text' && remaining > 0) {
+              const preview = boundedJsonPreview(block, Math.min(4096, remaining))
+              previewTruncated = previewTruncated || preview.truncated
+              if (!structured.includes(preview.text)) { structured.push(preview.text); remaining -= preview.text.length }
+            }
+          }
+        }
+        if (value.content && typeof value.content === 'object' && value.content !== value.structured && remaining > 0) {
+          const preview = boundedJsonPreview(value.content, Math.min(RESULT_PREVIEW_CHARS, remaining))
+          previewTruncated = previewTruncated || preview.truncated
+          structured.push(preview.text)
         }
       }
-      const structured = value.structured !== undefined && value.structured !== null ? [value.structured] : []
-      const refs = []
+      const structuredValue = previewObject && Object.hasOwn(previewObject, 'structured') ? previewObject.structured :
+        Object.hasOwn(value, 'structuredPreview') ? value.structuredPreview : explicitPreview ? undefined : value.structured
+      if (structuredValue !== undefined && structuredValue !== null && remaining > 0) {
+        const preview = boundedJsonPreview(structuredValue, Math.min(RESULT_PREVIEW_CHARS, remaining))
+        previewTruncated = previewTruncated || preview.truncated
+        structured.push(preview.text)
+      }
       if (typeof value.resultRef === 'string' && value.resultRef) refs.push(value.resultRef)
       else if (typeof value.resultRef === 'number' && Number.isFinite(value.resultRef)) refs.push(String(value.resultRef))
-      return { texts, structured, refs }
+      return { texts, structured, refs, previewTruncated }
     }
 
     function outputEntries(outputs) {
@@ -648,6 +947,26 @@ window.__ModuleLoader__.load({
       if (hasOutputEnvelope(outputs)) return [{ key: firstString(outputs.nodeId) || 'output', value: outputs }]
       if (outputs && typeof outputs === 'object') return Object.entries(outputs).map(([key, value]) => ({ key, value }))
       return []
+    }
+
+    function mergedOutputEntries(task) {
+      const detailed = outputEntries(task?.resultDetails)
+      const canonical = outputEntries(task?.outputs)
+      if (!detailed.length) return canonical
+      if (!canonical.length) return detailed
+      const fallbackByKey = new Map(canonical.map(entry => [entry.key, entry]))
+      const merged = detailed.map(entry => {
+        const fallback = fallbackByKey.get(entry.key)
+        if (!fallback) return entry
+        const currentParts = outputParts(entry.value)
+        const fallbackParts = outputParts(fallback.value)
+        const currentEmpty = !currentParts.texts.length && !currentParts.structured.length && !currentParts.refs.length
+        const fallbackUseful = fallbackParts.texts.length || fallbackParts.structured.length || fallbackParts.refs.length
+        return currentEmpty && fallbackUseful ? fallback : entry
+      })
+      const detailedKeys = new Set(merged.map(entry => entry.key))
+      for (const entry of canonical) if (!detailedKeys.has(entry.key)) merged.push(entry)
+      return merged
     }
 
     function assignedAgentsOf(task) {
@@ -858,13 +1177,11 @@ window.__ModuleLoader__.load({
     function resultPersistedSize(value) {
       if (!value || typeof value !== 'object') return typeof value === 'string' ? utf8ByteLength(value) : null
       if (Number.isSafeInteger(value.persistedContentSize)) return value.persistedContentSize
+      if (value.structured !== null && value.structured !== undefined || Array.isArray(value.blocks) && value.blocks.length > 0 ||
+          value.content !== undefined && value.content !== null && typeof value.content !== 'string') return null
       let total = 0
       if (typeof value.text === 'string') total += utf8ByteLength(value.text) || 0
-      if (value.structured !== null && value.structured !== undefined) total += utf8ByteLength(jsonText(value.structured)) || 0
-      if (Array.isArray(value.blocks) && value.blocks.length) total += utf8ByteLength(jsonText(value.blocks)) || 0
-      if (total === 0 && value.content !== null && value.content !== undefined) {
-        total += typeof value.content === 'string' ? utf8ByteLength(value.content) || 0 : utf8ByteLength(jsonText(value.content)) || 0
-      }
+      if (total === 0 && typeof value.content === 'string') total += utf8ByteLength(value.content) || 0
       return total
     }
 
@@ -907,6 +1224,10 @@ window.__ModuleLoader__.load({
       const [objective, setObjective] = React.useState('')
       const [selectedTaskId, setSelectedTaskId] = React.useState(null)
       const [reconcileForm, setReconcileForm] = React.useState(emptyReconcileForm)
+      const [repositoryState, setRepositoryState] = React.useState('')
+      const [replayPrompt, setReplayPrompt] = React.useState(null)
+      const [replayPromptDismissed, setReplayPromptDismissed] = React.useState(false)
+      const deferredRestarts = React.useRef({})
       const currentSessionId = firstString(props?.sessionId, props?.session?.id, props?.currentSessionId, props?.session?.sessionId)
       const [artifactPreview, setArtifactPreview] = React.useState({ taskId: null, artifactId: null, loading: false, data: null, error: null })
       const artifactPreviewController = React.useRef(null)
@@ -973,7 +1294,17 @@ window.__ModuleLoader__.load({
       const legalActions = legalTaskActions(taskForControls)
       const pendingApprovals = pendingApprovalsOf(taskForControls)
       const selectedSessionId = firstString(detailTask?.sessionId, selectedSummary?.sessionId)
-      const unknownNodes = unknownNodesOf(detailTask || taskForControls)
+      const reconcileTargets = reconcileTargetsOf(detailTask || taskForControls)
+      const canExactReconcile = !hasAvailableActionsProjection(taskForControls) || legalActions.has('reconcile')
+      const prerequisiteLines = prerequisiteMessages(taskForControls)
+      const showRepositoryState = legalActions.has('retry') ||
+        ['start', 'resume', 'repair', 'restart'].some(action => prerequisiteRequired(taskForControls, action, 'repositoryState'))
+      const defaultReplayAction = legalActions.has('resume') && needsReplayConfirmation(taskForControls, 'resume', deferredRestarts.current) ? 'resume' :
+        legalActions.has('start') && needsReplayConfirmation(taskForControls, 'start', deferredRestarts.current) ? 'start' :
+          taskForControls?.status === 'PAUSED' || taskForControls?.executionStatus === 'PAUSED' ? 'resume' : 'start'
+      const activeReplayPrompt = replayPrompt?.taskId === selectedTaskId ? replayPrompt :
+        selectedTaskId && !replayPromptDismissed && needsReplayConfirmation(taskForControls, defaultReplayAction, deferredRestarts.current)
+          ? { taskId: selectedTaskId, action: defaultReplayAction, extraBody: {}, checked: false } : null
 
       React.useEffect(() => () => {
         actionController.current?.abort()
@@ -990,6 +1321,9 @@ window.__ModuleLoader__.load({
       }, [])
       React.useEffect(() => {
         setReconcileForm(previous => (previous.nodeId || previous.outcome || previous.resultText || previous.attemptId || previous.nodeRunId ? emptyReconcileForm() : previous))
+        setRepositoryState('')
+        setReplayPrompt(null)
+        setReplayPromptDismissed(false)
       }, [selectedTaskId])
       React.useEffect(() => {
         for (const controller of Object.values(resultPageControllers.current)) controller.abort()
@@ -1086,46 +1420,94 @@ window.__ModuleLoader__.load({
         if (refreshAll) refreshArtifacts()
       }
 
-      const controlTask = action => {
+      const executeTaskControl = (action, taskId, extraBody = {}, { replayConfirmed = false, onSuccess } = {}) => {
         const path = TASK_CONTROL_PATHS[action]
-        if (!selectedTaskId || !path || actionBusy) return
-        if (action === 'restart' && taskForControls?.availableActions?.restart !== true) return
+        if (!taskId || !path || actionBusy) return Promise.resolve()
+        if (taskId === selectedTaskId && !legalActions.has(action) && !replayConfirmed) return Promise.resolve()
+        const repoValue = repositoryState.trim()
+        const body = {
+          taskId,
+          ...(action === 'restart' ? { start: false } : {}),
+          ...extraBody,
+          ...(repoValue && ['start', 'resume', 'retry', 'repair', 'restart'].includes(action) ? { repositoryState: repoValue } : {}),
+        }
+        return runAction(async signal => {
+          let result
+          try {
+            result = await fetchJson(path, { method: 'POST', body, signal })
+          } catch (error) {
+            if (!replayConfirmed && isReplayConfirmationError(error) && !signal.aborted) {
+              setReplayPromptDismissed(false)
+              setReplayPrompt({ taskId, action, extraBody, checked: false, serverMessage: errorText(error, t) })
+              setActionError(errorText(error, t))
+              return
+            }
+            if (action === 'retry' && !body.repositoryState && Number.isInteger(error?.status) && error.status >= 400 && error.status < 500) {
+              const hint = t('repositoryStateHint')
+              if (!error.detail || !error.detail.includes(hint)) error.detail = `${error.detail || ''} ${hint}`.trim()
+            }
+            throw error
+          }
+          if (action === 'restart' && !replayConfirmed) {
+            const createdId = result?.task?.taskId
+            if (typeof createdId === 'string' && createdId && createdId !== taskId) {
+              deferredRestarts.current[createdId] = { sourceTaskId: taskId }
+            }
+          }
+          if (replayConfirmed) {
+            delete deferredRestarts.current[taskId]
+            setReplayPrompt(null)
+          }
+          onSuccess?.()
+          applyControlResult(result)
+        })
+      }
+
+      const controlTask = action => {
+        if (!selectedTaskId || !TASK_CONTROL_PATHS[action] || actionBusy) return
         if (action === 'approve') {
           if (pendingApprovals.length !== 1 || !legalActions.has('approve')) return
           controlTaskDecision(pendingApprovals[0], true)
           return
         }
         if (!legalActions.has(action)) return
-        const body = {
-          taskId: selectedTaskId,
-          ...(action === 'restart' ? { start: false } : {}),
+        if (action !== 'restart' && needsReplayConfirmation(taskForControls, action, deferredRestarts.current)) {
+          setReplayPromptDismissed(false)
+          setReplayPrompt({ taskId: selectedTaskId, action, extraBody: {}, checked: false })
+          return
         }
-        runAction(async signal => {
-          const result = await fetchJson(path, { method: 'POST', body, signal })
-          applyControlResult(result)
-        })
+        executeTaskControl(action, selectedTaskId)
+      }
+
+      const confirmReplayPrompt = () => {
+        if (!activeReplayPrompt || activeReplayPrompt.taskId !== selectedTaskId || !activeReplayPrompt.checked || actionBusy) return
+        const { taskId, action, extraBody } = activeReplayPrompt
+        executeTaskControl(action, taskId, { ...extraBody, confirmReplay: true }, { replayConfirmed: true })
       }
 
       const controlTaskDecision = (entry, approved) => {
         const details = approvalNodeDetails(taskForControls, entry)
         if (!selectedTaskId || !details.nodeId || actionBusy || !legalActions.has('approve') || typeof approved !== 'boolean') return
         if (!pendingApprovals.some(item => approvalNodeDetails(taskForControls, item).nodeId === details.nodeId)) return
-        const body = { taskId: selectedTaskId, nodeId: details.nodeId, approved }
-        runAction(async signal => {
-          const result = await fetchJson('/intelligence/tasks/approve', { method: 'POST', body, signal })
-          applyControlResult(result)
-        })
+        const extraBody = { nodeId: details.nodeId, approved }
+        if (needsReplayConfirmation(taskForControls, 'approve', deferredRestarts.current)) {
+          setReplayPrompt({ taskId: selectedTaskId, action: 'approve', extraBody, checked: false })
+          return
+        }
+        executeTaskControl('approve', selectedTaskId, extraBody)
       }
 
       const submitReconcile = event => {
         event?.preventDefault?.()
-        if (!selectedTaskId || !reconcileFormValid(reconcileForm, unknownNodes, actionBusy)) return
-        const body = reconcileRequestBody(selectedTaskId, reconcileForm)
-        runAction(async signal => {
-          const result = await fetchJson('/intelligence/tasks/reconcile', { method: 'POST', body, signal })
-          setReconcileForm(emptyReconcileForm())
-          applyControlResult(result)
-        })
+        if (!selectedTaskId || !reconcileFormValid(reconcileForm, reconcileTargets, actionBusy, canExactReconcile)) return
+        const identity = reconcileIdentity(detailTask || taskForControls, reconcileForm)
+        const extraBody = reconcileRequestBody(selectedTaskId, reconcileForm, identity)
+        delete extraBody.taskId
+        if (needsReplayConfirmation(taskForControls, 'reconcile', deferredRestarts.current)) {
+          setReplayPrompt({ taskId: selectedTaskId, action: 'reconcile', extraBody, checked: false })
+          return
+        }
+        executeTaskControl('reconcile', selectedTaskId, extraBody, { onSuccess: () => setReconcileForm(emptyReconcileForm()) })
       }
 
       const loadResultPage = (nodeId, useNextOffset = false) => {
@@ -1151,23 +1533,28 @@ window.__ModuleLoader__.load({
           if (controller.signal.aborted || resultPageControllers.current[key] !== controller) return
           delete resultPageControllers.current[key]
           const envelope = data?.result && typeof data.result === 'object' ? data.result : data
-          const text = typeof envelope?.content === 'string' ? envelope.content :
+          const rawText = typeof envelope?.content === 'string' ? envelope.content :
             typeof envelope?.serializedPage === 'string' ? envelope.serializedPage :
-              envelope?.content !== undefined && envelope?.content !== null ? jsonText(envelope.content) : ''
-          const nextOffset = Number.isSafeInteger(envelope?.nextOffset) ? envelope.nextOffset : null
+              envelope?.content !== undefined && envelope?.content !== null ? boundedJsonPreview(envelope.content, 65_536).text : ''
+          const boundedPage = boundedText(rawText, 65_536)
+          const text = boundedPage.text
+          const startOffset = Number.isSafeInteger(envelope?.offset) ? envelope.offset : offset
+          const pageBytes = utf8ByteLength(text) || 0
+          const nextOffset = !boundedPage.truncated && Number.isSafeInteger(envelope?.nextOffset) && envelope.nextOffset > startOffset ? envelope.nextOffset :
+            !boundedPage.truncated && envelope?.hasMore === true && pageBytes > 0 ? startOffset + pageBytes : null
           setResultPages(previous => ({
             ...previous,
             [key]: {
               loading: false,
               error: null,
               text,
-              pageBytes: utf8ByteLength(text) || 0,
-              offset: Number.isSafeInteger(envelope?.offset) ? envelope.offset : offset,
+              pageBytes,
+              offset: startOffset,
               nextOffset,
-              totalSize: Number.isSafeInteger(envelope?.totalSize) ? envelope.totalSize : null,
+              totalSize: Number.isSafeInteger(envelope?.totalSize) ? envelope.totalSize : Number.isSafeInteger(envelope?.totalBytes) ? envelope.totalBytes : null,
               contentSize: resultOriginalSize(envelope) ?? previous[key]?.contentSize ?? null,
               persistedContentSize: Number.isSafeInteger(envelope?.persistedContentSize) ? envelope.persistedContentSize : previous[key]?.persistedContentSize ?? null,
-              metadata: envelope,
+              metadata: { truncated: envelope?.truncated === true, partial: envelope?.partial === true },
             },
           }))
         }, error => {
@@ -1479,23 +1866,25 @@ window.__ModuleLoader__.load({
           h('div', null, `${t('resultTruncatedLabel')}: ${value.truncated === true ? t('yesLabel') : t('noLabel')}`),
           h('div', null, `${t('resultPartialLabel')}: ${value.partial === true ? t('yesLabel') : t('noLabel')}`),
           h('div', null, `${t('resultOmittedLabel')}: ${omittedItems.length ? '' : t('none')}`),
-          omittedItems.length ? h('ul', { style: { margin: '2px 0', paddingLeft: '18px' } }, omittedItems.map((item, index) =>
-            h('li', { key: index }, item && typeof item === 'object' ? jsonText(item) : String(item)))) : null,
+          omittedItems.length ? h('ul', { style: { margin: '2px 0', paddingLeft: '18px' } }, omittedItems.slice(0, 20).map((item, index) =>
+            h('li', { key: index }, item && typeof item === 'object' ? boundedJsonPreview(item, 1024).text : boundedText(String(item), 1024).text))) : null,
           recovery !== undefined && recovery !== null
-            ? h('div', null, `${t('resultRecoveryLabel')}: ${typeof recovery === 'string' ? recovery : jsonText(recovery)}`)
+            ? h('div', null, `${t('resultRecoveryLabel')}: ${typeof recovery === 'string' ? boundedText(recovery, 1024).text : boundedJsonPreview(recovery, 1024).text}`)
             : omittedItems.length ? h('div', null, `${t('resultRecoveryLabel')}: ${omittedItems.some(item => item?.recoveryAvailable === true) ? t('yesLabel') : t('noLabel')}`) : null,
         )
       }
 
       const renderContentParts = (value, unavailableLabel) => {
         const parts = outputParts(value)
+        const previewNote = parts.previewTruncated ? h('p', { style: styles.muted, 'data-result-preview-truncated': 'true' }, t('resultPreviewTruncatedLabel')) : null
         if (!parts.texts.length && !parts.structured.length && !parts.refs.length) {
-          return h('div', null, renderResultMetadata(value), h('p', { style: styles.muted }, unavailableLabel))
+          return h('div', null, renderResultMetadata(value), previewNote, h('p', { style: styles.muted }, unavailableLabel))
         }
         return h('div', null,
           renderResultMetadata(value),
+          previewNote,
           parts.texts.map((text, index) => h('p', { key: `text-${index}`, style: { whiteSpace: 'pre-wrap', margin: '4px 0' } }, text)),
-          parts.structured.map((item, index) => h('pre', { key: `structured-${index}`, style: styles.pre }, jsonText(item))),
+          parts.structured.map((item, index) => h('pre', { key: `structured-${index}`, style: styles.pre }, item)),
           parts.refs.map((ref, index) => h('div', { key: `ref-${index}` }, `${t('resultRefLabel')}: ${ref}`)),
         )
       }
@@ -1557,7 +1946,7 @@ window.__ModuleLoader__.load({
         const agents = assignedAgentsOf(task)
         const history = historyEntriesOf(task).slice(-50).map(historyLine).filter(Boolean)
         const refs = resultRefsOf(task)
-        const outputs = outputEntries(task.resultDetails ?? task.outputs)
+        const outputs = mergedOutputEntries(task)
         const objectiveValue = objectiveText(task.objective)
         const failure = task.failure ?? (Array.isArray(task.nodes) ? task.nodes.find(node => node?.failure)?.failure ?? null : null)
         const tokens = task.resources?.tokens
@@ -1660,13 +2049,57 @@ window.__ModuleLoader__.load({
             }),
           ) : null,
           selectedTaskId ? h('div', { style: styles.row },
-            Object.keys(TASK_CONTROL_PATHS).filter(action => action !== 'reconcile' || unknownNodes.length === 0).map(action => h('button', {
+            Object.keys(TASK_CONTROL_PATHS).filter(action => action !== 'reconcile' || reconcileTargets.length === 0).map(action => h('button', {
               key: action, type: 'button', 'data-task-action': action,
               disabled: actionBusy || !taskForControls || !legalActions.has(action) || (action === 'approve' && pendingApprovals.length !== 1),
               style: buttonStyle(false), onClick: () => controlTask(action),
             }, t(TASK_ACTION_LABELS[action]))),
           ) : null,
-          selectedTaskId && unknownNodes.length > 0 ? h('form', {
+          selectedTaskId && prerequisiteLines.length ? h('div', { style: { marginTop: '4px' }, 'data-action-prerequisites': 'true' },
+            h('div', { style: styles.muted }, t('actionPrerequisitesLabel')),
+            prerequisiteLines.map((line, index) => h('div', { key: index, style: styles.muted }, line)),
+          ) : null,
+          selectedTaskId && showRepositoryState ? h('div', { style: { marginTop: '6px' }, 'data-repository-state-control': 'true' },
+            h('label', { style: styles.muted },
+              t('repositoryStateLabel'),
+              h('input', {
+                type: 'text', value: repositoryState, 'aria-label': t('repositoryStateLabel'),
+                placeholder: t('repositoryStatePlaceholder'), style: styles.input,
+                onChange: event => setRepositoryState(event.target.value),
+              }),
+            ),
+            h('p', { style: styles.muted }, t('repositoryStateHint')),
+          ) : null,
+          selectedTaskId && activeReplayPrompt?.taskId === selectedTaskId ? h('div', {
+            style: { ...styles.card, marginTop: '8px' }, 'data-replay-confirmation': activeReplayPrompt.taskId,
+          },
+          h('div', null, t('replayConfirmRequired')),
+          h('div', { style: styles.muted }, `${t('taskLabel')}: ${activeReplayPrompt.taskId}`),
+          activeReplayPrompt.serverMessage ? h('p', { role: 'status', style: styles.muted }, activeReplayPrompt.serverMessage) : null,
+          h('label', { style: { display: 'block', margin: '6px 0' } },
+            h('input', {
+              type: 'checkbox', checked: activeReplayPrompt.checked, 'aria-label': t('replayConfirmCheckbox'),
+              onChange: event => {
+                const checked = event.target.checked === true
+                setReplayPrompt(previous => previous?.taskId === selectedTaskId
+                  ? { ...previous, checked }
+                  : { taskId: selectedTaskId, action: activeReplayPrompt.action, extraBody: { ...activeReplayPrompt.extraBody }, checked })
+              },
+            }),
+            t('replayConfirmCheckbox'),
+          ),
+          h('div', { style: styles.row },
+            h('button', {
+              type: 'button', 'data-replay-confirm': activeReplayPrompt.action,
+              disabled: actionBusy || !activeReplayPrompt.checked, style: buttonStyle(true), onClick: confirmReplayPrompt,
+            }, t('replayConfirmAction')),
+            h('button', {
+              type: 'button', 'data-replay-cancel': 'true', disabled: actionBusy, style: buttonStyle(false),
+              onClick: () => { setReplayPrompt(null); setReplayPromptDismissed(true) },
+            }, t('replayConfirmCancel')),
+          ),
+          ) : null,
+          selectedTaskId && reconcileTargets.length > 0 && canExactReconcile ? h('form', {
             style: { ...styles.card, marginTop: '8px' }, 'data-reconcile-form': 'true',
             onSubmit: submitReconcile,
           },
@@ -1675,10 +2108,14 @@ window.__ModuleLoader__.load({
             t('reconcileSelectNode'),
             h('select', {
               value: reconcileForm.nodeId, 'aria-label': t('reconcileSelectNode'), style: styles.input,
-              onChange: event => setReconcileForm(previous => ({ ...previous, nodeId: event.target.value })),
+              onChange: event => {
+                const nodeId = event.target.value
+                const identity = reconcileIdentity(detailTask || taskForControls, { ...reconcileForm, nodeId })
+                setReconcileForm(previous => ({ ...previous, nodeId, nodeRunId: identity.nodeRunId, attemptId: identity.attemptId }))
+              },
             },
             h('option', { value: '' }, t('reconcileSelectNode')),
-            unknownNodes.map(node => h('option', { key: node.nodeId, value: node.nodeId }, `${node.nodeId} (${node.status})`))),
+            reconcileTargets.map(node => h('option', { key: node.nodeId, value: node.nodeId }, `${node.nodeId} (${node.status || t('unknown')})`))),
           ),
           h('label', { style: styles.muted },
             t('reconcileOutcomeLabel'),
@@ -1711,7 +2148,7 @@ window.__ModuleLoader__.load({
             }),
           ),
           h('button', {
-            type: 'submit', disabled: !reconcileFormValid(reconcileForm, unknownNodes, actionBusy), style: buttonStyle(false),
+            type: 'submit', disabled: !reconcileFormValid(reconcileForm, reconcileTargets, actionBusy, canExactReconcile), style: buttonStyle(false),
           }, t('reconcileTask')),
           ) : null,
         ),

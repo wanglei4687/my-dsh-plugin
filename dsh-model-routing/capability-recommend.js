@@ -569,6 +569,9 @@ export function recommendCandidate({ requirements, agentPool = [], modelPool = [
   const strictModelRejection = nativeModelRequest
     ? requestedModelRejection(request, modelStage.rejected, modelPool, aliases)
     : null
+  const strictModel = modelIdentity(request, modelPool, aliases, 'strictModel')
+  const strictEligible = strictModel?.target ? rankingEligible.find(candidate => candidate.runtime === 'native' &&
+    sameEndpoint(candidate.route, strictModel.target)) : null
   let selected = null
   let selectionSource = 'ranking'
   const hasModelBinding = request.strictModel !== undefined || request.preferredModel !== undefined ||
@@ -581,7 +584,7 @@ export function recommendCandidate({ requirements, agentPool = [], modelPool = [
       selected = null
       selectionSource = 'agent-policy'
     } else if (hasModelBinding || !ranking.custom) {
-      selected = candidateForRankedRoute(rankingEligible, ranking.ranked)
+      selected = strictEligible ?? candidateForRankedRoute(rankingEligible, ranking.ranked)
     } else {
       const row = ranking.rows.find(candidate => !candidate.reasons.length && candidate.score !== null)
       selected = row ? candidateForScore(rankingEligible, row) : null

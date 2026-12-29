@@ -360,6 +360,23 @@ function fingerprintOf(content) {
   return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`
 }
 
+function referencedTaskId(value) {
+  if (isPlainObject(value)) return value.taskId ?? null
+  if (typeof value === 'string' && value.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(value)
+      return isPlainObject(parsed) ? parsed.taskId ?? null : null
+    } catch {}
+  }
+  return null
+}
+
+function deduplicationKey(candidate, fingerprint) {
+  const taskId = referencedTaskId(candidate.recoveryRef) ?? referencedTaskId(candidate.sourceRef) ??
+    candidate.provenance?.taskId ?? candidate.scope?.taskId ?? null
+  return taskId == null ? fingerprint : `${fingerprint}\0task:${String(taskId)}`
+}
+
 function compareWinner(a, b) {
   if (a.priority.tier !== b.priority.tier) return a.priority.tier - b.priority.tier
   if (a.priority.subrank !== b.priority.subrank) return a.priority.subrank - b.priority.subrank
@@ -470,20 +487,24 @@ export function buildContextBundle(request, dependencies = {}) {
     return { tokens: heuristicTokens(text), basis: 'heuristic-utf8', measured: false }
   }
 
-  const entries = request.candidates.map((candidate, index) => ({
-    candidate,
-    index,
-    priority: priorityInfo(candidate),
-    fingerprint: fingerprintOf(candidate.content),
-  }))
+  const entries = request.candidates.map((candidate, index) => {
+    const fingerprint = fingerprintOf(candidate.content)
+    return {
+      candidate,
+      index,
+      priority: priorityInfo(candidate),
+      fingerprint,
+      deduplicationKey: deduplicationKey(candidate, fingerprint),
+    }
+  })
 
   const omitted = []
   const winners = entries.filter(entry => entry.candidate.mandatory === true)
   const byFingerprint = new Map()
   for (const entry of entries) {
     if (entry.candidate.mandatory === true) continue
-    const group = byFingerprint.get(entry.fingerprint)
-    if (!group) byFingerprint.set(entry.fingerprint, [entry])
+    const group = byFingerprint.get(entry.deduplicationKey)
+    if (!group) byFingerprint.set(entry.deduplicationKey, [entry])
     else group.push(entry)
   }
 

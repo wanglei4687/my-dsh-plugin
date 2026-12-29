@@ -51,7 +51,7 @@ function boundedOutput(result, limit) {
   const classification = classifyResultContent(bounded)
   return {
     ...bounded,
-    availability: classification.meaningful ? 'available' : bounded.truncated ? 'unavailable' : result.availability,
+    availability: classification.meaningful ? 'available' : bounded.truncated ? 'unavailable' : classification.availability,
     resultType: resultType(classification),
     partial: result.partial || bounded.truncated && classification.meaningful,
   }
@@ -87,7 +87,10 @@ function normalizedOutput(output, stopReason, limit = RESULT_CONTENT_LIMIT) {
       if (value !== null && typeof value === 'object') structured.push(value)
     } catch {}
   }
-  const availability = structured.length || blocks.length ? 'available' : stopReason === 'completed' ? 'empty' : 'unavailable'
+  const semanticNull = structured.length > 0 && structured.every(value => value === null) && !text &&
+    blocks.every(block => ['json', 'data', 'structured'].includes(block.type))
+  const availability = semanticNull ? 'missing' :
+    structured.length || blocks.length ? 'available' : stopReason === 'completed' ? 'empty' : 'unavailable'
   const result = {
     text,
     blocks,
@@ -100,7 +103,7 @@ function normalizedOutput(output, stopReason, limit = RESULT_CONTENT_LIMIT) {
     partial: stopReason !== 'completed' && availability === 'available',
   }
   const classification = classifyResultContent(result)
-  result.availability = classification.meaningful ? 'available' : availability
+  result.availability = classification.availability
   result.resultType = resultType(classification)
   return boundedOutput(result, limit)
 }
@@ -372,8 +375,18 @@ export function createHostModelPlanner({
   }
   const selectRoute = resolvePlanningRoute ?? selectPlanningRoute
   if (selectRoute !== undefined && typeof selectRoute !== 'function') throw graphError('invalid-host-planner')
-  return async (options = {}) => {
-    const signal = options.signal ?? new AbortController().signal
+  const pending = new Set()
+  const controllers = new Set()
+  let closed = false
+  let disposal
+  const close = () => {
+    if (disposal) return disposal
+    closed = true
+    for (const controller of controllers) controller.abort()
+    disposal = Promise.allSettled([...pending]).then(() => {})
+    return disposal
+  }
+  const run = async (options, signal) => {
     if (signal.aborted) throw graphError('execution-cancelled')
     const baseline = await deterministicFallback(options)
     if (signal.aborted) throw graphError('execution-cancelled')
@@ -500,14 +513,56 @@ export function createHostModelPlanner({
       planningEvidence: { ...evidence, actualMode: 'MODEL', modelAccepted: true, fallbackReason: null },
     }
   }
+  const planner = async (options = {}) => {
+    if (closed || options.signal?.aborted) throw graphError('execution-cancelled')
+    const controller = new AbortController()
+    const forwardAbort = () => controller.abort()
+    options.signal?.addEventListener('abort', forwardAbort, { once: true })
+    controllers.add(controller)
+    const operation = Promise.resolve().then(() => run(options, controller.signal))
+    pending.add(operation)
+    try {
+      return await operation
+    } finally {
+      pending.delete(operation)
+      controllers.delete(controller)
+      options.signal?.removeEventListener('abort', forwardAbort)
+    }
+  }
+  Object.defineProperties(planner, { close: { value: close }, dispose: { value: close } })
+  return planner
+}
+
+function selectedLocality(selected) {
+  const observed = []
+  for (const value of [selected, selected?.route, selected?.agentRoute]) {
+    const locality = value?.locality ?? value?.inferenceLocation ?? value?.capabilities?.inferenceLocation
+    if (['local', 'remote', 'unknown'].includes(locality)) observed.push(locality)
+    else if (value?.local === true) observed.push('local')
+    else if (value?.local === false) observed.push('remote')
+  }
+  return observed.length && observed.every(value => value === 'local') ? 'local' :
+    observed.includes('remote') ? 'remote' : 'unknown'
 }
 
 export function createHostRouting({ ctx, resolveExecution, fallback, capabilityRecommendation } = {}) {
   if (typeof resolveExecution !== 'function') throw graphError('routing-context-required')
-  return async ({ node, requirements, signal, sessionId, taskLocalOnly = false, ...context }) => {
+  return async ({ node, requirements = {}, signal, sessionId, taskLocalOnly = false, ...context }) => {
+    const localOnly = requirements.localOnly === true || taskLocalOnly === true ||
+      context.task?.authorization?.localOnly === true || context.authorization?.localOnly === true
+    const effectiveRequirements = localOnly ? { ...requirements, localOnly: true } : requirements
     const tool = ctx.tools?.get?.('select_subagent_model')
     if (signal?.aborted) throw graphError('execution-cancelled', node.id)
-    if (!tool) return fallback ? fallback({ node, requirements, signal }) : null
+    if (!tool) {
+      if (!fallback) return null
+      const selected = await fallback({
+        ...context, node, requirements: effectiveRequirements, signal, sessionId,
+        taskLocalOnly: localOnly, localOnly, locality: localOnly ? 'local' : 'unknown',
+      })
+      if (signal?.aborted) throw graphError('execution-cancelled', node.id)
+      if (!selected?.route && !selected?.agentRoute) return null
+      return !localOnly || selectedLocality(selected) === 'local' ? selected : null
+    }
     const execution = await resolveExecution({ ...context, node, signal, sessionId })
     if (signal?.aborted) throw graphError('execution-cancelled', node.id)
     const args = {
@@ -517,7 +572,7 @@ export function createHostRouting({ ctx, resolveExecution, fallback, capabilityR
       tokens: requirements.tokens ?? 32_768,
       tools: requirements.tools ?? true,
       images: requirements.images ?? false,
-      localOnly: requirements.localOnly === true || taskLocalOnly === true,
+      localOnly,
       ...(requirements.role ?? ROUTING_ROLE[node.role] ? { role: requirements.role ?? ROUTING_ROLE[node.role] } : {}),
       ...(requirements.outputTokens ? { outputTokens: requirements.outputTokens } : {}),
       ...(requirements.effort ? { reasoningEffort: requirements.effort } : {}),
@@ -533,7 +588,7 @@ export function createHostRouting({ ctx, resolveExecution, fallback, capabilityR
     let capability = { status: 'skipped', reason: 'recommendation-not-configured' }
     if (capabilityRecommendation) {
       try {
-        const recommendation = await capabilityRecommendation({ node, requirements, args, signal })
+        const recommendation = await capabilityRecommendation({ node, requirements: effectiveRequirements, args, signal })
         capability = recommendation ? {
           status: 'ok',
           reason: null,

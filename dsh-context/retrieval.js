@@ -272,6 +272,11 @@ function fingerprint(hit) {
   return createHash('sha256').update(hitText(hit)).digest('hex')
 }
 
+function authoritativeTaskIdentity(hit) {
+  return hit.recoveryReference?.taskId ?? hit.recoveryRef?.taskId ?? hit.provenance?.taskId ??
+    hit.metadata?.taskId ?? hit.access?.taskId ?? hit.scope?.taskId ?? null
+}
+
 function parseResponse(value) {
   if (Array.isArray(value)) return {
     hits: value, relationships: [], truncated: false,
@@ -331,6 +336,7 @@ function buildCandidates(source, response, options) {
       source,
       raw: hit,
       fingerprint: fingerprint(hit),
+      taskIdentity: authoritativeTaskIdentity(hit),
       exact,
       rrf,
       score,
@@ -355,7 +361,7 @@ function buildCandidates(source, response, options) {
 
   const deduplicated = new Map()
   for (const candidate of candidates) {
-    const key = `${source.id}:${candidate.fingerprint}`
+    const key = `${source.id}:${candidate.taskIdentity ?? ''}:${candidate.fingerprint}`
     const existing = deduplicated.get(key)
     if (!existing) {
       deduplicated.set(key, candidate)
@@ -536,10 +542,10 @@ export function createRetrieval({
         let effectiveRequest = searchRequest
         let effectiveSemantic = semantic
         let fallbackReason = null
+        if (restricted && (localities.storage !== 'local' || localities.retrieval !== 'local')) {
+          return { status: sourceStatus(source, 'denied', 'local-only-retrieval'), candidates: [], truncated: false }
+        }
         if (restrictedSemantic) {
-          if (localities.storage !== 'local' || localities.retrieval !== 'local') {
-            return { status: sourceStatus(source, 'denied', 'local-only-retrieval'), candidates: [], truncated: false }
-          }
           if (localities.embedding !== 'local' || localities.modelInference !== 'local') {
             effectiveRequest = { ...searchRequest, semantic: false }
             effectiveSemantic = { enabled: false }
@@ -577,6 +583,9 @@ export function createRetrieval({
           if (isCancellation(error, signal)) return { status: sourceStatus(source, 'cancelled', 'cancelled'), candidates: [], truncated: false }
           if (error?.code === 'SOURCE_SCOPE_STALE' || error?.code === 'ERR_MEMORY_KNOWLEDGE_STALE') {
             return { status: sourceStatus(source, 'stale', 'source-scope-stale'), candidates: [], truncated: false }
+          }
+          if (error?.code === 'ERR_MEMORY_KNOWLEDGE_DENIED' || error?.code === 'ERR_MEMORY_KNOWLEDGE_LOCALITY') {
+            return { status: sourceStatus(source, 'denied', error.code), candidates: [], truncated: false }
           }
           return { status: sourceStatus(source, 'unavailable', 'source-error'), candidates: [], truncated: false }
         }
@@ -716,7 +725,7 @@ export function createMemoryRetrievalSource({ service, resolveScope, id, localit
   })
   const layerScope = scope => ({
     ...scope,
-    projectKey: scope.layer === 'personal' ? null : scope.projectKey ?? null,
+    projectKey: scope.layer === 'personal' || scope.layer === 'experience' ? null : scope.projectKey ?? null,
   })
   return Object.freeze({
     id: id ?? 'memory',
@@ -786,9 +795,7 @@ const LOCAL_SOURCE_LOCALITIES = Object.freeze({
 })
 
 function taskInScope(task, scope) {
-  return !!task && (!scope.projectKey || task.projectKey === scope.projectKey) &&
-    (!scope.sessionId || task.sessionId === scope.sessionId) &&
-    (!scope.taskId || task.taskId === scope.taskId)
+  return !!task && (task.projectKey ?? null) === (scope.projectKey ?? null)
 }
 
 function canonicalOptionalContent(value) {
@@ -799,26 +806,9 @@ function canonicalOptionalContent(value) {
   return value
 }
 
-function hasTaskOutput(task) {
-  return Object.values(task.outputs ?? {}).some(value => {
-    if (value == null) return false
-    if (typeof value === 'string') return value.trim().length > 0
-    if (Array.isArray(value)) return value.length > 0
-    if (typeof value === 'object') {
-      if (Object.hasOwn(value, 'text') || Object.hasOwn(value, 'structured') || Object.hasOwn(value, 'blocks')) {
-        return typeof value.text === 'string' && value.text.trim().length > 0 ||
-          value.structured !== null && value.structured !== undefined ||
-          Array.isArray(value.blocks) && value.blocks.length > 0
-      }
-      return Object.keys(value).length > 0
-    }
-    return true
-  })
-}
-
-function taskEvidence(task, terms, exact) {
+function taskEvidence(task, terms) {
   const outputs = Object.entries(task.outputs ?? {})
-  if (!exact && terms.length) {
+  if (terms.length) {
     for (const [nodeId, value] of outputs) {
       const preview = boundedPreview(canonicalOptionalContent(value))
       const haystack = `${nodeId}\n${preview.text}`.toLocaleLowerCase()
@@ -854,7 +844,7 @@ export function createTaskRetrievalSource({ service, resolveScope, id = 'tasks',
       }
       const terms = String(request.query ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean)
       const hits = tasks.filter(task => taskInScope(task, scope))
-        .filter(task => request.exactId || task.taskId !== scope.taskId || hasTaskOutput(task))
+        .filter(task => request.exactId || task.taskId !== scope.taskId)
         .filter(task => {
           if (request.exactId || !terms.length) return true
           const outputText = boundedPreview(task.outputs ?? {}, 32000).text
@@ -864,7 +854,7 @@ export function createTaskRetrievalSource({ service, resolveScope, id = 'tasks',
         })
         .slice(0, limit)
         .map(task => {
-          const evidence = taskEvidence(task, terms, !!request.exactId)
+          const evidence = taskEvidence(task, terms)
           const executionIds = [...new Set((task.attempts ?? []).map(attempt => attempt.executionId).filter(Boolean))].slice(0, 32)
           return {
             id: evidence.outputNodeId ? `${task.taskId}:${evidence.outputNodeId}` : task.taskId,
@@ -878,7 +868,8 @@ export function createTaskRetrievalSource({ service, resolveScope, id = 'tasks',
             freshness: task.updatedAt,
             updatedAt: task.updatedAt,
             accessScope: task.projectKey ? 'project' : 'owner',
-            recoveryReference: { source: 'task', id: task.taskId, ...(evidence.outputNodeId ? { nodeId: evidence.outputNodeId } : {}) },
+            recoveryReference: { source: 'task', id: task.taskId, taskId: task.taskId,
+              ...(evidence.outputNodeId ? { nodeId: evidence.outputNodeId } : {}) },
             estimatedContextCost: null,
             importance: task.status === 'FAILED' || task.status === 'UNKNOWN' ? 1 : null,
             matchedBy: [request.exactId ? 'exact' : 'keyword'],
@@ -887,6 +878,7 @@ export function createTaskRetrievalSource({ service, resolveScope, id = 'tasks',
               verificationStatus: task.verificationStatus, sessionId: task.sessionId ?? null,
               executionIds, outputNodeIds: Object.keys(task.outputs ?? {}).slice(0, 64),
               evidenceKind: evidence.evidenceKind, contentTruncated: evidence.truncated,
+              discovery: task.taskId === scope.taskId ? 'current' : 'historical',
               fallback: evidence.evidenceKind === 'task-summary',
             },
           }

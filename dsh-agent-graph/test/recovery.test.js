@@ -70,6 +70,8 @@ test('unknown outcomes wait for reconciliation and are never blindly replayed', 
   assert.equal(calls, 1)
   const reconciled = await second.runtime.reconcile(uncertain.graphRunId, 'uncertain', {
     definition,
+    nodeRunId: uncertain.nodes.find(node => node.nodeId === 'uncertain').nodeRunId,
+    attemptId: uncertain.attempts.find(attempt => attempt.nodeId === 'uncertain').attemptId,
     outcome: { status: 'SUCCEEDED', structured: { confirmed: true }, resultRef: 'owner-verified-result' },
   })
   assert.equal(reconciled.status, 'SUCCEEDED')
@@ -467,7 +469,7 @@ test('legacy schema and digest-less definitions recover compatibly and backfill 
   t.after(() => reopened.close())
   assert.deepEqual(reopened.prepare('PRAGMA table_info(graph_runs)').all().map(column => column.name), [
     'graph_run_id', 'graph_id', 'graph_version', 'revision', 'mode', 'status', 'session_id',
-    'definition_json', 'replan_count', 'created_at', 'updated_at',
+    'definition_json', 'replan_count', 'created_at', 'updated_at', 'execution_owner', 'execution_pid',
   ])
   const persisted = reopened.prepare('SELECT definition_json FROM graph_runs WHERE graph_run_id = ?').get('legacy-run').definition_json
   assert.match(JSON.parse(persisted)._identity, /^[a-f0-9]{64}$/)

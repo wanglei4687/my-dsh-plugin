@@ -81,8 +81,8 @@ function normalizeScope(request, layer) {
   if (layer === 'task' && (typeof taskId !== 'string' || !taskId.trim())) {
     throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'task scope requires taskId')
   }
-  if (layer === 'personal' && projectKey != null) {
-    throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'personal scope is global')
+  if ((layer === 'personal' || layer === 'experience') && projectKey != null) {
+    throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', `${layer} scope is owner-global`)
   }
   return {
     layer,
@@ -170,6 +170,9 @@ function typedRecord(request, layer, scope, tags, existing = null) {
   if (!['task', 'experience', 'fact', 'directive'].includes(kind)) {
     throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'knowledge records support task, experience, fact and directive kinds')
   }
+  if ((layer === 'project' || layer === 'personal') && !['fact', 'directive'].includes(kind)) {
+    throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', `${layer} records must be fact or directive kinds`)
+  }
   if (kind === 'directive' && (key == null || value == null)) {
     throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'a directive requires key and value')
   }
@@ -207,9 +210,14 @@ function isCurrent(record, now) {
 }
 
 function inLayer(row, layer, scope) {
-  if (layer === 'task') return row.kind === 'task' && row.tags.includes(`task:${scope.taskId}`)
+  if (layer === 'task') return row.kind === 'task' && row.taskId === scope.taskId
+  if (row.taskId != null) return false
   if (layer === 'experience') return row.kind === 'experience'
   return row.kind !== 'task' && row.kind !== 'experience'
+}
+
+function inSession(row, scope) {
+  return scope.sessionId == null || row.sessionId === scope.sessionId
 }
 
 function durableRecord(row, layer, scope, retrieval = null, action = null) {
@@ -250,7 +258,7 @@ function durableRecord(row, layer, scope, retrieval = null, action = null) {
       ownerId: scope.ownerId,
       projectKey: row.projectKey ?? null,
       sessionId: row.sessionId ?? null,
-      taskId: row.kind === 'task' ? scope.taskId ?? null : null,
+      taskId: row.taskId ?? null,
       pinned: row.pinned === true,
       pinEligible,
       lineageId: row.lineageId ?? String(row.id),
@@ -314,6 +322,16 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
   let closed = false
   let nextWorkingId = 1
 
+  function requireLocalRetrieval(scope) {
+    if (scope.localOnly && (locality.storage !== 'local' || locality.retrieval !== 'local')) {
+      throw knowledgeError('ERR_MEMORY_KNOWLEDGE_LOCALITY', 'Local-only Memory requires proven local storage and retrieval')
+    }
+  }
+
+  function localEmbedding(scope) {
+    return !scope.localOnly || (locality.embedding === 'local' && locality.modelInference === 'local')
+  }
+
   function now() {
     const value = typeof clock === 'function' ? clock() : new Date(clock)
     const date = value instanceof Date ? value : new Date(value)
@@ -349,7 +367,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
   }
 
   function sessionRecords(scope, create = false) {
-    const key = JSON.stringify([scope.owner, scope.sessionId])
+    const key = JSON.stringify([scope.owner, scope.projectKey, scope.taskId, scope.sessionId])
     let records = working.get(key)
     if (!records && create) {
       records = new Map()
@@ -403,9 +421,9 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       access: {
         owner: scope.owner,
         ownerId: scope.ownerId,
-        projectKey: null,
+        projectKey: scope.projectKey,
         sessionId: scope.sessionId,
-        taskId: null,
+        taskId: scope.taskId,
         pinned: request.pinned !== undefined ? request.pinned === true : existing?.access.pinned ?? false,
         pinEligible: true,
         lineageId: existing?.access.lineageId ?? id,
@@ -444,7 +462,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     const needsPin = record.pinned || pinned(existing?.pinned)
     if (needsPin) await check('begin', 'pin', scope, existing ? durableRecord(existing, scope.layer, scope) : null)
     let embedding = ZERO_VECTOR
-    if (typeof embedDocument === 'function') embedding = asVector(await embedDocument(content))
+    if (typeof embedDocument === 'function' && localEmbedding(scope)) embedding = asVector(await embedDocument(content))
     await check('disclose', operation, scope, existing ? durableRecord(existing, scope.layer, scope) : null)
     if (needsPin) await check('disclose', 'pin', scope, existing ? durableRecord(existing, scope.layer, scope) : null)
     let pinPermit = false
@@ -465,9 +483,11 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
         confidence: request.confidence !== undefined ? optionalNumber(request.confidence, 'confidence') : existing?.confidence ?? null,
         importance: request.importance !== undefined ? optionalNumber(request.importance, 'importance') : existing?.importance ?? null,
         sensitivity: request.sensitivity !== undefined ? optionalSensitivity(request.sensitivity) : existing?.sensitivity ?? null,
+        ownerKey: scope.owner,
+        taskId: scope.layer === 'task' ? scope.taskId : null,
       })
     if (result.status !== 'stored') return result
-    const row = store.get(result.id, scope.projectKey)
+    const row = store.get(result.id, scope.projectKey, scope.owner)
     if (!row) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', 'Saved memory could not be reloaded in its exact scope')
     return durableRecord(row, scope.layer, scope, null, result.action)
   }
@@ -478,6 +498,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     const scope = normalizeScope(request, layer)
     await check('begin', 'save', scope)
     if (layer === 'working') return writeWorking(request, scope)
+    requireLocalRetrieval(scope)
     return writeDurable(request, scope, 'save')
   }
 
@@ -495,8 +516,9 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
         const row = findWorking(request.id, scope)
         if (row && isCurrent(row, at)) record = copy(row)
       } else {
-        const row = store.get(request.id, scope.projectKey)
-        if (row && inLayer(row, layer, scope)) {
+        requireLocalRetrieval(scope)
+        const row = store.get(request.id, scope.projectKey, scope.owner)
+        if (row && inLayer(row, layer, scope) && inSession(row, scope)) {
           const candidate = durableRecord(row, layer, scope)
           if (isCurrent(candidate, at)) record = candidate
         }
@@ -524,13 +546,14 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       throwIfCancelled(request)
       return searchResults(rows, 'keyword')
     }
+    requireLocalRetrieval(scope)
     let mode = request.mode ?? (typeof embedQuery === 'function' ? 'hybrid' : 'keyword')
     if (!['keyword', 'hybrid', 'semantic'].includes(mode)) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'invalid search mode')
     let vector = null
     let fallback = false
     let fallbackReason = null
     const localOnly = scope.localOnly
-    const localSemantic = Object.values(locality).every(value => value === 'local')
+    const localSemantic = localEmbedding(scope)
     if (mode !== 'keyword' && localOnly && !localSemantic) {
       mode = 'keyword'
       fallback = true
@@ -564,11 +587,14 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       vector,
       archived: false,
       kind,
+      ownerKey: scope.owner,
+      taskId: layer === 'task' ? scope.taskId : null,
+      sessionId: scope.sessionId,
     })
     const records = []
     for (const hit of rows) {
-      const row = store.get(hit.id, scope.projectKey)
-      if (!row || !inLayer(row, layer, scope)) continue
+      const row = store.get(hit.id, scope.projectKey, scope.owner)
+      if (!row || !inLayer(row, layer, scope) || !inSession(row, scope)) continue
       const record = durableRecord(row, layer, scope, { ...hit, mode, fallback, fallbackReason })
       if (!isCurrent(record, at)) continue
       records.push(record)
@@ -587,7 +613,8 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
 
   function durableMutationTarget(request, layer, scope) {
     const id = mutationId(request.id)
-    const row = store.get(id, scope.projectKey)
+    requireLocalRetrieval(scope)
+    const row = store.get(id, scope.projectKey, scope.owner)
     if (!row) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${id} not found`)
     if (!inLayer(row, layer, scope)) {
       const code = layer === 'task' && row.kind === 'task' ? 'ERR_MEMORY_KNOWLEDGE_SCOPE_MISMATCH' : 'ERR_MEMORY_KNOWLEDGE_LAYER_MISMATCH'
@@ -640,7 +667,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       if (!pinPermit) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_DENIED', 'Memory knowledge pin authorization required')
     }
     try {
-      return store.remove(id, scope.projectKey, checkPin)
+      return store.remove(id, scope.projectKey, checkPin, scope.owner)
     } finally {
       pinPermit = false
     }
@@ -671,11 +698,11 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       if (!pinPermit) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_DENIED', 'Memory knowledge pin authorization required')
     }
     try {
-      store.updatePin(id, scope.projectKey, pinned, checkPin)
+      store.updatePin(id, scope.projectKey, pinned, checkPin, scope.owner)
     } finally {
       pinPermit = false
     }
-    const row = store.get(id, scope.projectKey)
+    const row = store.get(id, scope.projectKey, scope.owner)
     if (!row) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_NOT_FOUND', `Memory #${id} not found after pinning`)
     return durableRecord(row, layer, scope)
   }
@@ -693,8 +720,9 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
         .sort((a, b) => Number(a.id.split(':').at(-1)) - Number(b.id.split(':').at(-1)))
         .map(copy) : []
     } else {
-      records = store.listHistory(request.id, scope.projectKey)
-        .filter(row => inLayer(row, layer, scope))
+      requireLocalRetrieval(scope)
+      records = store.listHistory(request.id, scope.projectKey, scope.owner)
+        .filter(row => inLayer(row, layer, scope) && inSession(row, scope))
         .map(row => durableRecord(row, layer, scope))
     }
     await check('disclose', 'history', scope)

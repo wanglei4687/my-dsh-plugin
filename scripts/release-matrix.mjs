@@ -13,6 +13,7 @@ const requested = process.argv.slice(2)
 const definitions = [
   { id: 'memory', source: 'dsh-memory', policy: 'test-memory-policy.mjs', dependency: 'sqlite-vec', required: ['embedding-profiles.js','migrate-embeddings.mjs'] },
   { id: 'context', source: 'dsh-context', required: ['status.js','planner.js'],
+    siblingFiles: ['retrieval-memory-integration.test.js'],
     siblingTest: '^Observability accepts a real v2 envelope in an active trace$' },
   { id: 'airtable', source: 'dsh-airtable', rootTest: true, required: ['icon.svg'] },
   { id: 'model-provider', source: 'dsh-model-provider', rootTest: true, required: ['icon.svg','tools.js','direct-tools.js','provider-service.js','provider-transport.js'],
@@ -22,7 +23,7 @@ const definitions = [
   { id: 'observability', source: 'dsh-observability', siblingFile: 'task-diagnostics-integration.test.js' },
   { id: 'agent-provider', source: 'dsh-agent-provider', required: ['adapters/host.js'], install: 'pnpm' },
   { id: 'agent-graph', source: 'dsh-agent-graph', required: ['host.js', 'core/runtime.js', 'core/store.js', 'core/report.js'],
-    siblingFile: 'integration.test.js',
+    siblingFiles: ['integration.test.js', 'intelligence-integration.test.js'],
     testAssets: ['scripts/prompt-eval/registry.mjs', 'scripts/prompt-eval/task-templates.mjs', 'scripts/prompt-eval/role-handoffs.mjs'] },
 ]
 const selected = requested.length
@@ -81,10 +82,11 @@ try {
       cpSync(resolve(root, asset), target)
     }
     const testsDir = join(plugin, 'test')
+    const siblingFiles = [...(definition.siblingFile ? [definition.siblingFile] : []), ...(definition.siblingFiles ?? [])]
     const tests = definition.rootTest ? ['index.test.js'] : readdirSync(testsDir).filter(name => name.endsWith('.test.js')).sort().map(name => `test/${name}`)
-      .filter(name => name !== `test/${definition.siblingFile}`)
+      .filter(name => !siblingFiles.includes(name.slice('test/'.length)))
     const args = ['--test', '--test-reporter=tap', ...(definition.policy ? [definition.policy] : []), ...tests]
-    if (definition.siblingFile) console.log('Repository only:', `test/${definition.siblingFile}`)
+    for (const siblingFile of siblingFiles) console.log('Repository only:', `test/${siblingFile}`)
     // Only the repository suite can import another plugin. Keep the exclusion visible.
     if (definition.siblingTest) {
       console.log('Repository only:',definition.siblingTest)

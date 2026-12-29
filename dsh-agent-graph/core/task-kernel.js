@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createExecutionPlan, validateExecutionPlan } from './planning.js'
-import { repairScope, summarizeVerification, verifyAcceptance } from './verification.js'
+import { repairScope, summarizeVerification, verifyAcceptance, VERIFICATION_STATUSES } from './verification.js'
 import { graphError } from './validation.js'
 import { createGraphReport } from './report.js'
-import { canonicalResultValue, classifyResultContent } from './results.js'
+import { canonicalResultValue, classifyResultContent, pageResultContent } from './results.js'
 
 export const TASK_STATES = Object.freeze([
   'CREATED', 'PLANNING', 'READY', 'RUNNING', 'WAITING', 'PAUSED', 'VERIFYING',
@@ -16,6 +16,7 @@ const GRAPH_STATUS = {
   SUCCEEDED: 'COMPLETED', FAILED: 'FAILED', CANCELLED: 'CANCELLED', UNKNOWN: 'UNKNOWN',
 }
 const RESULT_CONTENT_LIMIT = 1_000_000
+const RESULT_PREVIEW_LIMIT = 65_536
 
 function text(value, field, max = 16_384) {
   if (typeof value !== 'string' || !value.trim() || value.length > max || !value.isWellFormed()) {
@@ -86,6 +87,10 @@ function externalBudget(budget) {
   }
 }
 
+function withAcceptedDefinition(plan, definition) {
+  return plan?.definition ? { ...plan, definition } : definition
+}
+
 function withInitialInputs(proposal, inputs) {
   if (!proposal || Object.keys(inputs).length === 0) return proposal
   const copy = structuredClone(proposal)
@@ -117,20 +122,52 @@ function nodeOutputs(record, inspection) {
   })]))
 }
 
+function resultMetadata(result) {
+  if (!result) return null
+  return Object.fromEntries([
+    'availability', 'resultType', 'resultRef', 'contentSize', 'persistedContentSize', 'truncated', 'partial',
+    'resultOmitted', 'omittedContent', 'sensitivity', 'source', 'verificationStatus', 'recovery', 'sessionId',
+    'traceId', 'spanId', 'runtime', 'model', 'usage', 'cost', 'outcome', 'physicalExecution', 'reusedFromAttemptId',
+  ].filter(key => result[key] !== undefined).map(key => [key, result[key]]))
+}
+
+function redactedResult(result) {
+  return {
+    ...resultMetadata(result),
+    availability: 'unavailable',
+    resultType: 'redacted',
+    resultRef: null,
+    resultOmitted: true,
+    recovery: null,
+  }
+}
+
 function resultDetails(record, inspection, verificationStatus) {
   return Object.fromEntries(inspection.nodes.map(node => {
     const options = { allowEmpty: allowsEmptyOutput(record, node.nodeId) }
     const classification = classifyResultContent(node.result, options)
+    const page = pageResultContent(node.result, { ...options, offset: 0, limit: RESULT_PREVIEW_LIMIT })
+    const complete = page.nextOffset === null && classification.meaningful
+    const content = complete ? canonicalResultValue(node.result, options) : null
+    const preview = !complete && (page.content !== undefined || page.serializedPage !== undefined) ? {
+      ...(page.content !== undefined ? { text: page.content } : {}),
+      ...(page.serializedPage !== undefined ? { structured: page.serializedPage } : {}),
+      offset: page.offset,
+      nextOffset: page.nextOffset,
+      totalSize: page.totalSize,
+    } : null
     return [node.nodeId, {
       nodeId: node.nodeId,
       taskId: inspection.graphRunId,
-      availability: classification.available ? 'available' : 'unavailable',
+      availability: classification.availability,
       classification: classification.classification,
       type: node.result?.resultType ?? 'none',
-      content: canonicalResultValue(node.result, options),
-      text: node.result?.text ?? null,
-      structured: node.result?.structured ?? null,
-      blocks: node.result?.blocks ?? null,
+      content,
+      text: complete ? node.result?.text ?? null : null,
+      structured: complete ? node.result?.structured ?? null : null,
+      blocks: complete ? node.result?.blocks ?? null : null,
+      preview,
+      loadedContentSize: page.totalSize === 0 ? 0 : Buffer.byteLength(page.content ?? page.serializedPage ?? '', 'utf8'),
       resultRef: node.result?.resultRef ?? null,
       contentSize: node.result?.contentSize ?? null,
       persistedContentSize: node.result?.persistedContentSize ?? null,
@@ -157,6 +194,20 @@ function verificationSummary(results) {
   return { ...summarizeVerification(results), results }
 }
 
+function requireVerificationCoverage(results, criteria) {
+  const statuses = new Set(VERIFICATION_STATUSES)
+  const seen = new Set()
+  if (!Array.isArray(results) || results.length !== criteria.length) throw graphError('verification-invalid-result')
+  for (const result of results) {
+    const criterion = criteria.find(candidate => candidate.id === result?.criterionId)
+    const required = criterion ? Boolean(criterion.required ?? criterion.critical ?? true) : null
+    if (!criterion || seen.has(criterion.id) || !result || typeof result !== 'object' || Array.isArray(result) ||
+        (result.nodeId ?? null) !== (criterion.nodeId ?? null) || typeof result.required !== 'boolean' || result.required !== required ||
+        !statuses.has(result.status)) throw graphError('verification-invalid-result')
+    seen.add(criterion.id)
+  }
+}
+
 function usageTokens(usage) {
   if (Number.isSafeInteger(usage?.total) && usage.total >= 0) return usage.total
   if (Number.isSafeInteger(usage?.input) && usage.input >= 0 && Number.isSafeInteger(usage?.output) && usage.output >= 0) {
@@ -168,7 +219,8 @@ function usageTokens(usage) {
 function resourceSummary(inspection, budget, planning = null) {
   const report = createGraphReport(inspection)
   const usage = report.usage.totals
-  const executionTokens = usageTokens(usage)
+  const noPhysicalExecution = report.usage.totalAttempts === 0 && report.cost.totalAttempts === 0 && planning?.modelAttempted !== true
+  const executionTokens = noPhysicalExecution ? 0 : usageTokens(usage)
   const planningTokens = usageTokens(planning?.usage)
   const tokens = executionTokens === null ? planningTokens : planningTokens === null ? executionTokens : executionTokens + planningTokens
   const costs = { ...report.cost.byCurrency }
@@ -179,7 +231,7 @@ function resourceSummary(inspection, budget, planning = null) {
   }
   const planningCostKnown = Boolean(budget.maxCost && planning?.cost?.currency === budget.maxCost.currency &&
     typeof planning.cost.amount === 'number' && Number.isFinite(planning.cost.amount) && planning.cost.amount >= 0)
-  const selectedCost = budget.maxCost ? costs[budget.maxCost.currency]?.amount ?? null : null
+  const selectedCost = budget.maxCost ? noPhysicalExecution ? 0 : costs[budget.maxCost.currency]?.amount ?? null : null
   const warnings = []
   const exceeded = []
   const exhausted = []
@@ -198,7 +250,7 @@ function resourceSummary(inspection, budget, planning = null) {
     totalNodes: report.usage.totalNodes,
     coveredAttempts: report.usage.tokenCoveredAttempts,
     totalAttempts: report.usage.totalAttempts,
-    complete: report.usage.totalAttempts > 0 && report.usage.tokenCoveredAttempts === report.usage.totalAttempts && tokens !== null &&
+    complete: noPhysicalExecution || report.usage.totalAttempts > 0 && report.usage.tokenCoveredAttempts === report.usage.totalAttempts && tokens !== null &&
       (planning?.modelAttempted !== true || planningTokens !== null),
     planning: { attempted: planning?.modelAttempted === true, known: planning?.modelAttempted === true ? planningTokens !== null : null, tokens: planningTokens },
   }
@@ -208,7 +260,7 @@ function resourceSummary(inspection, budget, planning = null) {
     unknownNodes: report.cost.unknownNodes,
     unknownAttempts: report.cost.unknownAttempts + (planning?.modelAttempted === true && !planningCostKnown ? 1 : 0),
     totalAttempts: report.cost.totalAttempts,
-    complete: report.cost.totalAttempts > 0 && report.cost.unknownAttempts === 0 && Object.hasOwn(costs, budget.maxCost.currency) &&
+    complete: noPhysicalExecution || report.cost.totalAttempts > 0 && report.cost.unknownAttempts === 0 && Object.hasOwn(costs, budget.maxCost.currency) &&
       (planning?.modelAttempted !== true || planningCostKnown),
     planning: { attempted: planning?.modelAttempted === true, known: planning?.modelAttempted === true ? planningCostKnown : null },
   } : null
@@ -242,20 +294,6 @@ function resourceSummary(inspection, budget, planning = null) {
       unknownUsagePreserved: true,
     },
   }
-}
-
-function utf8Page(buffer, requestedOffset, limit) {
-  let start = Math.min(requestedOffset, buffer.length)
-  while (start < buffer.length && (buffer[start] & 0xc0) === 0x80) start++
-  let end = Math.min(start + limit, buffer.length)
-  if (end < buffer.length) {
-    while (end > start && (buffer[end] & 0xc0) === 0x80) end--
-    if (end === start) {
-      end = Math.min(start + 1, buffer.length)
-      while (end < buffer.length && (buffer[end] & 0xc0) === 0x80) end++
-    }
-  }
-  return { start, end, page: buffer.subarray(start, end) }
 }
 
 function criterionFailure(criterionId, category) {
@@ -357,6 +395,17 @@ export function createTaskKernel({
     return record
   }
 
+  function disclosedInspection(record, inspection) {
+    const nodes = inspection.nodes.map(node => {
+      if (!node.result) return node
+      const allowed = typeof runtime.canDisclose === 'function'
+        ? runtime.canDisclose(record.taskId, node.nodeId, node.result)
+        : authorize({ phase: 'disclosure', task: record, node }) === true
+      return allowed ? node : { ...node, result: redactedResult(node.result) }
+    })
+    return nodes === inspection.nodes ? inspection : { ...inspection, nodes }
+  }
+
   function requiredOutputResults(record, inspection) {
     if (inspection.status !== 'SUCCEEDED') return []
     const definition = record.plan.definition ?? record.plan
@@ -388,23 +437,40 @@ export function createTaskKernel({
     const verification = record.verification?.overall
     const interrupted = ['VERIFYING', 'REPAIRING'].includes(record.phase) && !active && ['SUCCEEDED', 'FAILED'].includes(inspection.status)
     const effectivePhase = interrupted ? inspection.status === 'FAILED' ? 'FAILED' : 'BLOCKED' : record.phase
+    const definition = record.plan.definition ?? record.plan
+    const failed = inspection.nodes.filter(node => node.status === 'FAILED').map(node => node.nodeId)
+    const retryAttemptsEligible = failed.length > 0 && failed.every(nodeId => {
+      const node = definition.nodes.find(candidate => candidate.id === nodeId)
+      const record = inspection.nodes.find(candidate => candidate.nodeId === nodeId)
+      const latest = inspection.attempts.filter(attempt => attempt.nodeId === nodeId && attempt.nodeRunId === record?.nodeRunId)
+        .sort((left, right) => right.attemptNumber - left.attemptNumber).at(0)
+      const maxRetries = node?.retry?.maxRetries ?? definition.policy.maxRetries ?? 0
+      return node && Math.max(record?.attemptCount ?? 0, latest?.attemptNumber ?? 0) < maxRetries + 1
+    })
     const base = {
       start: idle && effectivePhase === 'READY' && inspection.status === 'PENDING',
       pause: ['READY', 'RUNNING', 'WAITING', 'VERIFYING', 'REPAIRING', 'PAUSED'].includes(effectivePhase) &&
         ['PENDING', 'RUNNING', 'WAITING_APPROVAL'].includes(inspection.status),
       resume: idle && effectivePhase === 'PAUSED' && inspection.status === 'PAUSED',
-      cancel: !['COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].includes(effectivePhase) && inspection.status !== 'UNKNOWN',
-      retry: idle && effectivePhase === 'FAILED' && inspection.status === 'FAILED',
+      cancel: ['PENDING', 'RUNNING', 'WAITING_APPROVAL', 'PAUSED'].includes(inspection.status) &&
+        !['COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].includes(effectivePhase),
+      retry: idle && effectivePhase === 'FAILED' && inspection.status === 'FAILED' && retryAttemptsEligible,
       repair: idle && ['FAILED', 'BLOCKED'].includes(effectivePhase) && inspection.status === 'SUCCEEDED' &&
         ['FAIL', 'UNKNOWN', 'PARTIAL'].includes(verification) && record.repairCount < record.budget.maxRepairs,
       reverify: idle && inspection.status === 'SUCCEEDED' && !['VERIFYING', 'REPAIRING'].includes(effectivePhase),
       approve: idle && inspection.status === 'WAITING_APPROVAL' && approvals.length > 0,
       restart: TERMINAL.has(effectivePhase) && idle,
     }
-    const failed = base.retry ? inspection.nodes.filter(node => node.status === 'FAILED').map(node => node.nodeId) : []
     const retryReplay = failed.length ? replayEligibility(record.taskId, failed) : { eligible: false, blocked: [] }
-    const definition = record.plan.definition ?? record.plan
     const invalidated = base.repair ? [...(findRepairScope(record.verification?.results ?? [], definition) ?? [])] : []
+    const repairAttemptsEligible = invalidated.every(nodeId => {
+      const node = definition.nodes.find(candidate => candidate.id === nodeId)
+      const current = inspection.nodes.find(candidate => candidate.nodeId === nodeId)
+      const latest = inspection.attempts.filter(attempt => attempt.nodeId === nodeId && attempt.nodeRunId === current?.nodeRunId)
+        .sort((left, right) => right.attemptNumber - left.attemptNumber).at(0)
+      const maxRetries = node?.retry?.maxRetries ?? definition.policy.maxRetries ?? 0
+      return node && Math.max(current?.attemptCount ?? 0, latest?.attemptNumber ?? 0) < maxRetries + 1
+    })
     const repairReplay = invalidated.length ? replayEligibility(record.taskId, invalidated) : { eligible: false, blocked: [] }
     const unresolved = inspection.nodes.some(node => node.status === 'UNKNOWN') || inspection.attempts.some(attempt => attempt.status === 'UNKNOWN')
     const reconcileNodes = inspection.nodes.filter(node => {
@@ -424,7 +490,7 @@ export function createTaskKernel({
       dispatch,
       approvals,
       retry: { scope: failed, replay: retryReplay },
-      repair: { scope: invalidated, replay: repairReplay },
+      repair: { scope: invalidated, replay: repairReplay, attemptsEligible: repairAttemptsEligible },
       reconcileNodes,
       nullReconcile,
       base,
@@ -434,7 +500,7 @@ export function createTaskKernel({
         resume: base.resume && dispatch,
         cancel: base.cancel,
         retry: base.retry && dispatch && retryReplay.eligible,
-        repair: base.repair && dispatch && resources.remaining.replans > 0 && repairReplay.eligible,
+        repair: base.repair && dispatch && resources.remaining.replans > 0 && repairReplay.eligible && repairAttemptsEligible,
         reverify: base.reverify,
         approve: base.approve && dispatch,
         reconcile: exactReconcile || nullReconcile && dispatch,
@@ -446,6 +512,9 @@ export function createTaskKernel({
   function requireAction(action, record, inspection) {
     const state = actionState(record, inspection)
     if (state.actions[action]) return state
+    if (action === 'retry' && record.phase === 'FAILED' && inspection.status === 'FAILED' && state.retry.scope.length > 0 && !state.base.retry) {
+      throw graphError('retry-exhausted', record.taskId)
+    }
     const base = action === 'reconcile' ? state.nullReconcile : state.base[action]
     if (base && state.resourceBlocked) {
       throw graphError(state.resources.exceeded[0] ?? state.resources.exhausted[0], record.taskId)
@@ -465,10 +534,11 @@ export function createTaskKernel({
     throw graphError('invalid-task-transition', record.phase)
   }
 
-  function project(record, inspection = runtime.inspect(record.taskId)) {
+  function project(record, inspection = runtime.inspect(record.taskId), { includeResults = true } = {}) {
     const state = actionState(record, inspection)
     const resources = state.resources
-    const missingOutputs = requiredOutputResults(record, inspection)
+    const readable = disclosedInspection(record, inspection)
+    const missingOutputs = requiredOutputResults(record, readable)
     const staleInterruption = ['VERIFYING', 'REPAIRING'].includes(record.phase) && !controls.has(record.taskId) &&
       ['SUCCEEDED', 'FAILED'].includes(inspection.status)
     let status = GRAPH_STATUS[inspection.status] ?? 'UNKNOWN'
@@ -480,12 +550,12 @@ export function createTaskKernel({
     } else if (inspection.status === 'RUNNING' && record.phase === 'PAUSED') status = 'PAUSED'
     else if (['VERIFYING', 'REPAIRING'].includes(record.phase) && ['RUNNING', 'FAILED'].includes(inspection.status) && !staleInterruption) status = record.phase
     if (staleInterruption) status = state.effectivePhase
-    const details = resultDetails(record, inspection, record.verification?.overall ?? 'PENDING')
-    const artifacts = inspection.nodes.filter(node => node.result?.resultRef).map(node => ({
+    const details = includeResults ? resultDetails(record, readable, record.verification?.overall ?? 'PENDING') : {}
+    const artifacts = includeResults ? readable.nodes.filter(node => node.result?.resultRef).map(node => ({
       nodeId: node.nodeId,
       artifactId: node.result.resultRef,
       producerTaskId: store.getArtifact(node.result.resultRef)?.graphRunId ?? null,
-    }))
+    })) : []
     const definition = record.plan.definition ?? record.plan
     const pendingApprovals = state.approvals.map(node => {
       const requested = definition.nodes.find(candidate => candidate.id === node.nodeId)
@@ -503,9 +573,11 @@ export function createTaskKernel({
     })
     const current = inspection.nodes.find(node => ['RUNNING', 'UNKNOWN', 'BLOCKED'].includes(node.status)) ??
       inspection.nodes.find(node => !['SUCCEEDED', 'SKIPPED'].includes(node.status))
-    const outputs = nodeOutputs(record, inspection)
+    const outputs = includeResults ? Object.fromEntries(Object.entries(details).map(([nodeId, detail]) => [nodeId, detail.content])) : {}
     const sinkIds = definition.nodes.filter(node => !definition.nodes.some(candidate => candidate.dependsOn?.includes(node.id))).map(node => node.id)
-    const sinkValues = sinkIds.map(id => details[id]).filter(detail => detail && detail.availability !== 'unavailable')
+    const sinkValues = sinkIds.map(id => details[id]).filter(detail => detail?.availability === 'available')
+    const restart = record.lifecycle?.restart ?? null
+    const retryNeedsRepository = state.retry.scope.some(nodeId => definition.nodes.find(node => node.id === nodeId)?.access === 'write')
     return {
       schemaVersion: 2,
       taskId: record.taskId,
@@ -521,9 +593,9 @@ export function createTaskKernel({
       status,
       executionStatus: inspection.status,
       verificationStatus: record.verification?.overall ?? 'NOT_APPLICABLE',
-      repairStatus: staleInterruption && record.phase === 'REPAIRING' ? 'INTERRUPTED' : record.lifecycle?.repairStatus ?? (record.repairCount ? 'APPLIED' : 'NOT_STARTED'),
-      externalOutcomeStatus: inspection.nodes.some(node => node.status === 'UNKNOWN') ? 'UNKNOWN' : 'SETTLED',
-      resultAvailability: Object.values(details).some(detail => detail.availability !== 'unavailable') ? 'AVAILABLE' : 'UNAVAILABLE',
+      repairStatus: staleInterruption && record.lifecycle?.repairStatus === 'RUNNING' ? 'INTERRUPTED' : record.lifecycle?.repairStatus ?? (record.repairCount ? 'APPLIED' : 'NOT_STARTED'),
+      externalOutcomeStatus: inspection.nodes.some(node => node.status === 'UNKNOWN') || inspection.attempts.some(attempt => attempt.status === 'UNKNOWN') ? 'UNKNOWN' : 'SETTLED',
+      resultAvailability: Object.values(details).some(detail => detail.availability === 'available') ? 'AVAILABLE' : 'UNAVAILABLE',
       resourceStatus: resources.status,
       progress: publicProgress(inspection),
       currentStep: current ? { nodeId: current.nodeId, status: current.status } : null,
@@ -533,26 +605,55 @@ export function createTaskKernel({
       authorization: record.authorization,
       repairCount: record.repairCount,
       revision: record.revision,
-      attempts: inspection.attempts,
-      nodes: inspection.nodes,
+      attempts: includeResults ? inspection.attempts.map(attempt => {
+        const allowed = !attempt.result || (typeof runtime.canDisclose === 'function'
+          ? runtime.canDisclose(record.taskId, attempt.nodeId, attempt.result)
+          : authorize({ phase: 'disclosure', task: record, node: attempt }) === true)
+        return { ...attempt, result: allowed ? resultMetadata(attempt.result) : redactedResult(attempt.result) }
+      }) : [],
+      nodes: includeResults ? readable.nodes.map(node => ({ ...node, result: resultMetadata(node.result) })) : [],
       outputs,
       resultDetails: details,
       finalOutput: sinkValues.length === 1 ? sinkValues[0] : sinkValues.length ? sinkValues : null,
       artifacts,
       availableActions: state.actions,
+      actionRequirements: {
+        start: restart?.required && !restart.confirmed ? { confirmReplay: true } : {},
+        resume: restart?.required && !restart.confirmed ? { confirmReplay: true } : {},
+        retry: retryNeedsRepository ? { repositoryState: true } : {},
+      },
+      replayConfirmation: {
+        required: restart?.required === true,
+        confirmed: restart ? restart.confirmed === true : true,
+        sourceTaskId: restart?.sourceTaskId ?? null,
+        confirmedAt: restart?.confirmedAt ?? null,
+      },
+      reconcileTargets: state.reconcileNodes.map(node => {
+        const attempt = inspection.attempts.filter(candidate => candidate.nodeId === node.nodeId && candidate.nodeRunId === node.nodeRunId)
+          .sort((left, right) => right.attemptNumber - left.attemptNumber).at(0)
+        return { nodeId: node.nodeId, nodeRunId: node.nodeRunId, attemptId: attempt?.attemptId ?? null }
+      }),
       pendingApprovals,
       planningEvidence: record.lifecycle?.planningEvidence ?? null,
+      historicalPlanningEvidence: record.lifecycle?.historicalPlanningEvidence ?? null,
       evidence: {
         verification: record.verification,
         planningEvidence: record.lifecycle?.planningEvidence ?? null,
-        events: inspection.events,
+        events: includeResults ? inspection.events : [],
       },
-      failure: record.lifecycle?.failure ?? inspection.nodes.find(node => node.failure)?.failure ?? null,
+      failure: inspection.nodes.find(node => node.failure?.details)?.failure ?? record.lifecycle?.failure ?? inspection.nodes.find(node => node.failure)?.failure ?? null,
       sessionId: inspection.sessionId,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       definition: inspection.definition,
     }
+  }
+
+  function applyReplayConfirmation(record, confirmed) {
+    const restart = record.lifecycle?.restart
+    if (!restart?.required || restart.confirmed) return record
+    if (confirmed !== true) throw graphError('restart-confirmation-required', record.taskId)
+    return mutate(record, { lifecycle: { restart: { ...restart, confirmed: true, confirmedAt: clock() } } })
   }
 
   function beginControl(record, kind) {
@@ -581,7 +682,8 @@ export function createTaskKernel({
 
   async function check(record, inspection, context = {}) {
     record = configure(record.taskId)
-    const outputFailures = requiredOutputResults(record, inspection)
+    const readable = disclosedInspection(record, inspection)
+    const outputFailures = requiredOutputResults(record, readable)
     if (!record.acceptanceCriteria.length && !outputFailures.length) {
       const verification = verificationSummary([])
       const resources = resourceSummary(inspection, record.budget, record.lifecycle?.planningEvidence)
@@ -601,11 +703,12 @@ export function createTaskKernel({
       results = await verify(record.acceptanceCriteria, {
         ...verificationContext,
         ...context,
-        outputs: nodeOutputs(record, inspection),
-        resultDetails: resultDetails(record, inspection, 'PENDING'),
+        outputs: nodeOutputs(record, readable),
+        resultDetails: resultDetails(record, readable, 'PENDING'),
         task: project(verifying, inspection),
       })
       if (!Array.isArray(results)) throw Error('verification result must be an array')
+      requireVerificationCoverage(results, record.acceptanceCriteria)
     } catch (error) {
       results = record.acceptanceCriteria.map(criterion => ({
         criterionId: criterion.id,
@@ -657,17 +760,18 @@ export function createTaskKernel({
         })
         return project(blocked, inspection)
       }
-      const reusable = new Set((state.repair.replay.reusable ?? []).map(operation => operation.nodeId))
-      if (state.repair.scope.every(nodeId => reusable.has(nodeId))) {
+      const reusable = state.repair.replay.reusable ?? []
+      if (state.repair.scope.every(nodeId => reusable.some(operation => operation.nodeId === nodeId && operation.safety !== 'idempotent'))) {
         const blocked = mutate(record, {
           phase: 'BLOCKED',
           lifecycle: {
             repairStatus: 'BLOCKED',
-            failure: { category: 'unsafe-repair-replay', retryable: false, operations: state.repair.replay.reusable },
+            failure: { category: 'unsafe-repair-replay', retryable: false, operations: reusable },
           },
         })
         return project(blocked, inspection)
       }
+      if (!state.repair.attemptsEligible) break
       const definition = record.plan.definition ?? record.plan
       mutate(record, {
         phase: 'REPAIRING',
@@ -679,6 +783,10 @@ export function createTaskKernel({
         input: options.input ?? record.inputs,
         signal: options.signal,
         invalidate: state.repair.scope,
+        onAccepted(next) {
+          const latest = store.getTask(taskId)
+          mutate(latest, { plan: withAcceptedDefinition(latest.plan, next) })
+        },
       })
       record = store.getTask(taskId)
       if (['PAUSED', 'WAITING_APPROVAL', 'UNKNOWN', 'CANCELLED'].includes(inspection.status)) {
@@ -718,8 +826,11 @@ export function createTaskKernel({
 
   function artifactState(item) {
     const producer = store.getTask(item.graphRunId)
+    const verification = producer?.verification?.overall ?? 'NOT_APPLICABLE'
+    if (item.publicationState === 'REPLACED') {
+      return { publicationState: 'REPLACED', verificationStatus: verification, reusable: false }
+    }
     if (!producer) return { publicationState: 'REUSABLE', verificationStatus: 'NOT_APPLICABLE', reusable: true }
-    const verification = producer.verification?.overall ?? 'NOT_APPLICABLE'
     if (producer.phase === 'COMPLETED' && ['PASS', 'NOT_APPLICABLE'].includes(verification)) {
       return { publicationState: 'REUSABLE', verificationStatus: verification, reusable: true }
     }
@@ -871,11 +982,12 @@ export function createTaskKernel({
       return project(store.getTask(taskId))
     },
 
-    async start(taskId, { ownerKey: owner, input, signal, verification } = {}) {
+    async start(taskId, { ownerKey: owner, input, signal, verification, confirmReplay } = {}) {
       owned(taskId, owner, 'start')
-      const record = configure(taskId)
+      let record = configure(taskId)
       const inspection = runtime.inspect(taskId)
       requireAction('start', record, inspection)
+      record = applyReplayConfirmation(record, confirmReplay)
       return executeControl(record, 'start', { input, signal, verification })
     },
 
@@ -891,7 +1003,7 @@ export function createTaskKernel({
     list({ ownerKey: owner, parentTaskId, limit } = {}) {
       ownerKey(owner)
       if (authorize({ phase: 'list', ownerKey: owner }) !== true) throw graphError('unauthorized-task')
-      return store.listTasks({ ownerKey: owner, parentTaskId, limit }).map(record => project(record))
+      return store.listTasks({ ownerKey: owner, parentTaskId, limit }).map(record => project(record, runtime.inspect(record.taskId), { includeResults: false }))
     },
 
     async pause(taskId, { ownerKey: owner } = {}) {
@@ -912,11 +1024,12 @@ export function createTaskKernel({
       }
     },
 
-    async resume(taskId, { ownerKey: owner, input, signal, verification } = {}) {
+    async resume(taskId, { ownerKey: owner, input, signal, verification, confirmReplay } = {}) {
       owned(taskId, owner, 'resume')
-      const record = configure(taskId)
+      let record = configure(taskId)
       const current = runtime.inspect(taskId)
       requireAction('resume', record, current)
+      record = applyReplayConfirmation(record, confirmReplay)
       return executeControl(record, 'resume', { input, signal, verification })
     },
 
@@ -925,6 +1038,11 @@ export function createTaskKernel({
       let record = configure(taskId)
       const current = runtime.inspect(taskId)
       requireAction('retry', record, current)
+      const definition = record.plan.definition ?? record.plan
+      if (definition.nodes.some(node => node.access === 'write') &&
+          (typeof repositoryState !== 'string' || !repositoryState.trim())) {
+        throw graphError('repository-state-required', taskId)
+      }
       const control = beginControl(record, 'retry')
       try {
         record = configure(taskId)
@@ -996,13 +1114,26 @@ export function createTaskKernel({
         budget: externalBudget(record.budget),
         plan: {
           plan: structuredClone(record.plan),
-          planningEvidence: structuredClone(record.lifecycle?.planningEvidence ?? null),
+          planningEvidence: null,
         },
         policy: structuredClone(definition.policy),
         sessionId: store.getRun(taskId).sessionId,
       })
-      if (!start) return created
-      return this.start(created.taskId, { ownerKey: owner, ...options })
+      const confirmed = !repeatedRisk || options.confirmReplay === true
+      const restarted = mutate(store.getTask(created.taskId), {
+        lifecycle: {
+          historicalPlanningEvidence: structuredClone(record.lifecycle?.planningEvidence ?? null),
+          restart: {
+            sourceTaskId: taskId,
+            sourceRevision: record.revision,
+            required: repeatedRisk,
+            confirmed,
+            confirmedAt: repeatedRisk && confirmed ? clock() : null,
+          },
+        },
+      })
+      if (!start) return project(restarted)
+      return this.start(restarted.taskId, { ownerKey: owner, ...options })
     },
 
     async cancel(taskId, { ownerKey: owner } = {}) {
@@ -1082,28 +1213,21 @@ export function createTaskKernel({
         throw graphError('invalid-task', 'result-page')
       }
       const inspection = runtime.inspect(taskId)
-      const node = inspection.nodes.find(candidate => candidate.nodeId === nodeId)
-      if (!node) throw graphError('node-not-found', nodeId)
       const record = store.getTask(taskId)
-      const detail = resultDetails(record, inspection, record.verification?.overall ?? 'PENDING')[nodeId]
-      const serialized = typeof detail.content === 'string' ? detail.content : JSON.stringify(detail.content)
-      const buffer = Buffer.from(serialized ?? '', 'utf8')
-      const { start, end, page } = utf8Page(buffer, offset, limit)
+      const readable = disclosedInspection(record, inspection)
+      const node = readable.nodes.find(candidate => candidate.nodeId === nodeId)
+      if (!node) throw graphError('node-not-found', nodeId)
+      const detail = resultDetails(record, readable, record.verification?.overall ?? 'PENDING')[nodeId]
+      const page = pageResultContent(node.result, { allowEmpty: allowsEmptyOutput(record, nodeId), offset, limit })
       const {
         content: _content,
         text: _text,
         structured: _structured,
         blocks: _blocks,
+        preview: _preview,
         ...metadata
       } = detail
-      return {
-        ...metadata,
-        content: typeof detail.content === 'string' ? page.toString('utf8') : undefined,
-        serializedPage: typeof detail.content === 'string' ? undefined : page.toString('utf8'),
-        offset: start,
-        nextOffset: end < buffer.length ? end : null,
-        totalSize: buffer.length,
-      }
+      return { ...metadata, ...page }
     },
 
     artifacts(taskId, { ownerKey: owner } = {}) {
@@ -1112,10 +1236,15 @@ export function createTaskKernel({
         ...store.listArtifacts(taskId).map(item => item.artifactId),
         ...runtime.inspect(taskId).nodes.map(node => node.result?.resultRef).filter(Boolean),
       ])
+      const consumer = store.getTask(taskId)
       return [...ids].map(id => {
         const item = store.getArtifact(id)
-        return item ? artifactView(item, taskId) : { artifactId: id, taskId, publicationState: 'EXPIRED', reusable: false, available: false }
-      })
+        if (!item) return { artifactId: id, taskId, publicationState: 'EXPIRED', reusable: false, available: false }
+        const producer = store.getTask(item.graphRunId)
+        if (producer && (producer.ownerKey !== consumer.ownerKey || producer.projectKey !== consumer.projectKey)) return null
+        if (producer && authorize({ phase: 'artifact-disclose', task: consumer, producerTask: producer, artifactId: id }) !== true) return null
+        return artifactView(item, taskId)
+      }).filter(Boolean)
     },
 
     artifact(taskId, artifactId, { ownerKey: owner } = {}) {

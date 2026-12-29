@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRetrieval, createTaskRetrievalSource, createArtifactRetrievalSource, RETRIEVAL_SCHEMA } from '../retrieval.js'
+import { createRetrieval, createMemoryRetrievalSource, createTaskRetrievalSource, createArtifactRetrievalSource, RETRIEVAL_SCHEMA } from '../retrieval.js'
 
 function deferred() {
   let resolve, reject
@@ -127,7 +127,7 @@ test('deduplicates by content fingerprint and source identity and merges match c
   assert.equal(a.recoveryReference, 'first')
 })
 
-test('private semantic retrieval is local-only while the default remains lexical', async () => {
+test('private retrieval requires local sources and uses lexical fallback for unproven embeddings', async () => {
   let remoteCalls = 0
   let unknownCalls = 0
   let localRequest
@@ -172,9 +172,10 @@ test('private semantic retrieval is local-only while the default remains lexical
       },
     })],
   }).retrieve({ query: 'private alpha' }, { accessScope: 'private' })
-  assert.equal(baselineRequest.semantic, false)
-  assert.deepEqual(baseline.results[0].matchedBy, ['keyword'])
-  assert.equal(status(baseline, 'remote').status, 'ok')
+  assert.equal(baselineRequest, undefined)
+  assert.deepEqual(baseline.results, [])
+  assert.equal(status(baseline, 'remote').status, 'denied')
+  assert.equal(status(baseline, 'remote').reason, 'local-only-retrieval')
 })
 
 test('begin denial and late revocation disclose zero hits', async () => {
@@ -361,11 +362,11 @@ test('task source retrieves structured output with session and execution evidenc
     resolveScope: async () => scope,
     service: { list: async () => [task], inspect: async () => task },
   })
-  const result = await createRetrieval({ sources: [sourceAdapter] }).retrieve({ query: 'usable-output-marker' })
+  const result = await createRetrieval({ sources: [sourceAdapter] }).retrieve({ query: 'usable-output-marker', exactId: 'task-1' })
 
   assert.equal(result.results.length, 1)
   assert.match(result.results[0].excerpt, /usable-output-marker/)
-  assert.deepEqual(result.results[0].recoveryReference, { source: 'task', id: 'task-1', nodeId: 'implement' })
+  assert.deepEqual(result.results[0].recoveryReference, { source: 'task', id: 'task-1', taskId: 'task-1', nodeId: 'implement' })
   assert.equal(result.results[0].metadata.sessionId, 'session-1')
   assert.deepEqual(result.results[0].metadata.executionIds, ['execution-1'])
   assert.equal(result.results[0].metadata.evidenceKind, 'task-output')
@@ -413,4 +414,77 @@ test('artifact source searches existing values and returns bounded provenance an
   assert.equal(result.results[0].metadata.sessionId, 'session-1')
   assert.equal(result.results[0].metadata.executionStatus, 'SUCCEEDED')
   assert.equal(result.results[0].accessScope, 'project')
+})
+
+test('local-only lexical retrieval also requires proven local storage and retrieval', async () => {
+  let remoteCalls = 0
+  const remote = source('remote', null, {
+    locality: 'remote',
+    search: async () => { remoteCalls += 1; return [hit('secret', 'private alpha')] },
+  })
+  const local = source('local', [hit('safe', 'private alpha')], {
+    localities: { storage: 'local', retrieval: 'local', embedding: 'unknown', modelInference: 'unknown' },
+  })
+  const result = await createRetrieval({ sources: [remote, local] }).retrieve(
+    { query: 'private alpha', semantic: false }, { localOnly: true },
+  )
+
+  assert.equal(remoteCalls, 0)
+  assert.equal(status(result, 'remote').status, 'denied')
+  assert.equal(status(result, 'remote').reason, 'local-only-retrieval')
+  assert.deepEqual(result.results.map(item => item.sourceId), ['local'])
+})
+
+test('task discovery separates the current task and retrieves relevant historical false and zero outputs', async () => {
+  const scope = { ownerKey: 'owner', projectKey: 'project', sessionId: 'session-current', taskId: 'task-current' }
+  const task = (taskId, sessionId, structured, projectKey = 'project') => ({
+    taskId, projectKey, sessionId, objective: { text: `objective ${taskId}` },
+    status: 'COMPLETED', executionStatus: 'SUCCEEDED', verificationStatus: 'PASSED',
+    updatedAt: '2026-12-29T00:00:00Z', nodes: [{ nodeId: 'result' }], attempts: [],
+    outputs: { result: { text: '', structured } },
+  })
+  const tasks = [
+    task('task-current', 'session-current', 'current secret'),
+    task('task-false', 'session-old', false),
+    task('task-zero', 'session-older', 0),
+    task('task-other-project', 'session-old', false, 'other-project'),
+  ]
+  const sourceAdapter = createTaskRetrievalSource({
+    resolveScope: async () => scope,
+    service: { list: async () => tasks, inspect: async id => tasks.find(item => item.taskId === id) },
+  })
+  const retrieval = createRetrieval({ sources: [sourceAdapter] })
+
+  const falseResult = await retrieval.retrieve({ query: 'false' })
+  assert.deepEqual(falseResult.results.map(item => item.recoveryReference.id), ['task-false'])
+  assert.equal(falseResult.results[0].excerpt, 'false')
+  assert.equal(falseResult.results[0].metadata.discovery, 'historical')
+
+  const zeroResult = await retrieval.retrieve({ query: '0' })
+  assert.deepEqual(zeroResult.results.map(item => item.recoveryReference.id), ['task-zero'])
+  assert.equal(zeroResult.results[0].excerpt, '0')
+
+  const current = await retrieval.retrieve({ query: 'current secret', exactId: 'task-current' })
+  assert.equal(current.results[0].metadata.discovery, 'current')
+  assert.match(current.results[0].excerpt, /current secret/)
+})
+
+test('equivalent content from distinct authoritative tasks is not deduplicated', async () => {
+  const retrieval = createRetrieval({
+    sources: [source('tasks', [
+      hit('task-1:result', 'same structured result', {
+        recoveryReference: { source: 'task', id: 'task-1', taskId: 'task-1' },
+      }),
+      hit('task-2:result', 'same structured result', {
+        recoveryReference: { source: 'task', id: 'task-2', taskId: 'task-2' },
+      }),
+      hit('task-1:duplicate', 'same structured result', {
+        recoveryReference: { source: 'task', id: 'task-1', taskId: 'task-1' },
+      }),
+    ], { type: 'task' })],
+  })
+  const result = await retrieval.retrieve({ query: 'same structured', limit: 10 })
+
+  assert.equal(result.results.length, 2)
+  assert.deepEqual(new Set(result.results.map(item => item.recoveryReference.taskId)), new Set(['task-1', 'task-2']))
 })

@@ -39,7 +39,7 @@ function accountedRecords(inspection) {
 
 function usage(inspection) {
   const totals = Object.fromEntries(USAGE_KEYS.map(key => [key, null]))
-  const records = accountedRecords(inspection)
+  const records = accountedRecords(inspection).filter(record => record.result?.physicalExecution !== false)
   let covered = 0
   let tokenCovered = 0
   const coveredNodeIds = new Set()
@@ -79,7 +79,7 @@ function usage(inspection) {
 
 function costs(inspection) {
   const byCurrency = {}
-  const records = accountedRecords(inspection)
+  const records = accountedRecords(inspection).filter(record => record.result?.physicalExecution !== false)
   let unknown = 0
   let unknownAttempts = 0
   for (const record of records) {

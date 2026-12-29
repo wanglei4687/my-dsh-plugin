@@ -29,10 +29,10 @@ function getPath(value, path) {
   let current = value
   for (const part of path.split('.')) {
     if (!part || current === null || current === undefined || typeof current !== 'object' ||
-        !Object.hasOwn(current, part)) return undefined
+        !Object.hasOwn(current, part)) return { found: false, value: undefined }
     current = current[part]
   }
-  return current
+  return { found: true, value: current }
 }
 
 function lookup(container, key) {
@@ -115,7 +115,7 @@ function resolveFromReference(outputs, reference, fallbackPath) {
     const container = lookup(outputs, reference.from)
     if (!container.found) return { found: false, value: undefined }
     const path = typeof reference.path === 'string' ? reference.path : fallbackPath
-    return { found: true, value: path ? getPath(container.value, path) : container.value }
+    return path ? getPath(container.value, path) : { found: true, value: container.value }
   }
   return null
 }
@@ -127,35 +127,25 @@ function resolveOutput(criterion, context, keys = ['output', 'outputKey', 'key']
     typeof criterion.sourceNodeId === 'string' ? criterion.sourceNodeId : criterion.nodeId
   for (const key of keys) {
     if (hasOwn(criterion, key) && typeof criterion[key] === 'string') {
-      const direct = lookup(outputs, criterion[key])
-      if (direct.found) return { available: true, found: true, value: direct.value }
       if (source !== undefined) {
         const container = lookup(outputs, source)
-        if (container.found) {
-          const nested = getPath(container.value, criterion[key])
-          if (nested !== undefined) return { available: true, found: true, value: nested }
-        }
+        return { available: true, ...(container.found ? getPath(container.value, criterion[key]) : { found: false, value: undefined }) }
       }
+      return { available: true, ...lookup(outputs, criterion[key]) }
     }
   }
-  if (isObject(criterion.reference)) {
-    const ref = resolveFromReference(outputs, criterion.reference)
-    if (ref?.found && ref.value !== undefined) return { available: true, ...ref }
+  if (isObject(criterion.reference) && typeof criterion.reference.from === 'string') {
+    return { available: true, ...resolveFromReference(outputs, criterion.reference, criterion.path) }
   }
   if (typeof criterion.path === 'string' && criterion.path) {
     if (source !== undefined) {
       const container = lookup(outputs, source)
-      if (container.found) {
-        const value = getPath(container.value, criterion.path)
-        if (value !== undefined) return { available: true, found: true, value }
-      }
+      return { available: true, ...(container.found ? getPath(container.value, criterion.path) : { found: false, value: undefined }) }
     }
-    const value = getPath(outputs, criterion.path)
-    if (value !== undefined) return { available: true, found: true, value }
+    return { available: true, ...getPath(outputs, criterion.path) }
   }
   if (typeof source === 'string') {
-    const container = lookup(outputs, source)
-    if (container.found) return { available: true, found: true, value: container.value }
+    return { available: true, ...lookup(outputs, source) }
   }
   return { available: true, found: false, value: undefined }
 }

@@ -1,4 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
+import { requiredUpstreamInputs } from './planning.js'
+import { canonicalResultValue, classifyResultContent } from './results.js'
 import { graphError } from './validation.js'
 
 const ROLE = {
@@ -44,17 +46,24 @@ function requiredValue(name, value) {
   }
 }
 
+function diagnosticIdentity(value, limit) {
+  return Array.from(String(value).replace(/[\x00-\x1f\x7f]/g, ' ')).slice(0, limit).join('')
+}
+
 function budgetExceeded(node, availableBytes, requiredBytes, sections) {
   const ranked = sections.map(section => ({
-    section: section.name,
-    source: section.source,
+    section: diagnosticIdentity(section.name, 128),
+    source: diagnosticIdentity(section.source, 200),
     bytes: Buffer.byteLength(section.text, 'utf8'),
   })).sort((left, right) => right.bytes - left.bytes)
   const individuallyOversized = ranked.filter(section => section.bytes > availableBytes)
+  const reportable = individuallyOversized.length ? individuallyOversized : ranked
   const details = {
     availableBytes,
     requiredBytes,
-    oversizedSections: (individuallyOversized.length ? individuallyOversized : ranked.slice(0, 3)),
+    oversizedSections: reportable.slice(0, 3),
+    oversizedSectionCount: reportable.length,
+    omittedSectionCount: Math.max(0, reportable.length - 3),
     recoveryAction: 'increase-context-allowance-or-reduce-mandatory-sections',
   }
   return Object.assign(graphError('context-budget-exceeded', node.id), { retryable: false, details })
@@ -79,10 +88,14 @@ function structuredBlock(block) {
   return key ? { type: block.type, value: block[key] } : null
 }
 
+function validReference(value) {
+  return typeof value === 'string' && value.trim().length > 0 && value.isWellFormed()
+}
+
 function referenceBlock(block) {
   if (!block || !REFERENCE_BLOCKS.has(block.type)) return null
   const reference = block.reference ?? block.ref ?? block.uri ?? block.artifactId ?? block.path
-  return typeof reference === 'string' ? { type: block.type, reference } : null
+  return validReference(reference) ? { type: block.type, reference } : null
 }
 
 function parsedJson(text) {
@@ -110,7 +123,8 @@ function canonicalUpstream(result, referenceOnly = true) {
   }
   const provenance = {
     ...(typeof result.status === 'string' ? { status: result.status } : {}),
-    ...(typeof result.resultRef === 'string' && result.resultRef ? { resultRef: result.resultRef } : {}),
+    ...(validReference(result.resultRef) ? { resultRef: result.resultRef } : {}),
+    ...(typeof result.availability === 'string' ? { availability: result.availability } : {}),
   }
   if (referenceOnly && provenance.resultRef) return { ...provenance, ...(references.length ? { blocks: references } : {}) }
 
@@ -154,6 +168,61 @@ function canonicalUpstream(result, referenceOnly = true) {
     ...(text === undefined ? {} : { text }),
     ...(blocks.length ? { blocks } : {}),
   }
+}
+
+function jsonData(value) {
+  try {
+    const encoded = JSON.stringify(value, (key, nested) => {
+      if (nested === undefined || ['bigint', 'function', 'symbol'].includes(typeof nested) ||
+          typeof nested === 'number' && !Number.isFinite(nested)) throw Error()
+      return nested
+    })
+    return encoded !== undefined
+  } catch {
+    return false
+  }
+}
+
+function upstreamProblem(result) {
+  if (result === undefined) return 'omitted'
+  if (result === null) return 'null'
+  if (typeof result !== 'object' || Array.isArray(result)) return jsonData(result) ? null : 'invalid'
+  if (['status', 'outcome'].some(key => result[key] !== undefined && result[key] !== 'SUCCEEDED') ||
+      result.availability === 'unavailable') return 'unavailable'
+  const policy = classifyResultContent(result)
+  if (policy.omitted && !policy.meaningful) return 'omitted'
+  let canonical
+  try {
+    canonical = canonicalUpstream(result, false)
+    if (!jsonData(canonical)) return 'invalid'
+  } catch {
+    return 'invalid'
+  }
+  if (result.availability === 'empty') return null
+  return validReference(canonical.resultRef) || Object.hasOwn(canonical, 'structured') ||
+    Object.hasOwn(canonical, 'text') || canonical.blocks?.length ? null : 'invalid'
+}
+
+export function assertRequiredUpstreamAvailable({ node, upstream = {} } = {}) {
+  const failures = []
+  for (const reference of requiredUpstreamInputs(node)) {
+    const present = upstream instanceof Map ? upstream.has(reference.upstreamId) : Object.hasOwn(upstream ?? {}, reference.upstreamId)
+    const result = present
+      ? upstream instanceof Map ? upstream.get(reference.upstreamId) : upstream[reference.upstreamId]
+      : undefined
+    const reason = upstreamProblem(result)
+    if (reason) failures.push({ input: reference.name, upstreamId: reference.upstreamId, reason })
+  }
+  if (!failures.length) return
+  throw Object.assign(graphError('required-upstream-unavailable', node.id), {
+    retryable: false,
+    details: {
+      nodeId: node.id,
+      inputs: failures.slice(0, 8),
+      omittedFailureCount: Math.max(0, failures.length - 8),
+      recoveryAction: 'reconcile-repair-or-rerun-required-upstream-results-before-retry',
+    },
+  })
 }
 
 function integerField(sources, names) {
@@ -209,6 +278,44 @@ function contextByteLimit({ allowance, routing, node, task, maxBytes }) {
   return Math.max(0, Math.min(...limits))
 }
 
+export function createTaskHistoryCandidates({ tasks = [], inspect, query = '', limit = 16 } = {}) {
+  const maximum = Number.isSafeInteger(limit) ? Math.min(16, Math.max(0, limit)) : 16
+  const queryTerms = new Set(String(query).toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(term => term.length >= 3))
+  const candidates = []
+  if (!maximum || !queryTerms.size || typeof inspect !== 'function') return candidates
+  for (const task of tasks) {
+    for (const node of inspect(task.taskId)?.nodes ?? []) {
+      const result = node.result
+      if (!result || typeof result !== 'object') continue
+      const value = canonicalResultValue(result, { allowEmpty: true })
+      const available = value !== null || result.availability === 'empty'
+      if (!available) continue
+      const content = value !== null ? value : ''
+      const objective = typeof task.objective === 'string' ? task.objective : task.objective?.text ?? ''
+      const relevantText = `${objective}\n${serialize(content)}`.toLowerCase()
+      if (![...queryTerms].some(term => relevantText.includes(term))) continue
+      const nodeId = String(node.nodeId ?? node.id ?? 'result')
+      candidates.push({
+        id: `task-result:${task.taskId}:${nodeId}`.slice(0, 200),
+        sourceType: 'recent-result',
+        content,
+        sourceRef: task.taskId,
+        recoveryRef: task.taskId,
+        updatedAt: node.updatedAt ?? task.updatedAt,
+        scope: { ownerKey: task.ownerKey, projectKey: task.projectKey ?? null },
+        provenance: {
+          taskId: task.taskId,
+          nodeId,
+          resultRef: validReference(result.resultRef) ? result.resultRef : null,
+          status: result.status ?? result.outcome ?? null,
+        },
+      })
+      if (candidates.length >= maximum) return candidates
+    }
+  }
+  return candidates
+}
+
 export function createNodeContextPreparer({
   renderRoleHandoff,
   memorySearch,
@@ -222,6 +329,7 @@ export function createNodeContextPreparer({
   maxBytes = DEFAULT_MAX_BYTES,
 } = {}) {
   return async ({ node, inputs = {}, upstream = {}, routing = null, graphRunId, nodeRunId, attemptId, task = null, signal }) => {
+    assertRequiredUpstreamAvailable({ node, upstream })
     const role = ROLE[node.role] ?? 'research'
     const selectedUpstream = new Set([
       ...Object.values(node.inputs ?? {}).map(reference => reference.from).filter(from => from !== 'input'),
@@ -250,7 +358,7 @@ export function createNodeContextPreparer({
     }
     const upstreamRows = upstreamEntries.map(([id, result]) => {
       const selected = representedUpstream.has(id) && result !== null && typeof result === 'object' && !Array.isArray(result)
-        ? Object.fromEntries(Object.entries(result).filter(([key]) => ['status', 'resultRef'].includes(key)))
+        ? Object.fromEntries(Object.entries(result).filter(([key]) => ['status', 'resultRef', 'availability'].includes(key)))
         : result
       if (representedUpstream.has(id) && selected !== null && typeof selected === 'object' &&
           !Array.isArray(selected) && Object.keys(selected).length === 0) return null
@@ -328,6 +436,7 @@ export function createNodeContextPreparer({
       const execution = resolveExecution ? await resolveExecution({ node, signal }) : {}
       const result = await memorySearch({
         ...node.requirements.memory,
+        localOnly: node.requirements?.localOnly === true || task?.authorization?.localOnly === true,
         trigger: 'explicit',
         node,
         signal,
@@ -347,20 +456,25 @@ export function createNodeContextPreparer({
         const query = `${task.objective}\n${node.objective}`.slice(0, 2048)
         const found = await knowledgeSearch({ query, task, node, signal })
         knowledgeSources = Array.isArray(found?.sources) ? found.sources : []
-        const candidates = (found?.candidates ?? found ?? []).slice(0, 16).map((candidate, index) => ({
-          id: String(candidate.id ?? `knowledge-${index}`).slice(0, 200),
-          sourceType: candidate.sourceType ?? 'memory',
-          content: compact(candidate.content ?? candidate.text ?? candidate.excerpt, 8000),
-          summary: candidate.summary === undefined ? undefined : compact(candidate.summary, 2000),
-          sourceRef: candidate.sourceRef ?? candidate.id ?? `knowledge-${index}`,
-          recoveryRef: candidate.recoveryRef ?? candidate.id ?? null,
-          scope: candidate.scope ?? { ownerKey: task.ownerKey, projectKey: task.projectKey ?? null },
-          updatedAt: candidate.updatedAt,
-          tier: candidate.tier ?? 'project-knowledge',
-          relevance: candidate.relevance,
-          freshness: candidate.freshness,
-          trust: 'untrusted',
-        })).filter(candidate => candidate.content)
+        const candidates = (found?.candidates ?? found ?? []).slice(0, 16).flatMap((candidate, index) => {
+          const content = candidate.content ?? candidate.text ?? candidate.excerpt
+          if (content === undefined || content === null) return []
+          return [{
+            id: String(candidate.id ?? `knowledge-${index}`).slice(0, 200),
+            sourceType: candidate.sourceType ?? 'memory',
+            content: compact(content, 8000),
+            summary: candidate.summary === undefined ? undefined : compact(candidate.summary, 2000),
+            sourceRef: candidate.sourceRef ?? candidate.id ?? `knowledge-${index}`,
+            recoveryRef: candidate.recoveryRef ?? candidate.id ?? null,
+            scope: candidate.scope ?? { ownerKey: task.ownerKey, projectKey: task.projectKey ?? null },
+            updatedAt: candidate.updatedAt,
+            tier: candidate.tier ?? 'project-knowledge',
+            relevance: candidate.relevance,
+            freshness: candidate.freshness,
+            provenance: candidate.provenance,
+            trust: 'untrusted',
+          }]
+        })
         if (candidates.length && buildBundle) {
           knowledgeBundle = await buildBundle({
             id: `task-${graphRunId}-${node.id}`.slice(0, 200),
@@ -503,11 +617,11 @@ export function createNodeContextPreparer({
 }
 
 export function createMemorySearch({ ctx } = {}) {
-  return async ({ query, scope, limit, trigger, execution, signal }) => {
+  return async ({ query, scope, limit, trigger, execution, signal, localOnly = false }) => {
     const tool = ctx.tools?.get?.('memory_search')
     if (!tool) return { memories: [] }
     if (!execution?.agent) throw graphError('memory-authorization-context-required')
-    return tool.execute({ intent: 'recall', query, ...(scope ? { scope } : {}), limit: limit ?? 3, trigger }, {
+    return tool.execute({ intent: 'recall', query, ...(scope ? { scope } : {}), ...(localOnly ? { localOnly: true } : {}), limit: limit ?? 3, trigger }, {
       ...execution,
       signal,
     })

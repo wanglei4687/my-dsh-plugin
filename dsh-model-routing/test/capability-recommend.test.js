@@ -350,3 +350,51 @@ test('shadow and replay inputs are deterministic and cancellation propagates', (
   controller.abort()
   assert.throws(() => recommend({ signal: controller.signal }), error => error.name === 'AbortError')
 })
+
+test('SDK-shaped managed-task capabilities survive recommendation while unknown, remote and unauthorized routes stay excluded', () => {
+  const sdkRoute = {
+    provider: 'sdk-provider', model: 'sdk-model', enabled: true, local: true,
+    tools: false, images: false, contextWindow: 32768,
+    capabilities: {
+      answer: true, research: true, source_evaluation: true, synthesis: true, critical_reasoning: true,
+      tools: false, images: false, contextWindow: 32768, inferenceLocation: 'local',
+    },
+  }
+  const requiredCapabilities = ['research', 'source_evaluation', 'synthesis', 'critical_reasoning']
+  const capable = recommendCandidate({
+    requirements: {
+      ...requirements, localOnly: true, requiredCapabilities,
+      strictModel: { provider: 'sdk-provider', model: 'sdk-model' },
+    },
+    modelPool: [sdkRoute],
+  })
+  assert.deepEqual(capable.modelRoute, { provider: 'sdk-provider', model: 'sdk-model' })
+  assert.equal(capable.rejected.length, 0)
+
+  const unknown = recommendCandidate({
+    requirements: {
+      ...requirements, localOnly: true, requiredCapabilities: [...requiredCapabilities, 'future_unknown'],
+      strictModel: { provider: 'sdk-provider', model: 'sdk-model' },
+    },
+    modelPool: [sdkRoute],
+  })
+  assert.equal(unknown.selected, null)
+  assert.equal(unknown.explanation.reason, 'capability-required')
+  assert.equal(unknown.rejected[0].reasons[0].capability, 'future_unknown')
+
+  const remote = recommendCandidate({
+    requirements: { ...requirements, localOnly: true, requiredCapabilities, strictModel: 'fixture/a' },
+    modelPool: [{ ...sdkRoute, provider: 'fixture', model: 'a', local: false,
+      capabilities: { ...sdkRoute.capabilities, inferenceLocation: 'remote' } }],
+  })
+  assert.equal(remote.selected, null)
+  assert.equal(remote.explanation.reason, 'not-local')
+
+  const unauthorized = recommendCandidate({
+    requirements: { ...requirements, localOnly: true, requiredCapabilities,
+      strictModel: { provider: 'sdk-provider', model: 'sdk-model' } },
+    modelPool: [sdkRoute], facts: { authorizedModels: [] },
+  })
+  assert.equal(unauthorized.selected, null)
+  assert.equal(unauthorized.explanation.reason, 'unauthorized')
+})

@@ -106,7 +106,7 @@ function normalizeRequirements(requirements = {}) {
 }
 
 function normalizeCondition(condition) {
-  if (condition === undefined) return null
+  if (condition == null) return null
   if (!plain(condition, ['from', 'path', 'equals', 'exists'], ['from', 'path']) || !ID.test(condition.from) ||
       typeof condition.path !== 'string' || !SAFE_PATH.test(condition.path) ||
       (Object.hasOwn(condition, 'equals') === Object.hasOwn(condition, 'exists'))) {
@@ -153,7 +153,7 @@ function normalizeNode(node, policy) {
   if (!integer(retry.maxRetries, 0, policy.maxRetries) || !integer(retry.backoffMs, 0, 60_000)) {
     throw graphError('invalid-retry', node.id)
   }
-  if (node.approval !== undefined && (!plain(node.approval, ['required', 'reason'], ['required']) ||
+  if (node.approval != null && (!plain(node.approval, ['required', 'reason'], ['required']) ||
       typeof node.approval.required !== 'boolean' ||
       (node.approval.reason !== undefined && !text(node.approval.reason, 256)))) throw graphError('invalid-approval', node.id)
   if (node.output !== undefined && (!plain(node.output, ['reuse'], []) || typeof node.output.reuse !== 'boolean')) {

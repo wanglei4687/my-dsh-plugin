@@ -359,3 +359,23 @@ test('managed task preparer input carries query, session, project and task witho
   assert.equal(bundle.items[0].priorityTier, 'execution')
   assert.equal(bundle.diagnostics.scopeCheckedBeforeDisclosure, true)
 })
+
+test('bundle deduplication retains equivalent content from distinct authoritative tasks', () => {
+  const taskCandidate = (id, taskId) => candidate(id, {
+    sourceType: 'task',
+    content: 'same task result',
+    provenance: { taskId },
+    recoveryRef: JSON.stringify({ source: 'task', id: taskId, taskId }),
+  })
+  const bundle = buildContextBundle(request({
+    candidates: [
+      taskCandidate('task-1-result', 'task-1'),
+      taskCandidate('task-1-duplicate', 'task-1'),
+      taskCandidate('task-2-result', 'task-2'),
+    ],
+  }))
+
+  assert.equal(bundle.items.length, 2)
+  assert.deepEqual(new Set(bundle.items.map(item => item.provenance.sourceProvenance.taskId)), new Set(['task-1', 'task-2']))
+  assert.deepEqual(bundle.omitted.filter(item => item.reason === 'duplicate').map(item => item.id), ['task-1-duplicate'])
+})

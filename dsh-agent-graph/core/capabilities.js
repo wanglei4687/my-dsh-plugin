@@ -110,6 +110,11 @@ function optionalBoolean(...values) {
 function modelDescriptor(provider, listed, info, metadata) {
   const listedModel = typeof listed === 'string' ? { id: listed } : listed
   const model = text(info?.id) ?? text(listedModel?.id ?? listedModel?.model)
+  const managedCapabilities = {}
+  for (const name of ['research', 'source_evaluation', 'synthesis', 'critical_reasoning']) {
+    const value = info?.capabilities?.[name] ?? listedModel?.capabilities?.[name]
+    if (typeof value === 'boolean') managedCapabilities[name] = value
+  }
   const inputModalities = modalities(info?.inputModalities) ?? modalities(listedModel?.inputModalities)
   const tools = optionalBoolean(info?.tools, info?.capabilities?.tools, listedModel?.tools, listedModel?.capabilities?.tools)
   const images = inputModalities === null ? null : inputModalities.includes('image')
@@ -135,6 +140,7 @@ function modelDescriptor(provider, listed, info, metadata) {
     local: inferenceLocation === 'unknown' ? null : inferenceLocation === 'local',
     capabilities: {
       answer: true,
+      ...managedCapabilities,
       tools,
       images,
       contextWindow,

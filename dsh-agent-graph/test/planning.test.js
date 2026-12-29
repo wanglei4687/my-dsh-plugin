@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   EXECUTION_PLAN_SCHEMA,
   createExecutionPlan,
+  requiredUpstreamInputs,
   validateExecutionPlan,
 } from '../core/planning.js'
 import { validateGraph } from '../core/validation.js'
@@ -425,6 +426,29 @@ test('validateExecutionPlan rejects forged strategies, inconsistent objectives a
   const forgedObjective = clone(sequential)
   forgedObjective.definition.nodes[0].objective = 'Silently changed node objective'
   assert.throws(() => validateExecutionPlan(forgedObjective), undefined)
+})
+
+test('required upstream input descriptors preserve selectors and exclude original inputs', () => {
+  const plan = createExecutionPlan({
+    objective: 'Consume explicit upstream values',
+    steps: [
+      { id: 'produce', objective: 'Produce a result', dependsOn: [] },
+      {
+        id: 'consume', objective: 'Consume selected values', dependsOn: [],
+        inputs: {
+          initial: { from: 'input' },
+          selected: { from: 'produce', path: 'structured.selected' },
+          complete: { from: 'produce' },
+        },
+      },
+    ],
+  })
+  assert.deepEqual(requiredUpstreamInputs(plan.definition.nodes[1]), [
+    { name: 'selected', upstreamId: 'produce', path: 'structured.selected' },
+    { name: 'complete', upstreamId: 'produce' },
+  ])
+  assert.deepEqual(plan.definition.nodes[1].dependsOn, ['produce'])
+  assert.deepEqual(validateExecutionPlan(plan), plan)
 })
 
 test('validateExecutionPlan rejects invalid graph definitions even with a plausible envelope', () => {

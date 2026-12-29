@@ -97,6 +97,8 @@ function taskSummary(task) {
     repairCount: task.repairCount,
     revision: task.revision,
     availableActions: task.availableActions ?? {},
+    actionRequirements: task.actionRequirements ?? {},
+    replayConfirmation: task.replayConfirmation ?? null,
     sessionId: task.sessionId ?? null,
     artifacts: artifactRefs(task),
     createdAt: task.createdAt,
@@ -117,6 +119,8 @@ function failureSummary(failure) {
   return {
     category: failure.category ?? 'unknown',
     retryable: failure.retryable === true,
+    ...(['context-budget-exceeded', 'required-upstream-unavailable'].includes(failure.category) && failure.details && typeof failure.details === 'object'
+      ? { details: failure.details } : {}),
   }
 }
 
@@ -171,6 +175,15 @@ function errorReply(error) {
   }
   if (code === 'restart-confirmation-required') {
     return reply(409, { error: 'Starting this restart requires confirmReplay: true' })
+  }
+  if (code === 'repository-state-required') {
+    return reply(400, { error: 'repositoryState is required for this write retry', requirement: { repositoryState: true } })
+  }
+  if (code === 'retry-exhausted') {
+    return reply(409, { error: 'No eligible retry remains for this task' })
+  }
+  if (['reconciliation-required', 'attempt-limit', 'replan-limit'].includes(code)) {
+    return reply(409, { error: 'The requested control conflicts with the current recovery or execution limits' })
   }
   if (code === 'task-control-conflict' || code === 'task-revision-conflict' || code === 'run-active' || code === 'ERR_MEMORY_KNOWLEDGE_STALE') {
     return reply(409, { error: 'Another task control operation is active' })
@@ -291,7 +304,7 @@ export function registerTaskRoutes(ctx, {
         if (typeof body.start !== 'boolean') throw httpError(400, 'start is invalid')
         options.start = body.start
       }
-      if (action === 'restart' && body.confirmReplay !== undefined) {
+      if (['restart', 'start', 'resume'].includes(action) && body.confirmReplay !== undefined) {
         if (typeof body.confirmReplay !== 'boolean') throw httpError(400, 'confirmReplay is invalid')
         options.confirmReplay = body.confirmReplay
       }

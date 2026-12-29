@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { apply, createAgentGraphHostComposition } from '../index.js'
 import { createDshExecutionAdapter, createHostModelPlanner, createHostRouting, createWorkflowTraceEmitter } from '../host.js'
 import { createExecutionPlan } from '../core/planning.js'
+import { canonicalResultValue } from '../core/results.js'
 import { agent, graph } from './helpers.js'
 
 function deferred() {
@@ -690,4 +691,90 @@ test('DSH adapter preserves file and artifact references without reading or clai
     { type: 'artifact', reference: 'artifact-123' },
   ])
   assert.equal(result.resultRef, null)
+})
+
+test('Host result normalization shares null, empty and reference semantics with canonical results', async () => {
+  const structuredNull = await activationResult('completed', [{ type: 'json', data: null }])
+  assert.equal(structuredNull.availability, 'missing')
+  assert.equal(structuredNull.resultType, 'none')
+  assert.equal(structuredNull.structured, null)
+  assert.equal(canonicalResultValue(structuredNull), null)
+
+  const empty = await activationResult('completed', [])
+  assert.equal(empty.availability, 'empty')
+  assert.equal(canonicalResultValue(empty), null)
+  assert.equal(canonicalResultValue(empty, { allowEmpty: true }), '')
+
+  const reference = await activationResult('completed', [{ type: 'file', path: 'artifact://result/report.md' }])
+  assert.equal(reference.availability, 'available')
+  assert.equal(reference.resultType, 'reference')
+  assert.deepEqual(canonicalResultValue(reference), [{ type: 'file', reference: 'artifact://result/report.md' }])
+})
+
+test('Host routing derives task locality for normal and fallback paths and denies unproven fallback locality', async () => {
+  const node = agent('local-research', { role: 'research', requirements: { localOnly: false } })
+  const task = { taskId: 'task-local', authorization: { localOnly: true } }
+  const selectorCalls = []
+  const route = createHostRouting({
+    ctx: { tools: { get: () => ({ execute: async args => {
+      selectorCalls.push(args)
+      return { route: { provider: 'local-provider', model: 'local-model' } }
+    } }) } },
+    resolveExecution: () => ({ agent: {} }),
+  })
+  const selected = await route({ node, requirements: node.requirements, task, signal: new AbortController().signal })
+  assert.equal(selected.adapter, 'host')
+  assert.equal(selectorCalls[0].localOnly, true)
+
+  const fallbackCalls = []
+  const fallbackRoute = createHostRouting({
+    ctx: { tools: { get: () => undefined } },
+    resolveExecution: () => ({ agent: {} }),
+    fallback: request => {
+      fallbackCalls.push(request)
+      return { route: { provider: 'local-provider', model: 'local-model' }, locality: 'unknown' }
+    },
+  })
+  const fallbackRequest = { node, requirements: node.requirements, task, sessionId: 'session-parent' }
+  assert.equal(await fallbackRoute(fallbackRequest), null)
+  assert.equal(fallbackCalls[0].task, task)
+  assert.equal(fallbackCalls[0].taskLocalOnly, true)
+  assert.equal(fallbackCalls[0].localOnly, true)
+  assert.equal(fallbackCalls[0].requirements.localOnly, true)
+  assert.equal(fallbackCalls[0].locality, 'local')
+
+  fallbackCalls.length = 0
+  const remote = createHostRouting({
+    ctx: { tools: { get: () => undefined } }, resolveExecution: () => ({}),
+    fallback: () => ({ route: { provider: 'remote', model: 'remote' }, locality: 'remote' }),
+  })
+  assert.equal(await remote(fallbackRequest), null)
+  const conflicting = createHostRouting({
+    ctx: { tools: { get: () => undefined } }, resolveExecution: () => ({}),
+    fallback: () => ({ locality: 'local', route: { provider: 'remote', model: 'remote', locality: 'remote' } }),
+  })
+  assert.equal(await conflicting(fallbackRequest), null)
+
+  const local = createHostRouting({
+    ctx: { tools: { get: () => undefined } }, resolveExecution: () => ({}),
+    fallback: () => ({ adapter: 'host', route: { provider: 'local', model: 'local' }, locality: 'local' }),
+  })
+  assert.equal((await local(fallbackRequest)).adapter, 'host')
+})
+
+test('Host selector denial never invokes a weaker fallback', async () => {
+  const node = agent('denied-routing', { requirements: {} })
+  let fallbacks = 0
+  const fallback = () => { fallbacks++; return { route: { provider: 'local', model: 'fallback' }, locality: 'local' } }
+  const denied = createHostRouting({
+    ctx: { tools: { get: () => ({ execute: () => ({ route: null, agentRoute: null }) }) } },
+    resolveExecution: () => ({}), fallback,
+  })
+  assert.equal(await denied({ node, requirements: node.requirements, taskLocalOnly: true }), null)
+  const unauthorized = createHostRouting({
+    ctx: { tools: { get: () => ({ execute: () => { throw Object.assign(Error('denied'), { code: 'UNAUTHORIZED' }) } }) } },
+    resolveExecution: () => ({}), fallback,
+  })
+  await assert.rejects(unauthorized({ node, requirements: node.requirements, taskLocalOnly: true }), error => error.code === 'UNAUTHORIZED')
+  assert.equal(fallbacks, 0)
 })

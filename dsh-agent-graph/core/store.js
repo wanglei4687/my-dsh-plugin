@@ -19,7 +19,9 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       definition_json TEXT NOT NULL,
       replan_count INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      execution_owner TEXT,
+      execution_pid INTEGER
     );
     CREATE TABLE IF NOT EXISTS node_runs (
       graph_run_id TEXT NOT NULL,
@@ -110,6 +112,11 @@ export function createGraphStore({ path = ':memory:' } = {}) {
   if (!db.prepare('PRAGMA table_info(task_records)').all().some(column => column.name === 'lifecycle_json')) {
     db.exec('ALTER TABLE task_records ADD COLUMN lifecycle_json TEXT')
   }
+  for (const [name, definition] of [['execution_owner', 'TEXT'], ['execution_pid', 'INTEGER']]) {
+    if (!db.prepare('PRAGMA table_info(graph_runs)').all().some(column => column.name === name)) {
+      db.exec(`ALTER TABLE graph_runs ADD COLUMN ${name} ${definition}`)
+    }
+  }
   for (const [name, definition] of [['operation_key', 'TEXT'], ['replay_json', 'TEXT']]) {
     if (!db.prepare('PRAGMA table_info(attempts)').all().some(column => column.name === name)) {
       db.exec(`ALTER TABLE attempts ADD COLUMN ${name} ${definition}`)
@@ -153,9 +160,14 @@ export function createGraphStore({ path = ':memory:' } = {}) {
   }
   db.exec('CREATE INDEX IF NOT EXISTS artifacts_identity_idx ON artifacts(identity_key, generation, created_at, artifact_id);')
   const statements = {
-    runInsert: db.prepare(`INSERT INTO graph_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    runInsert: db.prepare(`INSERT INTO graph_runs (
+      graph_run_id, graph_id, graph_version, revision, mode, status, session_id, definition_json,
+      replan_count, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     runGet: db.prepare('SELECT * FROM graph_runs WHERE graph_run_id = ?'),
     runUpdate: db.prepare('UPDATE graph_runs SET status = ?, definition_json = ?, replan_count = ?, revision = ?, updated_at = ? WHERE graph_run_id = ?'),
+    executionClaim: db.prepare('UPDATE graph_runs SET execution_owner = ?, execution_pid = ? WHERE graph_run_id = ?'),
+    executionRelease: db.prepare('UPDATE graph_runs SET execution_owner = NULL, execution_pid = NULL WHERE graph_run_id = ? AND execution_owner = ?'),
     nodeInsert: db.prepare('INSERT INTO node_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     nodeGet: db.prepare('SELECT * FROM node_runs WHERE graph_run_id = ? AND node_id = ?'),
     nodeUpdate: db.prepare('UPDATE node_runs SET status = ?, attempt_count = ?, result_json = ?, failure_json = ?, approval_json = ?, updated_at = ? WHERE graph_run_id = ? AND node_id = ?'),
@@ -204,6 +216,7 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     graphRunId: row.graph_run_id, graphId: row.graph_id, graphVersion: row.graph_version,
     revision: row.revision, mode: row.mode, status: row.status, sessionId: row.session_id,
     definition: parse(row.definition_json), replanCount: row.replan_count,
+    executionOwner: row.execution_owner ?? null, executionPid: row.execution_pid ?? null,
     createdAt: row.created_at, updatedAt: row.updated_at,
   })
   const node = row => row && ({
@@ -269,6 +282,8 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       return this.getRun(record.graphRunId)
     },
     getRun(id) { open(); return run(statements.runGet.get(id)) },
+    claimExecution(id, owner) { open(); statements.executionClaim.run(owner, process.pid, id) },
+    releaseExecution(id, owner) { open(); statements.executionRelease.run(id, owner) },
     updateRun(id, patch) {
       open()
       const current = this.getRun(id)

@@ -171,7 +171,7 @@ test('five layers stay scoped, working is temporary and owner/disclose denial di
   })
 })
 
-test('v5 to v6 migration preserves rows, indexes, FTS and lineage and rejects future schemas', t => {
+test('v5 migration preserves rows, indexes, FTS and lineage and adds scoped ownership', t => {
   const directory = temporaryDirectory(t, 'knowledge-migration-')
   const path = join(directory, 'memory.sqlite3')
   let store = openStore(path)
@@ -180,24 +180,37 @@ test('v5 to v6 migration preserves rows, indexes, FTS and lineage and rejects fu
   const first = store.save('migration release alpha', [], embedding, project, null, null, { record: record('alpha') })
   const second = store.save('migration release beta', [], embedding, project, null, null, { record: record('beta'), supersedesId: first.id })
   const beforeRows = store.db.prepare('SELECT id,project_key,content,supersedes_id,lineage_id FROM dsh_memories ORDER BY id').all()
-  const beforeIndexes = store.db.prepare("SELECT name,sql FROM sqlite_schema WHERE type='index' AND name NOT LIKE 'sqlite_autoindex%' ORDER BY name").all()
   const beforeFts = store.db.prepare('SELECT rowid,words,tag_words FROM memory_fts ORDER BY rowid').all()
+  store.db.exec(`DROP INDEX IF EXISTS task_content;
+    DROP INDEX IF EXISTS memories_owner_scope;
+    DROP INDEX IF EXISTS global_content;
+    DROP INDEX IF EXISTS project_content;
+    ALTER TABLE dsh_memories DROP COLUMN task_id;
+    ALTER TABLE dsh_memories DROP COLUMN owner_key;
+    CREATE UNIQUE INDEX global_content ON dsh_memories(content) WHERE project_key IS NULL;
+    CREATE UNIQUE INDEX project_content ON dsh_memories(project_key,content) WHERE project_key IS NOT NULL;`)
   for (const column of ['confidence', 'importance', 'sensitivity']) store.db.exec(`ALTER TABLE dsh_memories DROP COLUMN ${column}`)
   store.db.exec('PRAGMA user_version=5')
+  const beforeIndexes = store.db.prepare("SELECT name,sql FROM sqlite_schema WHERE type='index' AND name NOT LIKE 'sqlite_autoindex%' ORDER BY name").all()
   store.db.close()
 
   store = openStore(path)
   t.after(() => store.db.close())
   assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 6)
   assert.deepEqual(store.db.prepare('SELECT id,project_key,content,supersedes_id,lineage_id FROM dsh_memories ORDER BY id').all(), beforeRows)
-  assert.deepEqual(store.db.prepare("SELECT name,sql FROM sqlite_schema WHERE type='index' AND name NOT LIKE 'sqlite_autoindex%' ORDER BY name").all(), beforeIndexes)
+  const retainedIndexes = indexes => indexes.filter(index => !['global_content', 'project_content', 'task_content', 'memories_owner_scope'].includes(index.name))
+  const afterIndexes = store.db.prepare("SELECT name,sql FROM sqlite_schema WHERE type='index' AND name NOT LIKE 'sqlite_autoindex%' ORDER BY name").all()
+  assert.deepEqual(retainedIndexes(afterIndexes), retainedIndexes(beforeIndexes))
+  assert.match(afterIndexes.find(index => index.name === 'project_content').sql, /owner_key/)
+  assert.ok(afterIndexes.some(index => index.name === 'task_content'))
   assert.deepEqual(store.db.prepare('SELECT rowid,words,tag_words FROM memory_fts ORDER BY rowid').all(), beforeFts)
   const columns = store.db.prepare('PRAGMA table_info(dsh_memories)').all()
-  for (const [name, type] of [['confidence', 'REAL'], ['importance', 'REAL'], ['sensitivity', 'TEXT']]) {
+  for (const [name, type] of [['confidence', 'REAL'], ['importance', 'REAL'], ['sensitivity', 'TEXT'], ['owner_key', 'TEXT'], ['task_id', 'TEXT']]) {
     const column = columns.find(column => column.name === name)
     assert.equal(column.type, type)
     assert.equal(column.notnull, 0)
-    assert.ok(column.dflt_value == null || column.dflt_value === 'NULL')
+    if (name === 'owner_key') assert.equal(column.dflt_value, "'legacy'")
+    else assert.ok(column.dflt_value == null || column.dflt_value === 'NULL')
   }
   const history = store.listHistory(second.id, 'P')
   assert.deepEqual(history.map(row => row.id), [first.id, second.id])
@@ -237,13 +250,13 @@ test('duplicate, conflict, expiry and pinned writes retain store policy and requ
   assert.deepEqual(conflict.candidates.map(candidate => candidate.id), [saved.id])
 
   await assert.rejects(service.pin({ ...scope, id: saved.id }), error => error.code === 'ERR_MEMORY_KNOWLEDGE_DENIED')
-  assert.equal(store.get(saved.id, 'P').pinned, false)
+  assert.equal(store.get(saved.id, 'P', 'owner').pinned, false)
   pinAllowed = true
   assert.equal((await service.pin({ ...scope, id: saved.id })).access.pinned, true)
   pinAllowed = false
   await assert.rejects(service.update({ ...scope, id: saved.id, content: 'keyed release gamma', value: 'gamma' }), error => error.code === 'ERR_MEMORY_KNOWLEDGE_DENIED')
   await assert.rejects(service.remove({ ...scope, id: saved.id }), error => error.code === 'ERR_MEMORY_KNOWLEDGE_DENIED')
-  assert.equal(store.get(saved.id, 'P').content, 'keyed release alpha')
+  assert.equal(store.get(saved.id, 'P', 'owner').content, 'keyed release alpha')
   pinAllowed = true
   assert.equal((await service.unpin({ ...scope, id: saved.id })).access.pinned, false)
 
@@ -264,6 +277,8 @@ test('plugin composition provides explicit knowledge without changing autoSave o
     embedding: { provider: 'openai-compatible', baseUrl: 'http://embedding.invalid/v1', model: 'fixture', revision: '1', dimensions: 2 },
   }
   assert.equal(validateConfig(config).autoSave, false)
+  assert.equal(validateConfig({ ...config, legacyOwner: ' legacy-owner ' }).legacyOwner, 'legacy-owner')
+  assert.throws(() => validateConfig({ ...config, legacyOwner: '' }), /legacyOwner/)
 
   function host(settings = {}) {
     const provided = {}
@@ -323,16 +338,25 @@ test('embedding locality is independent and unproven configurations remain unkno
   } }).embedding.inferenceLocality, 'unknown')
 })
 
-test('private and local-only knowledge search falls back to FTS for unknown or remote embeddings', async t => {
+test('private and local-only knowledge search requires local storage and falls back for unproven embeddings', async t => {
   const directory = temporaryDirectory(t, 'knowledge-locality-')
   const store = openStore(join(directory, 'memory.sqlite3'))
   t.after(() => store.db.close())
   const project = { key: 'P', path: '/P' }
-  const saved = store.save('private locality decision', [], embedding, project, null, null)
+  const saved = store.save('private locality decision', [], embedding, project, null, null, { ownerKey: 'owner' })
   const scope = { layer: 'project', owner: 'owner', projectKey: 'P' }
 
-  for (const locality of [undefined, { storage: 'local', retrieval: 'local', embedding: 'remote', modelInference: 'remote' }]) {
+  const unprovenStore = createKnowledgeService({ store, authorize: allow })
+  await assert.rejects(unprovenStore.search({
+    ...scope, query: 'private locality', mode: 'keyword', localOnly: true,
+  }), error => error.code === 'ERR_MEMORY_KNOWLEDGE_LOCALITY')
+  unprovenStore.dispose()
+
+  for (const embeddingLocality of ['unknown', 'remote']) {
     let embeddingCalls = 0
+    const locality = {
+      storage: 'local', retrieval: 'local', embedding: embeddingLocality, modelInference: embeddingLocality,
+    }
     const service = createKnowledgeService({
       store, authorize: allow, locality,
       embedQuery: async () => { embeddingCalls++; throw new Error('remote embedding must not run') },
@@ -345,8 +369,8 @@ test('private and local-only knowledge search falls back to FTS for unknown or r
     assert.deepEqual(result.map(record => record.id), [saved.id])
     assert.equal(result[0].retrievalEvidence.mode, 'keyword')
     assert.equal(result[0].retrievalEvidence.fallbackReason, 'embedding-locality-unproven')
-    assert.equal(service.locality.storage, locality?.storage ?? 'unknown')
-    assert.equal(service.locality.embedding, locality?.embedding ?? 'unknown')
+    assert.equal(service.locality.storage, 'local')
+    assert.equal(service.locality.embedding, embeddingLocality)
     assert.equal(service.disclosureAuthorization, 'begin-disclose')
     const privateResult = await service.search({ ...scope, query: 'private locality', mode: 'semantic', accessScope: 'private' })
     assert.equal(privateResult.mode, 'keyword')

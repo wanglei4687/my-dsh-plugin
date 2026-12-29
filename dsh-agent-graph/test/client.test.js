@@ -799,6 +799,7 @@ test('Reconcile form appears only for UNKNOWN nodes and requires explicit node, 
   assert.equal(reconcilePosts().length, 1)
   assert.deepEqual(reconcilePosts()[0].body, {
     taskId: 'task-u', nodeId: 'u-1', outcome: { status: 'SUCCEEDED', text: 'Observed stdout from worker log' },
+    nodeRunId: 'nr-1',
   })
   assert.equal(findButton(reconcileForm(), en.reconcileTask).props.disabled, true, 'form resets after successful reconcile')
 
@@ -820,6 +821,7 @@ test('Reconcile form appears only for UNKNOWN nodes and requires explicit node, 
   await submitForm()
   assert.deepEqual(reconcilePosts().at(-1).body, {
     taskId: 'task-u', nodeId: 'u-1', outcome: { status: 'FAILED' },
+    nodeRunId: 'nr-1',
   })
 
   allSettled = true
@@ -1559,5 +1561,444 @@ test('switching away from Memory with an unsaved edit discards the draft without
   assert.equal(fake.calls.filter(call => call.method === 'GET' && call.parsed.pathname === '/intelligence/memory').length, 1, 'returning to Memory does not auto-search')
   assert.equal(walk(runner.tree, node => node.type === 'textarea').length, 0, 'unsaved draft editor is closed')
   assert.ok(textOf(findMemoryCard(runner.tree, 'm-unsaved')).includes('Keep me'))
+  runner.unmount()
+})
+
+test('Deferred restart start requires explicit task-scoped replay confirmation in English and Chinese', async () => {
+  for (const locale of ['en', 'zh']) {
+    const tasksById = {
+      'task-orig': {
+        taskId: 'task-orig', status: 'FAILED', executionStatus: 'FAILED',
+        objective: { text: 'Original write task' },
+        nodes: [{ nodeId: 'write', status: 'FAILED' }],
+        definition: { nodes: [{ id: 'write', access: 'write' }] },
+        availableActions: { restart: true, start: false },
+      },
+      'task-other': {
+        taskId: 'task-other', status: 'READY', executionStatus: 'PENDING',
+        objective: { text: 'Other task' }, availableActions: { start: true },
+      },
+    }
+    const fake = createFakeFetch(entry => {
+      const path = entry.parsed.pathname
+      if (entry.method === 'GET' && path === '/intelligence/tasks') {
+        return { tasks: Object.values(tasksById) }
+      }
+      if (entry.method === 'GET' && path === '/intelligence/tasks/inspect') {
+        return { task: tasksById[entry.parsed.searchParams.get('taskId')] }
+      }
+      if (entry.method === 'POST' && path === '/intelligence/tasks/restart') {
+        assert.deepEqual(entry.body, { taskId: 'task-orig', start: false })
+        return { task: tasksById['task-child'] }
+      }
+      if (entry.method === 'POST' && path === '/intelligence/tasks/start') {
+        assert.deepEqual(entry.body, { taskId: 'task-child', confirmReplay: true })
+        tasksById['task-child'] = {
+          ...tasksById['task-child'], status: 'RUNNING', executionStatus: 'RUNNING',
+          availableActions: { pause: true }, replayConfirmation: { required: true, confirmed: true },
+        }
+        return { task: tasksById['task-child'] }
+      }
+      throw new Error(`unexpected request ${entry.method} ${path}`)
+    })
+    // Keep child provenance authoritative so reopening without local restart memory still gates Start.
+    tasksById['task-child'] = {
+      taskId: 'task-child', status: 'READY', executionStatus: 'PENDING',
+      objective: { text: 'Restarted child' },
+      availableActions: { start: true },
+      replayConfirmation: { required: true, confirmed: false, sourceTaskId: 'task-orig' },
+      actionRequirements: { start: { confirmReplay: true } },
+    }
+    const probe = createDrivenBody({ fetchImpl: fake.fetch })
+    const cordisT = locale === 'zh' ? probe.dicts.zh : probe.dicts.en
+    probe.runner.unmount()
+    const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch, t: translatorFrom(cordisT) })
+    const labels = dicts[locale]
+    runner.flush()
+    await runner.settle()
+    walk(runner.tree, node => node.type === 'button' && textOf(node).includes('task-orig'))[0].props.onClick()
+    await runner.settle()
+    walk(runner.tree, node => node.props?.['data-task-action'] === 'restart')[0].props.onClick()
+    await runner.settle()
+
+    const startPosts = () => fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/tasks/start')
+    const startButton = walk(runner.tree, node => node.props?.['data-task-action'] === 'start')[0]
+    assert.equal(startButton.props.disabled, false, `${locale}: projected start action is available`)
+    startButton.props.onClick()
+    runner.flush()
+    await runner.settle(1)
+    assert.equal(startPosts().length, 0, `${locale}: Start on deferred restart never sends an unconfirmed start`)
+    const panel = () => walk(runner.tree, node => node.props?.['data-replay-confirmation'] === 'task-child')[0]
+    assert.ok(panel(), `${locale}: confirmation panel is scoped to restarted child taskId`)
+    assert.ok(textOf(panel()).includes('task-child'))
+    assert.ok(textOf(panel()).includes(labels.replayConfirmRequired), `${locale}: replay confirmation copy is localized`)
+
+    const checkbox = walk(panel(), node => node.type === 'input' && node.props?.type === 'checkbox')[0]
+    assert.ok(checkbox, `${locale}: explicit acknowledgement checkbox rendered`)
+    checkbox.props.onChange({ target: { checked: true } })
+    runner.flush()
+    const confirm = walk(panel(), node => node.props?.['data-replay-confirm'] === 'start')[0]
+    assert.equal(confirm.props.disabled, false)
+    confirm.props.onClick()
+    await runner.settle()
+    assert.equal(startPosts().length, 1, `${locale}: confirmed start posts once`)
+    assert.deepEqual(startPosts()[0].body, { taskId: 'task-child', confirmReplay: true })
+    assert.ok(!('start' in startPosts()[0].body), 'start confirmation does not misuse restart start flag')
+    runner.unmount()
+  }
+})
+
+test('Controls consume kernel availability and retry collects repositoryState while surfacing actionable 4xx errors', async () => {
+  let task = {
+    taskId: 'task-write', status: 'FAILED', executionStatus: 'FAILED',
+    objective: { text: 'Write recovery' },
+    definition: { nodes: [{ id: 'w', access: 'write' }] },
+    availableActions: { retry: false, pause: true },
+    actionRequirements: { retry: { repositoryState: { required: true, satisfied: false, message: 'Supply current repository revision' } } },
+  }
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (path === '/intelligence/tasks' && entry.method === 'GET') return { tasks: [task] }
+    if (path === '/intelligence/tasks/inspect') return { task }
+    if (path === '/intelligence/tasks/retry' && entry.method === 'POST') {
+      if (!entry.body.repositoryState) {
+        return { __httpStatus: 400, body: { error: 'Current repositoryState is required for write retry', code: 'repository-state-required' } }
+      }
+      task = { ...task, status: 'RUNNING', executionStatus: 'RUNNING', availableActions: { pause: true, cancel: true } }
+      return { task }
+    }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('task-write'))[0].props.onClick()
+  await runner.settle()
+  const retryButton = () => walk(runner.tree, node => node.props?.['data-task-action'] === 'retry')[0]
+  assert.equal(retryButton().props.disabled, true, 'kernel availableActions.retry=false overrides FAILED status heuristic')
+  const pauseButton = walk(runner.tree, node => node.props?.['data-task-action'] === 'pause')[0]
+  assert.equal(pauseButton.props.disabled, false, 'kernel-advertised pause remains available')
+  assert.ok(textOf(runner.tree).includes('Supply current repository revision'), 'unmet prerequisite detail is shown')
+
+  task = { ...task, availableActions: { retry: true } }
+  findButton(runner.tree, en.refresh).props.onClick()
+  await runner.settle()
+  assert.equal(retryButton().props.disabled, false)
+  const repoInput = () => walk(runner.tree, node => node.type === 'input' && node.props?.['aria-label'] === en.repositoryStateLabel)[0]
+  assert.ok(repoInput(), 'repositoryState input exposed for write retry')
+
+  retryButton().props.onClick()
+  await runner.settle()
+  const alert = () => walk(runner.tree, node => node.props?.role === 'alert' && textOf(node).includes('HTTP 400'))[0]
+  assert.ok(alert(), 'missing repository prerequisite renders actionable HTTP 400 instead of a generic failure')
+  assert.ok(textOf(alert()).includes('Current repositoryState is required for write retry'))
+
+  repoInput().props.onChange({ target: { value: 'commit-abc123' } })
+  runner.flush()
+  retryButton().props.onClick()
+  await runner.settle()
+  const retryPosts = fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/tasks/retry')
+  assert.deepEqual(retryPosts.at(-1).body, { taskId: 'task-write', repositoryState: 'commit-abc123' })
+  runner.unmount()
+})
+
+test('Exact reconciliation uses projected recovery targets and exact attempt/nodeRun identity', async () => {
+  let projectedTargets = [{ nodeId: 'u-9', nodeRunId: 'nr-9', attemptId: 'att-9' }]
+  let reconcileAvailable = true
+  const taskRecord = () => ({
+    taskId: 'task-recover', status: 'WAITING_APPROVAL', executionStatus: 'WAITING_APPROVAL',
+    availableActions: { reconcile: reconcileAvailable, approve: false },
+    reconcileNodes: projectedTargets,
+    nodes: [
+      { nodeId: 'u-9', status: 'BLOCKED', nodeRunId: 'nr-9', approval: { required: true, reason: 'reconcile-unknown-outcome' } },
+      { nodeId: 'u-other', status: 'UNKNOWN', nodeRunId: 'nr-other' },
+    ],
+    attempts: [
+      { attemptId: 'att-old', nodeId: 'u-9', nodeRunId: 'nr-9', attemptNumber: 1, status: 'UNKNOWN' },
+      { attemptId: 'att-9', nodeId: 'u-9', nodeRunId: 'nr-9', attemptNumber: 2, status: 'UNKNOWN' },
+      { attemptId: 'att-other', nodeId: 'u-other', nodeRunId: 'nr-other', attemptNumber: 1, status: 'UNKNOWN' },
+    ],
+  })
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (path === '/intelligence/tasks' && entry.method === 'GET') return { tasks: [{ taskId: 'task-recover', status: 'WAITING_APPROVAL' }] }
+    if (path === '/intelligence/tasks/inspect') return { task: taskRecord() }
+    if (path === '/intelligence/tasks/reconcile' && entry.method === 'POST') return { task: taskRecord() }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('task-recover'))[0].props.onClick()
+  await runner.settle()
+
+  const form = () => walk(runner.tree, node => node.props?.['data-reconcile-form'] === 'true')[0]
+  assert.ok(form(), 'projected reconcileNodes drives the exact reconciliation form')
+  const select = walk(form(), node => node.type === 'select')[0]
+  const options = walk(select, node => node.type === 'option').map(node => node.props.value)
+  assert.deepEqual(options, ['', 'u-9'], 'only kernel-projected reconcileNodes are offered, not arbitrary UNKNOWN or approval nodes')
+  assert.equal(walk(runner.tree, node => node.props?.['data-pending-approval'] === 'u-9').length, 0, 'reconcile-blocked nodes are never ordinary approvals')
+
+  select.props.onChange({ target: { value: 'u-9' } })
+  runner.flush()
+  const attemptInput = walk(form(), node => node.props?.['aria-label'] === en.reconcileAttemptIdLabel)[0]
+  const nodeRunInput = walk(form(), node => node.props?.['aria-label'] === en.reconcileNodeRunIdLabel)[0]
+  assert.equal(attemptInput.props.value, 'att-9', 'latest/projected attemptId is prefilled from exact identity')
+  assert.equal(nodeRunInput.props.value, 'nr-9')
+  attemptInput.props.onChange({ target: { value: 'attempt-from-another-run' } })
+  nodeRunInput.props.onChange({ target: { value: 'other-node-run' } })
+  runner.flush()
+  setReconcileOutcome(runner, form(), en, 'SUCCEEDED')
+  walk(form(), node => node.props?.['aria-label'] === en.reconcileResultLabel)[0].props.onChange({ target: { value: 'verified output' } })
+  runner.flush()
+  form().props.onSubmit({ preventDefault() {} })
+  await runner.settle()
+  const posts = fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/tasks/reconcile')
+  assert.equal(posts.length, 1)
+  assert.deepEqual(posts[0].body, {
+    taskId: 'task-recover', nodeId: 'u-9', outcome: { status: 'SUCCEEDED', text: 'verified output' },
+    nodeRunId: 'nr-9', attemptId: 'att-9',
+  })
+
+  projectedTargets = []
+  reconcileAvailable = false
+  findButton(runner.tree, en.refresh).props.onClick()
+  await runner.settle()
+  assert.equal(walk(runner.tree, node => node.props?.['data-reconcile-form'] === 'true').length, 0, 'no local reconcile form when projection removes recovery targets and disables action')
+  runner.unmount()
+})
+
+function setReconcileOutcome(runner, form, en, value) {
+  walk(form, node => node.props?.['aria-label'] === en.reconcileOutcomeLabel)[0].props.onChange({ target: { value } })
+  runner.flush()
+}
+
+test('Large result projections render bounded previews and load lazy pages without retaining redundant envelopes', async () => {
+  const tailMarker = 'UNBOUNDED-TAIL-MUST-NOT-RENDER'
+  const hugeText = `preview body ${'x'.repeat(200_000)}${tailMarker}`
+  const detail = {
+    nodeId: 'big', availability: 'available',
+    content: hugeText, text: hugeText,
+    structured: { payload: 's'.repeat(200_000), tail: tailMarker },
+    blocks: Array.from({ length: 500 }, (_, index) => ({ type: 'text', text: `block-${index}-${'b'.repeat(2000)}` })),
+    preview: { text: 'Bounded preview text', structured: { summary: 'bounded summary' }, truncated: true },
+    contentSize: 1_500_000, persistedContentSize: 400_000, truncated: false, partial: true,
+  }
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (path === '/intelligence/tasks' && entry.method === 'GET') return { tasks: [{ taskId: 'task-big', status: 'COMPLETED' }] }
+    if (path === '/intelligence/tasks/inspect') {
+      return { task: { taskId: 'task-big', status: 'COMPLETED', executionStatus: 'SUCCEEDED', nodes: [{ nodeId: 'big', status: 'SUCCEEDED' }], outputs: { big: detail }, resultDetails: { big: detail } } }
+    }
+    if (path === '/intelligence/tasks/result' && entry.method === 'GET') {
+      const offset = Number(entry.parsed.searchParams.get('offset'))
+      return {
+        result: {
+          content: offset === 0 ? 'FIRST-LAZY-PAGE' : 'SECOND-LAZY-PAGE',
+          offset, nextOffset: offset === 0 ? 11 : null, totalSize: 22,
+          persistedContentSize: 400_000, truncated: false, partial: true,
+          redundantEcho: `echo-${tailMarker}-${'e'.repeat(200_000)}`,
+        },
+      }
+    }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('task-big'))[0].props.onClick()
+  await runner.settle()
+
+  const outputCard = () => walk(runner.tree, node => node.props?.['data-output-node'] === 'big')[0]
+  const initialText = textOf(outputCard())
+  assert.ok(initialText.length < 32_000, `initial projection stays bounded, got ${initialText.length} characters`)
+  assert.ok(initialText.includes('Bounded preview text'))
+  assert.ok(!initialText.includes(tailMarker), 'unbounded tail and redundant blocks are not rendered from detail envelope')
+
+  const loadPage = walk(outputCard(), node => node.props?.['data-result-page-load'] === 'big')[0]
+  loadPage.props.onClick()
+  await runner.settle()
+  assert.ok(textOf(outputCard()).includes('FIRST-LAZY-PAGE'))
+  assert.ok(!textOf(outputCard()).includes(tailMarker), 'paged result never renders redundant full envelopes')
+  const next = walk(outputCard(), node => node.props?.['data-result-page-next'] === 'big')[0]
+  assert.ok(next)
+  next.props.onClick()
+  await runner.settle()
+  const pageCalls = fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/tasks/result')
+  assert.deepEqual(pageCalls.map(call => [call.parsed.searchParams.get('offset'), call.parsed.searchParams.get('limit')]), [['0', '65536'], ['11', '65536']])
+  assert.ok(textOf(outputCard()).includes('SECOND-LAZY-PAGE'))
+  runner.unmount()
+})
+
+test('Safe deferred restarts start without replay prompt and server 409 replay denials reopen task-scoped confirmation', async () => {
+  let safeTask = {
+    taskId: 'safe-child', status: 'READY', executionStatus: 'PENDING',
+    availableActions: { start: true }, replayConfirmation: { required: false, confirmed: false },
+  }
+  const legacyTask = {
+    taskId: 'legacy-restart-child', status: 'READY', executionStatus: 'PENDING',
+    availableActions: { start: true },
+  }
+  const safeSource = { taskId: 'safe-source', status: 'COMPLETED', executionStatus: 'SUCCEEDED', availableActions: { restart: true } }
+  const tasksById = { [safeSource.taskId]: safeSource, [safeTask.taskId]: safeTask, [legacyTask.taskId]: legacyTask }
+  let legacyStarts = 0
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (entry.method === 'GET' && path === '/intelligence/tasks') return { tasks: Object.values(tasksById) }
+    if (entry.method === 'GET' && path === '/intelligence/tasks/inspect') {
+      const id = entry.parsed.searchParams.get('taskId')
+      return { task: id === 'safe-child' ? safeTask : tasksById[id] }
+    }
+    if (entry.method === 'POST' && path === '/intelligence/tasks/restart') {
+      assert.deepEqual(entry.body, { taskId: 'safe-source', start: false })
+      return { task: safeTask }
+    }
+    if (entry.method === 'POST' && path === '/intelligence/tasks/start') {
+      if (entry.body.taskId === 'safe-child') {
+        assert.deepEqual(entry.body, { taskId: 'safe-child' }, 'server says replayConfirmation.required=false so local deferred tracking cannot add friction')
+        safeTask = { ...safeTask, status: 'RUNNING', executionStatus: 'RUNNING', availableActions: { pause: true } }
+        return { task: safeTask }
+      }
+      if (entry.body.taskId === 'legacy-restart-child') {
+        legacyStarts += 1
+        if (entry.body.confirmReplay !== true) {
+          return { __httpStatus: 409, body: { error: 'Starting this restart requires confirmReplay: true', code: 'restart-confirmation-required' } }
+        }
+        tasksById[legacyTask.taskId] = { ...legacyTask, status: 'RUNNING', executionStatus: 'RUNNING', availableActions: { pause: true } }
+        return { task: tasksById[legacyTask.taskId] }
+      }
+    }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('safe-source'))[0].props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.props?.['data-task-action'] === 'restart')[0].props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.props?.['data-task-action'] === 'start')[0].props.onClick()
+  await runner.settle()
+  assert.equal(safeTask.status, 'RUNNING')
+
+  // Simulate selecting a deferred restart child whose projection omitted replayConfirmation before Start 409 arrives.
+  tasksById['legacy-restart-child'] = legacyTask
+  runner.flush()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('legacy-restart-child'))[0].props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.props?.['data-task-action'] === 'start')[0].props.onClick()
+  await runner.settle()
+  assert.equal(legacyStarts, 1)
+  const panel = walk(runner.tree, node => node.props?.['data-replay-confirmation'] === 'legacy-restart-child')[0]
+  assert.ok(panel, '409 replay denial opens confirmation scoped to intended task after legacy Start POST')
+
+  // Switching to a different task discards the pending prompt so it can never confirm the old taskId.
+  tasksById['third-task'] = { taskId: 'third-task', status: 'READY', executionStatus: 'PENDING', availableActions: { start: true } }
+  findButton(runner.tree, en.refresh).props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('third-task'))[0].props.onClick()
+  await runner.settle()
+  assert.equal(walk(runner.tree, node => node.props?.['data-replay-confirmation']).length, 0, 'task switch clears pending replay confirmation')
+  runner.unmount()
+})
+
+test('Unconfirmed replay projection offers scoped confirmation even when ordinary Start is not advertised', async () => {
+  let child = {
+    taskId: 'restart-gated-child', status: 'READY', executionStatus: 'PENDING',
+    availableActions: { start: false },
+    replayConfirmation: { required: true, confirmed: false },
+  }
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (entry.method === 'GET' && path === '/intelligence/tasks') return { tasks: [child] }
+    if (entry.method === 'GET' && path === '/intelligence/tasks/inspect') return { task: child }
+    if (entry.method === 'POST' && path === '/intelligence/tasks/start') {
+      assert.deepEqual(entry.body, { taskId: 'restart-gated-child', confirmReplay: true })
+      child = { ...child, status: 'RUNNING', executionStatus: 'RUNNING', availableActions: { pause: true }, replayConfirmation: { required: true, confirmed: true } }
+      return { task: child }
+    }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('restart-gated-child'))[0].props.onClick()
+  await runner.settle()
+  assert.equal(walk(runner.tree, node => node.props?.['data-task-action'] === 'start')[0].props.disabled, true)
+  const panel = walk(runner.tree, node => node.props?.['data-replay-confirmation'] === 'restart-gated-child')[0]
+  assert.ok(panel, 'kernel replayConfirmation projection directly exposes confirmation control')
+  const checkbox = walk(panel, node => node.type === 'input' && node.props?.type === 'checkbox')[0]
+  checkbox.props.onChange({ target: { checked: true } })
+  runner.flush()
+  walk(runner.tree, node => node.props?.['data-replay-confirm'] === 'start')[0].props.onClick()
+  await runner.settle()
+  assert.equal(child.status, 'RUNNING')
+  assert.equal(findButton(runner.tree, en.pause).props.disabled, false)
+  runner.unmount()
+})
+
+test('Paused unconfirmed restart resume stays blocked until explicit acknowledgement and posts resume confirmReplay', async () => {
+  let task = {
+    taskId: 'paused-restart-child', status: 'PAUSED', executionStatus: 'PAUSED',
+    availableActions: { start: false, resume: true, pause: true, cancel: true },
+    actionRequirements: { start: { confirmReplay: true }, resume: { confirmReplay: true }, retry: {} },
+    replayConfirmation: { required: true, confirmed: false, sourceTaskId: 'paused-restart-source' },
+  }
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (entry.method === 'GET' && path === '/intelligence/tasks') return { tasks: [task] }
+    if (entry.method === 'GET' && path === '/intelligence/tasks/inspect') return { task }
+    if (entry.method === 'POST' && path === '/intelligence/tasks/resume') {
+      assert.deepEqual(entry.body, { taskId: 'paused-restart-child', confirmReplay: true })
+      task = {
+        ...task, status: 'RUNNING', executionStatus: 'RUNNING',
+        availableActions: { pause: true, cancel: true },
+        actionRequirements: { start: {}, resume: {}, retry: {} },
+        replayConfirmation: { ...task.replayConfirmation, confirmed: true },
+      }
+      return { task }
+    }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('paused-restart-child'))[0].props.onClick()
+  await runner.settle()
+
+  const panel = () => walk(runner.tree, node => node.props?.['data-replay-confirmation'] === 'paused-restart-child')[0]
+  assert.ok(panel(), 'unconfirmed restart replay prompt remains visible after PAUSED projection')
+  assert.ok(walk(panel(), node => node.props?.['data-replay-confirm'] === 'resume')[0], 'active prompt is bound to resume for PAUSED restart')
+  const resumePosts = () => fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/tasks/resume')
+
+  walk(panel(), node => node.props?.['data-replay-confirm'] === 'resume')[0].props.onClick()
+  await runner.settle(1)
+  assert.equal(resumePosts().length, 0, 'invoking prompt action before acknowledgement sends no resume')
+
+  const resumeButton = walk(runner.tree, node => node.props?.['data-task-action'] === 'resume')[0]
+  assert.equal(resumeButton.props.disabled, false)
+  resumeButton.props.onClick()
+  runner.flush()
+  assert.ok(walk(panel(), node => node.props?.['data-replay-confirm'] === 'resume')[0])
+  await runner.settle(1)
+  assert.equal(resumePosts().length, 0, 'Resume button opens prompt without sending unconfirmed resume')
+
+  const checkbox = walk(panel(), node => node.type === 'input' && node.props?.type === 'checkbox')[0]
+  checkbox.props.onChange({ target: { checked: true } })
+  runner.flush()
+  walk(panel(), node => node.props?.['data-replay-confirm'] === 'resume')[0].props.onClick()
+  await runner.settle()
+
+  assert.equal(resumePosts().length, 1)
+  assert.deepEqual(resumePosts()[0].body, { taskId: 'paused-restart-child', confirmReplay: true })
+  assert.equal(fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/tasks/start').length, 0)
+  assert.equal(task.replayConfirmation.confirmed, true)
+  assert.equal(panel(), undefined, 'confirmed replay prompt closes after authoritative task response')
   runner.unmount()
 })

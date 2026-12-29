@@ -1,7 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { createGraphRuntime } from './core/runtime.js'
 import { createGraphStore } from './core/store.js'
-import { createNodeContextPreparer, createMemorySearch } from './core/context.js'
+import { createNodeContextPreparer, createMemorySearch, createTaskHistoryCandidates } from './core/context.js'
 import { createDshExecutionAdapter, createHostRouting, createWorkflowTraceEmitter, createHostModelPlanner } from './host.js'
 import { createExecutionPlan } from './core/planning.js'
 import { createCapabilityCatalog, discoverSdkModelCatalog } from './core/capabilities.js'
@@ -75,6 +75,7 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
   const memoryKnowledge = trusted.memoryKnowledge ?? ctx.get?.('memoryKnowledge')
   const contextIntelligence = ctx.get?.('contextIntelligence')
   let tasks
+  let closing = false
   const knowledgeSearch = trusted.knowledgeSearch ?? (async ({ query, task, node, signal }) => {
     const candidates = []
     const sourceStatuses = []
@@ -94,6 +95,22 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
       taskId: layer === 'task' ? task.taskId : null,
       sessionId: layer === 'working' ? task.sessionId : null,
     })
+    const priorTasks = store.listTasks({ ownerKey: task.ownerKey, limit: 20 }).filter(prior =>
+      prior.taskId !== task.taskId && prior.projectKey === task.projectKey && prior.phase === 'COMPLETED' &&
+      ['PASS', 'NOT_APPLICABLE'].includes(prior.verification?.overall ?? 'NOT_APPLICABLE'))
+    const history = createTaskHistoryCandidates({
+      tasks: priorTasks,
+      inspect: taskId => {
+        const inspection = runtime.inspect(taskId)
+        return {
+          ...inspection,
+          nodes: inspection.nodes.filter(node => !node.result || runtime.canDisclose(taskId, node.nodeId, node.result)),
+        }
+      },
+      query,
+    })
+    candidates.push(...history.map(candidate => ({ ...candidate, priority: 'history' })))
+    sourceStatuses.push({ source: 'task-history', status: 'ok', count: history.length })
     if (contextIntelligence?.createRetrieval && contextIntelligence?.createMemorySource && memoryKnowledge?.search) {
       try {
         const layers = ['personal', 'experience']
@@ -104,7 +121,6 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
           service: memoryKnowledge,
           resolveScope: () => memoryScope(layer),
         }))
-        if (contextIntelligence.createTaskSource) sources.push(contextIntelligence.createTaskSource({ service: tasks, resolveScope: trustedScope }))
         if (contextIntelligence.createArtifactSource) sources.push(contextIntelligence.createArtifactSource({ service: tasks, resolveScope: trustedScope }))
         const retrieval = contextIntelligence.createRetrieval({ sources })
         const found = await retrieval.retrieve({ query, semantic: true, limit: 16, signal }, trustedScope())
@@ -119,14 +135,21 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
             sourceRef: reference,
             recoveryRef: reference,
             scope: { ownerKey: task.ownerKey, projectKey: task.projectKey ?? null },
+            ...(hit.metadata?.discovery === 'historical' ? { priority: 'history' } : {}),
+            provenance: {
+              discovery: hit.metadata?.discovery === 'historical' ? 'historical' : 'current',
+              taskId: hit.provenance?.taskId ?? hit.metadata?.taskId ?? null,
+              nodeId: hit.provenance?.nodeId ?? hit.metadata?.nodeId ?? null,
+            },
             updatedAt: hit.updatedAt ?? undefined,
           })
         }
         return { candidates, sources: sourceStatuses, coverage: found.coverage ?? null }
       } catch (error) {
-        sourceStatuses.push({ source: 'unified-retrieval', status: 'unavailable', reason: error?.code ?? 'retrieval-failed' })
+        const denied = /denied|unauthoriz|local-only|locality/i.test(String(error?.code))
+        sourceStatuses.push({ source: 'unified-retrieval', status: denied ? 'denied' : 'unavailable', reason: error?.code ?? 'retrieval-failed' })
         if (signal?.aborted) throw error
-        if (/denied|unauthoriz/i.test(String(error?.code))) return { candidates: [], sources: sourceStatuses }
+        if (denied) return { candidates, sources: sourceStatuses }
       }
     }
     if (memoryKnowledge?.search) {
@@ -155,33 +178,14 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
             })
           }
         } catch (error) {
-          sourceStatuses.push({ source: `memory:${layer}`, status: 'unavailable', reason: error?.code ?? 'memory-search-failed' })
+          const denied = /denied|unauthoriz|local-only|locality/i.test(String(error?.code))
+          sourceStatuses.push({ source: `memory:${layer}`, status: denied ? 'denied' : 'unavailable', reason: error?.code ?? 'memory-search-failed' })
           return []
         }
         return []
       })
       await Promise.all(searches)
     }
-    const queryTerms = new Set(query.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(term => term.length >= 3))
-    for (const prior of store.listTasks({ ownerKey: task.ownerKey, limit: 20 })) {
-      if (prior.taskId === task.taskId || prior.projectKey !== task.projectKey || prior.phase !== 'COMPLETED' ||
-          !['PASS', 'NOT_APPLICABLE'].includes(prior.verification?.overall ?? 'NOT_APPLICABLE')) continue
-      const inspection = runtime.inspect(prior.taskId)
-      const output = inspection.nodes.map(node => node.result).find(result => result?.text || result?.structured !== null && result?.structured !== undefined)
-      const content = output?.text ?? (output?.structured ? JSON.stringify(output.structured) : null)
-      if (!content || ![...queryTerms].some(term => `${prior.objective?.text ?? ''}\n${content}`.toLowerCase().includes(term))) continue
-      candidates.push({
-        id: `task-result:${prior.taskId}`,
-        sourceType: 'recent-result',
-        content: content.slice(0, 4000),
-        sourceRef: prior.taskId,
-        recoveryRef: prior.taskId,
-        updatedAt: prior.updatedAt,
-        scope: { ownerKey: task.ownerKey, projectKey: task.projectKey ?? null },
-      })
-      if (candidates.length >= 16) break
-    }
-    sourceStatuses.push({ source: 'task-history', status: 'ok', count: candidates.filter(candidate => candidate.sourceType === 'recent-result').length })
     return { candidates, sources: sourceStatuses }
   })
   const prepareContext = createNodeContextPreparer({
@@ -317,13 +321,21 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
       policy: options.policy,
     }),
   }) : undefined)
-  tasks = createTaskKernel({
+  const kernel = createTaskKernel({
     runtime,
     store,
     authorize: trusted.authorizeTask ?? (() => false),
     planner: taskPlanner,
     verificationContext: trusted.verificationContext,
   })
+  const managed = Object.create(kernel)
+  Object.defineProperty(managed, 'create', {
+    value: async function (...args) {
+      if (closing) throw graphError('runtime-closed')
+      return kernel.create.apply(this, args)
+    },
+  })
+  tasks = Object.freeze(managed)
   let disposeRoutes
   if (config.ownerRoutes === true) {
     if (typeof trusted.resolveOwnerKey !== 'function' || !ctx.webServer) throw graphError('owner-routes-unavailable')
@@ -356,6 +368,7 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
         })),
       })
     } catch (error) {
+      try { taskPlanner?.close?.() } catch {}
       runtime.close().catch(() => {})
       throw error
     }
@@ -372,25 +385,40 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
   }
   let disposal
   const dispose = () => {
-    disposal ??= (async () => {
-      let failure
-      let failed = false
+    if (disposal) return disposal
+    closing = true
+    let planningClosing
+    let runtimeClosing
+    let startupFailure
+    try { planningClosing = Promise.resolve(taskPlanner?.close?.()) } catch (error) { startupFailure = error }
+    planningClosing?.catch(() => {})
+    try { runtimeClosing = Promise.resolve(runtime.close()) } catch (error) { startupFailure ??= error }
+    runtimeClosing?.catch(() => {})
+    disposal = (async () => {
+      let failure = startupFailure
+      let failed = Boolean(startupFailure)
       try {
         await disposeRoutes?.()
       } catch (error) {
         failed = true
-        failure = error
+        failure ??= error
       }
       try {
-        await runtime.close()
+        await planningClosing
       } catch (error) {
         failed = true
-        failure = error
+        failure ??= error
+      }
+      try {
+        await runtimeClosing
+      } catch (error) {
+        failed = true
+        failure ??= error
       }
       try {
         await remove()
       } catch (error) {
-        if (!failed) failure = error
+        failure ??= error
         failed = true
       }
       if (failed) throw failure
@@ -403,7 +431,7 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
 
 export { createGraphRuntime } from './core/runtime.js'
 export { createGraphStore } from './core/store.js'
-export { createNodeContextPreparer, createMemorySearch } from './core/context.js'
+export { createNodeContextPreparer, createMemorySearch, createTaskHistoryCandidates, assertRequiredUpstreamAvailable } from './core/context.js'
 export { createDshExecutionAdapter, createHostRouting, createWorkflowTraceEmitter, createHostModelPlanner } from './host.js'
 export { featureDevelopmentGraph, codeReviewGraph, createTemplateOperations } from './core/templates.js'
 export { createGraphReport } from './core/report.js'
@@ -411,5 +439,5 @@ export { createExecutionPlan, validateExecutionPlan } from './core/planning.js'
 export { VERIFICATION_STATUSES, verifyAcceptance, summarizeVerification, repairScope } from './core/verification.js'
 export { TASK_STATES, createTaskKernel } from './core/task-kernel.js'
 export { CAPABILITY_CATALOG_SCHEMA, createCapabilityCatalog, discoverSdkModelCatalog } from './core/capabilities.js'
-export { RESULT_CONTENT_LIMIT, boundResultContent, canonicalResultValue, classifyResultContent } from './core/results.js'
+export { RESULT_CONTENT_LIMIT, boundResultContent, canonicalResultValue, classifyResultContent, pageResultContent } from './core/results.js'
 export { registerTaskRoutes } from './task-routes.js'

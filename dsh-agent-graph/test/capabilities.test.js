@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CAPABILITY_CATALOG_SCHEMA, createCapabilityCatalog } from '../core/capabilities.js'
+import { CAPABILITY_CATALOG_SCHEMA, createCapabilityCatalog, discoverSdkModelCatalog } from '../core/capabilities.js'
 
 const allow = () => true
 
@@ -62,4 +62,51 @@ test('catalog bounds results, redacts sensitive values and propagates cancellati
   assert.equal(result.entries[0].contextCapacity, null)
   controller.abort()
   await assert.rejects(catalog.discover({ signal: controller.signal }), error => error.code === 'execution-cancelled')
+})
+
+test('SDK discovery preserves supported managed-task capabilities with sanitized metadata diagnostics', async () => {
+  const catalog = await discoverSdkModelCatalog({
+    llm: {
+      async listProviders() { return [{ id: 'sdk-provider', name: 'SDK provider' }] },
+      async listModels(provider) {
+        assert.equal(provider, 'sdk-provider')
+        return [{ id: 'sdk-model' }]
+      },
+      async resolveModelInfo(provider, model) {
+        assert.equal(provider, 'sdk-provider')
+        assert.equal(model, 'sdk-model')
+        return {
+          id: model,
+          context: { contextWindow: 32768 },
+          inputModalities: ['text'],
+          tools: false,
+          capabilities: {
+            inferenceLocation: 'local',
+            research: true,
+            source_evaluation: true,
+            synthesis: true,
+            critical_reasoning: true,
+            future_unknown: true,
+            authorization: 'do-not-disclose',
+          },
+        }
+      },
+    },
+  })
+  assert.equal(catalog.status, 'ok')
+  assert.equal(catalog.models.length, 1)
+  assert.equal(catalog.models[0].local, true)
+  assert.deepEqual(catalog.models[0].capabilities, {
+    answer: true,
+    research: true,
+    source_evaluation: true,
+    synthesis: true,
+    critical_reasoning: true,
+    tools: false,
+    images: false,
+    contextWindow: 32768,
+    inferenceLocation: 'local',
+  })
+  assert.deepEqual(catalog.sources.map(source => source.status), ['ok', 'ok', 'ok'])
+  assert.doesNotMatch(JSON.stringify(catalog), /future_unknown|do-not-disclose/)
 })

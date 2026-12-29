@@ -358,6 +358,16 @@ function stepNode(step, index, previousId) {
   }
 }
 
+export function requiredUpstreamInputs(node) {
+  return Object.entries(node?.inputs ?? {})
+    .filter(([, reference]) => typeof reference?.from === 'string' && reference.from !== 'input')
+    .map(([name, reference]) => ({
+      name,
+      upstreamId: reference.from,
+      ...(reference.path === undefined ? {} : { path: reference.path }),
+    }))
+}
+
 export function createExecutionPlan(options = {}) {
   if (!plain(options, OPTION_KEYS, ['objective'])) throw graphError('invalid-plan-options')
   if (!text(options.objective, PLAN_LIMITS.maxObjectiveLength)) throw graphError('invalid-plan-objective')

@@ -30,7 +30,11 @@ test('cross-session project knowledge flows through unified retrieval into a bou
 
   const freshStore = openStore(path)
   t.after(() => freshStore.db.close())
-  const fresh = createKnowledgeService({ store: freshStore, authorize: () => true })
+  const fresh = createKnowledgeService({
+    store: freshStore,
+    authorize: () => true,
+    locality: { storage: 'local', retrieval: 'local', embedding: 'unknown', modelInference: 'unknown' },
+  })
   t.after(() => fresh.dispose())
   const source = createMemoryRetrievalSource({
     service: fresh,

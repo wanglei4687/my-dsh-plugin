@@ -121,8 +121,17 @@ export function validateConfig(raw) {
     controls[name] = value
   }
   if (controls.suggestSave && controls.autoSave) throw Error("memory: suggestSave and autoSave are mutually exclusive")
+  let legacyOwner
+  if (raw.legacyOwner !== undefined) {
+    if (typeof raw.legacyOwner !== 'string') throw new Error('memory: legacyOwner must be a non-empty string')
+    legacyOwner = raw.legacyOwner.normalize('NFC').trim()
+    if (!legacyOwner || [...legacyOwner].length > 256) {
+      throw new Error('memory: legacyOwner must be a non-empty string of at most 256 characters')
+    }
+  }
   const inferenceLocality = getEmbeddingLocality({ ...e, provider })
-  return { ...controls, databasePath, embedding: { provider, baseUrl, model, dimensions, outputDimensions, queryPrefix, documentPrefix, normalize, apiKey, revision, inferenceLocality } }
+  return { ...controls, databasePath, ...(legacyOwner === undefined ? {} : { legacyOwner }),
+    embedding: { provider, baseUrl, model, dimensions, outputDimensions, queryPrefix, documentPrefix, normalize, apiKey, revision, inferenceLocality } }
 }
 
 // ---------- small helpers ----------
@@ -1090,7 +1099,7 @@ export function apply(ctx, rawConfig) {
 
   function ensureReady() {
     if (closed) throw new Error('Memory plugin unloaded')
-    if (!store) store = openStore(cfg.databasePath)
+    if (!store) store = openStore(cfg.databasePath, { legacyOwner: cfg.legacyOwner })
     return store
   }
 
