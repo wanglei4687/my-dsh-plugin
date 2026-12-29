@@ -109,7 +109,200 @@ function sameList(left, right) {
 }
 
 function defaultNode(objectiveText) {
-  return { id: 'execute', type: 'agent', objective: objectiveText }
+  return {
+    id: 'execute',
+    type: 'agent',
+    objective: objectiveText,
+    access: 'none',
+    requirements: { tools: false, capabilities: ['answer'] },
+  }
+}
+
+const SIMPLE_QUESTION = /^(?:what|who|where|when|why|how|explain|define|tell me)\b|^(?:什么|什么是|为何|为什么|如何|解释|定义)/
+const RESEARCH_TASK = /\b(?:research|investigate|survey|compare|contrast|literature review|market analysis|competitive analysis)\b|研究|调研|调查|比较|对比|综述|文献/
+const DATA_TASK = /\b(?:data analysis|dataset|spreadsheet|csv|statistical analysis|data visuali[sz]ation|analy[sz]e (?:the )?(?:data|metrics|logs)|analy(?:sis|ze).{0,32}\bdata\b)\b|数据分析|数据集|数据清洗|统计分析|数据可视化|指标分析|日志分析|表格数据|数据(?:进行|的)分析|分析.{0,16}数据/i
+const DEBUG_TASK = /\b(?:debug|diagnose|troubleshoot|root cause|repair|fix (?:a |the )?(?:bug|defect|failure|error|issue|crash|regression))\b|调试|排错|排查|诊断|定位|根因|修复|崩溃|报错/
+const REVIEW_TASK = /\b(?:review|audit|code inspection)\b|审查|评审|审核|代码检查/
+const CORRECTION_TASK = /\b(?:fix|correct|address|resolve|remediate|repair|revise)\b|修正|修复|整改|解决问题|处理问题/
+const DEVELOPMENT_TASK = /\b(?:implement|implementation|build|develop|refactor|software development|add (?:a |an )?(?:feature|endpoint|module|component|test)|create (?:a |an )?(?:feature|application|app|module|component|api|service|function|script)|write (?:a |an )?(?:function|script|module|component|program)|(?:update|modify|change) (?:the )?(?:code|implementation|module|component|files?)|(?:multiple|several) files?)\b|开发|实现|编程|编码|重构|新功能|功能开发|编写(?:代码|程序|脚本|函数|模块|组件|接口)|修改(?:代码|功能|模块)|多文件|多个文件/
+const DOCUMENT_SUBJECT = /\b(?:documentation|readme|user guide|api docs?|tutorial|changelog)\b|文档|使用手册|注释|教程|更新日志/i
+const WRITE_ACTION = /\b(?:write|create|update|draft|revise|maintain|author|produce)\b|编写|撰写|更新|完善|生成|维护|修改|整理|文档化/
+
+function simpleCalculation(value) {
+  const expression = value
+    .replace(/^(?:please\s+)?(?:calculate|compute|what is|what's|solve)\s*[:：]?\s*/, '')
+    .replace(/^(?:请|请问)?\s*计算\s*[:：]?\s*/, '')
+    .replace(/(?:等于多少|是多少|[?=？])\s*$/, '')
+    .trim()
+  return /\d/.test(expression) && /^[\d\s+\-*/%^().,]+$/.test(expression)
+}
+
+function generatedStep(id, role, objective, capabilities, resource, extra = {}) {
+  return {
+    id,
+    type: 'agent',
+    role,
+    objective,
+    requirements: { capabilities, complexity: 'medium' },
+    access: resource.endsWith(':read') ? 'none' : 'write',
+    resources: [resource],
+    ...extra,
+  }
+}
+
+function generatedPlan(kind) {
+  switch (kind) {
+    case 'research': {
+      const steps = [
+        generatedStep('research-primary', 'research',
+          'Investigate the main facts, primary sources, and current evidence for the objective.',
+          ['research', 'source_evaluation'], 'research:read', { dependsOn: [] }),
+        generatedStep('research-alternative', 'research',
+          'Independently investigate alternative perspectives, secondary evidence, and limitations.',
+          ['research', 'source_evaluation'], 'research:read', { dependsOn: [] }),
+        generatedStep('synthesize', 'planning',
+          'Synthesize the independent investigations into a coherent answer with supported conclusions and open questions.',
+          ['synthesis', 'critical_reasoning'], 'research:read', {
+            dependsOn: ['research-primary', 'research-alternative'],
+            inputs: { primary: { from: 'research-primary' }, alternative: { from: 'research-alternative' } },
+          }),
+      ]
+      return { steps, verification: ['Cross-check synthesized conclusions against independent evidence and note unresolved uncertainty.'] }
+    }
+    case 'development':
+      return {
+        steps: [
+          generatedStep('analyze', 'exploration',
+            'Analyze the requested behavior, relevant implementation, and existing verification coverage.',
+            ['code_analysis', 'requirement_analysis'], 'repository:read'),
+          generatedStep('implement', 'coding',
+            'Implement the requested change within the authorized scope and preserve existing contracts.',
+            ['code_editing', 'implementation'], 'repository:write', {
+              inputs: { analysis: { from: 'analyze' } },
+            }),
+          generatedStep('verify', 'verification',
+            'Run relevant checks, compare behavior with the request, and report any unresolved failures.',
+            ['test_execution', 'result_verification'], 'repository:test', {
+              inputs: { implementation: { from: 'implement' } },
+            }),
+        ],
+        verification: ['Run relevant tests and compare the resulting behavior with the requested acceptance criteria.'],
+      }
+    case 'debugging':
+      return {
+        steps: [
+          generatedStep('diagnose', 'debugging',
+            'Reproduce the failure, isolate the root cause, and collect concrete diagnostic evidence.',
+            ['debugging', 'code_analysis'], 'repository:read'),
+          generatedStep('fix', 'coding',
+            'Apply the smallest correction supported by the diagnostic evidence and preserve existing behavior.',
+            ['code_editing', 'debugging'], 'repository:write', {
+              inputs: { diagnosis: { from: 'diagnose' } },
+            }),
+          generatedStep('verify', 'verification',
+            'Verify the original failure is resolved and run relevant regression checks.',
+            ['test_execution', 'regression_verification'], 'repository:test', {
+              inputs: { correction: { from: 'fix' } },
+            }),
+        ],
+        verification: ['Reproduce the original failure and verify the correction with relevant regression checks.'],
+      }
+    case 'data-analysis':
+      return {
+        steps: [
+          generatedStep('inspect-data', 'exploration',
+            'Inspect the available data, schema, quality, and analysis constraints.',
+            ['data_inspection', 'schema_analysis'], 'data:read'),
+          generatedStep('analyze-data', 'research',
+            'Perform the requested data analysis using reproducible transformations and document assumptions.',
+            ['data_analysis', 'statistical_reasoning'], 'data:read', {
+              inputs: { inspection: { from: 'inspect-data' } },
+            }),
+          generatedStep('validate-results', 'verification',
+            'Validate calculations and transformations against the source data and record limitations.',
+            ['data_validation', 'result_verification'], 'data:read', {
+              inputs: { analysis: { from: 'analyze-data' } },
+            }),
+          generatedStep('report-findings', 'planning',
+            'Present the validated findings, supporting evidence, limitations, and requested deliverable.',
+            ['synthesis', 'data_reporting'], 'data:read', {
+              inputs: { validation: { from: 'validate-results' } },
+            }),
+        ],
+        verification: ['Validate data transformations and cross-check reported findings against the source data.'],
+      }
+    case 'documentation':
+      return {
+        steps: [
+          generatedStep('inspect-sources', 'exploration',
+            'Inspect the current implementation and existing documentation to establish accurate source material.',
+            ['code_analysis', 'documentation_analysis'], 'repository:read'),
+          generatedStep('draft-documentation', 'implementation',
+            'Create or update the requested documentation with accurate, scoped, and usable content.',
+            ['technical_writing', 'documentation_editing'], 'repository:write', {
+              inputs: { sources: { from: 'inspect-sources' } },
+            }),
+          generatedStep('review-documentation', 'review',
+            'Review the documentation for accuracy, completeness, consistency, and unresolved omissions.',
+            ['documentation_review', 'source_verification'], 'repository:read', {
+              inputs: { documentation: { from: 'draft-documentation' } },
+            }),
+        ],
+        verification: ['Check documentation accuracy, completeness, and consistency with the current implementation.'],
+      }
+    case 'review-correction':
+      return {
+        steps: [
+          generatedStep('review', 'review',
+            'Review the target for concrete correctness, regression, and maintainability findings.',
+            ['code_review', 'risk_analysis'], 'repository:read'),
+          generatedStep('correct', 'coding',
+            'Correct supported review findings within the authorized scope without unrelated changes.',
+            ['code_editing', 'implementation'], 'repository:write', {
+              inputs: { findings: { from: 'review' } },
+            }),
+          generatedStep('verify', 'verification',
+            'Verify the corrections and check that supported review findings are resolved without regressions.',
+            ['test_execution', 'review_verification'], 'repository:test', {
+              inputs: { corrections: { from: 'correct' } },
+            }),
+        ],
+        verification: ['Verify corrections and confirm that no unsupported or unresolved review findings remain.'],
+      }
+    case 'review':
+      return {
+        steps: [
+          generatedStep('review', 'review',
+            'Inspect the target and collect concrete, reproducible findings and supporting evidence.',
+            ['code_review', 'risk_analysis'], 'repository:read'),
+          generatedStep('report-review', 'review',
+            'Prioritize supported findings, identify residual risk, and produce the requested review report.',
+            ['code_review', 'synthesis'], 'repository:read', {
+              inputs: { findings: { from: 'review' } },
+            }),
+        ],
+        verification: ['Check findings against concrete evidence and remove unsupported conclusions.'],
+      }
+    default:
+      return null
+  }
+}
+
+function inferGeneratedPlan(objectiveText) {
+  const value = objectiveText.trim().toLowerCase()
+  if (simpleCalculation(value) || SIMPLE_QUESTION.test(value)) return null
+  const research = RESEARCH_TASK.test(value)
+  const data = DATA_TASK.test(value)
+  const review = REVIEW_TASK.test(value)
+  if (review && CORRECTION_TASK.test(value)) return generatedPlan('review-correction')
+  if (DEBUG_TASK.test(value)) return generatedPlan('debugging')
+  if (DOCUMENT_SUBJECT.test(value) && WRITE_ACTION.test(value)) return generatedPlan('documentation')
+  if (DEVELOPMENT_TASK.test(value)) return generatedPlan('development')
+  if (data && !research) return generatedPlan('data-analysis')
+  if (research) return generatedPlan('research')
+  if (data) return generatedPlan('data-analysis')
+  if (review) return generatedPlan('review')
+  return null
 }
 
 function stepNode(step, index, previousId) {
@@ -158,7 +351,7 @@ export function createExecutionPlan(options = {}) {
   const constraints = options.constraints === undefined
     ? []
     : boundedList(options.constraints, PLAN_LIMITS.maxListItems, PLAN_LIMITS.maxConstraintLength, 'constraints')
-  const verificationMethods = options.acceptanceCriteria === undefined
+  const acceptanceMethods = options.acceptanceCriteria === undefined
     ? []
     : boundedList(
       options.acceptanceCriteria,
@@ -170,13 +363,23 @@ export function createExecutionPlan(options = {}) {
     throw graphError('invalid-plan-steps')
   }
 
-  const nodes = options.steps === undefined || options.steps.length === 0
+  const generated = options.steps === undefined || options.steps.length === 0
+    ? inferGeneratedPlan(objectiveText)
+    : null
+  const steps = generated?.steps ?? options.steps
+  const nodes = steps === undefined || steps.length === 0
     ? [defaultNode(objectiveText)]
-    : options.steps.map((step, index) => stepNode(
+    : steps.map((step, index) => stepNode(
       step,
       index,
-      index === 0 ? null : (options.steps[index - 1].id ?? `step-${index}`),
+      index === 0 ? null : (steps[index - 1].id ?? `step-${index}`),
     ))
+  const verificationMethods = [...acceptanceMethods]
+  for (const method of generated?.verification ?? []) {
+    if (verificationMethods.length < PLAN_LIMITS.maxListItems && !verificationMethods.includes(method)) {
+      verificationMethods.push(method)
+    }
+  }
 
   const localOperations = new Set(nodes.filter(node => node.type === 'tool' && typeof node.action === 'string')
     .map(node => node.action))

@@ -77,7 +77,7 @@ test('unknown outcomes wait for reconciliation and are never blindly replayed', 
   assert.equal(reconciled.nodes.find(node => node.nodeId === 'uncertain').result.resultRef, 'owner-verified-result')
 })
 
-test('recovery waits for a reference when an upstream Agent left only non-persisted text', async t => {
+test('recovery reopens persisted final Agent text and continues without replaying upstream work', async t => {
   const path = temporary(t)
   const calls = []
   let fail = true
@@ -93,14 +93,10 @@ test('recovery waits for a reference when an upstream Agent left only non-persis
   fail = false
   const second = fixture({ store: createGraphStore({ path }), adapter: makeAdapter() })
   t.after(() => second.runtime.close())
-  const waiting = await second.runtime.recover(failed.graphRunId, { definition })
-  assert.equal(waiting.status, 'WAITING_APPROVAL')
-  assert.equal(calls.filter(id => id === 'upstream').length, 1)
-  assert.equal(calls.filter(id => id === 'dependent').length, 1)
-  const recovered = await second.runtime.reconcile(failed.graphRunId, 'upstream', {
-    outcome: { status: 'SUCCEEDED', resultRef: 'authorized-upstream-artifact' },
-  })
+  const recovered = await second.runtime.recover(failed.graphRunId, { definition })
   assert.equal(recovered.status, 'SUCCEEDED')
+  assert.equal(recovered.nodes.find(node => node.nodeId === 'upstream').result.text, 'text-upstream')
+  assert.equal(calls.filter(id => id === 'upstream').length, 1)
   assert.equal(calls.filter(id => id === 'dependent').length, 2)
 })
 

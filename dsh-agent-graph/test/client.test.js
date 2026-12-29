@@ -198,7 +198,7 @@ function createHookRunner(Component, props) {
   return { react, flush, settle, unmount, get tree() { return tree } }
 }
 
-function createDrivenBody({ fetchImpl, t }) {
+function createDrivenBody({ fetchImpl, t, sessionId = 'session-current', extraProps = {} }) {
   let activeHooks = null
   const delegateReact = {
     createElement: simpleElement,
@@ -218,7 +218,8 @@ function createDrivenBody({ fetchImpl, t }) {
   const { en, zh } = cordis.state.locales[0].dicts
   const translate = t || translatorFrom(en)
   const Body = cordis.state.slots.find(entry => entry.name === 'sidebar.right.pane.tab').Component
-  const runner = createHookRunner(Body, { t: translate })
+  const bodyProps = { t: translate, ...(sessionId ? { sessionId } : {}), ...extraProps }
+  const runner = createHookRunner(Body, bodyProps)
   activeHooks = runner.react
   return { runner, cordis, dicts: { en, zh }, Body }
 }
@@ -435,13 +436,24 @@ test('all literal t keys exist and endpoints are restricted to owner routes with
   const allowedPaths = new Set([
     '/intelligence/tasks',
     '/intelligence/tasks/inspect',
+    '/intelligence/tasks/start',
     '/intelligence/tasks/pause',
     '/intelligence/tasks/resume',
     '/intelligence/tasks/cancel',
+    '/intelligence/tasks/retry',
+    '/intelligence/tasks/repair',
+    '/intelligence/tasks/reverify',
+    '/intelligence/tasks/restart',
+    '/intelligence/tasks/approve',
+    '/intelligence/tasks/reconcile',
     '/intelligence/tasks/artifacts',
+    '/intelligence/tasks/artifact',
     '/intelligence/memory',
     '/intelligence/memory/update',
     '/intelligence/memory/delete',
+    '/intelligence/memory/save',
+    '/intelligence/memory/pin',
+    '/intelligence/memory/history',
     '/intelligence/settings',
     '/intelligence/diagnostics',
   ])
@@ -450,13 +462,36 @@ test('all literal t keys exist and endpoints are restricted to owner routes with
   for (const path of endpointLiterals) assert.ok(allowedPaths.has(path), `unexpected endpoint ${path}`)
 })
 
-test('Tasks renders progress/status/known cost, creates READY tasks and runs controls through allowed POST routes', async () => {
-  const taskOne = {
-    taskId: 'task-1', status: 'RUNNING',
-    progress: { finished: 1, total: 4, ratio: 0.25 },
-    resources: { costs: { USD: { amount: 1.25 } }, cost: null },
+test('Tasks renders real payloads, creates READY or started tasks and gates legal controls by task states', async () => {
+  const enTasks = {
+    'task-1': {
+      taskId: 'task-1', status: 'RUNNING', executionStatus: 'RUNNING', verificationStatus: 'NOT_APPLICABLE',
+      objective: { text: 'First objective' }, sessionId: 'session-1',
+      progress: { finished: 1, total: 4, ratio: 0.25 },
+      resources: { tokens: 512, durationMs: 1200, costs: { USD: { amount: 1.25 } }, cost: null },
+      nodes: [
+        { nodeId: 'research', status: 'SUCCEEDED', role: 'researcher' },
+        { nodeId: 'draft', status: 'RUNNING' },
+      ],
+      assignedAgents: [{ agentId: 'agent-alpha' }, 'agent-beta'],
+      outputs: {
+        research: {
+          text: 'Actual research text',
+          structured: { confidence: 0.9 },
+          blocks: [{ type: 'text', text: 'Block body text' }],
+          resultRef: 'artifact-real-1',
+        },
+        rawStructured: { findings: ['f1'] },
+        omitted: null,
+      },
+      artifacts: [{ nodeId: 'research', artifactId: 'artifact-real-1' }],
+      evidence: { events: [{ type: 'node.succeeded', data: { nodeId: 'research', outcome: 'SUCCEEDED' } }] },
+      failure: { category: 'partial-warning', retryable: true },
+    },
   }
+  let taskSeq = 1
   let holdFirstList = true
+  const postState = {}
   const fake = createFakeFetch(entry => {
     const path = entry.parsed.pathname
     if (entry.method === 'GET' && path === '/intelligence/tasks') {
@@ -464,57 +499,656 @@ test('Tasks renders progress/status/known cost, creates READY tasks and runs con
         holdFirstList = false
         return HANDLED
       }
-      return { tasks: [taskOne, { taskId: 'task-2', status: 'READY', progress: { finished: 0, total: 2, ratio: 0 }, resources: {} }] }
+      return { tasks: Object.values(enTasks).map(task => ({
+        taskId: task.taskId, status: task.status, executionStatus: task.executionStatus,
+        objective: task.objective, progress: task.progress, resources: task.resources,
+      })) }
     }
     if (entry.method === 'GET' && path === '/intelligence/tasks/inspect') {
       const taskId = entry.parsed.searchParams.get('taskId')
-      return { task: { ...taskOne, taskId, status: taskId === 'task-2' ? 'READY' : taskOne.status, objective: taskId === 'task-2' ? 'Investigate latency' : 'First objective' } }
+      return enTasks[taskId] ? { task: enTasks[taskId] } : { __httpStatus: 404, body: { error: 'Not found' } }
     }
     if (entry.method === 'POST' && path === '/intelligence/tasks') {
-      assert.deepEqual(entry.body, { objective: 'Investigate latency', start: false })
-      return { task: { taskId: 'task-2', status: 'READY' } }
+      const taskId = `task-${++taskSeq}`
+      enTasks[taskId] = {
+        taskId, status: 'READY', executionStatus: 'PENDING', verificationStatus: 'NOT_APPLICABLE',
+        objective: { text: entry.body.objective }, progress: { finished: 0, total: 1, ratio: 0 },
+        resources: {}, nodes: [], outputs: {}, artifacts: [],
+      }
+      return { task: enTasks[taskId] }
     }
-    if (entry.method === 'POST' && ['/intelligence/tasks/pause', '/intelligence/tasks/resume', '/intelligence/tasks/cancel'].includes(path)) {
-      assert.equal(entry.body.taskId, 'task-2')
-      return { task: { ...taskOne, taskId: 'task-2', status: 'PAUSED' } }
+    if (entry.method === 'POST' && path.startsWith('/intelligence/tasks/')) {
+      const action = path.slice('/intelligence/tasks/'.length)
+      assert.ok(['start', 'pause', 'resume', 'cancel', 'retry', 'repair', 'reverify', 'restart', 'approve', 'reconcile'].includes(action), `unexpected action ${action}`)
+      postState.lastAction = action
+      const current = enTasks[entry.body.taskId]
+      assert.ok(current)
+      assert.equal(entry.body.ownerKey, undefined)
+      assert.deepEqual(entry.body, { taskId: current.taskId })
+      const next = {
+        start: { status: 'RUNNING', executionStatus: 'RUNNING' },
+        pause: { status: 'PAUSED', executionStatus: 'PAUSED' },
+        resume: { status: 'RUNNING', executionStatus: 'RUNNING' },
+        cancel: { status: 'CANCELLED', executionStatus: 'CANCELLED' },
+        retry: { status: 'RUNNING', executionStatus: 'RUNNING' },
+        repair: { status: 'REPAIRING', executionStatus: 'RUNNING' },
+        reverify: { status: 'COMPLETED', executionStatus: 'SUCCEEDED', verificationStatus: 'PASS' },
+        reconcile: { status: 'RUNNING', executionStatus: 'RUNNING' },
+      }[action]
+      enTasks[current.taskId] = { ...current, ...next }
+      return { task: enTasks[current.taskId] }
     }
     throw new Error(`unexpected request ${entry.method} ${path}`)
   })
 
   const driven = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = driven.dicts.en
+  const actionButton = action => walk(driven.runner.tree, node => node.props?.['data-task-action'] === action)[0]
+  const clickAction = async action => {
+    const button = actionButton(action)
+    assert.ok(button, `action button ${action} exists`)
+    assert.equal(button.props.disabled, false, `${action} is enabled`)
+    button.props.onClick()
+    await driven.runner.settle()
+  }
+
   driven.runner.flush()
-  assert.ok(textOf(driven.runner.tree).includes(driven.dicts.en.loading))
-  assert.ok(!textOf(driven.runner.tree).includes(driven.dicts.en.noTasks), 'loading never claims an empty result')
-  fake.calls.find(entry => entry.url === '/intelligence/tasks').resolve({ tasks: [taskOne] })
+  assert.ok(textOf(driven.runner.tree).includes(en.loading))
+  assert.ok(!textOf(driven.runner.tree).includes(en.noTasks), 'loading never claims an empty result')
+  fake.calls.find(entry => entry.url === '/intelligence/tasks').resolve({
+    tasks: Object.values(enTasks).map(task => ({ ...task })),
+  })
+  await driven.runner.settle()
+
+  const taskOneButton = walk(driven.runner.tree, node => node.type === 'button' && textOf(node).includes('task-1'))[0]
+  taskOneButton.props.onClick()
   await driven.runner.settle()
 
   const rendered = textOf(driven.runner.tree)
-  assert.ok(rendered.includes(driven.dicts.en.statusRunning))
+  assert.ok(rendered.includes(en.statusRunning))
   assert.ok(rendered.includes('25% (1/4)'))
   assert.ok(rendered.includes('1.25 USD'))
+  assert.ok(rendered.includes('First objective'), 'objective { text } renders its text')
+  assert.ok(!rendered.includes('[object Object]'), 'no [object Object] appears in task detail')
+  assert.ok(rendered.includes('Actual research text'))
+  assert.ok(rendered.includes('Block body text'))
+  assert.ok(rendered.includes('"confidence": 0.9'))
+  assert.ok(rendered.includes('"findings"'))
+  assert.ok(rendered.includes(en.outputUnavailable), 'null output shows unavailable state')
+  assert.ok(rendered.includes('artifact-real-1'))
+  assert.ok(rendered.includes('draft (RUNNING)'))
+  assert.ok(rendered.includes('agent-alpha, agent-beta'))
+  assert.ok(rendered.includes('node.succeeded'))
+  assert.ok(rendered.includes('partial-warning'))
+  assert.equal(actionButton('pause').props.disabled, false)
+  assert.equal(actionButton('start').props.disabled, true)
 
-  walk(driven.runner.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'Investigate latency' } })
+  // Create-only via form submit posts start:false.
+  walk(driven.runner.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'Draft only' } })
   driven.runner.flush()
   walk(driven.runner.tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
   await driven.runner.settle()
-  assert.ok(textOf(driven.runner.tree).includes('Investigate latency'), 'created task is selected and inspected')
+  const createPosts = () => fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/tasks')
+  assert.deepEqual(createPosts().at(-1).body, { objective: 'Draft only', start: false, sessionId: 'session-current' })
+  assert.equal(actionButton('start').props.disabled, false, 'created READY task enables Start')
+  assert.equal(actionButton('pause').props.disabled, true)
 
-  for (const [label, path] of [
-    [driven.dicts.en.pause, '/intelligence/tasks/pause'],
-    [driven.dicts.en.resume, '/intelligence/tasks/resume'],
-    [driven.dicts.en.cancel, '/intelligence/tasks/cancel'],
+  // READY start -> RUNNING.
+  await clickAction('start')
+  assert.equal(postState.lastAction, 'start')
+  assert.equal(actionButton('pause').props.disabled, false)
+  assert.equal(actionButton('resume').props.disabled, true)
+
+  // RUNNING pause -> PAUSED -> resume -> RUNNING.
+  await clickAction('pause')
+  assert.equal(actionButton('resume').props.disabled, false)
+  assert.equal(actionButton('pause').props.disabled, true)
+  assert.equal(actionButton('cancel').props.disabled, false)
+  await clickAction('resume')
+  assert.equal(actionButton('pause').props.disabled, false)
+
+  // Create+execute button posts start:true, then cancel READY-capable control.
+  walk(driven.runner.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'Investigate latency' } })
+  driven.runner.flush()
+  findButton(driven.runner.tree, en.createAndStartTask).props.onClick()
+  await driven.runner.settle()
+  assert.deepEqual(createPosts().at(-1).body, { objective: 'Investigate latency', start: true, sessionId: 'session-current' })
+  assert.ok(textOf(driven.runner.tree).includes('Investigate latency'), 'created task is selected and objective text rendered')
+  assert.equal(actionButton('start').props.disabled, false, 'created start task inspected as READY in mock')
+
+  // Cancel a READY task -> CANCELLED permits restart, never retry.
+  await clickAction('cancel')
+  assert.equal(actionButton('retry').props.disabled, true)
+  assert.equal(actionButton('restart').props.disabled, false)
+  assert.equal(actionButton('start').props.disabled, true)
+  enTasks['task-3'] = { ...enTasks['task-3'], status: 'FAILED', executionStatus: 'FAILED' }
+  findButton(driven.runner.tree, en.refresh).props.onClick()
+  await driven.runner.settle()
+  await clickAction('retry')
+  assert.equal(actionButton('pause').props.disabled, false)
+
+  // Illegal click handler invocation is also a no-op while RUNNING (retry is disabled).
+  assert.equal(actionButton('retry').props.disabled, true)
+  const retryPostsBefore = fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/tasks/retry').length
+  actionButton('retry').props.onClick()
+  await driven.runner.settle(1)
+  assert.equal(fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/tasks/retry').length, retryPostsBefore, 'disabled retry handler sends no POST')
+
+  // Force FAILED verification failure -> repair enabled, reverify on completed PASS.
+  enTasks['task-3'] = {
+    ...enTasks['task-3'], status: 'FAILED', executionStatus: 'SUCCEEDED', verificationStatus: 'FAIL',
+    failure: { category: 'check-failed', retryable: true },
+  }
+  findButton(driven.runner.tree, en.refresh).props.onClick()
+  await driven.runner.settle()
+  assert.equal(actionButton('repair').props.disabled, false)
+  assert.equal(actionButton('retry').props.disabled, true)
+  assert.equal(actionButton('reverify').props.disabled, false)
+  assert.equal(actionButton('start').props.disabled, true)
+  assert.ok(textOf(driven.runner.tree).includes('check-failed'))
+  assert.ok(!textOf(driven.runner.tree).includes('[object Object]'))
+
+  for (const entry of fake.calls.filter(item => !item.settled)) entry.resolve({ tasks: [] })
+  driven.runner.unmount()
+})
+
+test('Task creation passes trusted sessionId from props and disables create+execute without one', async () => {
+  const makeFetch = () => createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (path === '/intelligence/tasks' && entry.method === 'GET') return { tasks: [] }
+    if (path === '/intelligence/tasks' && entry.method === 'POST') {
+      const id = entry.body.start ? 'created-run' : 'created-only'
+      return { task: { taskId: id, status: 'READY', objective: { text: entry.body.objective } } }
+    }
+    if (path === '/intelligence/tasks/inspect') {
+      const taskId = entry.parsed.searchParams.get('taskId')
+      return { task: { taskId, status: 'READY', objective: { text: taskId } } }
+    }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const createPosts = fake => fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/tasks')
+
+  const standard = makeFetch()
+  const body1 = createDrivenBody({ fetchImpl: standard.fetch, sessionId: 'session-slot' })
+  body1.runner.flush()
+  await body1.runner.settle()
+  assert.equal(textOf(body1.runner.tree).includes(body1.dicts.en.createNeedsSession), false)
+  walk(body1.runner.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'With slot session' } })
+  body1.runner.flush()
+  walk(body1.runner.tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+  await body1.runner.settle()
+  assert.deepEqual(createPosts(standard).at(-1).body, { objective: 'With slot session', start: false, sessionId: 'session-slot' })
+  walk(body1.runner.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'Run with session' } })
+  body1.runner.flush()
+  findButton(body1.runner.tree, body1.dicts.en.createAndStartTask).props.onClick()
+  await body1.runner.settle()
+  assert.deepEqual(createPosts(standard).at(-1).body, { objective: 'Run with session', start: true, sessionId: 'session-slot' })
+  body1.runner.unmount()
+
+  for (const [extraProps, expectedSessionId] of [
+    [{ session: { id: 'session-obj' } }, 'session-obj'],
+    [{ currentSessionId: 'session-current-prop' }, 'session-current-prop'],
   ]) {
-    const before = fake.calls.filter(entry => entry.parsed.pathname === path).length
-    findButton(driven.runner.tree, label).props.onClick()
-    await driven.runner.settle()
-    const matching = fake.calls.filter(entry => entry.parsed.pathname === path)
-    assert.equal(matching.length, before + 1)
-    assert.equal(matching.at(-1).method, 'POST')
-    assert.deepEqual(matching.at(-1).body, { taskId: 'task-2' })
+    const fake = makeFetch()
+    const body = createDrivenBody({ fetchImpl: fake.fetch, sessionId: null, extraProps })
+    body.runner.flush()
+    await body.runner.settle()
+    walk(body.runner.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'Fallback session' } })
+    body.runner.flush()
+    findButton(body.runner.tree, body.dicts.en.createAndStartTask).props.onClick()
+    await body.runner.settle()
+    assert.deepEqual(createPosts(fake).at(-1).body, { objective: 'Fallback session', start: true, sessionId: expectedSessionId })
+    body.runner.unmount()
   }
 
-  for (const entry of fake.calls.filter(item => !item.settled)) entry.resolve({ tasks: [taskOne] })
-  driven.runner.unmount()
+  const noSessionFetch = makeFetch()
+  const noSession = createDrivenBody({ fetchImpl: noSessionFetch.fetch, sessionId: null })
+  noSession.runner.flush()
+  await noSession.runner.settle()
+  walk(noSession.runner.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'No session draft' } })
+  noSession.runner.flush()
+  assert.equal(findButton(noSession.runner.tree, noSession.dicts.en.createTask).props.disabled, false, 'create-only stays enabled without sessionId')
+  assert.equal(findButton(noSession.runner.tree, noSession.dicts.en.createAndStartTask).props.disabled, true, 'create+execute disabled without sessionId')
+  assert.ok(textOf(noSession.runner.tree).includes(noSession.dicts.en.createNeedsSession))
+  findButton(noSession.runner.tree, noSession.dicts.en.createAndStartTask).props.onClick()
+  await noSession.runner.settle(1)
+  assert.equal(createPosts(noSessionFetch).length, 0, 'programmatic create+execute click sends nothing without sessionId')
+  walk(noSession.runner.tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+  await noSession.runner.settle()
+  assert.deepEqual(createPosts(noSessionFetch).map(entry => entry.body), [{ objective: 'No session draft', start: false }])
+  noSession.runner.unmount()
+
+  const zhFetch = makeFetch()
+  const zhTranslator = translatorFrom(noSession.dicts.zh)
+  const zhBody = createDrivenBody({
+    fetchImpl: zhFetch.fetch, sessionId: null,
+    t: zhTranslator,
+  })
+  zhBody.runner.flush()
+  await zhBody.runner.settle()
+  walk(zhBody.runner.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: '中文目标' } })
+  zhBody.runner.flush()
+  assert.ok(textOf(zhBody.runner.tree).includes(zhBody.dicts.zh.createNeedsSession), 'zh create session hint renders')
+  zhBody.runner.unmount()
+})
+
+test('Reconcile form appears only for UNKNOWN nodes and requires explicit node, outcome and SUCCEEDED content', async () => {
+  let allSettled = false
+  const taskRecord = () => ({
+    taskId: 'task-u', status: allSettled ? 'RUNNING' : 'UNKNOWN', executionStatus: allSettled ? 'RUNNING' : 'UNKNOWN',
+    nodes: allSettled ? [{ nodeId: 'ok-node', status: 'SUCCEEDED' }] : [
+      { nodeId: 'ok-node', status: 'SUCCEEDED' },
+      { nodeId: 'u-1', status: 'UNKNOWN', nodeRunId: 'nr-1' },
+      { nodeId: 'u-2', status: 'UNKNOWN', nodeRunId: 'nr-2' },
+    ],
+  })
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (path === '/intelligence/tasks' && entry.method === 'GET') return { tasks: [{ taskId: 'task-u', status: 'UNKNOWN' }] }
+    if (path === '/intelligence/tasks/inspect') return { task: taskRecord() }
+    if (path === '/intelligence/tasks/reconcile' && entry.method === 'POST') {
+      assert.ok(entry.body.nodeId)
+      assert.ok(['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN'].includes(entry.body.outcome?.status))
+      if (entry.body.outcome.status === 'SUCCEEDED') {
+        assert.ok(entry.body.outcome.text !== undefined || entry.body.outcome.structured !== undefined, 'SUCCEEDED carries real content')
+      }
+      return { task: taskRecord() }
+    }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('task-u'))[0].props.onClick()
+  await runner.settle()
+
+  assert.equal(walk(runner.tree, node => node.props?.['data-task-action'] === 'reconcile').length, 0, 'no generic taskId-only reconcile button')
+  const reconcileForm = () => walk(runner.tree, node => node.props?.['data-reconcile-form'] === 'true')[0]
+  assert.ok(reconcileForm(), 'reconcile form shown for UNKNOWN nodes')
+  const nodeOptions = () => walk(walk(reconcileForm(), node => node.type === 'select')[0], node => node.type === 'option').map(node => node.props.value)
+  assert.deepEqual(nodeOptions(), ['', 'u-1', 'u-2'], 'only UNKNOWN nodes offered for reconciliation')
+  const reconcilePosts = () => fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/tasks/reconcile')
+
+  const setField = (ariaLabel, value) => {
+    const field = walk(reconcileForm(), node => node.props?.['aria-label'] === ariaLabel)[0]
+    field.props.onChange({ target: { value } })
+    runner.flush()
+  }
+  const submitForm = async () => {
+    reconcileForm().props.onSubmit({ preventDefault() {} })
+    await runner.settle()
+  }
+
+  assert.equal(findButton(reconcileForm(), en.reconcileTask).props.disabled, true)
+  await submitForm()
+  assert.equal(reconcilePosts().length, 0)
+
+  setField(en.reconcileSelectNode, 'u-1')
+  assert.equal(findButton(reconcileForm(), en.reconcileTask).props.disabled, true, 'outcome still unchosen')
+  setField(en.reconcileOutcomeLabel, 'SUCCEEDED')
+  assert.equal(findButton(reconcileForm(), en.reconcileTask).props.disabled, true, 'SUCCEEDED blocked without actual result content')
+  assert.ok(textOf(reconcileForm()).includes(en.reconcileRequiresContent))
+  await submitForm()
+  assert.equal(reconcilePosts().length, 0, 'never fabricates a SUCCEEDED result')
+
+  setField(en.reconcileResultLabel, 'Observed stdout from worker log')
+  assert.equal(findButton(reconcileForm(), en.reconcileTask).props.disabled, false)
+  await submitForm()
+  assert.equal(reconcilePosts().length, 1)
+  assert.deepEqual(reconcilePosts()[0].body, {
+    taskId: 'task-u', nodeId: 'u-1', outcome: { status: 'SUCCEEDED', text: 'Observed stdout from worker log' },
+  })
+  assert.equal(findButton(reconcileForm(), en.reconcileTask).props.disabled, true, 'form resets after successful reconcile')
+
+  setField(en.reconcileSelectNode, 'u-2')
+  setField(en.reconcileOutcomeLabel, 'SUCCEEDED')
+  setField(en.reconcileResultLabel, '{"answer":42,"verified":true}')
+  setField(en.reconcileAttemptIdLabel, 'att-7')
+  setField(en.reconcileNodeRunIdLabel, 'nr-2')
+  await submitForm()
+  assert.deepEqual(reconcilePosts().at(-1).body, {
+    taskId: 'task-u', nodeId: 'u-2',
+    outcome: { status: 'SUCCEEDED', structured: { answer: 42, verified: true } },
+    attemptId: 'att-7', nodeRunId: 'nr-2',
+  })
+
+  setField(en.reconcileSelectNode, 'u-1')
+  setField(en.reconcileOutcomeLabel, 'FAILED')
+  assert.equal(findButton(reconcileForm(), en.reconcileTask).props.disabled, false, 'non-SUCCEEDED outcome allows empty text')
+  await submitForm()
+  assert.deepEqual(reconcilePosts().at(-1).body, {
+    taskId: 'task-u', nodeId: 'u-1', outcome: { status: 'FAILED' },
+  })
+
+  allSettled = true
+  findButton(runner.tree, en.refresh).props.onClick()
+  await runner.settle()
+  assert.equal(walk(runner.tree, node => node.props?.['data-reconcile-form'] === 'true').length, 0, 'reconcile form hidden without UNKNOWN nodes')
+  runner.unmount()
+})
+
+test('Memory explicit save, pin/unpin and history send exact scoped payloads, refresh on success and handle unavailable', async () => {
+  let allRecords = [
+    { id: 'p-1', layer: 'personal', content: 'Personal alpha', access: { pinned: false } },
+    { id: 'tk-1', layer: 'task', taskId: 'task-1', content: 'Task alpha', access: { taskId: 'task-1', pinned: false } },
+    { id: 'w-1', layer: 'working', content: 'Working alpha', access: { sessionId: 'session-task-1', pinned: false }, provenance: { sessionId: 'session-task-1' } },
+  ]
+  let seq = 0
+  let saveUnavailable = false
+  let historyUnavailable = false
+  let holdHistory = false
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (path === '/intelligence/tasks' && entry.method === 'GET') return { tasks: [{ taskId: 'task-1', status: 'READY' }] }
+    if (path === '/intelligence/tasks/inspect') return { task: { taskId: 'task-1', status: 'READY', sessionId: 'session-task-1' } }
+    if (path === '/intelligence/memory' && entry.method === 'GET') {
+      const layer = entry.parsed.searchParams.get('layer')
+      return { available: true, records: allRecords.filter(record => record.layer === layer) }
+    }
+    if (path === '/intelligence/memory/save' && entry.method === 'POST') {
+      if (saveUnavailable) return { __httpStatus: 503, body: { available: false, status: 'unavailable', error: 'Memory knowledge unavailable' } }
+      assert.ok(!('owner' in entry.body) && !('access' in entry.body))
+      const record = {
+        id: `saved-${++seq}`, layer: entry.body.layer, content: entry.body.content, tags: entry.body.tags || [],
+        access: {
+          pinned: false,
+          ...(entry.body.taskId ? { taskId: entry.body.taskId } : {}),
+          ...(entry.body.sessionId ? { sessionId: entry.body.sessionId } : {}),
+        },
+      }
+      allRecords.push(record)
+      return { record }
+    }
+    if (path === '/intelligence/memory/pin' && entry.method === 'POST') {
+      assert.equal(typeof entry.body.pinned, 'boolean')
+      assert.ok(!('owner' in entry.body) && !('access' in entry.body))
+      const index = allRecords.findIndex(record => record.id === entry.body.id)
+      assert.ok(index >= 0)
+      allRecords[index] = { ...allRecords[index], access: { ...allRecords[index].access, pinned: entry.body.pinned } }
+      return { record: allRecords[index] }
+    }
+    if (path === '/intelligence/memory/history' && entry.method === 'GET') {
+      assert.equal(entry.parsed.searchParams.get('owner'), null)
+      if (holdHistory) return HANDLED
+      if (historyUnavailable) return { __httpStatus: 503, body: { available: false, status: 'unavailable', error: 'Memory knowledge unavailable' } }
+      const id = entry.parsed.searchParams.get('id')
+      const current = allRecords.find(record => record.id === id)
+      return { records: current ? [{ ...current, id: `${id}-older`, content: `${current.content} (older version)` }, current] : [] }
+    }
+    if (path === '/intelligence/settings') return { settings: {}, capabilities: {} }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  findButton(runner.tree, en.navMemory).props.onClick()
+  await runner.settle()
+
+  const memoryGets = () => fake.calls.filter(entry => entry.method === 'GET' && entry.parsed.pathname === '/intelligence/memory').length
+  const savePosts = () => fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/memory/save')
+  const pinPosts = () => fake.calls.filter(entry => entry.method === 'POST' && entry.parsed.pathname === '/intelligence/memory/pin')
+  const setInputByLabel = (label, value) => {
+    walk(runner.tree, node => node.props?.['aria-label'] === label)[0].props.onChange({ target: { value } })
+    runner.flush()
+  }
+  const submitSaveForm = async () => {
+    walk(runner.tree, node => node.props?.['data-memory-save-form'] === 'true')[0].props.onSubmit({ preventDefault() {} })
+    await runner.settle()
+  }
+
+  // Personal save (no id/tags? -> exact body with tags), pin/unpin and history.
+  await submitMemorySearch(runner, 'alpha')
+  setInputByLabel(en.memoryNewContentLabel, 'Saved explicitly')
+  setInputByLabel(en.memoryTagsLabel, 'one, two')
+  await submitSaveForm()
+  assert.deepEqual(savePosts()[0].body, { layer: 'personal', content: 'Saved explicitly', tags: ['one', 'two'] })
+  assert.equal(memoryGets(), 2, 'successful save refreshes current search')
+  assert.equal(walk(runner.tree, node => node.props?.['aria-label'] === en.memoryNewContentLabel)[0].props.value, '', 'content draft cleared after save')
+  assert.ok(textOf(runner.tree).includes('Saved explicitly'), 'refreshed results contain the new record')
+
+  findButton(findMemoryCard(runner.tree, 'p-1'), en.memoryPin).props.onClick()
+  await runner.settle()
+  assert.deepEqual(pinPosts()[0].body, { id: 'p-1', layer: 'personal', pinned: true })
+  assert.ok(textOf(findMemoryCard(runner.tree, 'p-1')).includes(en.memoryPinnedLabel))
+  findButton(findMemoryCard(runner.tree, 'p-1'), en.memoryUnpin).props.onClick()
+  await runner.settle()
+  assert.deepEqual(pinPosts().at(-1).body, { id: 'p-1', layer: 'personal', pinned: false })
+
+  findButton(findMemoryCard(runner.tree, 'p-1'), en.memoryHistoryButton).props.onClick()
+  await runner.settle()
+  const personalHistoryGet = fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/memory/history').at(-1)
+  assert.equal(personalHistoryGet.parsed.searchParams.get('id'), 'p-1')
+  assert.equal(personalHistoryGet.parsed.searchParams.get('layer'), 'personal')
+  assert.ok(textOf(walk(runner.tree, node => node.props?.['data-memory-history'] === 'p-1')[0]).includes('Personal alpha (older version)'))
+  findButton(walk(runner.tree, node => node.props?.['data-memory-history'] === 'p-1')[0], en.memoryHistoryClose).props.onClick()
+  runner.flush()
+  assert.equal(walk(runner.tree, node => node.props?.['data-memory-history']).length, 0)
+
+  // Unavailable save shows explicit service error and does not refresh search.
+  saveUnavailable = true
+  const getsBeforeUnavailableSave = memoryGets()
+  setInputByLabel(en.memoryNewContentLabel, 'Should fail cleanly')
+  await submitSaveForm()
+  assert.equal(memoryGets(), getsBeforeUnavailableSave)
+  assert.ok(walk(runner.tree, node => node.props?.role === 'alert').some(node => textOf(node).includes('503') && textOf(node).includes('Memory knowledge unavailable')))
+  assert.equal(walk(runner.tree, node => node.props?.['aria-label'] === en.memoryNewContentLabel)[0].props.value, 'Should fail cleanly', 'failed save keeps draft')
+  saveUnavailable = false
+  setInputByLabel(en.memoryNewContentLabel, '')
+
+  historyUnavailable = true
+  findButton(findMemoryCard(runner.tree, 'p-1'), en.memoryHistoryButton).props.onClick()
+  await runner.settle()
+  assert.equal(walk(runner.tree, node => node.props?.['data-memory-history'] === 'p-1').length, 1)
+  assert.ok(walk(walk(runner.tree, node => node.props?.['data-memory-history'] === 'p-1')[0], node => node.props?.role === 'alert').some(node => textOf(node).includes('503')))
+  findButton(walk(runner.tree, node => node.props?.['data-memory-history'] === 'p-1')[0], en.memoryHistoryClose).props.onClick()
+  runner.flush()
+  historyUnavailable = false
+
+  // Task layer operations carry taskId.
+  findButton(runner.tree, en.navTasks).props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('task-1'))[0].props.onClick()
+  await runner.settle()
+  findButton(runner.tree, en.navMemory).props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'select')[0].props.onChange({ target: { value: 'task' } })
+  runner.flush()
+  await submitMemorySearch(runner, 'alpha')
+  setInputByLabel(en.memoryNewContentLabel, 'Task saved')
+  await submitSaveForm()
+  assert.deepEqual(savePosts().at(-1).body, { layer: 'task', content: 'Task saved', taskId: 'task-1' })
+  findButton(findMemoryCard(runner.tree, 'tk-1'), en.memoryPin).props.onClick()
+  await runner.settle()
+  assert.deepEqual(pinPosts().at(-1).body, { id: 'tk-1', layer: 'task', taskId: 'task-1', pinned: true })
+  findButton(findMemoryCard(runner.tree, 'tk-1'), en.memoryHistoryButton).props.onClick()
+  await runner.settle()
+  const taskHistoryGet = fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/memory/history').at(-1)
+  assert.equal(taskHistoryGet.parsed.searchParams.get('taskId'), 'task-1')
+  findButton(walk(runner.tree, node => node.props?.['data-memory-history'] === 'tk-1')[0], en.memoryHistoryClose).props.onClick()
+  runner.flush()
+
+  // Working layer operations carry sessionId; history aborts on section switch.
+  walk(runner.tree, node => node.type === 'select')[0].props.onChange({ target: { value: 'working' } })
+  runner.flush()
+  await submitMemorySearch(runner, 'alpha')
+  setInputByLabel(en.memoryNewContentLabel, 'Working saved')
+  await submitSaveForm()
+  assert.deepEqual(savePosts().at(-1).body, { layer: 'working', content: 'Working saved', sessionId: 'session-task-1' })
+  findButton(findMemoryCard(runner.tree, 'w-1'), en.memoryPin).props.onClick()
+  await runner.settle()
+  assert.deepEqual(pinPosts().at(-1).body, { id: 'w-1', layer: 'working', sessionId: 'session-task-1', pinned: true })
+
+  holdHistory = true
+  findButton(findMemoryCard(runner.tree, 'w-1'), en.memoryHistoryButton).props.onClick()
+  await runner.settle(1)
+  const pendingHistory = fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/memory/history').at(-1)
+  assert.equal(pendingHistory.signal.aborted, false)
+  findButton(runner.tree, en.navSettings).props.onClick()
+  await runner.settle()
+  assert.equal(pendingHistory.signal.aborted, true, 'leaving Memory aborts in-flight history GET')
+  runner.unmount()
+
+  // Working save/pin/history blocked entirely without selected task sessionId.
+  const bareFetch = createFakeFetch(entry => {
+    if (entry.parsed.pathname === '/intelligence/tasks') return { tasks: [] }
+    if (entry.parsed.pathname === '/intelligence/memory' && entry.method === 'GET') return { available: true, records: [] }
+    throw new Error(`unexpected request ${entry.method} ${entry.parsed.pathname}`)
+  })
+  const bare = createDrivenBody({ fetchImpl: bareFetch.fetch })
+  bare.runner.flush()
+  await bare.runner.settle()
+  findButton(bare.runner.tree, en.navMemory).props.onClick()
+  await bare.runner.settle()
+  walk(bare.runner.tree, node => node.type === 'select')[0].props.onChange({ target: { value: 'working' } })
+  bare.runner.flush()
+  assert.equal(findButton(bare.runner.tree, en.memorySaveNew).props.disabled, true)
+  assert.ok(textOf(bare.runner.tree).includes(en.workingScopeNeedsSession))
+  walk(bare.runner.tree, node => node.props?.['data-memory-save-form'] === 'true')[0].props.onSubmit({ preventDefault() {} })
+  await bare.runner.settle(1)
+  assert.equal(bareFetch.calls.filter(entry => entry.method !== 'GET').length, 0, 'no working memory write without sessionId')
+  bare.runner.unmount()
+})
+
+test('Working memory search requires selected task sessionId, prefers detail sessionId and never searches without it', async () => {
+  let holdNextInspect = false
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (path === '/intelligence/tasks' && entry.method === 'GET') {
+      return { tasks: [{ taskId: 'task-sess', status: 'READY' }, { taskId: 'task-nosess', status: 'READY' }] }
+    }
+    if (path === '/intelligence/tasks/inspect') {
+      if (holdNextInspect) return HANDLED
+      const taskId = entry.parsed.searchParams.get('taskId')
+      return { task: { taskId, status: 'READY', objective: { text: taskId }, sessionId: taskId === 'task-sess' ? 'session-xyz' : null } }
+    }
+    if (path === '/intelligence/memory' && entry.method === 'GET') return { available: true, records: [] }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+
+  findButton(runner.tree, en.navMemory).props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'select')[0].props.onChange({ target: { value: 'working' } })
+  runner.flush()
+  const queryInput = walk(runner.tree, node => node.type === 'input' && node.props?.type === 'text')[0]
+  queryInput.props.onChange({ target: { value: 'scratch note' } })
+  runner.flush()
+  const searchButton = findButton(runner.tree, en.searchMemory)
+  assert.equal(searchButton.props.disabled, true, 'working search disabled without a selected sessionId')
+  assert.ok(textOf(runner.tree).includes(en.selectTaskForWorkingMemory))
+  walk(runner.tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+  await runner.settle(1)
+  assert.equal(fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/memory').length, 0, 'no working search issued without sessionId')
+
+  // Select task with sessionId in Tasks, then return to Memory working layer.
+  findButton(runner.tree, en.navTasks).props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('task-sess'))[0].props.onClick()
+  await runner.settle()
+  findButton(runner.tree, en.navMemory).props.onClick()
+  await runner.settle()
+  assert.equal(findButton(runner.tree, en.searchMemory).props.disabled, false)
+  assert.ok(!textOf(runner.tree).includes(en.selectTaskForWorkingMemory))
+  walk(runner.tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+  await runner.settle()
+  const memoryGets = () => fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/memory' && entry.method === 'GET')
+  assert.equal(memoryGets().length, 1)
+  assert.equal(memoryGets()[0].parsed.searchParams.get('layer'), 'working')
+  assert.equal(memoryGets()[0].parsed.searchParams.get('sessionId'), 'session-xyz')
+
+  // Select task without sessionId; even while inspect is pending, stale sessionId is not reused.
+  holdNextInspect = true
+  findButton(runner.tree, en.navTasks).props.onClick()
+  await runner.settle()
+  walk(runner.tree, node => node.type === 'button' && textOf(node).includes('task-nosess'))[0].props.onClick()
+  runner.flush()
+  findButton(runner.tree, en.navMemory).props.onClick()
+  runner.flush()
+  assert.equal(findButton(runner.tree, en.searchMemory).props.disabled, true, 'stale sessionId from previous task is not used')
+  walk(runner.tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+  await runner.settle(1)
+  assert.equal(memoryGets().length, 1)
+  for (const entry of fake.calls.filter(item => !item.settled)) entry.resolve({ task: { taskId: 'task-nosess', status: 'READY', sessionId: null } })
+  await runner.settle()
+  assert.equal(findButton(runner.tree, en.searchMemory).props.disabled, true)
+  runner.unmount()
+})
+
+test('Artifacts support lazy authorized preview with real content, unavailable and error states, and abort on switch', async () => {
+  const fake = createFakeFetch(entry => {
+    const path = entry.parsed.pathname
+    if (path === '/intelligence/tasks' && entry.method === 'GET') return { tasks: [] }
+    if (path === '/intelligence/tasks/artifacts') {
+      return {
+        artifacts: [
+          { taskId: 'task-1', nodeId: 'n1', artifactId: 'art-1' },
+          { taskId: 'task-1', nodeId: 'n2', artifactId: 'art-unavailable' },
+          { taskId: 'task-1', nodeId: 'n3', artifactId: 'art-denied' },
+          { taskId: 'task-1', nodeId: 'n4', artifactId: 'art-slow' },
+        ],
+      }
+    }
+    if (path === '/intelligence/tasks/artifact' && entry.method === 'GET') {
+      const artifactId = entry.parsed.searchParams.get('artifactId')
+      if (artifactId === 'art-1') return { artifact: { artifactId, value: { text: 'Stored artifact text', structured: { rows: 3 } } } }
+      if (artifactId === 'art-unavailable') return { artifact: { artifactId, available: false, value: null } }
+      if (artifactId === 'art-denied') return { __httpStatus: 403, body: { error: 'Access denied' } }
+      if (artifactId === 'art-slow') return HANDLED
+      return { __httpStatus: 404, body: { error: 'Not found' } }
+    }
+    if (path === '/intelligence/settings') return { settings: {}, capabilities: {} }
+    throw new Error(`unexpected request ${entry.method} ${path}`)
+  })
+  const { runner, dicts } = createDrivenBody({ fetchImpl: fake.fetch })
+  const en = dicts.en
+  runner.flush()
+  await runner.settle()
+  findButton(runner.tree, en.navArtifacts).props.onClick()
+  await runner.settle()
+
+  const previewGets = () => fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/tasks/artifact')
+  assert.equal(previewGets().length, 0, 'artifact content is never fetched automatically')
+  assert.equal(fake.calls.filter(entry => entry.parsed.pathname === '/intelligence/tasks/artifacts').length, 1)
+
+  const clickPreview = async artifactId => {
+    const card = walk(runner.tree, node => node.props?.['data-artifact-id'] === artifactId)[0]
+    assert.ok(card, `artifact card ${artifactId} exists`)
+    findButton(card, en.previewArtifact).props.onClick()
+    await runner.settle()
+  }
+
+  await clickPreview('art-1')
+  assert.equal(previewGets().length, 1)
+  assert.equal(previewGets()[0].parsed.searchParams.get('taskId'), 'task-1')
+  assert.equal(previewGets()[0].parsed.searchParams.get('artifactId'), 'art-1')
+  assert.ok(textOf(runner.tree).includes('Stored artifact text'))
+  assert.ok(textOf(runner.tree).includes('"rows": 3'))
+  assert.ok(!textOf(runner.tree).includes('[object Object]'))
+
+  await clickPreview('art-unavailable')
+  assert.ok(textOf(runner.tree).includes(en.artifactUnavailable))
+  assert.ok(!textOf(runner.tree).includes('Stored artifact text'))
+
+  await clickPreview('art-denied')
+  assert.ok(walk(runner.tree, node => node.props?.role === 'alert').some(node => textOf(node).includes('403')))
+
+  await clickPreview('art-slow')
+  const slowCall = previewGets().at(-1)
+  assert.equal(slowCall.signal.aborted, false)
+  findButton(runner.tree, en.navSettings).props.onClick()
+  await runner.settle()
+  assert.equal(slowCall.signal.aborted, true, 'leaving Artifacts aborts pending preview fetch')
+
+  findButton(runner.tree, en.navArtifacts).props.onClick()
+  await runner.settle()
+  await clickPreview('art-1')
+  assert.ok(textOf(runner.tree).includes('Stored artifact text'))
+  runner.unmount()
 })
 
 test('Artifacts, explicit Memory search, Settings diagnostics and switch abort cleanup work without auto Memory access', async () => {

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 
 export const CONTEXT_BUNDLE_SCHEMA = 'dsh-context-bundle/v1'
 
-const SOURCE_TYPES = new Set(['memory', 'file', 'artifact', 'recent-result', 'session'])
+const SOURCE_TYPES = new Set(['memory', 'file', 'artifact', 'recent-result', 'session', 'task'])
 const PRESSURE_BANDS = {
   healthy: 0.2,
   normal: 0.5,
@@ -161,6 +161,18 @@ function validateStringList(value, name) {
   for (let i = 0; i < value.length; i += 1) {
     checkString(value[i], `${name}[${i}]`, LIMITS.textChars)
   }
+}
+
+function validateContextIdentity(value, name) {
+  if (value === undefined) return
+  if (typeof value === 'string') {
+    checkString(value, name, 512)
+    return
+  }
+  if (!isPlainObject(value) || Object.keys(value).length === 0) {
+    fail('context-invalid-request', `Expected a string identifier or bounded object: ${name}`, { field: name })
+  }
+  checkBoundedJson(value, name, 4096, 4)
 }
 
 function timestampOf(value) {
@@ -324,6 +336,7 @@ function priorityInfo(candidate) {
 
   if (tier === -1) {
     if (candidate.sourceType === 'artifact' || candidate.sourceType === 'recent-result') tier = 4
+    else if (candidate.sourceType === 'task') tier = 3
     else if (candidate.sourceType === 'memory' || candidate.sourceType === 'file') tier = 5
     else if (candidate.sourceType === 'session') tier = 6
     else tier = 7
@@ -372,6 +385,8 @@ export function buildContextBundle(request, dependencies = {}) {
   }
   checkString(request.id, 'id', LIMITS.idChars)
   checkString(request.objective, 'objective', LIMITS.textChars)
+  if (request.query !== undefined) checkString(request.query, 'query', LIMITS.textChars)
+  for (const key of ['session', 'project', 'task']) validateContextIdentity(request[key], key)
   validateStringList(request.constraints, 'constraints')
   validateStringList(request.acceptanceCriteria, 'acceptanceCriteria')
   if (request.executionState !== undefined) {
@@ -639,6 +654,10 @@ export function buildContextBundle(request, dependencies = {}) {
     constraints: request.constraints === undefined ? [] : request.constraints,
     acceptanceCriteria: request.acceptanceCriteria === undefined ? [] : request.acceptanceCriteria,
     references,
+    ...(request.query !== undefined ? { query: request.query } : {}),
+    ...(request.session !== undefined ? { session: request.session } : {}),
+    ...(request.project !== undefined ? { project: request.project } : {}),
+    ...(request.task !== undefined ? { task: request.task } : {}),
   }
   const handoffText = JSON.stringify(compactHandoff)
   const handoffTokens = heuristicTokens(handoffText)

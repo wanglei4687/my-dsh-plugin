@@ -113,9 +113,42 @@ function safeJson(value, depth = 0) {
 
 function persistedResult(result) {
   const structured = safeJson(result.structured)
+  const blocks = safeJson(result.blocks)
+  const maximumTextBytes = 1_000_000
+  let finalText = typeof result.text === 'string' ? result.text : null
+  let textTruncated = result.truncated === true
+  if (finalText !== null && Buffer.byteLength(finalText, 'utf8') > maximumTextBytes) {
+    let bytes = 0
+    let end = 0
+    for (const character of finalText) {
+      const size = Buffer.byteLength(character, 'utf8')
+      if (bytes + size > maximumTextBytes) break
+      bytes += size
+      end += character.length
+    }
+    finalText = finalText.slice(0, end)
+    textTruncated = true
+  }
+  const hasBlocks = blocks.safe && Array.isArray(blocks.value) && blocks.value.length > 0
+  const available = finalText !== null || (structured.safe && structured.value !== null && structured.value !== undefined) ||
+    Boolean(result.resultRef) || hasBlocks
+  const availability = result.availability ?? (result.status === 'SUCCEEDED' ? (available ? 'available' : 'missing') : 'unavailable')
   return {
+    text: finalText,
+    blocks: blocks.safe && Array.isArray(blocks.value) ? blocks.value : null,
     structured: structured.safe ? structured.value : null,
     resultRef: result.resultRef ?? null,
+    availability,
+    resultType: result.resultType ?? (hasBlocks ? 'blocks' : finalText !== null ? 'text' :
+      structured.safe && structured.value !== null ? 'structured' : result.resultRef ? 'reference' : 'none'),
+    contentSize: Number.isSafeInteger(result.contentSize) && result.contentSize >= 0 ? result.contentSize :
+      finalText !== null ? Buffer.byteLength(finalText, 'utf8') : null,
+    truncated: textTruncated,
+    partial: result.partial === true,
+    sensitivity: result.sensitivity ?? 'owner',
+    source: safeJson(result.source).safe ? result.source ?? null : null,
+    verificationStatus: result.verificationStatus ?? 'PENDING',
+    recovery: safeJson(result.recovery).safe ? result.recovery ?? null : null,
     sessionId: result.sessionId ?? null,
     traceId: result.traceId ?? null,
     spanId: result.spanId ?? null,
@@ -124,7 +157,7 @@ function persistedResult(result) {
     usage: safeJson(result.usage).safe ? result.usage : null,
     cost: safeJson(result.cost).safe ? result.cost : null,
     outcome: result.status,
-    resultOmitted: result.text !== undefined || !structured.safe,
+    resultOmitted: !available && availability !== 'empty',
   }
 }
 
@@ -143,6 +176,12 @@ function publicFailure(error, fallback = 'execution-failed') {
   }
 }
 
+function consumptionMetadata(result) {
+  if (!result || typeof result !== 'object') return {}
+  return Object.fromEntries(['usage', 'cost', 'runtime', 'model', 'sessionId', 'traceId', 'spanId']
+    .filter(key => result[key] !== undefined).map(key => [key, result[key]]))
+}
+
 function normalizeResult(value) {
   if (value && OUTCOMES.has(value.status)) return value
   return { status: 'SUCCEEDED', structured: value === undefined ? null : value }
@@ -155,6 +194,7 @@ function compactUpstreamResult(result) {
     structured: result.structured ?? null,
     resultRef: result.resultRef ?? null,
     ...(result.structured == null && typeof result.text === 'string' ? { text: result.text } : {}),
+    ...(result.structured == null && Array.isArray(result.blocks) ? { blocks: result.blocks } : {}),
   }
 }
 
@@ -168,12 +208,44 @@ function agentHandoffUpstream(upstream) {
   return new Map([...upstream].map(([id, result]) => [id, result === undefined || result === null ? result : {
     status: result.status,
     resultRef: result.resultRef,
+    ...(result.resultRef ? {} : {
+      ...(result.structured !== undefined && result.structured !== null ? { structured: result.structured } : {}),
+      ...(typeof result.text === 'string' ? { text: result.text } : {}),
+      ...(Array.isArray(result.blocks) ? { blocks: result.blocks } : {}),
+    }),
   }]))
 }
 
 function sameNode(left, right) {
   const fields = ['id', 'type', 'objective', 'action', 'role', 'dependsOn', 'inputs', 'condition', 'requirements', 'access', 'resources', 'timeoutMs', 'retry', 'approval', 'output']
   return fields.every(field => JSON.stringify(left[field]) === JSON.stringify(right[field]))
+}
+
+function operationSafety(operation) {
+  const declared = operation?.safety ?? operation?.replaySafety
+  if (['pure', 'read_only', 'deterministic', 'idempotent', 'reversible', 'side_effecting', 'irreversible', 'unknown'].includes(declared)) return declared
+  if (operation?.sideEffect === true) return 'side_effecting'
+  if (operation?.readOnly === true) return 'read_only'
+  if (operation?.sideEffect === false) return 'deterministic'
+  return 'unknown'
+}
+
+function safeAutomaticReplay(operation) {
+  return ['pure', 'read_only', 'deterministic', 'idempotent'].includes(operationSafety(operation))
+}
+
+function usageTotal(usage) {
+  if (!usage || typeof usage !== 'object') return null
+  if (Number.isSafeInteger(usage.total) && usage.total >= 0) return usage.total
+  if (Number.isSafeInteger(usage.input) && usage.input >= 0 && Number.isSafeInteger(usage.output) && usage.output >= 0) {
+    return usage.input + usage.output
+  }
+  return null
+}
+
+function costMicros(cost, currency) {
+  if (!cost || cost.currency !== currency || typeof cost.amount !== 'number' || !Number.isFinite(cost.amount) || cost.amount < 0) return null
+  return Math.round(cost.amount * 1_000_000)
 }
 
 export function createGraphRuntime({
@@ -197,6 +269,8 @@ export function createGraphRuntime({
   const resources = resourceCoordinator(store)
   const resultCache = new Map()
   const definitionCache = new Map()
+  const taskConfigurations = new Map()
+  const budgetReservations = new Map()
   const pendingWork = new Set()
   const pendingCleanups = new Set()
   let cleanupError = null
@@ -420,6 +494,8 @@ export function createGraphRuntime({
       graphRunId: context.graphRunId,
       nodeRunId: context.nodeRunId,
       attemptId: context.attemptId,
+      sessionId: store.getRun(context.graphRunId)?.sessionId ?? null,
+      taskLocalOnly: taskConfigurations.get(context.graphRunId)?.context?.authorization?.localOnly === true,
       signal: context.signal,
     })
     if (!routing || (!routing.route && !routing.agentRoute && !routing.adapter)) return null
@@ -455,11 +531,28 @@ export function createGraphRuntime({
       repositoryState: artifactContext.repositoryState,
       environment: artifactContext.environment,
       authorizationScope: artifactContext.authorizationScope,
+      ...(store.getTask(runId) ? {
+        taskScope: {
+          ownerKey: store.getTask(runId).ownerKey,
+          projectKey: store.getTask(runId).projectKey,
+        },
+      } : {}),
     })
   }
 
   function authorizeArtifact(runId, node, key, artifact) {
-    if (!authorize({ phase: 'artifact', graphRunId: runId, node, artifactId: artifact.artifactId, identityKey: key })) {
+    const consumerTask = store.getTask(runId)
+    const producerTask = store.getTask(artifact.graphRunId)
+    if (consumerTask && producerTask && (consumerTask.ownerKey !== producerTask.ownerKey ||
+        consumerTask.projectKey !== producerTask.projectKey)) {
+      throw graphError('unauthorized-artifact', node.id)
+    }
+    if (!authorize({
+      phase: 'artifact', graphRunId: runId, node, artifactId: artifact.artifactId, identityKey: key,
+      consumerTask, producerTask,
+      consumerScope: consumerTask ? { ownerKey: consumerTask.ownerKey, projectKey: consumerTask.projectKey } : null,
+      producerScope: producerTask ? { ownerKey: producerTask.ownerKey, projectKey: producerTask.projectKey } : null,
+    })) {
       throw graphError('unauthorized-artifact', node.id)
     }
   }
@@ -469,7 +562,14 @@ export function createGraphRuntime({
     assertReusableOperation(node)
     const key = artifactKey(runId, node, inputs, upstream)
     const found = store.findArtifact(key)
-    if (found) authorizeArtifact(runId, node, key, found)
+    if (found) {
+      const producerTask = store.getTask(found.graphRunId)
+      if (producerTask && (producerTask.phase !== 'COMPLETED' ||
+          !['PASS', 'NOT_APPLICABLE'].includes(producerTask.verification?.overall ?? 'NOT_APPLICABLE'))) {
+        return { key, artifact: null, rejected: 'producer-verification-not-reusable' }
+      }
+      authorizeArtifact(runId, node, key, found)
+    }
     return { key, artifact: found }
   }
 
@@ -529,6 +629,7 @@ export function createGraphRuntime({
       }
       for (const event of events) store.appendEvent(event)
     })
+    releaseBudget(attemptId)
     resultsFor(runId).set(node.id, { ...published, status: 'SUCCEEDED' })
     emitEvents(events)
     return published
@@ -560,6 +661,7 @@ export function createGraphRuntime({
       }
       for (const event of events) store.appendEvent(event)
     })
+    releaseBudget(attemptId)
     emitEvents(events)
     return failure
   }
@@ -726,6 +828,9 @@ export function createGraphRuntime({
           upstream: Object.fromEntries(upstream),
           signal: controller.signal,
           attemptId,
+          operationId: `${node.action}:${operation.version ?? 'unversioned'}`,
+          idempotencyKey: operation.idempotency === true || operationSafety(operation) === 'idempotent' ? `${runId}:${node.id}:${attemptId}` : null,
+          safety: operationSafety(operation),
         })
       })
       const executing = settled(executingPromise)
@@ -751,6 +856,101 @@ export function createGraphRuntime({
     }
   }
 
+  function configureTask(runId, { budget = null, context = null } = {}) {
+    opened()
+    if (!store.getRun(runId)) throw graphError('run-not-found', runId)
+    taskConfigurations.set(runId, {
+      budget: budget ? structuredClone(budget) : null,
+      context: context ? structuredClone(context) : null,
+    })
+  }
+
+  function consumedBudget(runId) {
+    const budget = taskConfigurations.get(runId)?.budget
+    const consumed = { tokens: 0, costMicros: 0, unknownTokens: 0, unknownCost: 0 }
+    if (!budget) return consumed
+    for (const attempt of store.getAttempts(runId)) {
+      const tokens = usageTotal(attempt.result?.usage)
+      if (tokens === null) consumed.unknownTokens++
+      else consumed.tokens += tokens
+      if (budget.maxCost) {
+        const cost = costMicros(attempt.result?.cost, budget.maxCost.currency)
+        if (cost === null) consumed.unknownCost++
+        else consumed.costMicros += cost
+      }
+    }
+    return consumed
+  }
+
+  function reserveBudget(runId, node, attemptId) {
+    const budget = taskConfigurations.get(runId)?.budget
+    if (!budget) return
+    const consumed = consumedBudget(runId)
+    const reserved = [...budgetReservations.values()].filter(value => value.runId === runId)
+    const reservedTokens = reserved.reduce((sum, value) => sum + value.tokens, 0)
+    const reservedCost = reserved.reduce((sum, value) => sum + value.costMicros, 0)
+    const exhaustion = (code, detail) => Object.assign(graphError(code, detail), { retryable: false })
+    if (budget.maxTokens !== null && consumed.tokens >= budget.maxTokens) throw exhaustion('token-budget-exceeded', runId)
+    if (budget.maxCost && consumed.costMicros >= Math.round(budget.maxCost.amount * 1_000_000)) {
+      throw exhaustion('cost-budget-exceeded', runId)
+    }
+    const tokens = node.requirements?.tokens ?? node.requirements?.outputTokens ?? 0
+    const operation = node.type === 'tool' ? operationMap.get(node.action) : null
+    const estimatedCost = budget.maxCost ? costMicros(operation?.costEstimate ?? operation?.estimatedCost, budget.maxCost.currency) ?? 0 : 0
+    if (budget.maxTokens !== null && consumed.tokens + reservedTokens + tokens > budget.maxTokens) {
+      throw exhaustion('token-budget-exceeded', node.id)
+    }
+    if (budget.maxCost && consumed.costMicros + reservedCost + estimatedCost > Math.round(budget.maxCost.amount * 1_000_000)) {
+      throw exhaustion('cost-budget-exceeded', node.id)
+    }
+    budgetReservations.set(attemptId, { runId, tokens, costMicros: estimatedCost })
+  }
+
+  function releaseBudget(attemptId) {
+    budgetReservations.delete(attemptId)
+  }
+
+  function budgetSerializes(runId, node, running, definition) {
+    const budget = taskConfigurations.get(runId)?.budget
+    if (!budget || (!budget.maxTokens && !budget.maxCost) || running.size === 0) return false
+    if (budget.maxCost) return true
+    if (!node.requirements?.tokens) return true
+    return [...running.keys()].some(id => !definition.nodes.find(candidate => candidate.id === id)?.requirements?.tokens)
+  }
+
+  function replayEligibility(runId, nodeIds) {
+    const definition = definitionCache.get(runId) ?? store.getRun(runId)?.definition
+    if (!definition) throw graphError('run-not-found', runId)
+    const blocked = []
+    for (const nodeId of nodeIds) {
+      const node = definition.nodes.find(candidate => candidate.id === nodeId)
+      const record = store.getNode(runId, nodeId)
+      if (!node || !record) {
+        blocked.push({ nodeId, reason: 'invalid-repair-scope', safety: 'unknown' })
+        continue
+      }
+      const latest = store.getLatestAttempt(runId, nodeId, record.nodeRunId)
+      if (record.status === 'UNKNOWN' || latest?.status === 'UNKNOWN') {
+        blocked.push({ nodeId, reason: 'reconciliation-required', safety: 'unknown' })
+        continue
+      }
+      if (record.status !== 'SUCCEEDED') {
+        const hasAttempts = store.getAttempts(runId).some(attempt => attempt.nodeId === nodeId)
+        const safety = node.type === 'tool' ? operationSafety(operationMap.get(node.action)) : node.access === 'write' ? 'side_effecting' : 'read_only'
+        const replayable = node.type === 'agent' ? node.access !== 'write' : safeAutomaticReplay(operationMap.get(node.action))
+        if (hasAttempts && !replayable) blocked.push({ nodeId, reason: 'unsafe-operation-retry', safety })
+        continue
+      }
+      const safety = node.type === 'tool' ? operationSafety(operationMap.get(node.action)) : node.access === 'write' ? 'side_effecting' : 'read_only'
+      const replayable = node.type === 'agent' ? node.access === 'read_only' : safeAutomaticReplay(operationMap.get(node.action))
+      const repeatable = node.type === 'tool' && operationMap.get(node.action)?.repairSafe === true
+      if (!replayable && !repeatable) {
+        blocked.push({ nodeId, reason: 'unsafe-successful-side-effect-replay', safety })
+      }
+    }
+    return { eligible: blocked.length === 0, blocked }
+  }
+
   async function executeNode(runId, node, input, signal) {
     const record = store.getNode(runId, node.id)
     const lease = await acquireResources(runId, node, record.nodeRunId, signal)
@@ -774,6 +974,12 @@ export function createGraphRuntime({
       }
       const attemptNumber = cumulativeAttempts + 1
       const attemptId = ids()
+      try {
+        reserveBudget(runId, node, attemptId)
+      } catch (error) {
+        nodeStatus(runId, node.id, 'FAILED', { failure: publicFailure(error) })
+        return
+      }
       const startedAt = now()
       const revision = store.getRun(runId).revision
       const definitionIdentity = digest(definitionCache.get(runId))
@@ -791,6 +997,8 @@ export function createGraphRuntime({
       })
       emitEvents([startedEvent])
       let result
+      let resultValue
+      let routing
       const attemptContext = { graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, revision, definitionIdentity, signal }
       try {
         if (node.type === 'agent' && node.access === 'read_only') {
@@ -809,8 +1017,6 @@ export function createGraphRuntime({
             return
           }
         }
-        let resultValue
-        let routing
         if (node.type === 'tool') {
           resultValue = await performOperation(runId, node, inputs, upstreamResults, attemptContext)
         } else {
@@ -825,6 +1031,7 @@ export function createGraphRuntime({
               route: publicRouting(routing)?.route ?? null,
               agentRoute: publicRouting(routing)?.agentRoute ?? null,
               denied: routing === null,
+              capability: routing?.capability ?? null,
             },
           })
           if (!routing) throw graphError('routing-denied', node.id)
@@ -834,6 +1041,7 @@ export function createGraphRuntime({
           const upstream = Object.fromEntries(handoffUpstream)
           const context = prepareContext ? await prepareContext({
             node, inputs, upstream, routing, graphRunId: runId, nodeRunId: current.nodeRunId, attemptId, signal,
+            task: taskConfigurations.get(runId)?.context ?? null,
           }) : { prompt: node.objective }
           currentAttempt(runId, node, attemptContext)
           publish('context.prepared', {
@@ -862,7 +1070,7 @@ export function createGraphRuntime({
           authorizeCurrent('disclosure', runId, node, attemptContext, routing, { outcome: result, result })
         }
       } catch (error) {
-        result = { status: 'FAILED', failure: publicFailure(error) }
+        result = { status: 'FAILED', ...consumptionMetadata(result ?? resultValue), failure: publicFailure(error) }
       }
       if (result.status === 'SUCCEEDED') {
         let artifact = null
@@ -874,7 +1082,7 @@ export function createGraphRuntime({
           identityKey = artifactKey(runId, node, inputs, upstreamFor(node, currentResults))
           const safe = safeJson(result.structured)
           if (!safe.safe) {
-            result = { status: 'FAILED', failure: { category: 'sensitive-artifact', retryable: false } }
+            result = { status: 'FAILED', ...consumptionMetadata(result), failure: { category: 'sensitive-artifact', retryable: false } }
           } else {
             artifact = { artifactId: ids(), identityKey, graphRunId: runId, nodeId: node.id, value: safe.value, createdAt: now() }
           }
@@ -885,14 +1093,26 @@ export function createGraphRuntime({
             return
           } catch (error) {
             if (error.code !== 'unauthorized-artifact') throw error
-            result = { status: 'FAILED', failure: publicFailure(error) }
+            result = { status: 'FAILED', ...consumptionMetadata(result), failure: publicFailure(error) }
           }
         }
       }
       const status = OUTCOMES.has(result.status) ? result.status : 'UNKNOWN'
       if (status === 'UNKNOWN') retainResources = true
       const failure = persistOutcome(runId, node, attemptId, status, result)
-      if (status !== 'FAILED' || failure.retryable === false || ['routing-denied', 'unauthorized-node', 'unauthorized-route', 'read-only-unenforced'].includes(failure.category)) return
+      if (status !== 'FAILED' || failure.retryable === false || ['routing-denied', 'unauthorized-node', 'unauthorized-route', 'read-only-unenforced', 'invalid-artifact-operation', 'token-budget-exceeded', 'cost-budget-exceeded'].includes(failure.category)) return
+      if (node.type === 'agent' && node.access === 'write') {
+        nodeStatus(runId, node.id, 'FAILED', {
+          failure: { category: 'unsafe-operation-retry', retryable: false, cause: failure.category, safety: 'side_effecting' },
+        })
+        return
+      }
+      if (node.type === 'tool' && !safeAutomaticReplay(operationMap.get(node.action))) {
+        nodeStatus(runId, node.id, 'FAILED', {
+          failure: { category: 'unsafe-operation-retry', retryable: false, cause: failure.category, safety: operationSafety(operationMap.get(node.action)) },
+        })
+        return
+      }
       if (attemptNumber <= node.retry.maxRetries) {
         publish('node.retry', {
           graphRunId: runId, nodeRunId: current.nodeRunId, attemptId,
@@ -1058,6 +1278,7 @@ export function createGraphRuntime({
               continue
             }
             if (waiting || running.size >= definition.policy.maxConcurrency) continue
+            if (budgetSerializes(runId, node, running, definition)) continue
             const conflict = [...running.keys()].some(id => resourcesConflict(node, definition.nodes.find(candidate => candidate.id === id)))
             if (conflict) continue
             if (!['READY', 'RUNNING'].includes(record.status)) nodeStatus(runId, node.id, 'READY')
@@ -1434,6 +1655,8 @@ export function createGraphRuntime({
     },
 
     inspect,
+    configureTask,
+    replayEligibility,
     listRuns(limit) { return store.listRuns(limit) },
     close() {
       if (closePromise) return closePromise
@@ -1463,6 +1686,8 @@ export function createGraphRuntime({
           closed = true
           resultCache.clear()
           definitionCache.clear()
+          taskConfigurations.clear()
+          budgetReservations.clear()
           try {
             store.close()
           } catch (error) {

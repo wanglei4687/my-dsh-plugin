@@ -83,7 +83,7 @@ Compose the native Codex and Kimi ACP providers, capability discovery and author
 
 ### 8. @local/dsh-agent-graph
 
-Run explicit static or dynamic Graphs of existing Agent Loops with deterministic scheduling, bounded retries, queryable execution state, recovery and compact diagnostics. The plugin is disabled by default and requires trusted programmatic composition. See the [plugin guide](dsh-agent-graph/README.md) and [design](docs/plugins/agent-graph-design.md).
+Run managed intelligence tasks or explicit static/dynamic Graphs of existing Agent Loops with deterministic scheduling, verified outputs/artifact references, active token/cost budgets, strict task controls and recovery. The plugin is disabled by default; enable static `apply` with `enabled: true` and an absolute `databasePath` (plus a live `sessionId` for Agent execution), or compose programmatically with trusted hooks. See the [plugin guide](dsh-agent-graph/README.md), [Intelligence Platform operations](docs/plugins/operations.md#intelligence-platform), [task conversation example](examples/conversations/intelligence-task.md) and [design](docs/plugins/agent-graph-design.md).
 
 ## Official Experimental Plugins
 
@@ -151,3 +151,4 @@ Start with the [handbook](docs/README.md) and [development and verification guid
 - [Model Routing](./dsh-model-routing/README.md) · [Implementation guide](docs/plugins/operations.md#model-routing)
 - [Observability](./dsh-observability/README.md) · [Implementation guide](docs/plugins/operations.md#observability)
 - [Agent Provider](./dsh-agent-provider/README.md) · [External agent operations](docs/plugins/operations.md#external-agent-routing-and-execution)
+- [Agent Graph](./dsh-agent-graph/README.md) · [Intelligence Platform operations](docs/plugins/operations.md#intelligence-platform)

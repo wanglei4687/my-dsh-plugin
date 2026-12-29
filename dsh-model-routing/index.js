@@ -5,6 +5,7 @@ import { buildAliasIndex, defaultAuxiliaryTiers, editScope, formatTaskBinding, h
 import { auxiliary, pickRoute, resolvePool, streamPool } from './auxiliary.js'
 import { openRoutingStore, routingStoragePaths } from './routing-store.js'
 import { createAgentRegistry, resolveAgentIdentity, selectAgent, validateAgentConfig } from './agent-policy.js'
+import { recommendCandidate } from './capability-recommend.js'
 
 export const name = 'model-routing'
 export const inject = ['tools', 'systemPrompt', 'llm', 'tokenMeter', 'sessions', 'sessionProjections']
@@ -466,8 +467,10 @@ export function apply(ctx, raw = {}) {
   }
 
   if (typeof ctx.provide === 'function')
-    ctx.effect(() => ctx.provide('routingRecommendations', { inspect: inspectRecommendation }),
-      'model-routing: recommendation inspection')
+    ctx.effect(() => ctx.provide('routingRecommendations', {
+      inspect: inspectRecommendation,
+      recommend: recommendCandidate,
+    }), 'model-routing: recommendation inspection and capability selection')
   function pair(r) {
     return r ? { provider: r.provider, model: r.model } : null
   }

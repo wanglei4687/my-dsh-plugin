@@ -96,6 +96,8 @@ function taskSummary(task) {
     resources: task.resources,
     repairCount: task.repairCount,
     revision: task.revision,
+    availableActions: task.availableActions ?? {},
+    sessionId: task.sessionId ?? null,
     artifacts: artifactRefs(task),
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
@@ -164,6 +166,12 @@ function errorReply(error) {
     return reply(error.status, { error: error.publicMessage ?? 'Request failed' })
   }
   const code = typeof error?.code === 'string' ? error.code : ''
+  if (code === 'ERR_MEMORY_KNOWLEDGE_AUTH_UNAVAILABLE') {
+    return reply(503, { available: false, status: 'unavailable', error: 'Memory knowledge unavailable' })
+  }
+  if (code === 'task-control-conflict' || code === 'task-revision-conflict' || code === 'run-active') {
+    return reply(409, { error: 'Another task control operation is active' })
+  }
   if (code === 'task-not-found' || code === 'ERR_MEMORY_KNOWLEDGE_NOT_FOUND' || code.endsWith('-not-found')) {
     return reply(404, { error: 'Not found' })
   }
@@ -171,7 +179,7 @@ function errorReply(error) {
     return reply(403, { error: 'Access denied' })
   }
   if (code.startsWith('invalid-') || code.startsWith('missing-') || code.startsWith('duplicate-') ||
-      code.startsWith('cyclic-') || code.startsWith('unsupported-') || code.endsWith('-budget-exceeded') ||
+      code.startsWith('cyclic-') || code.startsWith('unsupported-') || code.startsWith('unsafe-') || code.endsWith('-budget-exceeded') ||
       code === 'ERR_MEMORY_KNOWLEDGE_ARGUMENT' || code === 'planner-required') {
     return reply(400, { error: 'Request conflicts with the current task or is invalid' })
   }
@@ -241,12 +249,16 @@ export function registerTaskRoutes(ctx, {
       }
       const body = await bodyOf(req)
       if (body.start !== undefined && typeof body.start !== 'boolean') throw httpError(400, 'start is invalid')
-      if (body.objective !== undefined) boundedText(body.objective, 'objective', MAX_OBJECTIVE_LENGTH)
+      if (body.objective !== undefined) {
+        if (record(body.objective)) boundedText(body.objective.text, 'objective', MAX_OBJECTIVE_LENGTH)
+        else boundedText(body.objective, 'objective', MAX_OBJECTIVE_LENGTH)
+      }
       const parentTaskId = optionalId(body.parentTaskId, 'parentTaskId')
       const sessionId = optionalId(body.sessionId, 'sessionId')
       const { start = false, ownerKey: _ownerKey, projectKey: _projectKey, ...request } = body
       const created = await tasks.create({
         ...request,
+        objective: record(body.objective) ? body.objective.text : body.objective,
         ownerKey,
         projectKey,
         parentTaskId,
@@ -260,28 +272,84 @@ export function registerTaskRoutes(ctx, {
       const taskId = boundedText(url.searchParams.get('taskId'), 'taskId')
       return reply(200, { task: await tasks.inspect(taskId, { ownerKey }) })
     }),
-    ...['pause', 'resume', 'cancel', 'checkpoint'].map(action => route(`/intelligence/tasks/${action}`, ['POST'], async (req, { ownerKey }) => {
+    ...['start', 'pause', 'resume', 'retry', 'repair', 'reverify', 'restart', 'cancel', 'checkpoint'].map(action => route(`/intelligence/tasks/${action}`, ['POST'], async (req, { ownerKey }) => {
       const body = await bodyOf(req)
       const taskId = taskIdOf(body)
       const options = { ownerKey }
-      if (action === 'resume') {
+      if (['start', 'resume', 'retry', 'repair', 'restart'].includes(action)) {
         if (body.input !== undefined) options.input = body.input
         if (body.repositoryState !== undefined) options.repositoryState = body.repositoryState
+        if (body.verification !== undefined) options.verification = body.verification
+      }
+      if (action === 'restart' && body.start !== undefined) {
+        if (typeof body.start !== 'boolean') throw httpError(400, 'start is invalid')
+        options.start = body.start
       }
       const result = await tasks[action](taskId, options)
       return reply(200, action === 'checkpoint' ? { checkpoint: result } : { task: result })
     })),
+    route('/intelligence/tasks/approve', ['POST'], async (req, { ownerKey }) => {
+      const body = await bodyOf(req)
+      const taskId = taskIdOf(body)
+      const nodeId = boundedText(body.nodeId, 'nodeId')
+      if (body.approved !== undefined && typeof body.approved !== 'boolean') throw httpError(400, 'approved is invalid')
+      const task = await tasks.approve(taskId, nodeId, {
+        ownerKey,
+        approved: body.approved ?? true,
+        ...(body.input !== undefined ? { input: body.input } : {}),
+      })
+      return reply(200, { task })
+    }),
+    route('/intelligence/tasks/reconcile', ['POST'], async (req, { ownerKey }) => {
+      const body = await bodyOf(req)
+      const taskId = taskIdOf(body)
+      if (body.nodeId === undefined && body.outcome === undefined) {
+        const task = await tasks.reconcile(taskId, null, { ownerKey, ...(body.input !== undefined ? { input: body.input } : {}) })
+        return reply(200, { task })
+      }
+      const nodeId = boundedText(body.nodeId, 'nodeId')
+      if (!record(body.outcome) || !['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN'].includes(body.outcome.status)) {
+        throw httpError(400, 'An exact reconciliation outcome is required')
+      }
+      const task = await tasks.reconcile(taskId, nodeId, {
+        ownerKey,
+        outcome: body.outcome,
+        ...(body.attemptId !== undefined ? { attemptId: boundedText(body.attemptId, 'attemptId') } : {}),
+        ...(body.nodeRunId !== undefined ? { nodeRunId: boundedText(body.nodeRunId, 'nodeRunId') } : {}),
+        ...(body.input !== undefined ? { input: body.input } : {}),
+      })
+      return reply(200, { task })
+    }),
+    route('/intelligence/tasks/result', ['GET'], async (req, { ownerKey }) => {
+      const url = new URL(req.url, 'http://localhost')
+      const taskId = boundedText(url.searchParams.get('taskId'), 'taskId')
+      const nodeId = boundedText(url.searchParams.get('nodeId'), 'nodeId')
+      const offset = url.searchParams.get('offset') === null ? 0 : Number(url.searchParams.get('offset'))
+      const limit = url.searchParams.get('limit') === null ? 65_536 : Number(url.searchParams.get('limit'))
+      return reply(200, { result: await tasks.result(taskId, nodeId, { ownerKey, offset, limit }) })
+    }),
+    route('/intelligence/tasks/artifact', ['GET'], async (req, { ownerKey }) => {
+      const url = new URL(req.url, 'http://localhost')
+      const taskId = boundedText(url.searchParams.get('taskId'), 'taskId')
+      const artifactId = boundedText(url.searchParams.get('artifactId'), 'artifactId')
+      return reply(200, { artifact: await tasks.artifact(taskId, artifactId, { ownerKey }) })
+    }),
     route('/intelligence/tasks/artifacts', ['GET'], async (req, { ownerKey }) => {
       const url = new URL(req.url, 'http://localhost')
       const rawTaskId = url.searchParams.get('taskId')
       if (rawTaskId !== null) {
         const taskId = boundedText(rawTaskId, 'taskId')
+        if (typeof tasks.artifacts === 'function') return reply(200, { artifacts: await tasks.artifacts(taskId, { ownerKey }) })
         const task = await tasks.inspect(taskId, { ownerKey })
         return reply(200, { artifacts: artifactRefs(task, task.taskId) })
       }
       const limit = limitOf(url)
       const listed = await tasks.list({ ownerKey, limit })
-      const artifacts = listed.flatMap(task => artifactRefs(task, task.taskId))
+      const artifacts = []
+      for (const task of listed) {
+        if (typeof tasks.artifacts === 'function') artifacts.push(...await tasks.artifacts(task.taskId, { ownerKey }))
+        else artifacts.push(...artifactRefs(task, task.taskId))
+      }
       return reply(200, { artifacts })
     }),
     route('/intelligence/memory', ['GET'], async (req, { ownerKey, projectKey }) => {
@@ -304,7 +372,15 @@ export function registerTaskRoutes(ctx, {
       }
       if (taskId) request.taskId = taskId
       if (sessionId) request.sessionId = sessionId
-      const result = await search.call(knowledge, request)
+      let result
+      try {
+        result = await search.call(knowledge, request)
+      } catch (error) {
+        if (error?.code === 'ERR_MEMORY_KNOWLEDGE_AUTH_UNAVAILABLE') {
+          return reply(200, { available: false, status: 'unavailable', records: [] })
+        }
+        throw error
+      }
       const records = Array.isArray(result) ? [...result] : result?.records ?? result?.results ?? []
       return reply(200, {
         available: true,
@@ -312,6 +388,49 @@ export function registerTaskRoutes(ctx, {
         mode: result?.mode ?? null,
         fallback: result?.fallback === true,
       })
+    }),
+    route('/intelligence/memory/save', ['POST'], async (req, identity) => {
+      const body = await bodyOf(req)
+      const knowledge = memory?.memoryKnowledge ?? memory
+      if (typeof knowledge?.save !== 'function') return reply(503, { available: false, status: 'unavailable', error: 'Memory knowledge unavailable' })
+      const layer = boundedText(body.layer, 'layer', 32)
+      const request = {
+        id: optionalId(body.id, 'id') ?? undefined,
+        layer,
+        content: boundedText(body.content, 'content', 16_384),
+        owner: identity.ownerKey,
+        projectKey: layer === 'personal' ? null : identity.projectKey,
+        ...(body.taskId !== undefined ? { taskId: boundedText(body.taskId, 'taskId') } : {}),
+        ...(body.sessionId !== undefined ? { sessionId: boundedText(body.sessionId, 'sessionId') } : {}),
+        ...(Array.isArray(body.tags) ? { tags: body.tags.slice(0, 64).map(tag => boundedText(tag, 'tag', 64)) } : {}),
+      }
+      return reply(200, { record: await knowledge.save(request) })
+    }),
+    route('/intelligence/memory/pin', ['POST'], async (req, identity) => {
+      const body = await bodyOf(req)
+      if (typeof body.pinned !== 'boolean') throw httpError(400, 'pinned is invalid')
+      const knowledge = memory?.memoryKnowledge ?? memory
+      const operation = body.pinned ? knowledge?.pin : knowledge?.unpin
+      if (typeof operation !== 'function') return reply(503, { available: false, status: 'unavailable', error: 'Memory knowledge unavailable' })
+      const request = memoryMutationRequest(body, identity, false)
+      return reply(200, { record: await operation.call(knowledge, request) })
+    }),
+    route('/intelligence/memory/history', ['GET'], async (req, { ownerKey, projectKey }) => {
+      const url = new URL(req.url, 'http://localhost')
+      const layer = boundedText(url.searchParams.get('layer'), 'layer', 32)
+      const knowledge = memory?.memoryKnowledge ?? memory
+      if (typeof knowledge?.history !== 'function') return reply(503, { available: false, status: 'unavailable', error: 'Memory knowledge unavailable' })
+      const request = {
+        id: boundedText(url.searchParams.get('id'), 'id'),
+        layer,
+        owner: ownerKey,
+        projectKey: layer === 'personal' ? null : projectKey,
+      }
+      const taskId = optionalId(url.searchParams.get('taskId'), 'taskId')
+      const sessionId = optionalId(url.searchParams.get('sessionId'), 'sessionId')
+      if (taskId) request.taskId = taskId
+      if (sessionId) request.sessionId = sessionId
+      return reply(200, { records: await knowledge.history(request) })
     }),
     ...['update', 'delete'].map(action => route(`/intelligence/memory/${action}`, ['POST'], async (req, identity) => {
       const body = await bodyOf(req)

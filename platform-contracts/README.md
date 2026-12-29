@@ -12,7 +12,25 @@ The two original scope modules and the execution contract module are synchronous
 
 - `src/scope.mjs` — `authorizeScope({ phase, operation, binding, hostCapability, authorization, lifecycle, ticket })`.
 - `src/dsh-compat.mjs` — `resolveDshProject({ cwd, git })` and `resolveDshPinScope({ enabled, autoRecall, cwd, resolution, projectKey })`.
-- `src/execution.mjs` — `validateContract(kind, value)` for versioned Task, Plan, Execution, Capability, Routing, Context, Memory, Retrieval, Artifact, Verification, Budget, Cost, Evidence, Event and Authorization envelopes. It exports the shared Task/Verification states, error categories and sensitivity levels. Unknown cost and usage remain `null`; malformed or non-plain JSON returns a structured validation error.
+- `src/execution.mjs` — `validateContract(kind, value)` for versioned Task, Plan, Execution, ExecutionResult, Capability, Routing, Context, Memory, Retrieval, Artifact, Verification, Budget, Cost, Evidence, Event and Authorization envelopes. It exports the shared Task/Verification states, result availability/types, error categories and sensitivity levels. Unknown cost and usage remain `null`; malformed or non-plain JSON returns a structured validation error.
+
+`ExecutionResult` mirrors a Task Kernel `resultDetails[nodeId]` entry on the
+standard envelope (`schemaVersion`, `id`, `revision`, `createdAt`). Required
+fields are `taskId`, `nodeId`, `source` (non-empty identifier or plain record,
+with string `taskId`/`nodeId` when present), `availability` (`available`,
+`empty`, `unavailable`, `missing`), `type` (`text`, `markdown`, `structured`,
+`json`, `blocks`, `reference`, `mixed`, `none`), `content`, `text`, `structured`,
+`blocks`, `resultRef`, `contentSize` (non-negative integer or `null`), boolean
+`truncated`/`partial`, `sensitivity` (`owner` or a standard sensitivity level),
+`verificationStatus` (`PENDING`, `PASS`, `FAIL`, `UNKNOWN`, `PARTIAL`,
+`NOT_APPLICABLE`) and `recovery` (`null` or JSON). All nullable value fields must
+be present (explicit `null`, never omitted). `empty` is a successful, explicitly
+empty outcome (`content` is `null` or `""`, `resultRef` is `null`); `unavailable`
+and `missing` are absent outcomes (`content` and `resultRef` are `null`). Required
+output missing from a node surfaces as `unavailable`/`missing` (or an omitted
+required field fails `REQUIRED_FIELD`), never conflated with `empty`. Standard
+strict-JSON, size/depth and sensitive-key checks apply to `content`, `structured`,
+`blocks`, `source` and `recovery` alike.
 
 ### `scope.mjs` data model
 

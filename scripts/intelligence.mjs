@@ -25,6 +25,8 @@ const COMMAND_SPECS = Object.freeze({
   inspect: { flags: ['db', 'owner'], required: ['db', 'owner'], task: true },
   checkpoint: { flags: ['db', 'owner', 'limit'], required: ['db', 'owner'], task: true, defaultLimit: 20 },
   recovery: { flags: ['db', 'owner'], required: ['db', 'owner'], task: true },
+  result: { flags: ['db', 'owner', 'task', 'node', 'offset', 'limit'], required: ['db', 'owner', 'node'], taskOptional: true },
+  artifacts: { flags: ['db', 'owner', 'task', 'artifact', 'offset', 'limit'], required: ['db', 'owner'], taskOptional: true },
   backup: { flags: ['db', 'output'], required: ['db', 'output'] },
   restore: { flags: ['backup', 'output'], required: ['backup', 'output'] },
 })
@@ -36,6 +38,8 @@ const COMMAND_USAGE = Object.freeze({
   inspect: 'node scripts/intelligence.mjs inspect TASK_ID --db /abs/graph.db --owner OWNER_KEY',
   checkpoint: 'node scripts/intelligence.mjs checkpoint TASK_ID --db /abs/graph.db --owner OWNER_KEY',
   recovery: 'node scripts/intelligence.mjs recovery TASK_ID --db /abs/graph.db --owner OWNER_KEY',
+  result: 'node scripts/intelligence.mjs result TASK_ID --node NODE_ID --db /abs/graph.db --owner OWNER_KEY [--offset N] [--limit N] (or --task TASK_ID)',
+  artifacts: 'node scripts/intelligence.mjs artifacts TASK_ID --db /abs/graph.db --owner OWNER_KEY [--artifact ARTIFACT_ID] [--offset N] [--limit N] (or --task TASK_ID)',
   backup: 'node scripts/intelligence.mjs backup --db /abs/graph.db --output /abs/new-backup.db',
   restore: 'node scripts/intelligence.mjs restore --backup /abs/backup.db --output /abs/new-restored.db',
 })
@@ -69,6 +73,17 @@ function parseLimit(value, fallback) {
   return limit
 }
 
+function parseBoundedInteger(value, { min, max, fallback, flag }) {
+  if (value === undefined) return fallback
+  const pattern = min === 0 ? /^(0|[1-9]\d*)$/ : /^[1-9]\d*$/
+  if (!pattern.test(value)) throw usageError(`--${flag} must be an integer between ${min} and ${max}`)
+  const parsed = Number(value)
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    throw usageError(`--${flag} must be an integer between ${min} and ${max}`)
+  }
+  return parsed
+}
+
 export function parseCliArgs(argv) {
   const command = argv[0]
   if (!command || !Object.hasOwn(COMMAND_SPECS, command)) {
@@ -77,9 +92,9 @@ export function parseCliArgs(argv) {
   const spec = COMMAND_SPECS[command]
   let taskId
   let index = 1
-  if (spec.task) {
+  if (spec.task || (spec.taskOptional && argv[index] !== undefined && !argv[index].startsWith('--'))) {
     taskId = argv[index++]
-    if (!taskId || taskId.startsWith('--') || taskId.length > 256 || !taskId.isWellFormed()) {
+    if (!taskId || taskId.startsWith('--') || taskId.length > 256 || taskId.trim() === '' || !taskId.isWellFormed()) {
       throw usageError(`${command} requires a TASK_ID`)
     }
   }
@@ -104,11 +119,34 @@ export function parseCliArgs(argv) {
   if (values.owner !== undefined && (values.owner.length > 256 || values.owner.trim() === '' || !values.owner.isWellFormed())) {
     throw usageError('--owner must be a non-empty string of at most 256 characters')
   }
+  for (const key of ['task', 'node', 'artifact']) {
+    if (values[key] !== undefined && (values[key].length > 256 || values[key].trim() === '' || !values[key].isWellFormed())) {
+      throw usageError(`--${key} must be a non-empty string of at most 256 characters`)
+    }
+  }
+  if (spec.taskOptional) {
+    if (taskId !== undefined && values.task !== undefined && taskId !== values.task) {
+      throw usageError(`${command} TASK_ID and --task must match`)
+    }
+    taskId = taskId ?? values.task
+    if (!taskId) throw usageError(`${command} requires a TASK_ID or --task`)
+  }
   const options = { ...values }
+  delete options.task
   for (const key of ['db', 'backup', 'output']) {
     if (options[key] !== undefined) options[key] = absolutePath(options[key], `--${key}`)
   }
   if (spec.defaultLimit !== undefined) options.limit = parseLimit(values.limit, spec.defaultLimit)
+  if (command === 'result') {
+    options.offset = parseBoundedInteger(values.offset, { min: 0, max: 1_000_000_000, fallback: 0, flag: 'offset' })
+    options.limit = parseBoundedInteger(values.limit, { min: 1, max: 1_000_000, fallback: 65_536, flag: 'limit' })
+  } else if (command === 'artifacts') {
+    if (values.artifact !== undefined && (values.offset !== undefined || values.limit !== undefined)) {
+      throw usageError('artifacts with --artifact does not accept --offset or --limit')
+    }
+    options.offset = parseBoundedInteger(values.offset, { min: 0, max: 1_000_000, fallback: 0, flag: 'offset' })
+    options.limit = parseLimit(values.limit, 50)
+  }
   return { command, taskId, options }
 }
 
@@ -277,6 +315,7 @@ function recoveryGuidance(taskId, inspection, store) {
   const approvalNodes = nodes.filter(node => node.approval?.required && node.approval.approved !== true &&
     node.approval?.reason !== 'reconcile-unknown-outcome')
 
+  const phase = store.getTask(taskId)?.phase ?? null
   let nextStep
   if (unknownNodes.length || inspection.executionStatus === 'UNKNOWN' || inspection.status === 'UNKNOWN') {
     const target = unknownNodes[0] ?? null
@@ -292,7 +331,7 @@ function recoveryGuidance(taskId, inspection, store) {
         attemptId: attempt?.attemptId ?? null,
       } : null,
       requiredOptions: ['ownerKey', 'nodeRunId', 'attemptId', 'outcome'],
-      guidance: 'Verify the external outcome first, then call taskKernel.reconcile(taskId, nodeId, { ownerKey, nodeRunId, attemptId, outcome }). Do not call resume, recover or approve before reconciliation.',
+      guidance: 'Verify the external outcome first, then call taskKernel.reconcile(taskId, nodeId, { ownerKey, nodeRunId, attemptId, outcome }). Do not call resume, retry or approve before reconciliation.',
     }
   } else if (approvalNodes.length || inspection.executionStatus === 'WAITING_APPROVAL') {
     const target = approvalNodes[0] ?? null
@@ -303,23 +342,56 @@ function recoveryGuidance(taskId, inspection, store) {
       requiredOptions: ['approved'],
       guidance: 'After host authorization, call runtime.approve(taskId, nodeId, { approved }) with the authorized runtime composition; inspect the task before any further continuation.',
     }
-  } else if (['PENDING', 'PAUSED'].includes(inspection.executionStatus) || ['READY', 'PAUSED'].includes(inspection.status)) {
+  } else if (inspection.executionStatus === 'PAUSED' || inspection.status === 'PAUSED') {
     nextStep = {
       action: 'resume',
       api: 'createTaskKernel.resume',
       identities: null,
       requiredOptions: ['ownerKey'],
       optionalOptions: ['input', 'verification'],
-      guidance: 'Call taskKernel.resume(taskId, { ownerKey, input }) with the owning host runtime and authorization policy. This CLI never resumes tasks.',
+      guidance: 'Only PAUSED tasks resume: call taskKernel.resume(taskId, { ownerKey, input }) with the owning host runtime and authorization policy. This CLI never resumes tasks.',
     }
-  } else if (['FAILED', 'CANCELLED'].includes(inspection.executionStatus) || ['FAILED', 'CANCELLED'].includes(inspection.status)) {
+  } else if (inspection.executionStatus === 'FAILED') {
     nextStep = {
-      action: 'recover',
-      api: 'createTaskKernel.resume',
-      directApi: 'createGraphRuntime.recover',
+      action: 'retry',
+      api: 'createTaskKernel.retry',
       identities: null,
-      requiredOptions: ['ownerKey', 'repositoryState (required for write nodes)'],
-      guidance: 'Confirm the repository state and host authorization, then call taskKernel.resume(taskId, { ownerKey, repositoryState }) (which delegates FAILED/CANCELLED runs to runtime.recover with the persisted definition).',
+      requiredOptions: ['ownerKey'],
+      optionalOptions: ['input', 'verification', 'repositoryState'],
+      guidance: 'FAILED execution retries via taskKernel.retry(taskId, { ownerKey, repositoryState }) after confirming replay safety and host authorization. Do not call resume for FAILED execution; this CLI never retries tasks.',
+    }
+  } else if (inspection.executionStatus === 'SUCCEEDED' && (['FAILED', 'BLOCKED'].includes(phase) || ['FAILED', 'BLOCKED'].includes(inspection.status))) {
+    const recommendedActions = [
+      { action: 'reverify', api: 'createTaskKernel.reverify' },
+      { action: 'repair', api: 'createTaskKernel.repair' },
+      { action: 'restart', api: 'createTaskKernel.restart' },
+    ]
+    nextStep = {
+      action: 'reverify',
+      api: 'createTaskKernel.reverify',
+      identities: null,
+      requiredOptions: ['ownerKey'],
+      optionalOptions: ['verification'],
+      recommendedActions,
+      guidance: 'Execution SUCCEEDED but acceptance/verification is FAILED or BLOCKED: review evidence, then call taskKernel.reverify(taskId, { ownerKey, verification }), taskKernel.repair(taskId, { ownerKey }) when repair is eligible, or taskKernel.restart(taskId, { ownerKey }) for a fresh task. Do not resume completed execution.',
+    }
+  } else if (inspection.executionStatus === 'CANCELLED' || inspection.status === 'CANCELLED' || phase === 'CANCELLED') {
+    nextStep = {
+      action: 'restart',
+      api: 'createTaskKernel.restart',
+      identities: null,
+      requiredOptions: ['ownerKey'],
+      optionalOptions: ['start', 'input'],
+      guidance: 'CANCELLED tasks do not resume in place; call taskKernel.restart(taskId, { ownerKey, start }) from an authorized host to create a fresh task. This CLI never restarts tasks.',
+    }
+  } else if (['PENDING', 'READY'].includes(inspection.executionStatus) || inspection.status === 'READY' || phase === 'READY') {
+    nextStep = {
+      action: 'start',
+      api: 'createTaskKernel.start',
+      identities: null,
+      requiredOptions: ['ownerKey'],
+      optionalOptions: ['input', 'verification'],
+      guidance: 'Unstarted READY/PENDING tasks begin with taskKernel.start(taskId, { ownerKey, input }); resume is only for PAUSED tasks. This CLI never starts tasks.',
     }
   } else if (inspection.executionStatus === 'RUNNING') {
     nextStep = {
@@ -331,12 +403,10 @@ function recoveryGuidance(taskId, inspection, store) {
     }
   } else {
     nextStep = {
-      action: inspection.status === 'BLOCKED' ? 'review-verification' : 'none',
-      api: inspection.status === 'BLOCKED' ? 'createTaskKernel.inspect' : null,
+      action: 'none',
+      api: null,
       identities: null,
-      guidance: inspection.status === 'BLOCKED'
-        ? 'Inspect acceptance evidence and owner verification; do not rerun completed nodes without a verified repair plan.'
-        : 'No continuation indicated by the persisted state. Use inspect for full evidence.',
+      guidance: 'No continuation indicated by the persisted state. Use inspect for full evidence.',
     }
   }
 
@@ -344,7 +414,7 @@ function recoveryGuidance(taskId, inspection, store) {
     taskId,
     status: inspection.status,
     executionStatus: inspection.executionStatus,
-    phase: store.getTask(taskId)?.phase ?? null,
+    phase,
     revision: inspection.revision,
     repairCount: inspection.repairCount,
     createdAt: inspection.createdAt,
@@ -594,6 +664,37 @@ async function runCommand({ command, taskId, options }) {
       const inspection = kernel.inspect(taskId, { ownerKey: options.owner })
       return { ok: true, command, ...recoveryGuidance(taskId, inspection, store) }
     }
+    if (command === 'result') {
+      const page = kernel.result(taskId, options.node, {
+        ownerKey: options.owner,
+        offset: options.offset,
+        limit: options.limit,
+      })
+      return { ok: true, command, ...page }
+    }
+    if (command === 'artifacts') {
+      if (options.artifact !== undefined) {
+        return {
+          ok: true,
+          command,
+          taskId,
+          artifact: kernel.artifact(taskId, options.artifact, { ownerKey: options.owner }),
+        }
+      }
+      const all = kernel.artifacts(taskId, { ownerKey: options.owner })
+      const artifacts = all.slice(options.offset, options.offset + options.limit)
+      return {
+        ok: true,
+        command,
+        taskId,
+        offset: options.offset,
+        limit: options.limit,
+        total: all.length,
+        count: artifacts.length,
+        nextOffset: options.offset + artifacts.length < all.length ? options.offset + artifacts.length : null,
+        artifacts,
+      }
+    }
     throw usageError(`Unsupported command: ${command}`)
   })
 }
@@ -601,6 +702,8 @@ async function runCommand({ command, taskId, options }) {
 function classifyError(error) {
   if (error instanceof CliError) return error
   if (error?.code === 'task-not-found') return new CliError('not-found', 'task-not-found', 'Task not found')
+  if (error?.code === 'node-not-found') return new CliError('not-found', 'node-not-found', 'Node not found')
+  if (error?.code === 'artifact-not-found') return new CliError('not-found', 'artifact-not-found', 'Artifact not found')
   if (['unauthorized-task', 'unauthorized-node', 'unauthorized-recovery', 'unauthorized-disclosure'].includes(error?.code)) {
     return new CliError('authorization', 'unauthorized-task', 'Operation is not authorized')
   }

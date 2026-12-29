@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, createAgentGraphHostComposition } from '../index.js'
-import { createDshExecutionAdapter, createHostRouting, createWorkflowTraceEmitter } from '../host.js'
+import { createDshExecutionAdapter, createHostModelPlanner, createHostRouting, createWorkflowTraceEmitter } from '../host.js'
+import { createExecutionPlan } from '../core/planning.js'
 import { agent, graph } from './helpers.js'
 
 function deferred() {
@@ -16,7 +17,7 @@ function deferred() {
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
-function activationFixture(stopReason = 'completed') {
+function activationFixture(stopReason = 'completed', output = [{ type: 'text', text: 'done' }], onDispose) {
   const calls = []
   let disposals = 0
   const parent = { id: 'parent', session: { id: 'session-parent' } }
@@ -26,13 +27,50 @@ function activationFixture(stopReason = 'completed') {
         calls.push(spec)
         return {
           childId: 'child-1',
-          result: Promise.resolve({ stopReason, output: [{ type: 'text', text: 'done' }] }),
-          async dispose() { disposals++ },
+          result: Promise.resolve({ stopReason, output }),
+          async dispose() { disposals++; await onDispose?.() },
         }
       },
     },
   }
   return { ctx, calls, parent, disposals: () => disposals }
+}
+
+async function activationResult(stopReason, output, onDispose) {
+  const fixture = activationFixture(stopReason, output, onDispose)
+  const adapter = createDshExecutionAdapter({ ctx: fixture.ctx, resolveParent: () => fixture.parent })
+  const handle = await adapter.start({
+    node: agent('output', { access: 'write' }), routing: {}, prompt: 'task',
+  }, { signal: new AbortController().signal })
+  return handle.result
+}
+
+function planningOptions(overrides = {}) {
+  return {
+    objective: 'Prepare an evidence-based project plan',
+    constraints: ['Preserve task scope'],
+    acceptanceCriteria: [{ id: 'report', description: 'Provide a verified report', type: 'required_output' }],
+    inputs: { topic: 'agent planning' },
+    policy: { maxConcurrency: 2 },
+    sessionId: 'session-parent',
+    signal: new AbortController().signal,
+    ...overrides,
+  }
+}
+
+function deterministicPlanningBaseline(options, prefix = 'baseline') {
+  const first = `${prefix}-research`
+  const second = `${prefix}-report`
+  return createExecutionPlan({
+    objective: options.objective,
+    constraints: options.constraints,
+    acceptanceCriteria: options.acceptanceCriteria.map(criterion => criterion.description),
+    policy: options.policy,
+    steps: [
+      { id: first, objective: `${prefix} investigation`, dependsOn: [], access: 'none' },
+      { id: second, objective: `${prefix} synthesis`, dependsOn: [first], inputs: { evidence: { from: first } }, access: 'none' },
+    ],
+  })
 }
 
 test('DSH adapter binds native routes to caller-delivered activations', async () => {
@@ -55,6 +93,88 @@ test('DSH adapter binds native routes to caller-delivered activations', async ()
   assert.equal(result.usage, null)
   assert.equal(result.cost, null)
   assert.equal(fixture.disposals(), 1)
+})
+
+test('DSH adapter preserves visible multi-block text and omits reasoning and tool calls', async () => {
+  const result = await activationResult('completed', [
+    { type: 'text', text: 'first' },
+    { type: 'reasoning', text: 'private-chain-of-thought' },
+    { type: 'text', text: 'second' },
+    { type: 'tool-call', id: 'call-1', name: 'read', arguments: 'private-tool-input' },
+  ])
+  assert.equal(result.status, 'SUCCEEDED')
+  assert.equal(result.text, 'first\nsecond')
+  assert.deepEqual(result.blocks, [{ type: 'text', text: 'first' }, { type: 'text', text: 'second' }])
+  assert.equal(result.structured, null)
+  assert.equal(result.availability, 'available')
+  assert.equal(result.resultType, 'text')
+  assert.equal(result.source, 'host-activation')
+  assert.equal(result.contentSize, 12)
+  assert.equal(result.truncated, false)
+  assert.equal(result.partial, false)
+  assert.doesNotMatch(JSON.stringify(result), /private-chain-of-thought|private-tool-input/)
+})
+
+test('DSH adapter exposes explicit JSON and data blocks as persistable structured output', async () => {
+  const result = await activationResult('completed', [
+    { type: 'json', json: { passed: true } },
+    { type: 'data', data: ['secondary', 2] },
+  ])
+  assert.equal(result.text, '')
+  assert.deepEqual(result.blocks, [
+    { type: 'json', data: { passed: true } },
+    { type: 'data', data: ['secondary', 2] },
+  ])
+  assert.deepEqual(result.structured, [{ passed: true }, ['secondary', 2]])
+  assert.equal(result.availability, 'available')
+  assert.equal(result.resultType, 'structured')
+  assert.equal(result.contentSize, Buffer.byteLength('{"passed":true}') + Buffer.byteLength('["secondary",2]'))
+  const parsed = await activationResult('completed', [{ type: 'text', text: '{"accepted":true}' }])
+  assert.equal(parsed.text, '{"accepted":true}')
+  assert.deepEqual(parsed.blocks, [{ type: 'text', text: '{"accepted":true}' }])
+  assert.deepEqual(parsed.structured, { accepted: true })
+  assert.equal(parsed.resultType, 'mixed')
+})
+
+test('DSH adapter reports an empty successful result without inventing content', async () => {
+  const result = await activationResult('completed', [])
+  assert.equal(result.status, 'SUCCEEDED')
+  assert.equal(result.text, '')
+  assert.deepEqual(result.blocks, [])
+  assert.equal(result.structured, null)
+  assert.equal(result.availability, 'empty')
+  assert.equal(result.resultType, 'none')
+  assert.equal(result.contentSize, 0)
+  assert.equal(result.truncated, false)
+})
+
+test('DSH adapter retains partial failure output and marks missing failure output unavailable', async () => {
+  const partial = await activationResult('max-tokens', [{ type: 'text', text: 'partial answer' }])
+  assert.equal(partial.status, 'FAILED')
+  assert.equal(partial.text, 'partial answer')
+  assert.deepEqual(partial.blocks, [{ type: 'text', text: 'partial answer' }])
+  assert.equal(partial.availability, 'available')
+  assert.equal(partial.truncated, true)
+  assert.equal(partial.partial, true)
+  assert.deepEqual(partial.failure, { category: 'max-tokens', retryable: false })
+  const empty = await activationResult('error', [])
+  assert.equal(empty.status, 'FAILED')
+  assert.equal(empty.text, '')
+  assert.equal(empty.availability, 'unavailable')
+  assert.equal(empty.truncated, false)
+  assert.equal(empty.partial, false)
+  assert.deepEqual(empty.failure, { category: 'error', retryable: true })
+})
+
+test('DSH adapter retains captured output when cleanup makes the outcome unknown', async () => {
+  const cleanup = Object.assign(Error('synthetic cleanup failure'), { code: 'HOST_CLEANUP' })
+  const result = await activationResult('completed', [{ type: 'text', text: 'captured answer' }], () => { throw cleanup })
+  assert.equal(result.status, 'UNKNOWN')
+  assert.equal(result.text, 'captured answer')
+  assert.deepEqual(result.blocks, [{ type: 'text', text: 'captured answer' }])
+  assert.equal(result.availability, 'available')
+  assert.equal(result.failure.category, 'cleanup-failed')
+  assert.equal(result.cause, 'HOST_CLEANUP')
 })
 
 test('DSH adapter reuses external static binding and rejects incomplete dynamic binding', async () => {
@@ -107,6 +227,164 @@ test('DSH adapter revalidates authorization after asynchronous parent resolution
   assert.equal(fixture.calls.length, 0)
 })
 
+test('Host model planner returns a validated complex proposal through caller-delivered activation', async () => {
+  const options = planningOptions()
+  const baseline = deterministicPlanningBaseline(options)
+  const proposal = deterministicPlanningBaseline(options, 'model')
+  const fixture = activationFixture('completed', [
+    { type: 'reasoning', text: 'private-planning-reasoning' },
+    { type: 'json', data: proposal },
+  ])
+  const authorizations = []
+  let parentRequest
+  let fallbackCalls = 0
+  const planner = createHostModelPlanner({
+    ctx: fixture.ctx,
+    resolveParent: async input => { parentRequest = input; return fixture.parent },
+    deterministicFallback: received => {
+      fallbackCalls++
+      assert.equal(received, options)
+      return baseline
+    },
+    authorize: event => { authorizations.push(event); return true },
+  })
+  const result = await planner(options)
+  assert.deepEqual(result, proposal)
+  assert.notDeepEqual(result, baseline)
+  assert.equal(fallbackCalls, 1)
+  assert.deepEqual(parentRequest.request, { sessionId: options.sessionId })
+  assert.equal(fixture.calls.length, 1)
+  assert.equal(fixture.calls[0].parent, fixture.parent)
+  assert.equal(fixture.calls[0].delivery, 'caller')
+  assert.equal(fixture.calls[0].provider, 'spawn')
+  const prompt = fixture.calls[0].prompt[0].text
+  assert.match(prompt, /dsh-execution-plan\/v1/)
+  assert.match(prompt, /at most 8 nodes/)
+  assert.match(prompt, /Provide a verified report/)
+  assert.deepEqual(authorizations.map(event => event.phase), ['planning-dispatch', 'planning-disclosure'])
+  assert.deepEqual(authorizations[1].proposal, proposal)
+  assert.equal(fixture.disposals(), 1)
+  assert.doesNotMatch(JSON.stringify(result), /private-planning-reasoning/)
+})
+
+test('Host model planner keeps a simple DIRECT baseline without resolving a parent or starting a model', async () => {
+  const options = planningOptions({
+    objective: 'What is 40 + 2?', constraints: [], acceptanceCriteria: [], inputs: {}, policy: {},
+  })
+  const baseline = createExecutionPlan({ objective: options.objective })
+  let fallbackCalls = 0
+  let hostCalls = 0
+  const planner = createHostModelPlanner({
+    ctx: { subagents: { startActivation: async () => { hostCalls++ } } },
+    resolveParent: () => { throw Error('parent must not be resolved') },
+    deterministicFallback: received => { fallbackCalls++; assert.equal(received, options); return baseline },
+    authorize: () => { throw Error('planning authorization must not be requested') },
+  })
+  assert.equal(await planner(options), baseline)
+  assert.equal(fallbackCalls, 1)
+  assert.equal(hostCalls, 0)
+})
+
+test('Host model planner falls back for invalid JSON, empty output, oversized plans, and unavailable parents', async () => {
+  const options = planningOptions()
+  const baseline = deterministicPlanningBaseline(options)
+  const tooMany = createExecutionPlan({
+    objective: options.objective,
+    constraints: options.constraints,
+    acceptanceCriteria: options.acceptanceCriteria.map(criterion => criterion.description),
+    policy: options.policy,
+    steps: Array.from({ length: 9 }, (_, index) => ({
+      id: `step-${index + 1}`, objective: `Step ${index + 1}`,
+      dependsOn: index === 0 ? [] : [`step-${index}`], access: 'none',
+    })),
+  })
+  for (const output of [[{ type: 'text', text: 'not JSON' }], [], [{ type: 'text', text: JSON.stringify(tooMany) }]]) {
+    const fixture = activationFixture('completed', output)
+    const planner = createHostModelPlanner({
+      ctx: fixture.ctx, resolveParent: () => fixture.parent, deterministicFallback: () => baseline,
+    })
+    assert.deepEqual(await planner(options), baseline)
+    assert.equal(fixture.disposals(), 1)
+  }
+  let hostCalls = 0
+  const unavailable = createHostModelPlanner({
+    ctx: { subagents: { startActivation: async () => { hostCalls++ } } },
+    resolveParent: () => null,
+    deterministicFallback: () => baseline,
+  })
+  assert.deepEqual(await unavailable(options), baseline)
+  assert.equal(hostCalls, 0)
+})
+
+test('Host model planner fails closed on dispatch, Host, and disclosure denial', async () => {
+  const options = planningOptions()
+  const baseline = deterministicPlanningBaseline(options)
+  const proposal = deterministicPlanningBaseline(options, 'model')
+  const dispatchFixture = activationFixture('completed', [{ type: 'json', data: proposal }])
+  const dispatchDenied = createHostModelPlanner({
+    ctx: dispatchFixture.ctx, resolveParent: () => dispatchFixture.parent, deterministicFallback: () => baseline,
+    authorize: event => event.phase !== 'planning-dispatch',
+  })
+  await assert.rejects(dispatchDenied(options), error => error.code === 'unauthorized-planning')
+  assert.equal(dispatchFixture.calls.length, 0)
+  const hostDenied = createHostModelPlanner({
+    ctx: { subagents: { startActivation: async () => { throw Object.assign(Error('denied'), { code: 'UNAUTHORIZED' }) } } },
+    resolveParent: () => dispatchFixture.parent, deterministicFallback: () => baseline,
+  })
+  await assert.rejects(hostDenied(options), error => error.code === 'unauthorized-planning')
+  const disclosureFixture = activationFixture('completed', [{ type: 'json', data: proposal }])
+  const disclosureDenied = createHostModelPlanner({
+    ctx: disclosureFixture.ctx, resolveParent: () => disclosureFixture.parent, deterministicFallback: () => baseline,
+    authorize: event => event.phase !== 'planning-disclosure',
+  })
+  await assert.rejects(disclosureDenied(options), error => error.code === 'unauthorized-planning')
+  assert.equal(disclosureFixture.disposals(), 1)
+})
+
+test('Host model planner cancellation disposes exactly once and ignores late results', async () => {
+  const controller = new AbortController()
+  const options = planningOptions({ signal: controller.signal })
+  const baseline = deterministicPlanningBaseline(options)
+  const result = deferred()
+  const started = deferred()
+  let disposals = 0
+  const parent = { id: 'planning-parent', session: { id: options.sessionId } }
+  const planner = createHostModelPlanner({
+    ctx: { subagents: { startActivation: async () => {
+      started.resolve()
+      return { childId: 'planning-child', result: result.promise, async dispose() { disposals++ } }
+    } } },
+    resolveParent: () => parent,
+    deterministicFallback: () => baseline,
+  })
+  const pending = planner(options)
+  await started.promise
+  controller.abort()
+  await assert.rejects(pending, error => error.code === 'execution-cancelled')
+  assert.equal(disposals, 1)
+  result.resolve({ stopReason: 'aborted', output: [] })
+  await flush()
+  assert.equal(disposals, 1)
+})
+
+test('Host model planner falls back after noncompleted results and cleanup failure', async () => {
+  const options = planningOptions()
+  const baseline = deterministicPlanningBaseline(options)
+  const proposal = deterministicPlanningBaseline(options, 'model')
+  const failed = activationFixture('error', [{ type: 'json', data: proposal }])
+  const failedPlanner = createHostModelPlanner({
+    ctx: failed.ctx, resolveParent: () => failed.parent, deterministicFallback: () => baseline,
+  })
+  assert.deepEqual(await failedPlanner(options), baseline)
+  assert.equal(failed.disposals(), 1)
+  const cleanup = activationFixture('completed', [{ type: 'json', data: proposal }], () => { throw Error('cleanup failed') })
+  const cleanupPlanner = createHostModelPlanner({
+    ctx: cleanup.ctx, resolveParent: () => cleanup.parent, deterministicFallback: () => baseline,
+  })
+  assert.deepEqual(await cleanupPlanner(options), baseline)
+  assert.equal(cleanup.disposals(), 1)
+})
+
 test('Host routing preserves null decisions and forwards structured requirements', async () => {
   const calls = []
   const parent = { session: { id: 'parent-session' } }
@@ -125,6 +403,8 @@ test('Host routing preserves null decisions and forwards structured requirements
   assert.equal(calls[0].args.localOnly, true)
   assert.deepEqual(calls[0].args.strictModel, { provider: 'p', model: 'm' })
   assert.equal(calls[0].exec.agent, parent)
+  await route({ node, requirements: { ...node.requirements, localOnly: false }, taskLocalOnly: true, signal: new AbortController().signal })
+  assert.equal(calls[1].args.localOnly, true)
   ctx.tools.get = () => ({ execute: () => ({ route: null, agentRoute: null }) })
   assert.equal(await route({ node, requirements: node.requirements }), null)
 })
@@ -181,7 +461,7 @@ test('disabled plugin has no registration and enabled trusted composition execut
   }
   apply(ctx, { enabled: false })
   assert.equal(provided.size, 0)
-  assert.throws(() => apply(ctx, { enabled: true }), error => error.code === 'trusted-composition-required')
+  assert.throws(() => apply(ctx, { enabled: true }), error => error.code === 'database-path-required')
   const directory = mkdtempSync(join(tmpdir(), 'dsh-agent-graph-host-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const composition = createAgentGraphHostComposition({
@@ -347,4 +627,57 @@ test('composition disposal propagates cleanup failure and still removes the exac
   assert.equal(disposals, 1)
   assert.equal(removals, 1)
   assert.equal(provided.size, 0)
+})
+
+
+test('ordinary static activation resolves the live session parent and executes a managed task', async t => {
+  const fixture = activationFixture('completed', [{ type: 'text', text: '42' }])
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-agent-graph-static-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const provided = new Map()
+  const ctx = {
+    ...fixture.ctx,
+    tools: { get: name => name === 'select_subagent_model' ? {
+      execute: () => ({ route: { provider: 'model-provider', model: 'model-a' } }),
+    } : undefined },
+    get(name) {
+      if (name === 'agents') return { list: () => [fixture.parent], get: id => id === fixture.parent.id ? fixture.parent : null }
+      return undefined
+    },
+    provide(name, value) { provided.set(name, value); return () => provided.delete(name) },
+  }
+  const composition = apply(ctx, {
+    enabled: true,
+    databasePath: join(directory, 'graph.db'),
+    ownerRoutes: false,
+    modelPlanning: true,
+  })
+  const result = await composition.tasks.run({
+    ownerKey: 'local-owner',
+    objective: 'Calculate 40 + 2.',
+    acceptanceCriteria: [{ id: 'answer', description: 'Answer is 42', type: 'required_output', nodeId: 'execute', expected: '42' }],
+    sessionId: 'session-parent',
+  })
+  assert.equal(result.status, 'COMPLETED')
+  assert.equal(result.outputs.execute, '42')
+  assert.equal(fixture.calls.length, 1)
+  assert.equal(fixture.calls[0].parent, fixture.parent)
+  await composition.dispose()
+  assert.equal(provided.size, 0)
+})
+
+
+test('DSH adapter preserves file and artifact references without reading or claiming ownership', async () => {
+  const result = await activationResult('completed', [
+    { type: 'file', reference: 'artifact://output/report.md' },
+    { type: 'artifact', artifactId: 'artifact-123' },
+  ])
+  assert.equal(result.status, 'SUCCEEDED')
+  assert.equal(result.availability, 'available')
+  assert.equal(result.resultType, 'reference')
+  assert.deepEqual(result.blocks, [
+    { type: 'file', reference: 'artifact://output/report.md' },
+    { type: 'artifact', reference: 'artifact-123' },
+  ])
+  assert.equal(result.resultRef, null)
 })

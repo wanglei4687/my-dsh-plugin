@@ -1,6 +1,6 @@
 # Development roadmap
 
-**26 December 2026 · [Current release verification target](plugins/implementation.md#current-baseline)**
+**29 December 2026 · [Current release verification target](plugins/implementation.md#current-baseline)**
 
 This is the sole executable development backlog for the eight local plugins and the owner-authorized evaluation, evidence and compute packages. Existing plugin items target supported in-process Host contracts; verify the [runtime and SDK baseline](plugins/implementation.md#current-baseline) before relying on a version-specific contract. Compute items remain development-only until their separate native and integration gates pass.
 
@@ -23,6 +23,35 @@ Current source evidence and remaining acceptance are summarized in the [implemen
 ## Current work and prerequisites
 
 This is the current decision point. The specialized sections below retain detailed contracts, historical scope and conditional gates; only an Active row here authorizes the next general development task.
+
+### Active Intelligence Platform Round 2 corrective delivery
+
+The owner admitted **R2-00 through R2-19** on 29 December 2026 to correct the confirmed Round 1 integration defects and complete the usable IP-00 through IP-16 workflows. Base `3b7fad02f77e6ee33097ec083230e06174ef0c7f`; coherent detached `worktrees/ip-platform-r2/`. The lead owns Agent Graph shared runtime/store/Task/registration/API changes, integration and evidence; children own only explicitly disjoint Host, planning, Memory/Context, Routing, Observability and Client files. Round 1 entries below remain dated source/offline evidence, not proof of the corrected production workflow. Reaccept each affected IP package only against actual connected behavior after this program.
+
+Use Balanced Development for lifecycle, persistence, execution authorization, budgets, recovery and migration; Rapid Development for ordinary planning, retrieval, diagnostics, Client and operations features. Preserve owner-only routes, Context read-only behavior, opt-in Memory writes, existing Routing authority and optional Observability. Real provider spending, live profiles/Desktop processes, production policy promotion, pushes and publishing remain excluded. Unsupported Host history writes and unproven backend filesystem isolation remain blocked; general Artifact storage/semantic reuse and the CG-01 durable Ledger retain their technical gates.
+
+| Work | Status | Functional exit |
+| --- | --- | --- |
+| **R2-00** | Active | Compact implementation/connection inventory maintained in the roadmap and implementation register. |
+| **R2-01** | Active · P0 | One authoritative Task transition policy; invalid controls cannot mutate or falsely complete Tasks. |
+| **R2-02** | Active · P0 | Supported trusted Host activation and task execution reach an authorized real adapter with truthful capabilities. |
+| **R2-03** | Active · P0 | Actual text/structured/file/artifact/partial/empty/failure/unknown outputs persist, page and render through Tasks. |
+| **R2-04** | Active · P0 | Objective, constraints, acceptance, scope, inputs and selected evidence reach every responsible node. |
+| **R2-05** | Active · P0 | Retry/repair classify operation safety and never blindly repeat successful side effects. |
+| **R2-06** | Active · P0 | Pre-dispatch limits, reservations and all-attempt accounting stop ineligible work. |
+| **R2-07** | Active · P1 | Natural-language objectives produce useful validated deterministic or authorized model-assisted plans. |
+| **R2-08** | Active · P1 | Memory/Context retrieval and bounded bundles feed managed execution without automatic writes. |
+| **R2-09** | Active · P1 | Retrieval derives storage/execution/embedding/inference locality truthfully and uses safe fallback. |
+| **R2-10** | Active · P1 | Capability recommendations participate through the authorized selector and correlate with dispatch evidence. |
+| **R2-11** | Active · P1 | Valuable independent work can use bounded capability-aware multi-Agent DAG execution and aggregation. |
+| **R2-12** | Active · P1 | Failed outputs are not reusable; authorized reused references list, resolve and inspect correctly. |
+| **R2-13** | Active · P1 | Known request/attempt/task/agent/session/project/provider cost and coverage are explainable; Ledger stays gated. |
+| **R2-14** | Active · P1 | Real API payloads power usable Tasks, Artifacts, Memory and Settings Client views and valid controls. |
+| **R2-15** | Active · P2 | Optional owner-scoped diagnostics explain status, failures, routes, recovery and resource coverage. |
+| **R2-16** | Active · P2 | Offline/shadow evidence produces bounded recommendations without automatic production promotion. |
+| **R2-17** | Active · P0 integration | Simple, development, research, recovery, multi-Agent, knowledge, failure, budget and reuse workflows use shared production paths. |
+| **R2-18** | Active · P2 | Installation, enablement, configuration, health, recovery, backup, migration and troubleshooting match implementation. |
+| **R2-19** | Active | Final IP/R2 inventory completes eligible gaps and records exact technical blockers without false Delivered claims. |
 
 ### Active Intelligence Platform program
 

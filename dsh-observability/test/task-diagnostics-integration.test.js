@@ -46,4 +46,54 @@ test('projects a real IP-01 Task Kernel inspection without reading Graph or Obse
   assert.equal(projected.completionEvidence.overall, 'PASS')
   assert.equal(projected.recovery.unknownAttempts, 0)
   assert.ok(!JSON.stringify(exported).includes('private objective'))
+  assert.equal(projected.advisoryOnly, true)
+  assert.ok(projected.actionHints.some(hint => hint.action === 'inspect' && hint.availability === 'available'))
+  assert.ok(!projected.actionHints.some(hint => hint.action === 'resume'))
+})
+
+test('explains a real failed Task Kernel inspection cumulatively across failed attempts without executing controls', async t => {
+  const store = createGraphStore()
+  let calls = 0
+  const operations = new Map([['test.fail', {
+    readOnly: true, sideEffect: false,
+    execute: () => {
+      calls++
+      return {
+        status: 'FAILED', failure: { category: 'provider-timeout', retryable: true, message: 'PRIVATE CANARY' },
+        usage: { input: 9, output: 2, total: 11 }, cost: { amount: 0.002, currency: 'USD' },
+      }
+    },
+  }]])
+  const runtime = createGraphRuntime({ store, operations, authorize: () => true, router: async () => null })
+  const tasks = createTaskKernel({ runtime, store, authorize: () => true })
+  t.after(() => tasks.close())
+
+  const failed = await tasks.run({
+    ownerKey: 'owner-r2', projectKey: 'proj-r2', objective: 'private goal',
+    steps: [{ id: 'work', type: 'tool', action: 'test.fail', objective: 'private step' }],
+    policy: { maxRetries: 1, maxReplans: 0, maxAttempts: 4 },
+    acceptanceCriteria: [],
+  })
+
+  const inspection = tasks.inspect(failed.taskId, { ownerKey: 'owner-r2' })
+  const exported = exportTaskDiagnostics(inspection, { ownerKey: 'owner-r2', projectKey: null, now: 99_000 })
+  assert.equal(exported.tasks.length, 1)
+  const projected = exported.tasks[0]
+  assert.equal(projected.status, 'FAILED')
+  assert.equal(projected.attempts.length, 2)
+  const failedAttempts = projected.attempts.filter(attempt => attempt.status === 'FAILED')
+  assert.equal(failedAttempts.length, 2)
+  const expectedTokens = failedAttempts.length * 11
+  assert.equal(projected.modelUsage.totals.total, 22)
+  assert.equal(projected.modelUsage.totals.input, 18)
+  assert.equal(projected.modelUsage.byStatus.FAILED.totals.total, expectedTokens)
+  assert.equal(projected.cost.amount, Math.round(failedAttempts.length * 0.002 * 1e12) / 1e12)
+  assert.equal(projected.cost.currency, 'USD')
+  assert.equal(projected.explanations.retries.retryCount, 1)
+  assert.equal(projected.explanations.failures.failureCount, 2)
+  assert.equal(projected.explanations.costUnavailable.available, true)
+  assert.equal(projected.recoveryGuidance.status, 'required')
+  assert.ok(projected.actionHints.some(hint => hint.action === 'resume'))
+  assert.ok(!JSON.stringify(exported).includes('PRIVATE CANARY'))
+  assert.equal(tasks.inspect(failed.taskId, { ownerKey: 'owner-r2' }).status, failed.status)
 })

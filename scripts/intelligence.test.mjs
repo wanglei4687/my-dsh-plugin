@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -85,10 +85,36 @@ async function createFixture(t) {
   const ready = await kernel.create({ ownerKey: OWNER, objective: 'Ready owner-a task', steps: [step()] })
   const completed = await kernel.run({ ownerKey: OWNER, objective: 'Completed owner-a task', steps: [step()] })
   assert.equal(completed.status, 'COMPLETED')
+  const completedNode = store.getNodes(completed.taskId)[0]
+  const artifactId = 'artifact-owner-a-1'
+  store.putArtifact({
+    artifactId,
+    identityKey: 'identity-owner-a-1',
+    graphRunId: completed.taskId,
+    nodeId: completedNode.nodeId,
+    value: { answer: 42, full: 'ARTIFACT-PAYLOAD-OWNER-A' },
+    createdAt: Date.now(),
+  })
+  store.updateNode(completed.taskId, completedNode.nodeId, {
+    result: { ...completedNode.result, resultRef: artifactId },
+    updatedAt: Date.now(),
+  })
 
   const paused = await kernel.create({ ownerKey: OWNER, objective: 'Paused owner-a task', steps: [step('pause-step')] })
+  const pausedNode = store.getNodes(paused.taskId)[0]
   store.updateRun(paused.taskId, { status: 'PAUSED', updatedAt: Date.now() })
   store.updateTask(paused.taskId, { phase: 'PAUSED', updatedAt: Date.now() })
+  store.updateNode(paused.taskId, pausedNode.nodeId, {
+    result: { status: 'SUCCEEDED', text: 'Hello result paging world', availability: 'available', resultType: 'text', contentSize: 25 },
+    updatedAt: Date.now(),
+  })
+
+  const blockedAcceptance = await kernel.run({ ownerKey: OWNER, objective: 'Blocked acceptance owner-a task', steps: [step('verify-step')] })
+  store.updateTask(blockedAcceptance.taskId, {
+    phase: 'BLOCKED',
+    verification: { overall: 'UNKNOWN', total: 1, counts: {}, results: [] },
+    updatedAt: Date.now(),
+  })
 
   const waiting = await kernel.create({ ownerKey: OWNER, objective: 'Waiting owner-a task', steps: [step('wait-step')] })
   const waitingNode = store.getNodes(waiting.taskId)[0]
@@ -145,8 +171,12 @@ async function createFixture(t) {
       waiting: waiting.taskId,
       unknown: unknown.taskId,
       failed: failed.taskId,
+      blockedAcceptance: blockedAcceptance.taskId,
       other: other.taskId,
     },
+    completedNodeId: completedNode.nodeId,
+    pausedNodeId: pausedNode.nodeId,
+    artifactId,
     unknownIdentity: {
       nodeId: unknownNode.nodeId,
       nodeRunId: unknownNode.nodeRunId,
@@ -167,7 +197,9 @@ test('capabilities lists local entrypoints and optional integrations offline', (
   assert.ok(report.optionalIntegrations.length >= 3)
   assert.ok(report.optionalIntegrations.every(item => item.required === false))
   assert.deepEqual(Object.keys(report.usage).sort(),
-    ['backup', 'capabilities', 'checkpoint', 'health', 'inspect', 'recovery', 'restore', 'tasks'].sort())
+    ['artifacts', 'backup', 'capabilities', 'checkpoint', 'health', 'inspect', 'recovery', 'result', 'restore', 'tasks'].sort())
+  const cliEntry = report.localEntrypoints.find(item => item.id === 'intelligence-cli')
+  assert.deepEqual([...cliEntry.commands].sort(), Object.keys(report.usage).sort())
 
   const bad = failJson(['capabilities', '--db', '/tmp/not-allowed.db'], 'usage')
   assert.equal(bad.status, 2)
@@ -183,8 +215,8 @@ test('health, tasks, inspect and checkpoint expose owner-scoped state without wr
   assert.equal(health.database.integrityCheck, 'ok')
   assert.equal(health.schema.valid, true)
   assert.equal(health.schema.presentTableCount, 7)
-  assert.equal(health.counts.tasks, 6)
-  assert.equal(health.counts.runs, 6)
+  assert.equal(health.counts.tasks, 7)
+  assert.equal(health.counts.runs, 7)
   assert.equal(health.summary.UNKNOWN.tasks, 1)
   assert.equal(health.summary.PAUSED.tasks, 1)
   assert.equal(health.summary.WAITING.tasks, 1)
@@ -234,9 +266,10 @@ test('guest and wrong-owner requests get zero disclosure and identical not-found
   const { dbPath, ids } = fixture
   const missingId = 'task-does-not-exist-000'
 
-  for (const command of ['inspect', 'checkpoint', 'recovery']) {
-    const wrongOwner = failJson([command, ids.other, '--db', dbPath, '--owner', GUEST])
-    const missing = failJson([command, missingId, '--db', dbPath, '--owner', GUEST])
+  for (const command of ['inspect', 'checkpoint', 'recovery', 'result', 'artifacts']) {
+    const extra = command === 'result' ? ['--node', 'private-step'] : []
+    const wrongOwner = failJson([command, ids.other, '--db', dbPath, '--owner', GUEST, ...extra])
+    const missing = failJson([command, missingId, '--db', dbPath, '--owner', GUEST, ...extra])
     assert.deepEqual(wrongOwner.body, missing.body)
     assert.equal(wrongOwner.body.error.code, 'task-not-found')
     for (const output of [wrongOwner.stdout + wrongOwner.stderr]) {
@@ -296,10 +329,28 @@ test('recovery reports actual state, attempt/nodeRun identities and API guidance
   assert.deepEqual(readState(), before, 'recovery must not mutate or replay task state')
 
   const readyRecovery = okJson(['recovery', ids.ready, '--db', dbPath, '--owner', OWNER])
-  assert.equal(readyRecovery.nextStep.action, 'resume')
+  assert.equal(readyRecovery.nextStep.action, 'start')
+  assert.equal(readyRecovery.nextStep.api, 'createTaskKernel.start')
+
+  const pausedRecovery = okJson(['recovery', ids.paused, '--db', dbPath, '--owner', OWNER])
+  assert.equal(pausedRecovery.nextStep.action, 'resume')
+  assert.equal(pausedRecovery.nextStep.api, 'createTaskKernel.resume')
 
   const failedRecovery = okJson(['recovery', ids.failed, '--db', dbPath, '--owner', OWNER])
-  assert.equal(failedRecovery.nextStep.action, 'recover')
+  assert.equal(failedRecovery.nextStep.action, 'retry')
+  assert.equal(failedRecovery.nextStep.api, 'createTaskKernel.retry')
+  assert.ok(!failedRecovery.nextStep.api.includes('resume'))
+  assert.match(failedRecovery.nextStep.guidance, /taskKernel\.retry/)
+  assert.doesNotMatch(failedRecovery.nextStep.guidance, /taskKernel\.resume\(taskId/)
+
+  const acceptanceRecovery = okJson(['recovery', ids.blockedAcceptance, '--db', dbPath, '--owner', OWNER])
+  assert.equal(acceptanceRecovery.status, 'BLOCKED')
+  assert.equal(acceptanceRecovery.executionStatus, 'SUCCEEDED')
+  assert.deepEqual(acceptanceRecovery.nextStep.recommendedActions.map(item => item.action).sort(),
+    ['repair', 'restart', 'reverify'])
+  for (const api of ['taskKernel.reverify', 'taskKernel.repair', 'taskKernel.restart']) {
+    assert.ok(acceptanceRecovery.nextStep.guidance.includes(api), `guidance should mention ${api}`)
+  }
 
   const waitingRecovery = okJson(['recovery', ids.waiting, '--db', dbPath, '--owner', OWNER])
   assert.equal(waitingRecovery.nextStep.action, 'approve')
@@ -324,8 +375,8 @@ test('backup includes uncheckpointed WAL and refuses existing outputs; restore v
   const backupPath = join(fixture.directory, 'backup.sqlite3')
   const backupReport = okJson(['backup', '--db', dbPath, '--output', backupPath])
   assert.equal(backupReport.integrityCheck, 'ok')
-  assert.equal(backupReport.taskCount, 8)
-  assert.equal(backupReport.runCount, 8)
+  assert.equal(backupReport.taskCount, 9)
+  assert.equal(backupReport.runCount, 9)
   assert.equal(backupReport.countsMatchStaged, true)
   assert.equal(existsSync(`${backupPath}-wal`), false)
 
@@ -352,7 +403,7 @@ test('backup includes uncheckpointed WAL and refuses existing outputs; restore v
   assert.equal(restored.readOnlyVerification, true)
   assert.equal(restored.integrityCheck, 'ok')
   assert.equal(restored.countsMatch, true)
-  assert.deepEqual(restored.restoredCounts, { tasks: 8, runs: 8 })
+  assert.deepEqual(restored.restoredCounts, { tasks: 9, runs: 9 })
   assert.deepEqual(restored.backupCounts, restored.restoredCounts)
   assert.equal(sha256(backupPath), beforeHash)
 
@@ -418,6 +469,97 @@ test('invalid, missing and non-graph databases fail with classified JSON errors 
   const corrupt = join(directory, 'corrupt.db')
   writeFileSync(corrupt, Buffer.alloc(8192, 0x5a))
   failJson(['inspect', 'some-task', '--db', corrupt, '--owner', OWNER], 'database')
+})
+
+test('read-only result and artifacts reuse kernel views with strict params and no task execution', async t => {
+  const fixture = await createFixture(t)
+  await fixture.close()
+  const { dbPath, ids, completedNodeId, pausedNodeId, artifactId } = fixture
+
+  const readState = () => {
+    const db = openReadOnlyForTest(dbPath)
+    try {
+      return {
+        task: db.prepare('SELECT phase, revision, updated_at, lifecycle_json FROM task_records WHERE task_id = ?').get(ids.completed),
+        nodes: db.prepare('SELECT node_id, status, result_json, updated_at FROM node_runs WHERE graph_run_id = ?').all(ids.completed),
+        attempts: db.prepare('SELECT COUNT(*) AS n FROM attempts WHERE graph_run_id = ?').get(ids.completed).n,
+      }
+    } finally {
+      db.close()
+    }
+  }
+  const before = readState()
+
+  const structuredResult = okJson(['result', ids.completed, '--node', completedNodeId, '--db', dbPath, '--owner', OWNER])
+  assert.equal(structuredResult.taskId, ids.completed)
+  assert.equal(structuredResult.nodeId, completedNodeId)
+  assert.equal(structuredResult.availability, 'available')
+  assert.deepEqual(JSON.parse(structuredResult.serializedPage), { answer: 42 })
+
+  const textPage = okJson(['result', '--task', ids.paused, '--node', pausedNodeId, '--db', dbPath, '--owner', OWNER, '--offset', '6', '--limit', '7'])
+  assert.equal(textPage.content, 'result ')
+  assert.equal(textPage.offset, 6)
+  assert.equal(textPage.nextOffset, 13)
+  assert.equal(textPage.totalSize, 25)
+
+  const listed = okJson(['artifacts', ids.completed, '--db', dbPath, '--owner', OWNER])
+  assert.equal(listed.taskId, ids.completed)
+  assert.ok(listed.artifacts.some(item => item.artifactId === artifactId))
+  assert.ok(!JSON.stringify(listed).includes('ARTIFACT-PAYLOAD-OWNER-A'), 'artifact list must use kernel artifact views')
+
+  const single = okJson(['artifacts', ids.completed, '--artifact', artifactId, '--db', dbPath, '--owner', OWNER])
+  assert.equal(single.artifact.artifactId, artifactId)
+  assert.equal(single.artifact.available, true)
+  assert.deepEqual(single.artifact.value, { answer: 42, full: 'ARTIFACT-PAYLOAD-OWNER-A' })
+
+  assert.deepEqual(readState(), before, 'result and artifacts reads must not mutate tasks, nodes or attempts')
+
+  const missingNode = failJson(['result', ids.completed, '--node', 'no-such-node', '--db', dbPath, '--owner', OWNER], 'not-found')
+  assert.equal(missingNode.body.error.code, 'node-not-found')
+  assert.ok(!missingNode.stderr.includes('no-such-node'))
+
+  const missingArtifact = failJson(['artifacts', ids.completed, '--artifact', 'no-such-artifact', '--db', dbPath, '--owner', OWNER], 'not-found')
+  assert.equal(missingArtifact.body.error.code, 'artifact-not-found')
+  assert.ok(!missingArtifact.stderr.includes('no-such-artifact'))
+
+  for (const args of [
+    ['result', '--db', dbPath, '--owner', OWNER, '--node', completedNodeId],
+    ['result', ids.completed, '--db', dbPath, '--owner', OWNER],
+    ['result', ids.completed, '--db', dbPath, '--owner', OWNER, '--node', completedNodeId, '--offset', '-1'],
+    ['result', ids.completed, '--db', dbPath, '--owner', OWNER, '--node', completedNodeId, '--offset', '1.5'],
+    ['result', ids.completed, '--db', dbPath, '--owner', OWNER, '--node', completedNodeId, '--limit', '0'],
+    ['result', ids.completed, '--db', dbPath, '--owner', OWNER, '--node', completedNodeId, '--limit', '1000001'],
+    ['result', ids.completed, '--task', 'other-task', '--db', dbPath, '--owner', OWNER, '--node', completedNodeId],
+    ['artifacts', ids.completed, '--db', dbPath, '--owner', OWNER, '--limit', '101'],
+    ['artifacts', ids.completed, '--db', dbPath, '--owner', OWNER, '--artifact', artifactId, '--limit', '5'],
+  ]) {
+    const failure = failJson(args, 'usage')
+    assert.equal(failure.status, 2)
+    assert.equal(failure.body.error.code, 'invalid-arguments')
+  }
+})
+
+test('legacy task schema remains backupable and migrates additively through the runtime reader', async t => {
+  const fixture = await createFixture(t)
+  await fixture.close()
+  const legacyPath = join(fixture.directory, 'legacy-without-lifecycle.db')
+  copyFileSync(fixture.dbPath, legacyPath)
+  const legacyDb = new DatabaseSync(legacyPath)
+  legacyDb.exec('ALTER TABLE task_records DROP COLUMN lifecycle_json')
+  legacyDb.close()
+
+  const health = okJson(['health', '--db', legacyPath, '--owner', OWNER])
+  assert.equal(health.database.integrityCheck, 'ok')
+  const backup = okJson(['backup', '--db', legacyPath, '--output', join(fixture.directory, 'legacy-backup.db')])
+  assert.equal(backup.integrityCheck, 'ok')
+  const listed = okJson(['tasks', '--db', legacyPath, '--owner', OWNER])
+  assert.ok(listed.count > 0)
+  const migrated = new DatabaseSync(legacyPath, { readOnly: true })
+  try {
+    assert.ok(migrated.prepare('PRAGMA table_info(task_records)').all().some(column => column.name === 'lifecycle_json'))
+  } finally {
+    migrated.close()
+  }
 })
 
 test('explicit absolute paths and valid limits are enforced with usage classification', async t => {

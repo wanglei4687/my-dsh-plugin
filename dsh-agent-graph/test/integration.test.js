@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createNodeContextPreparer } from '../core/context.js'
+import { createTaskKernel } from '../core/task-kernel.js'
 import { createDshExecutionAdapter } from '../host.js'
 import { renderRoleHandoff } from '../../scripts/prompt-eval/role-handoffs.mjs'
 import { agent, adapter, fixture, graph, tool } from './helpers.js'
@@ -506,4 +507,79 @@ test('close disposes a late accepted activation exactly once before completing',
   await closing
   assert.equal(disposals, 1)
   await assert.rejects(runtime.execute({ mode: 'DIRECT', direct: () => null }), error => error.code === 'runtime-closed')
+})
+
+
+test('simple natural-language task reaches Host execution with constraints and returns the actual answer', async t => {
+  const activations = []
+  const parent = { id: 'parent', session: { id: 'session-parent' } }
+  const host = createDshExecutionAdapter({
+    ctx: {
+      subagents: {
+        async startActivation(spec) {
+          activations.push(spec)
+          return {
+            childId: 'child-answer',
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: '42' }] }),
+            async dispose() {},
+          }
+        },
+      },
+    },
+    resolveParent: () => parent,
+  })
+  const graphFixture = fixture({ adapter: host, prepareContext: createNodeContextPreparer() })
+  const tasks = createTaskKernel({ runtime: graphFixture.runtime, store: graphFixture.store, authorize: () => true })
+  t.after(() => tasks.close())
+  const result = await tasks.run({
+    ownerKey: 'owner-a',
+    objective: 'Calculate 40 + 2.',
+    constraints: ['Return only the final number.'],
+    acceptanceCriteria: [{ id: 'answer', description: 'The answer is exactly 42', type: 'required_output', nodeId: 'execute', expected: '42' }],
+    sessionId: parent.session.id,
+  })
+  assert.equal(result.status, 'COMPLETED')
+  assert.equal(result.executionStatus, 'SUCCEEDED')
+  assert.equal(result.verificationStatus, 'PASS')
+  assert.equal(result.outputs.execute, '42')
+  assert.equal(result.finalOutput.content, '42')
+  assert.equal(activations.length, 1)
+  const prompt = activations[0].prompt[0].text
+  assert.match(prompt, /original_user_objective: Calculate 40 \+ 2\./)
+  assert.match(prompt, /Return only the final number\./)
+  assert.match(prompt, /The answer is exactly 42/)
+  assert.match(prompt, /resource_limits:/)
+})
+
+
+test('automatic research planning executes independent Host agents and aggregates their actual outputs', async t => {
+  const requests = []
+  let active = 0
+  let peak = 0
+  const runtimeAdapter = adapter(async request => {
+    requests.push(request)
+    active++
+    peak = Math.max(peak, active)
+    await new Promise(resolve => setTimeout(resolve, 5))
+    active--
+    if (request.node.id === 'research-primary') return { status: 'SUCCEEDED', text: 'Primary evidence A' }
+    if (request.node.id === 'research-alternative') return { status: 'SUCCEEDED', text: 'Alternative evidence B' }
+    assert.match(request.prompt, /Primary evidence A/)
+    assert.match(request.prompt, /Alternative evidence B/)
+    return { status: 'SUCCEEDED', text: 'Coherent synthesis of A and B' }
+  }, { readOnly: false })
+  const graphFixture = fixture({ adapter: runtimeAdapter, prepareContext: createNodeContextPreparer() })
+  const tasks = createTaskKernel({ runtime: graphFixture.runtime, store: graphFixture.store, authorize: () => true })
+  t.after(() => tasks.close())
+  const result = await tasks.run({
+    ownerKey: 'owner-a',
+    objective: 'Research renewable energy adoption, compare independent evidence, and synthesize conclusions',
+    policy: { maxConcurrency: 2 },
+  })
+  assert.equal(result.status, 'COMPLETED')
+  assert.equal(result.plan.strategy, 'DAG')
+  assert.equal(result.outputs.synthesize, 'Coherent synthesis of A and B')
+  assert.equal(result.finalOutput.content, 'Coherent synthesis of A and B')
+  assert.equal(peak, 2)
+  assert.deepEqual(requests.map(request => request.node.id).sort(), ['research-alternative', 'research-primary', 'synthesize'])
 })

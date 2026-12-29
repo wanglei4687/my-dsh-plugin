@@ -36,6 +36,7 @@ export function createProjectFileSource({ resolveRoot, id = 'project-files', aut
     id,
     type: 'file',
     locality: 'local',
+    localities: Object.freeze({ storage: 'local', retrieval: 'local', embedding: 'unknown', modelInference: 'unknown' }),
     ...(authorize ? { authorize } : {}),
     async search(request, context) {
       const supplied = await resolveRoot(context.trustedScope)
@@ -83,7 +84,7 @@ export function createProjectFileSource({ resolveRoot, id = 'project-files', aut
           recoveryReference: { source: 'file', path: name },
           estimatedContextCost: null,
           matchedBy: [exact ? 'exact' : 'keyword'],
-          metadata: { name },
+          metadata: { name, contentTruncated: loaded.content.length > 500 },
         })
       }
       if (exact) visit(resolve(root, exact))

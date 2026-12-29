@@ -47,10 +47,30 @@ export const SENSITIVITY_LEVELS = Object.freeze([
   "restricted",
 ]);
 
+export const RESULT_AVAILABILITY = Object.freeze([
+  "available",
+  "empty",
+  "unavailable",
+  "missing",
+]);
+
+export const RESULT_TYPES = Object.freeze([
+  "text",
+  "markdown",
+  "structured",
+  "json",
+  "blocks",
+  "reference",
+  "mixed",
+  "none",
+]);
+
 const CAPABILITY_STATUSES = ["required", "optional", "available", "unavailable", "unsupported", "unknown"];
 const COMPATIBILITY_STATUSES = ["compatible", "incompatible", "unknown"];
 const COST_STATUSES = ["known", "partial", "unknown"];
 const RETRIEVAL_STATUSES = ["complete", "partial", "unavailable", "unknown"];
+const RESULT_VERIFICATION_STATUSES = ["PENDING", "PASS", "FAIL", "UNKNOWN", "PARTIAL", "NOT_APPLICABLE"];
+const RESULT_SENSITIVITY_LEVELS = ["owner", ...SENSITIVITY_LEVELS];
 const MAX_DEPTH = 12;
 const MAX_NODES = 4096;
 const MAX_ARRAY_LENGTH = 128;
@@ -238,7 +258,7 @@ function validateCompatibility(value, field) {
     : failure("INVALID_STATE", `${field}.status`);
 }
 
-function validateEnvelope(value) {
+function validateEnvelope(value, sensitivityLevels = SENSITIVITY_LEVELS) {
   if (!isRecord(value)) return failure("INVALID_OBJECT", "");
   const missing = required(value, ["schemaVersion", "id", "revision", "createdAt"]);
   if (missing) return missing;
@@ -265,7 +285,7 @@ function validateEnvelope(value) {
     if (!hasOwn(value.ownership, "ownerId")) return failure("REQUIRED_FIELD", "ownership.ownerId");
     if (!isId(value.ownership.ownerId)) return failure("INVALID_FIELD", "ownership.ownerId");
   }
-  if (hasOwn(value, "sensitivity") && !SENSITIVITY_LEVELS.includes(value.sensitivity)) {
+  if (hasOwn(value, "sensitivity") && !sensitivityLevels.includes(value.sensitivity)) {
     return failure("INVALID_SENSITIVITY", "sensitivity");
   }
   error = optionalDate(value, "deadline");
@@ -665,6 +685,64 @@ function validateExecutionEvidence(value) {
   return null;
 }
 
+function validateExecutionResult(value) {
+  const error = validateEnvelope(value, RESULT_SENSITIVITY_LEVELS);
+  if (error) return error;
+  const missing = required(value, [
+    "taskId",
+    "nodeId",
+    "availability",
+    "type",
+    "content",
+    "text",
+    "structured",
+    "blocks",
+    "resultRef",
+    "contentSize",
+    "truncated",
+    "partial",
+    "sensitivity",
+    "source",
+    "verificationStatus",
+    "recovery",
+  ]);
+  if (missing) return missing;
+  if (!isId(value.taskId)) return failure("INVALID_FIELD", "taskId");
+  if (!isId(value.nodeId)) return failure("INVALID_FIELD", "nodeId");
+  if (!isId(value.source) && !isRecord(value.source)) return failure("INVALID_FIELD", "source");
+  if (isRecord(value.source)) {
+    for (const key of ["taskId", "nodeId"]) {
+      if (hasOwn(value.source, key) && !isId(value.source[key])) {
+        return failure("INVALID_FIELD", `source.${key}`);
+      }
+    }
+  }
+  if (!RESULT_AVAILABILITY.includes(value.availability)) return failure("INVALID_STATE", "availability");
+  if (!RESULT_TYPES.includes(value.type)) return failure("INVALID_STATE", "type");
+  if (value.text !== null && typeof value.text !== "string") return failure("INVALID_FIELD", "text");
+  if (value.blocks !== null && !Array.isArray(value.blocks)) return failure("INVALID_FIELD", "blocks");
+  if (value.resultRef !== null && !isId(value.resultRef)) return failure("INVALID_FIELD", "resultRef");
+  if (value.contentSize !== null && !isNonNegativeInteger(value.contentSize)) {
+    return failure("INVALID_FIELD", "contentSize");
+  }
+  if (typeof value.truncated !== "boolean") return failure("INVALID_FIELD", "truncated");
+  if (typeof value.partial !== "boolean") return failure("INVALID_FIELD", "partial");
+  if (!RESULT_VERIFICATION_STATUSES.includes(value.verificationStatus)) {
+    return failure("INVALID_STATE", "verificationStatus");
+  }
+  if (value.availability === "empty" && value.content !== null && value.content !== "") {
+    return failure("INVALID_FIELD", "content");
+  }
+  if ((value.availability === "unavailable" || value.availability === "missing") && value.content !== null) {
+    return failure("INVALID_FIELD", "content");
+  }
+  if ((value.availability === "empty" || value.availability === "unavailable" || value.availability === "missing") &&
+      value.resultRef !== null) {
+    return failure("INVALID_FIELD", "resultRef");
+  }
+  return null;
+}
+
 function validateOperationalEvent(value) {
   const error = validateEnvelope(value);
   if (error) return error;
@@ -700,6 +778,7 @@ const validators = {
   ExecutionEvidence: validateExecutionEvidence,
   OperationalEvent: validateOperationalEvent,
   AuthorizationScope: validateAuthorizationScope,
+  ExecutionResult: validateExecutionResult,
 };
 
 export function validateContract(kind, value) {

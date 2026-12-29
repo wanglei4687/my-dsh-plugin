@@ -487,3 +487,178 @@ test('projects recovery, context pressure and retrieval evidence when present', 
   assert.equal(projected.retrieval.estimatedTokens, 320)
   assert.equal(projected.retrieval.sources[0].source, 'memory')
 })
+
+
+test('accumulates known usage/cost across failed, retried, cancelled attempts with provenance and explanations', () => {
+  const task = {
+    schemaVersion: 1,
+    taskId: 'task-cost',
+    graphRunId: 'task-cost',
+    ownerKey: 'owner-a',
+    projectKey: 'project-a',
+    status: 'COMPLETED',
+    executionStatus: 'SUCCEEDED',
+    verificationStatus: 'PASS',
+    createdAt: 1_000,
+    updatedAt: 4_000,
+    definition: {
+      nodes: [
+        { id: 'draft', type: 'agent', dependsOn: [], resources: ['gpu'] },
+        { id: 'other', type: 'agent', dependsOn: ['draft'], output: { reuse: true } },
+      ],
+    },
+    nodes: [
+      { nodeId: 'draft', nodeRunId: 'nr-draft', status: 'SUCCEEDED', attemptCount: 3 },
+      { nodeId: 'other', nodeRunId: 'nr-other', status: 'SUCCEEDED', attemptCount: 1 },
+    ],
+    attempts: [
+      {
+        attemptId: 'att-1', nodeId: 'draft', nodeRunId: 'nr-draft', attemptNumber: 1, status: 'FAILED',
+        startedAt: 1_100, endedAt: 1_500, failure: { category: 'timeout', retryable: true },
+        result: { model: 'm-one', provider: 'p1', usage: { input: 10, output: 4, total: 14 }, cost: { amount: 0.02, currency: 'USD' } },
+      },
+      {
+        attemptId: 'att-2', nodeId: 'draft', nodeRunId: 'nr-draft', attemptNumber: 2, status: 'CANCELLED',
+        startedAt: 1_600, endedAt: 1_700,
+        result: { model: 'm-one', provider: 'p1', usage: { input: 6 } },
+      },
+      {
+        attemptId: 'att-3', nodeId: 'draft', nodeRunId: 'nr-draft', attemptNumber: 3, status: 'SUCCEEDED',
+        startedAt: 1_800, endedAt: 3_000,
+        result: { model: 'm-two', provider: 'p1', usage: { input: 20, output: 8, total: 28 }, cost: { amount: 0.03, currency: 'USD', estimated: true } },
+      },
+    ],
+    evidence: {
+      events: [
+        routingEvent({ eventId: 'r1', graphRunId: 'task-cost', nodeId: 'draft', nodeRunId: 'nr-draft', attemptId: 'att-1', occurredMs: 1_050, provider: 'p1', model: 'm-one' }),
+        routingEvent({ eventId: 'r2', graphRunId: 'task-cost', nodeId: 'draft', nodeRunId: 'nr-draft', attemptId: 'att-3', occurredMs: 1_750, provider: 'p1', model: 'm-two' }),
+        routingEvent({ eventId: 'r-denied', graphRunId: 'task-cost', nodeId: 'other', nodeRunId: 'nr-other', attemptId: 'att-o', occurredMs: 3_100, denied: true }),
+        {
+          eventId: 'e-failed-dup', graphRunId: 'task-cost', type: 'node.failed', occurredMs: 1_500, nodeRunId: 'nr-draft', attemptId: 'att-1',
+          data: { nodeId: 'draft', outcome: 'FAILED', usage: { input: 10, output: 4, total: 14 }, cost: { amount: 0.02, currency: 'USD' }, failure: { category: 'timeout', retryable: true } },
+        },
+        {
+          eventId: 'e-usage-partial', graphRunId: 'task-cost', type: 'model.usage', occurredMs: 1_690, nodeRunId: 'nr-draft',
+          data: { nodeId: 'draft', attempt: 2, usage: { input: 6, output: 2 } },
+        },
+        {
+          eventId: 'e-complete-dup', graphRunId: 'task-cost', type: 'node.completed', occurredMs: 3_000, nodeRunId: 'nr-draft', attemptId: 'att-3',
+          data: { nodeId: 'draft', outcome: 'SUCCEEDED', model: 'm-two', usage: { input: 20, output: 8, total: 28 }, cost: { amount: 0.03, currency: 'USD', estimated: true } },
+        },
+      ],
+    },
+  }
+
+  const exported = exportTaskDiagnostics(task, { ownerKey: 'owner-a', now: 5_000 })
+  const projected = exported.tasks[0]
+  assert.equal(projected.modelUsage.totals.input, 36)
+  assert.equal(projected.modelUsage.totals.output, 14)
+  assert.equal(projected.modelUsage.totals.total, 42)
+  assert.equal(projected.modelUsage.coverage, 'full')
+  assert.equal(projected.modelUsage.byStatus.FAILED.totals.input, 10)
+  assert.equal(projected.modelUsage.byStatus.CANCELLED.totals.input, 6)
+  assert.equal(projected.modelUsage.byStatus.CANCELLED.totals.output, 2)
+  assert.equal(projected.modelUsage.byStatus.SUCCEEDED.totals.total, 28)
+
+  assert.equal(projected.cost.amount, 0.05)
+  assert.equal(projected.cost.currency, 'USD')
+  assert.equal(projected.cost.knownAmount, 0.02)
+  assert.equal(projected.cost.estimatedAmount, 0.03)
+  assert.equal(projected.cost.samples, 2)
+  assert.equal(projected.cost.unknownSamples, 1)
+  assert.equal(projected.cost.coverage, 'partial')
+  assert.equal(projected.cost.byStatus.CANCELLED.costRecords, 0)
+  assert.ok(projected.cost.provenance.overlappingEvidenceMerged >= 1)
+  assert.ok(projected.modelUsage.provenance.sources.includes('attempt.result'))
+
+  assert.equal(projected.explanations.failures.recoveredNodeIds.includes('draft'), true)
+  assert.equal(projected.explanations.failures.retryableCount, 1)
+  assert.deepEqual(projected.explanations.modelSelection.changedAcrossAttempts.find(entry => entry.nodeId === 'draft').models, ['m-one', 'm-two'])
+  assert.equal(projected.explanations.modelSelection.deniedNodeIds.includes('other'), true)
+  assert.equal(projected.explanations.retries.retriedNodes[0].nodeId, 'draft')
+  assert.equal(projected.explanations.costUnavailable.reasonCodes.includes('partial-attempt-cost-coverage'), true)
+  assert.equal(projected.explanations.costUnavailable.reasonCodes.includes('usage-reported-without-cost'), true)
+  assert.equal(projected.explanations.resourceHotspots.slowestNodes[0].nodeId, 'draft')
+  assert.ok(projected.resourceBudget.coverage === 'unknown')
+  assert.equal(projected.advisoryOnly, true)
+  assert.equal(projected.recoveryGuidance.advisoryOnly, true)
+  for (const key of ['failures', 'modelSelection', 'retries', 'repairs', 'blocked', 'reuse', 'costUnavailable', 'resourceHotspots']) {
+    assert.ok(projected.explanations[key], `missing exported explanation ${key}`)
+  }
+
+  // Multi-currency costs are never merged into a single amount/currency.
+  const multi = structuredClone(task)
+  multi.attempts[2].result.cost = { amount: 0.03, currency: 'EUR' }
+  const multiCost = createTaskDiagnostics(multi, { ownerKey: 'owner-a' }).tasks[0]
+  assert.equal(multiCost.cost.amount, null)
+  assert.equal(multiCost.cost.currency, null)
+  assert.equal(multiCost.cost.byCurrency.USD.amount, 0.02)
+  assert.equal(multiCost.cost.byCurrency.EUR.amount, 0.03)
+  assert.equal(multiCost.explanations.costUnavailable.reasonCodes.includes('multiple-currencies-not-merged'), true)
+  assert.equal(multiCost.cost.byCurrency.EUR.reportedAmount, 0.03)
+  assert.equal(multiCost.cost.estimatedAmount, null)
+})
+
+test('explains blocked, budget, unknown-outcome and repair states with advisory guidance and action hints', () => {
+  const task = {
+    schemaVersion: 1,
+    taskId: 'task-blocked',
+    ownerKey: 'owner-a',
+    projectKey: 'project-a',
+    status: 'BLOCKED',
+    executionStatus: 'UNKNOWN',
+    verificationStatus: 'FAIL',
+    revision: 3,
+    repairCount: 1,
+    budget: { maxRepairs: 1, maxTokens: 100, maxCost: { amount: 0.01, currency: 'USD' } },
+    resources: {
+      status: 'exceeded', warnings: ['token-budget-warning'], exceeded: ['token-budget-exceeded'],
+      cost: { amount: null, currency: 'USD' }, coverage: { cost: { complete: false } },
+    },
+    plan: { definition: { nodes: [
+      { id: 'holder', type: 'agent', dependsOn: [] },
+      { id: 'blocked-dep', type: 'tool', action: 'run.tool', dependsOn: ['holder'] },
+      { id: 'approve-node', type: 'tool', action: 'run.tool', dependsOn: [] },
+    ] } },
+    nodes: [
+      { nodeId: 'holder', nodeRunId: 'nr-h', status: 'UNKNOWN', attemptCount: 1 },
+      { nodeId: 'blocked-dep', nodeRunId: 'nr-b', status: 'BLOCKED', failure: { category: 'resource-unresolved', retryable: false, resourceNodeId: 'holder' } },
+      { nodeId: 'approve-node', nodeRunId: 'nr-a', status: 'BLOCKED', approval: { required: true, approved: false, reason: 'PRIVATE APPROVAL CANARY' } },
+    ],
+    attempts: [
+      { attemptId: 'att-u', nodeId: 'holder', nodeRunId: 'nr-h', attemptNumber: 1, status: 'UNKNOWN', startedAt: 1_000, endedAt: null, failure: { category: 'interrupted', retryable: false } },
+    ],
+    evidence: {
+      verification: { overall: 'FAIL', total: 1, counts: { PASS: 0, FAIL: 1, PARTIAL: 0, UNKNOWN: 0 }, results: [{ criterionId: 'c1', nodeId: 'blocked-dep', status: 'FAIL', description: 'PRIVATE CRITERION CANARY' }] },
+      events: [
+        { eventId: 'eb1', type: 'node.blocked', occurredMs: 2_000, nodeRunId: 'nr-b', data: { nodeId: 'blocked-dep', reason: 'resource-unresolved', resourceNodeId: 'holder' } },
+        { eventId: 'eb2', type: 'node.approval-required', occurredMs: 2_010, nodeRunId: 'nr-a', data: { nodeId: 'approve-node', reason: 'approval-required' } },
+      ],
+    },
+  }
+
+  const exported = exportTaskDiagnostics(task, { ownerKey: 'owner-a', now: 5_000 })
+  const text = JSON.stringify(exported)
+  assert.ok(!text.includes('PRIVATE APPROVAL CANARY'))
+  assert.ok(!text.includes('PRIVATE CRITERION CANARY'))
+  const projected = exported.tasks[0]
+
+  assert.equal(projected.modelUsage.totals.input, null)
+  assert.equal(projected.cost.amount, null)
+  assert.equal(projected.explanations.costUnavailable.available, false)
+  assert.ok(projected.explanations.costUnavailable.reasonCodes.includes('no-cost-reported'))
+  assert.equal(projected.explanations.blocked.blocked, true)
+  assert.equal(projected.explanations.blocked.blockedNodes.find(node => node.nodeId === 'blocked-dep').reasonCode, 'resource-unresolved')
+  assert.equal(projected.explanations.blocked.blockedNodes.find(node => node.nodeId === 'approve-node').reasonCode, 'approval-required')
+  assert.deepEqual(projected.explanations.repairs.failedCriterionIds, ['c1'])
+  assert.equal(projected.explanations.repairs.budgetExhausted, true)
+  assert.equal(projected.explanations.resourceHotspots.resourceConflicts.nodeIds.includes('blocked-dep'), true)
+  assert.deepEqual(projected.resourceBudget.exceeded, ['token-budget-exceeded'])
+
+  assert.equal(projected.recoveryGuidance.status, 'required')
+  assert.ok(projected.recoveryGuidance.items.some(item => item.action === 'reconcile' && item.nodeIds.includes('holder')))
+  assert.ok(projected.actionHints.some(hint => hint.action === 'reconcile' && hint.availability === 'conditional' && hint.nodeIds.includes('holder')))
+  assert.ok(!projected.actionHints.some(hint => hint.action === 'resume'))
+  assert.ok(projected.actionHints.every(hint => hint.availability === 'available' || hint.availability === 'conditional'))
+  assert.equal(task.status, 'BLOCKED')
+})

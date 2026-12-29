@@ -163,6 +163,56 @@ test('reports unjudged and ambiguous execution reasons without turning unknown i
   assert.ok(['hold', 'keepShadow', 'manualReview'].includes(empty.conclusion))
 })
 
+test('deduplicates explicit execution outcomes without hiding unknown resource coverage', () => {
+  const observed = accepted(routeB, {
+    executionId: 'execution-1', retryCount: 2, repairCount: 1, durationMs: 1200,
+  })
+  const duplicate = structuredClone(observed)
+  const [report] = evaluate([
+    snapshot('original', routeA, observed),
+    snapshot('duplicate', routeA, duplicate),
+  ]).candidates
+  assert.equal(report.snapshots, 1)
+  assert.equal(report.paired, 1)
+  assert.equal(report.duplicateOutcomes, 1)
+  assert.equal(report.candidate.accepted, 1)
+  assert.equal(report.candidate.samples, 1)
+  assert.equal(report.candidate.retryPerAccepted, 2)
+  assert.equal(report.candidate.repairPerAccepted, 1)
+  assert.equal(report.candidate.costUsdPerAccepted, null)
+  assert.deepEqual(report.candidate.resourceCoverage.costUsd, { samples: 0, unknown: 1 })
+  assert.equal(report.unknownReasons['candidate.costUsd'], 1)
+  assert.equal(report.coverage, 1)
+  assert.equal(report.metricCoverage.contextUtilization.unknown, 1)
+
+  const replayRecord = snapshot('same-snapshot', routeA, accepted(routeB))
+  const [snapshotReport] = evaluate([replayRecord, structuredClone(replayRecord)]).candidates
+  assert.equal(snapshotReport.duplicateOutcomes, 1)
+  assert.equal(snapshotReport.candidate.samples, 1)
+})
+
+test('conflicting explicit execution identities stay unjudged and absent identities are not inferred', () => {
+  const first = accepted(routeB, { executionId: 'execution-conflict', costUsd: 0.1 })
+  const conflicting = accepted(routeB, { executionId: 'execution-conflict', costUsd: 0.2 })
+  const [conflict] = evaluate([
+    snapshot('conflict-a', routeA, first),
+    snapshot('conflict-b', routeA, conflicting),
+  ]).candidates
+  assert.equal(conflict.paired, 2)
+  assert.equal(conflict.unjudged, 2)
+  assert.equal(conflict.unjudgedReasons.conflictingExecution, 2)
+  assert.equal(conflict.candidate.samples, 0)
+  assert.equal(conflict.candidate.costUsdPerAccepted, null)
+  assert.equal(conflict.coverage, 0)
+
+  const [unidentified] = evaluate([
+    snapshot('anonymous-a', routeA, accepted(routeB)),
+    snapshot('anonymous-b', routeA, accepted(routeB)),
+  ]).candidates
+  assert.equal(unidentified.duplicateOutcomes, 0)
+  assert.equal(unidentified.candidate.samples, 2)
+})
+
 test('aggregates available snapshot metrics and injected prompt and retrieval scorers', () => {
   const record = snapshot('metrics', routeA, {
     contextUtilization: 0.5,

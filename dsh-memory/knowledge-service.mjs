@@ -236,6 +236,7 @@ function durableRecord(row, layer, scope, retrieval = null, action = null) {
       rrfScore: retrieval.rrfScore ?? null,
       mode: retrieval.mode,
       fallback: retrieval.fallback === true,
+      ...(retrieval.fallbackReason ? { fallbackReason: retrieval.fallbackReason } : {}),
     } : null,
     untrusted: true,
   }
@@ -243,21 +244,48 @@ function durableRecord(row, layer, scope, retrieval = null, action = null) {
   return record
 }
 
-function searchResults(records, mode, fallback = false) {
+function searchResults(records, mode, fallback = false, fallbackReason = null) {
   Object.defineProperties(records, {
     records: { value: records },
     mode: { value: mode },
     fallback: { value: fallback },
+    fallbackReason: { value: fallbackReason },
   })
   return records
 }
 
-export function createKnowledgeService({ store, embedQuery, embedDocument, authorize, clock = () => new Date() } = {}) {
+const LOCALITY_VALUES = new Set(['local', 'remote', 'unknown'])
+
+function localityValue(value) {
+  return LOCALITY_VALUES.has(value) ? value : 'unknown'
+}
+
+function normalizeLocality(value) {
+  return Object.freeze({
+    storage: localityValue(value?.storage),
+    retrieval: localityValue(value?.retrieval),
+    embedding: localityValue(value?.embedding),
+    modelInference: localityValue(value?.modelInference),
+  })
+}
+
+function localOnlyRequest(request) {
+  const scope = request.scope && typeof request.scope === 'object' ? request.scope : {}
+  const scopeName = typeof request.scope === 'string' ? request.scope : null
+  return request.localOnly === true || request.private === true || request.accessScope === 'private' ||
+    request.accessScope === 'local-only' || request.visibility === 'private' || request.sensitivity === 'private' ||
+    scopeName === 'private' || scopeName === 'local-only' || scope.localOnly === true ||
+    scope.accessScope === 'private' || scope.accessScope === 'local-only' || scope.visibility === 'private' || scope.sensitivity === 'private'
+}
+
+export function createKnowledgeService({ store, embedQuery, embedDocument, authorize, clock = () => new Date(), locality: suppliedLocality } = {}) {
   if (!store || typeof store.save !== 'function' || typeof store.search !== 'function' ||
       typeof store.get !== 'function' || typeof store.listHistory !== 'function') {
     throw new Error('createKnowledgeService requires a versioned memory store')
   }
   const working = new Map()
+  const locality = normalizeLocality(suppliedLocality)
+  const disclosureAuthorization = typeof authorize === 'function' ? 'begin-disclose' : 'unavailable'
   let closed = false
   let nextWorkingId = 1
 
@@ -278,6 +306,18 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       throw knowledgeError('ERR_MEMORY_KNOWLEDGE_DENIED', 'Memory knowledge authorization failed')
     }
     if (decision !== true) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_DENIED', `Memory knowledge ${operation} denied`)
+  }
+
+  async function revalidateScope(request, layer, scope) {
+    if (typeof request.refreshScope !== 'function') return
+    let refreshed
+    try {
+      refreshed = await request.refreshScope()
+      const freshScope = normalizeScope({ ...refreshed, layer }, layer)
+      if (JSON.stringify(freshScope) !== JSON.stringify(scope)) throw new Error('scope changed')
+    } catch {
+      throw knowledgeError('ERR_MEMORY_KNOWLEDGE_STALE', 'Memory knowledge scope changed during retrieval')
+    }
   }
 
   function sessionRecords(scope, create = false) {
@@ -424,6 +464,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
           if (isCurrent(candidate, at)) record = candidate
         }
       }
+      await revalidateScope(request, layer, scope)
       await check('disclose', operation, scope, record)
       return searchResults(record ? [record] : [], 'exact', false)
     }
@@ -440,6 +481,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
         .slice(0, limit)
         .map(record => ({ ...copy(record), retrievalEvidence: { score: null, matchedBy: ['keyword'], rrfScore: null, mode: 'keyword', fallback: false } }))
+      await revalidateScope(request, layer, scope)
       await check('disclose', operation, scope)
       return searchResults(rows, 'keyword')
     }
@@ -447,16 +489,26 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     if (!['keyword', 'hybrid', 'semantic'].includes(mode)) throw knowledgeError('ERR_MEMORY_KNOWLEDGE_ARGUMENT', 'invalid search mode')
     let vector = null
     let fallback = false
+    let fallbackReason = null
+    const localOnly = localOnlyRequest(request)
+    const localSemantic = Object.values(locality).every(value => value === 'local')
+    if (mode !== 'keyword' && localOnly && !localSemantic) {
+      mode = 'keyword'
+      fallback = true
+      fallbackReason = 'embedding-locality-unproven'
+    }
     if (mode !== 'keyword') {
       if (typeof embedQuery !== 'function') {
         mode = 'keyword'
         fallback = true
+        fallbackReason = 'embedding-unavailable'
       } else {
         try {
           vector = asVector(await embedQuery(query))
         } catch {
           mode = 'keyword'
           fallback = true
+          fallbackReason = 'embedding-failed'
           vector = null
         }
       }
@@ -469,7 +521,7 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
       mode,
       limit: 100,
       minScore: request.minScore ?? 0.3,
-      strictHybrid: request.strictHybrid === true,
+      strictHybrid: mode === 'hybrid' && request.strictHybrid === true,
       vector,
       archived: false,
       kind,
@@ -478,13 +530,14 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
     for (const hit of rows) {
       const row = store.get(hit.id, scope.projectKey)
       if (!row || !inLayer(row, layer, scope)) continue
-      const record = durableRecord(row, layer, scope, { ...hit, mode, fallback })
+      const record = durableRecord(row, layer, scope, { ...hit, mode, fallback, fallbackReason })
       if (!isCurrent(record, at)) continue
       records.push(record)
       if (records.length >= limit) break
     }
+    await revalidateScope(request, layer, scope)
     await check('disclose', operation, scope)
-    return searchResults(records, mode, fallback)
+    return searchResults(records, mode, fallback, fallbackReason)
   }
 
   async function update(value, patch = {}) {
@@ -564,6 +617,8 @@ export function createKnowledgeService({ store, embedQuery, embedDocument, autho
   }
 
   return {
+    locality,
+    disclosureAuthorization,
     save,
     search: (value, patch) => retrieve('search', value, patch),
     recall: (value, patch) => retrieve('recall', value, patch),

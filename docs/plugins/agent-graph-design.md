@@ -1,6 +1,6 @@
 # Agent Graph design
 
-Status: **AG-01 through AG-04 and AG-05A through AG-05D delivered at source/offline, disposable-Host or disposable-SQLite scope**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish real-runtime acceptance.
+Status: **AG-01 through AG-04, AG-05A through AG-05D and the Round 2 managed-task corrections delivered at source/offline, disposable-Host or disposable-SQLite scope**. The [roadmap](../roadmap.md#active-agent-graph-reliability-program) owns execution status and the implementation register owns observed results. This document defines the contract; it does not establish live Desktop or real-provider acceptance.
 
 ## Objective and non-goals
 
@@ -77,7 +77,8 @@ const adapter = {
     executionId,
     result: Promise<{
       status: 'succeeded' | 'failed' | 'cancelled' | 'unknown',
-      text?, structured?, resultRef?, sessionId?, traceId?, spanId?,
+      text?, structured?, blocks?, resultRef?, availability?, resultType?, contentSize?,
+      truncated?, partial?, sensitivity?, recovery?, sessionId?, traceId?, spanId?,
       runtime?, model?, usage?, cost?, failure?
     }>,
     dispose(signal) => Promise<void>,
@@ -92,13 +93,15 @@ A DSH adapter maps a routed native or external descriptor to `startActivation`, 
 
 Composition retains the actual service-registration disposer until one shared, asynchronous runtime cleanup completes, and joins manual disposal with Cordis effects. Runtime closure is idempotent, stops new DIRECT/planned/Graph work and activation startup, tracks asynchronous planning and bounded cleanup, and does not treat an abort notification or cleanup timeout as confirmed backend termination. The exact run/node/attempt/revision/definition identity and current authorization are rechecked after asynchronous Routing, context and parent preparation, before Agent/tool dispatch and before successful result disclosure. Late outcomes preserve their actual result only while the exact unresolved attempt remains compatible and authorized; stale or disposed state is immutable.
 
+The bundle remains default-disabled. Static `apply` accepts an explicit absolute `databasePath`, registers authenticated owner routes by default and resolves the exact live parent from the task `sessionId` through `ctx.agents`; programmatic composition can inject stricter authorization and tool operations. Optional `modelPlanning:true` uses `createHostModelPlanner` over the same Host activation boundary for complex objectives, validates the JSON plan and falls back to deterministic planning when model planning is unavailable. DIRECT plans perform no extra planning call.
+
 ## Definition schema
 
 JSON-compatible `dsh-agent-graph/v1` definitions use:
 
 - `id`, positive integer `version`, optional `revision` and bounded `policy`.
 - `policy`: `maxConcurrency`, `maxRetries`, `maxAttempts`, `maxReplans`, `timeoutMs`, `cancellationGraceMs`, `onFailure:'block_dependents'`, `autoCommit:false`.
-- Nodes: unique `id`, `type:'agent'|'tool'`, `objective`, optional `role`, `action`, `dependsOn`, `inputs`, `requirements`, `access`, `resources`, `timeoutMs`, `retry`, `condition`, `approval` and `output`.
+- Nodes: unique `id`, `type:'agent'|'tool'`, `objective`, optional `role`, `action`, `dependsOn`, `inputs`, `requirements`, `access`, `resources`, `timeoutMs`, `retry`, `condition`, `approval` and `output`. `access:'none'` means the managed task owns no filesystem write scope and claims no read-only isolation; `read_only` requires actual adapter enforcement; `write` declares managed writes subject to Host authorization.
 - `requirements` expresses task/role, complexity, risk, capabilities, runtime/model/effort preference, locality and token estimates. Explicit strict model/Agent bindings remain available through Routing.
 - Input references select a named upstream compact result or an initial input. Output references identify compact structured data or an artifact reference; raw transcripts are not transferred.
 - Conditional nodes use deterministic predicates over structured results. Unsupported operations, invalid references, cycles, invalid limits/resources and unauthorized requirements fail before dispatch.
@@ -119,11 +122,11 @@ Timeout requests exact-activation disposal. A confirmed aborted result becomes `
 
 ## Context, artifacts and prompts
 
-The node context contains its objective, applicable role/task template, project/Skill references supplied by the trusted caller, declared upstream results, authorized artifact references, optional explicit Memory results and execution constraints. It excludes full Graph history, upstream conversations, unrelated Memory and tool transcripts.
+The node context contains its objective, the original user objective, applicable role/task template, project/Skill references supplied by the trusted caller, declared upstream results, authorized artifact references, relevant authorized Memory/ContextBundle results and execution constraints. It excludes full Graph history, upstream conversations, unrelated Memory and tool transcripts.
 
 The existing role-handoff renderer is the only role-prompt composition path. Deterministic fallback text contains the same structured fields when the renderer is unavailable or over budget; it does not create another template registry. Resolved initial inputs and explicitly selected upstream values reach the executing Agent as labeled untrusted data; unrelated dependencies, raw conversations and unselected fields are excluded. Authorized upstream artifact references remain explicit.
 
-Prompt budgeting is field-aware and uses UTF-8 byte identity rather than whole-prompt slicing. Objective, authorized/read-only scope, required inputs, execution constraints and acceptance are mandatory. Optional references, evidence/history, renderer extras and Memory are reduced first. If mandatory content cannot fit the configured or Context-provided allowance, preparation fails with nonretryable `context-budget-exceeded` before dispatch. CJK, emoji and literal replacement characters retain their identity. Memory reads require an explicit node declaration and trusted execution context. No automatic Memory writes occur.
+Prompt budgeting is field-aware and uses UTF-8 byte identity rather than whole-prompt slicing. Original objective, parent/user constraints, authorized/read-only scope, required inputs, resource limits and acceptance are mandatory. Optional references, evidence/history, renderer extras and Memory are reduced first. If mandatory content cannot fit the configured or Context-provided allowance, preparation fails with nonretryable `context-budget-exceeded` before dispatch. CJK, emoji and literal replacement characters retain their identity. Managed tasks automatically query authorized Memory, Task and Artifact sources through unified retrieval and `buildBundle()` when available; private semantic retrieval falls back to keyword/FTS unless embedding and reranking locality are proven local. Explicit node Memory declarations retain their trusted execution-context checks. No automatic Memory writes occur.
 
 Template operations preserve bounded text-only Host output as well as structured output and artifact references, handle skipped results explicitly, and declare the upstream inputs needed by review/final report nodes. Read-only target paths are task scope data, not editable `allowed_files`.
 
@@ -131,9 +134,9 @@ Only deterministic, non-side-effecting tool nodes may publish reusable artifacts
 
 ## Persistence and recovery
 
-A small plugin-owned `node:sqlite` store contains graph identity/version/revision, sanitized executable definitions, node state, attempts, compact structured results/references, failure categories, approvals and metadata-only events. It does not contain full prompts, tool transcripts, provider credentials or raw trace payloads. Agent text remains in memory for the active run unless the caller supplies an artifact reference; downstream recovery requiring unavailable text waits for reconciliation.
+A small plugin-owned `node:sqlite` store contains graph identity/version/revision, sanitized executable definitions, node state, attempts, bounded final text/structured blocks/references, failure categories, approvals and metadata-only events. It does not contain full prompts, raw conversations, reasoning/tool-call blocks, provider credentials or raw trace payloads. Final visible Agent answers persist for authorized result delivery and downstream recovery; explicit empty results differ from unavailable required output. Large text is bounded and truncation is reported.
 
-Synchronous nested transactions make critical Run creation, Attempt/Node startup and completion, Graph completion, reconciliation and artifact/event publication atomic. A failed commit cannot leave a false success or partially terminal attempt; interrupted running state becomes recoverable `UNKNOWN`. External event sinks run only after commit. The existing tables and rollback-compatible schema remain unchanged.
+Synchronous nested transactions make critical Run creation, Attempt/Node startup and completion, Graph completion, reconciliation and artifact/event publication atomic. A failed commit cannot leave a false success or partially terminal attempt; interrupted running state becomes recoverable `UNKNOWN`. External event sinks run only after commit. Legacy Graph tables retain their rollback-compatible shape; managed Task lifecycle metadata uses an additive nullable column that old databases acquire on runtime open and can still back up read-only before migration.
 
 Recovery reloads compatible completed nodes and preserved artifacts. Failed safe-to-retry nodes may be explicitly resumed within remaining limits. Running attempts become `UNKNOWN` after process interruption until the adapter reconciles them. Unknown or non-idempotent operations are never blindly replayed. Repository writes require a trusted current-state inspection callback before resume; Graph never resets, stashes or discards changes.
 
@@ -161,11 +164,11 @@ Automatic mode selection and automatic production policy updates remain deferred
 
 ## Managed Task facade
 
-IP-00 through IP-02 and initial IP-08 add a managed Task facade over this same runtime. `createTaskKernel` owns owner-scoped task metadata, planning and acceptance orchestration; Graph remains the only execution scheduler and attempt state machine. Task identity equals Graph run identity. Additive `task_records` and `task_checkpoints` tables hold the full trusted recovery plan, objective/constraints/criteria, authorization references, budgets, verification projections and compact checkpoints. Existing Graph tables keep their rollback-compatible shape.
+IP-00 through IP-16 and the Round 2 corrective program add a managed Task facade over this same runtime. `createTaskKernel` owns owner-scoped task metadata, planning and acceptance orchestration; Graph remains the only execution scheduler and attempt state machine. Task identity equals Graph run identity. Additive `task_records` and `task_checkpoints` tables hold the full trusted recovery plan, objective/constraints/criteria, authorization references, budgets, verification projections and compact checkpoints. Existing Graph tables keep their rollback-compatible shape.
 
-Task states map Graph execution state to `CREATED`, `PLANNING`, `READY`, `RUNNING`, `WAITING`, `PAUSED`, `VERIFYING`, `REPAIRING`, `COMPLETED`, `FAILED`, `CANCELLED`, `BLOCKED` and `UNKNOWN`. Pause stops new node dispatch, lets accepted in-flight work settle and persists pending work for resume. The facade requires the matching trusted owner key plus current task authorization for every query/control operation, closing the lower-level runtime's lack of owner inspection/control policy.
+Task states map Graph execution state to `CREATED`, `PLANNING`, `READY`, `RUNNING`, `WAITING`, `PAUSED`, `VERIFYING`, `REPAIRING`, `COMPLETED`, `FAILED`, `CANCELLED`, `BLOCKED` and `UNKNOWN`, with separate verification, repair, external-outcome, result-availability and resource projections. Pause stops new node dispatch, lets accepted in-flight work settle and persists pending work for resume. `start`, `resume`, `retry`, `repair`, `reverify`, `reconcile` and `restart` have distinct preflight policies; invalid or conflicting controls cannot mutate durable state. The facade requires the matching trusted owner key plus current task authorization for every query/control operation.
 
-Deterministic planning emits a validated `dsh-execution-plan/v1` envelope and Graph definition for DIRECT, SEQUENTIAL, PARALLEL and DAG strategies. Injected planners are untrusted proposal producers. Acceptance verification returns six explicit states and maps failed required criteria to responsible nodes and downstream invalidation. Repair uses bounded Graph replans, retains unrelated valid work and never marks a task COMPLETED while required criteria remain failed or unknown. Time, concurrency, attempt and repair limits are enforced by Graph/Task policy; token and cost limits remain contract fields pending IP-10 governance.
+Deterministic planning emits a validated `dsh-execution-plan/v1` envelope and Graph definition for DIRECT, SEQUENTIAL, PARALLEL and DAG strategies; recognizable complex objectives decompose automatically and optional Host model planning produces validated proposals. Acceptance verification returns six explicit states and maps failed required criteria to responsible nodes and downstream invalidation. Repair uses bounded Graph replans, retains unrelated valid work, checks operation replay safety and never repeats a successful side effect automatically. Time, concurrency, attempt and repair limits are enforced by Graph/Task policy. Token and currency budgets check consumption and reservations before every dispatch, serialize unbounded concurrent consumers, account for every attempt and preserve unknown usage/cost and provider-cap coverage.
 
 ## Phases and acceptance
 
@@ -187,6 +190,6 @@ Offline mock evidence is labeled separately from source, isolated-package, insta
 - Real provider/account execution, production rollout and automatic activation require separate owner approval.
 - No uniform post-process-loss status query exists across runtimes; affected runs remain pending reconciliation.
 - Generic activation does not enforce target-backend filesystem read-only isolation.
-- Raw Agent text is not durably copied by default; recovery may require an artifact reference or owner decision.
-- Automatic execution-mode selection, semantic reuse, cross-run optimization policy, distributed execution, visualization and Compute integration are deferred.
+- Final visible Agent answers are durably copied for authorized delivery; raw transcripts and private reasoning remain excluded.
+- Automatic production policy promotion, general semantic Artifact reuse, distributed execution and Compute integration remain deferred or technically gated.
 - Scheduler/context/token/cost overhead and delegation effectiveness require measurements; no improvement is assumed.

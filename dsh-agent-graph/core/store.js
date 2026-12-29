@@ -82,6 +82,7 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       budget_json TEXT NOT NULL,
       authorization_json TEXT NOT NULL,
       phase TEXT NOT NULL,
+      lifecycle_json TEXT,
       repair_count INTEGER NOT NULL DEFAULT 0,
       revision INTEGER NOT NULL DEFAULT 1,
       verification_json TEXT,
@@ -103,6 +104,9 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     CREATE INDEX IF NOT EXISTS attempts_run_idx ON attempts(graph_run_id, node_id, attempt_number);
     CREATE INDEX IF NOT EXISTS events_run_idx ON graph_events(graph_run_id, occurred_ms, event_id);
   `)
+  if (!db.prepare('PRAGMA table_info(task_records)').all().some(column => column.name === 'lifecycle_json')) {
+    db.exec('ALTER TABLE task_records ADD COLUMN lifecycle_json TEXT')
+  }
   const statements = {
     runInsert: db.prepare(`INSERT INTO graph_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     runGet: db.prepare('SELECT * FROM graph_runs WHERE graph_run_id = ?'),
@@ -128,10 +132,10 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     taskInsert: db.prepare(`INSERT INTO task_records (
       task_id, parent_task_id, root_task_id, owner_key, project_key, objective_json,
       constraints_json, acceptance_json, inputs_json, plan_json, budget_json,
-      authorization_json, phase, repair_count, revision, verification_json, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+      authorization_json, phase, lifecycle_json, repair_count, revision, verification_json, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     taskGet: db.prepare('SELECT * FROM task_records WHERE task_id = ?'),
-    taskUpdate: db.prepare(`UPDATE task_records SET phase = ?, repair_count = ?, revision = ?,
+    taskUpdate: db.prepare(`UPDATE task_records SET phase = ?, lifecycle_json = ?, repair_count = ?, revision = ?,
       verification_json = ?, plan_json = ?, updated_at = ? WHERE task_id = ?`),
     checkpointInsert: db.prepare(`INSERT INTO task_checkpoints
       (checkpoint_id, task_id, revision, state_json, created_at) VALUES (?, ?, ?, ?, ?)`),
@@ -170,7 +174,8 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     ownerKey: row.owner_key, projectKey: row.project_key, objective: parse(row.objective_json),
     constraints: parse(row.constraints_json), acceptanceCriteria: parse(row.acceptance_json),
     inputs: parse(row.inputs_json), plan: parse(row.plan_json), budget: parse(row.budget_json),
-    authorization: parse(row.authorization_json), phase: row.phase, repairCount: row.repair_count,
+    authorization: parse(row.authorization_json), phase: row.phase, lifecycle: parse(row.lifecycle_json) ?? {},
+    repairCount: row.repair_count,
     revision: row.revision, verification: parse(row.verification_json),
     createdAt: row.created_at, updatedAt: row.updated_at,
   })
@@ -276,6 +281,12 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     },
     putArtifact(record) {
       open()
+      const existing = this.findArtifact(record.identityKey)
+      const producerTask = existing ? this.getTask(existing.graphRunId) : null
+      if (existing && producerTask && (producerTask.phase !== 'COMPLETED' ||
+          !['PASS', 'NOT_APPLICABLE'].includes(producerTask.verification?.overall ?? 'NOT_APPLICABLE'))) {
+        db.prepare('DELETE FROM artifacts WHERE identity_key = ?').run(record.identityKey)
+      }
       statements.artifactInsert.run(record.artifactId, record.identityKey, record.graphRunId, record.nodeId,
         JSON.stringify(record.value), record.createdAt)
       return this.findArtifact(record.identityKey)
@@ -288,7 +299,7 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       statements.taskInsert.run(record.taskId, record.parentTaskId ?? null, record.rootTaskId ?? record.taskId,
         record.ownerKey, record.projectKey ?? null, JSON.stringify(record.objective), JSON.stringify(record.constraints),
         JSON.stringify(record.acceptanceCriteria), JSON.stringify(record.inputs), JSON.stringify(record.plan),
-        JSON.stringify(record.budget), JSON.stringify(record.authorization), record.phase, record.repairCount ?? 0,
+        JSON.stringify(record.budget), JSON.stringify(record.authorization), record.phase, json(record.lifecycle ?? {}), record.repairCount ?? 0,
         record.revision ?? 1, json(record.verification), record.createdAt, record.updatedAt ?? record.createdAt)
       return this.getTask(record.taskId)
     },
@@ -297,8 +308,12 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       open()
       const current = this.getTask(id)
       if (!current) throw Error('agent-graph: task not found')
-      const next = { ...current, ...clean(patch) }
-      statements.taskUpdate.run(next.phase, next.repairCount, next.revision, json(next.verification),
+      if (patch.expectedRevision !== undefined && patch.expectedRevision !== current.revision) {
+        throw Object.assign(new Error('agent-graph: task revision conflict'), { code: 'task-revision-conflict' })
+      }
+      const { expectedRevision: _expectedRevision, ...values } = patch
+      const next = { ...current, ...clean(values) }
+      statements.taskUpdate.run(next.phase, json(next.lifecycle), next.repairCount, next.revision, json(next.verification),
         JSON.stringify(next.plan), next.updatedAt, id)
       return this.getTask(id)
     },

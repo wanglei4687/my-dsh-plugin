@@ -340,3 +340,22 @@ test('strict request and candidate bounds reject abuse and never mutate frozen i
   assert.equal(result.items[0].trust, 'untrusted')
   assert.equal(frozen.candidates.length, 1)
 })
+
+
+test('managed task preparer input carries query, session, project and task without changing scope checks', () => {
+  const bundle = buildContextBundle(request({
+    query: 'Find the implementation evidence',
+    session: 'session-1',
+    project: { key: 'project-1' },
+    task: { taskId: 'task-1' },
+    scope,
+    candidates: [candidate('task-output', { sourceType: 'task', content: 'structured task output' })],
+  }))
+  assert.equal(bundle.compactHandoff.query, 'Find the implementation evidence')
+  assert.equal(bundle.compactHandoff.session, 'session-1')
+  assert.deepEqual(bundle.compactHandoff.project, { key: 'project-1' })
+  assert.deepEqual(bundle.compactHandoff.task, { taskId: 'task-1' })
+  assert.deepEqual(bundle.compactHandoff.scope, scope)
+  assert.equal(bundle.items[0].priorityTier, 'execution')
+  assert.equal(bundle.diagnostics.scopeCheckedBeforeDisclosure, true)
+})

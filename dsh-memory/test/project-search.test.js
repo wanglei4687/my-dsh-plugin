@@ -162,3 +162,21 @@ test('a Context allowance exhausted during project lookup suppresses automatic h
   assert.equal(result.truncated, true)
   assert.equal(reads, 2)
 })
+
+
+test('local-only tool search uses FTS without calling an unproven embedding endpoint', async t => {
+  const { cwd, databasePath, search } = fixture(t)
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected remote embedding request'))
+  const store = openStore(databasePath)
+  try {
+    const key = createHash('sha256').update('dir:' + cwd).digest('hex')
+    store.save('local only needle', [], Buffer.from(Float32Array.from([1, 1]).buffer), { key, path: cwd }, null, null)
+  } finally {
+    store.db.close()
+  }
+  const result = await search({ query: 'local only needle', mode: 'hybrid', localOnly: true, strictHybrid: true, minScore: 0.3 })
+  assert.equal(result.mode, 'keyword')
+  assert.equal(result.fallback, true)
+  assert.deepEqual(result.memories.map(row => row.content), ['local only needle'])
+  assert.equal(fetch.mock.callCount(), 0)
+})

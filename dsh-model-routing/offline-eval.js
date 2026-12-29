@@ -70,6 +70,60 @@ function replayCases(snapshot, evaluatedAt) {
   } : item)
 }
 
+function executionIdentity(snapshot, execution, kind) {
+  const explicit = execution.executionId ?? execution.attemptId ?? execution.id
+  const snapshotId = snapshot.executionId ?? snapshot.attemptId ?? snapshot.snapshotId ?? snapshot.id
+  const fromExecution = explicit !== undefined
+  const id = fromExecution ? explicit : snapshotId
+  if (typeof id !== 'string' || !id.trim()) return null
+  const source = execution.sourceId ?? snapshot.sourceId ?? null
+  if (source !== null && (typeof source !== 'string' || !source.trim())) return null
+  return JSON.stringify([source, fromExecution ? 'execution' : `${kind}-snapshot`, id])
+}
+
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable)
+  if (object(value)) return Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]))
+  return value === undefined ? null : value
+}
+
+function executionFingerprint(item, evidence) {
+  const { snapshot, execution } = { snapshot: item.snapshot, execution: evidence.execution }
+  return JSON.stringify(stable({
+    endpoint: evidence.endpoint,
+    verdict: evidence.verdict ?? null,
+    time: evidence.time ?? null,
+    categories: categories(snapshot, execution),
+    resources: Object.fromEntries(['retry', 'repair', 'durationMs', 'costUsd'].map(name =>
+      [name, executionMetric(snapshot, execution, name)])),
+    metrics: Object.fromEntries(['contextUtilization', 'retrievalUsefulness', 'artifactReuse', 'userIntervention'].map(name =>
+      [name, snapshotMetric(snapshot, execution, name)])),
+  }))
+}
+
+function deduplicateExecutions(cases) {
+  const seen = new Map()
+  for (const item of cases) {
+    if (item.unavailable) continue
+    const evidence = executionEvidence(item.snapshot, item.kind)
+    if (evidence.reason) continue
+    const identity = executionIdentity(item.snapshot, evidence.execution, item.kind)
+    if (!identity) continue
+    const fingerprint = executionFingerprint(item, evidence)
+    const previous = seen.get(identity)
+    if (!previous) {
+      seen.set(identity, { item, fingerprint, conflict: false })
+      continue
+    }
+    if (previous.conflict || previous.fingerprint !== fingerprint) {
+      previous.conflict = true
+      previous.item.conflictingExecution = true
+      item.conflictingExecution = true
+    } else item.duplicateOutcome = true
+  }
+  return cases
+}
+
 function routeFromRow(row) {
   if (!row) return null
   return row.agentId !== undefined ? {
@@ -148,14 +202,14 @@ function makeArm() {
 function makeState(policy) {
   return {
     policy, snapshots: 0, paired: 0, changed: 0, unchanged: 0,
-    replayMismatch: 0, unavailable: 0, unavailableReasons: {},
+    replayMismatch: 0, unavailable: 0, unavailableReasons: {}, duplicateOutcomes: 0,
     unjudged: 0, unjudgedReasons: {}, unknown: 0, unknownReasons: {},
     decisions: [], tasks: new Set(),
     baseline: makeArm(), candidate: makeArm(), unchangedArm: makeArm(),
     weights: { baseline: 0, candidate: 0 },
     metrics: Object.fromEntries(['contextUtilization', 'retrievalUsefulness', 'artifactReuse', 'userIntervention']
-      .map(name => [name, { total: 0, samples: 0 }])),
-    scores: Object.fromEntries(['prompt', 'retrieval'].map(name => [name, { total: 0, samples: 0 }])),
+      .map(name => [name, { total: 0, samples: 0, unknown: 0 }])),
+    scores: Object.fromEntries(['prompt', 'retrieval'].map(name => [name, { total: 0, samples: 0, unknown: 0 }])),
   }
 }
 
@@ -197,6 +251,10 @@ function executionEvidence(snapshot, kind) {
 
 function attribute(state, item, baseline, candidate) {
   const evidence = executionEvidence(item.snapshot, item.kind)
+  if (item.conflictingExecution) {
+    unjudged(state, 'conflictingExecution')
+    return { ...evidence, reason: 'conflictingExecution' }
+  }
   if (evidence.reason) {
     unjudged(state, evidence.reason)
     return evidence
@@ -324,8 +382,10 @@ function snapshotMetric(snapshot, execution, name) {
 function observeSnapshotMetrics(state, snapshot, execution) {
   for (const [name, metric] of Object.entries(state.metrics)) {
     const value = snapshotMetric(snapshot, execution, name)
-    if (value === null) unknown(state, name)
-    else {
+    if (value === null) {
+      metric.unknown++
+      unknown(state, name)
+    } else {
       metric.total += value
       metric.samples++
     }
@@ -341,8 +401,10 @@ function observeScores(state, scorers, context) {
     const result = scorers[name](context)
     if (result && typeof result.then === 'function') throw TypeError('Offline scorers must be synchronous')
     const value = metricValue(result, name)
-    if (value === null) unknown(state, `${name}Score`)
-    else {
+    if (value === null) {
+      metric.unknown++
+      unknown(state, `${name}Score`)
+    } else {
       metric.total += value
       metric.samples++
     }
@@ -384,6 +446,7 @@ function aggregate(metric) {
   return {
     value: metric.samples ? metric.total / metric.samples : null,
     samples: metric.samples,
+    unknown: metric.unknown,
   }
 }
 
@@ -412,6 +475,7 @@ function finalize(state) {
     replayMismatch: state.replayMismatch,
     unavailable: state.unavailable,
     unavailableReasons: state.unavailableReasons,
+    duplicateOutcomes: state.duplicateOutcomes,
     quality: reportQuality,
     baseline, candidate,
     observed: {
@@ -428,9 +492,13 @@ function finalize(state) {
     retrievalUsefulness: metrics.retrievalUsefulness.value,
     artifactReuse: metrics.artifactReuse.value,
     userIntervention: metrics.userIntervention.value,
-    metricCoverage: Object.fromEntries(Object.entries(metrics).map(([name, value]) => [name, { samples: value.samples }])),
+    metricCoverage: Object.fromEntries(Object.entries(metrics).map(([name, value]) => [name, {
+      samples: value.samples, unknown: value.unknown,
+    }])),
     scores: { prompt: scores.prompt.value, retrieval: scores.retrieval.value },
-    scoreCoverage: Object.fromEntries(Object.entries(scores).map(([name, value]) => [name, { samples: value.samples }])),
+    scoreCoverage: Object.fromEntries(Object.entries(scores).map(([name, value]) => [name, {
+      samples: value.samples, unknown: value.unknown,
+    }])),
     unjudged: state.unjudged,
     unjudgedReasons: state.unjudgedReasons,
     unknown: state.unknown,
@@ -449,7 +517,7 @@ export function comparePolicyCandidates({ snapshots, candidates, evaluatedAt, sc
     throw TypeError('scorers.prompt and scorers.retrieval must be functions when provided')
   }
   const policies = normalizeCandidates(candidates)
-  const cases = snapshots.flatMap(snapshot => replayCases(snapshot, evaluatedAt))
+  const cases = deduplicateExecutions(snapshots.flatMap(snapshot => replayCases(snapshot, evaluatedAt)))
   return {
     schema: OFFLINE_EVAL_SCHEMA,
     evaluatedAt,
@@ -457,6 +525,10 @@ export function comparePolicyCandidates({ snapshots, candidates, evaluatedAt, sc
     candidates: policies.map(policy => {
       const state = makeState({ ...policy, evaluatedAt })
       for (const item of cases) {
+        if (item.duplicateOutcome) {
+          state.duplicateOutcomes++
+          continue
+        }
         state.snapshots++
         if (item.unavailable) {
           state.unavailable++
@@ -495,11 +567,13 @@ export function comparePolicyCandidates({ snapshots, candidates, evaluatedAt, sc
         state.currentSnapshot = item.snapshot
         const attribution = attribute(state, item, baseline.route, candidate.route)
         if (!attribution.reason) observeOutcome(state, attribution)
-        observeSnapshotMetrics(state, item.snapshot, attribution.execution)
-        observeScores(state, scorers, {
-          snapshot: item.snapshot, replay, policy,
-          baseline, candidate, changed,
-        })
+        if (!item.conflictingExecution) {
+          observeSnapshotMetrics(state, item.snapshot, attribution.execution)
+          observeScores(state, scorers, {
+            snapshot: item.snapshot, replay, policy,
+            baseline, candidate, changed,
+          })
+        }
       }
       delete state.currentSnapshot
       return finalize(state)

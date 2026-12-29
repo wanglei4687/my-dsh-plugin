@@ -61,6 +61,7 @@ async function fixture(t, config = {}, options = {}) {
   t.after(() => rm(dir, { recursive: true, force: true }))
   const databasePath = config.databasePath ?? join(dir, 'routing.sqlite3')
   const tools = new Map()
+  const services = new Map()
   const effects = []
   const discoverCalls = []
   const executionCalls = []
@@ -95,6 +96,10 @@ async function fixture(t, config = {}, options = {}) {
       } },
     }),
     sessions: new Map([[root.id, root]]),
+    provide: (name, service) => {
+      services.set(name, service)
+      return () => { if (services.get(name) === service) services.delete(name) }
+    },
     sessionProjections: { getProjections: () => ({ values: {} }) },
     get: key => {
       if (key === 'subagentModelSelection') return { allowedRoutes: () => allowed }
@@ -124,7 +129,7 @@ async function fixture(t, config = {}, options = {}) {
   })
   t.after(async () => { if (!disposed) for (const off of effects.reverse()) await off() })
   return {
-    ctx, tools, root, providerRows, discoverCalls, executionCalls, traceEvents, modelInfoCalls, databasePath,
+    ctx, tools, services, root, providerRows, discoverCalls, executionCalls, traceEvents, modelInfoCalls, databasePath,
     select: (overrides = {}, exec = {}) => tools.get('select_subagent_model').execute({ ...baseArgs, ...overrides },
       { agent: { session: root }, ...exec }),
     list: (exec = {}) => tools.get('list_available_agents').execute({}, { signal: exec.signal }),
@@ -166,6 +171,25 @@ test('legacy tool schema and output stay inactive across all engines', async t =
     const listed = await f.list()
     assert.deepEqual(listed.agents.map(agent => [agent.id, agent.discovery]), [['dsh', 'available']])
   }
+})
+
+test('Host recommendation service executes capability selection through existing policy selectors', async t => {
+  const f = await fixture(t, { routes: [routeA, routeB], engineVersion: 'v2-active' })
+  const service = f.services.get('routingRecommendations')
+  assert.equal(typeof service.inspect, 'function')
+  assert.equal(typeof service.recommend, 'function')
+  const out = service.recommend({
+    requirements: { ...baseArgs, outputTokens: 100, preferredModel: 'local/native-b' },
+    modelPool: [routeA, routeB],
+    facts: { authorizedModels: [{ provider: 'local', model: 'native-a' }, { provider: 'local', model: 'native-b' }] },
+    policy: { v2: {} },
+  })
+  assert.deepEqual(out.modelRoute, { provider: 'local', model: 'native-b' })
+  assert.equal(out.agentRoute, null)
+  assert.equal(out.explanation.preferredAgentStatus, null)
+  assert.equal(out.rejected.length, 0)
+  assert.equal(out.scores.length, 2)
+  assert.equal(Object.hasOwn(out, 'executed'), false)
 })
 
 test('routing prompt owns route binding and prefix use without task handoff guidance', async t => {

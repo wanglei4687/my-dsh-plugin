@@ -24,6 +24,10 @@ const RETRIEVAL_EVENT_TYPES = new Set([
 ])
 const MODEL_USAGE_EVENT_TYPES = new Set([
   'node.completed', 'model.completed', 'model.usage', 'model.attempt.completed', 'attempt.completed',
+  'node.failed', 'node.cancelled', 'node.usage', 'attempt.failed', 'attempt.cancelled',
+])
+const BLOCK_REASON_CODES = new Set([
+  'dependency-failed', 'upstream-result-unavailable', 'resource-unresolved', 'reconcile-unknown-outcome', 'approval-required',
 ])
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -339,14 +343,26 @@ function buildMeasurements(task, attempts, events, routingDecisions) {
   const attemptIdsWithUsage = new Set()
   const attemptIdsWithCost = new Set()
   const nodeIdsWithRecords = new Set()
+  const attemptKeyById = new Map()
+  const attemptKeyByNodeNumber = new Map()
+  const attemptKeysByNodeRun = new Map()
+  let missingCurrencyCostCount = 0
 
-  const upsert = (key, patch) => {
-    const current = records.get(key) ?? { key, attemptId: null, nodeId: null, model: null, provider: null, usage: null, cost: null }
+  const upsert = (key, patch, source, status = null) => {
+    const current = records.get(key) ?? {
+      key, attemptId: null, nodeId: null, status: null, model: null, provider: null,
+      usage: null, cost: null, sources: [], usageSources: [], costSources: [],
+    }
+    const sources = source && !current.sources.includes(source) ? [...current.sources, source] : current.sources
+    const usageSources = patch.usage && source && !current.usageSources.includes(source) ? [...current.usageSources, source] : current.usageSources
+    const costSources = patch.cost && source && !current.costSources.includes(source) ? [...current.costSources, source] : current.costSources
     records.set(key, {
       ...current,
       ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== null && value !== undefined)),
+      status: current.status ?? status ?? null,
       usage: patch.usage !== undefined ? mergeUsage(current.usage, patch.usage) : current.usage,
       cost: patch.cost !== undefined ? mergeCost(current.cost, patch.cost) : current.cost,
+      sources, usageSources, costSources,
     })
   }
 
@@ -355,21 +371,50 @@ function buildMeasurements(task, attempts, events, routingDecisions) {
 
   attempts.forEach((attempt, index) => {
     const key = attemptKey(attempt, index)
+    const attemptId = safeId(attempt.attemptId)
+    const nodeId = safeId(attempt.nodeId)
+    const nodeRunId = safeId(attempt.nodeRunId)
+    const attemptNumber = nonNegInt(attempt.attemptNumber)
+    if (attemptId) attemptKeyById.set(attemptId, key)
+    if (nodeId && attemptNumber !== null) {
+      if (!attemptKeyByNodeNumber.has(nodeId)) attemptKeyByNodeNumber.set(nodeId, new Map())
+      if (!attemptKeyByNodeNumber.get(nodeId).has(attemptNumber)) attemptKeyByNodeNumber.get(nodeId).set(attemptNumber, key)
+    }
+    if (nodeRunId) {
+      if (!attemptKeysByNodeRun.has(nodeRunId)) attemptKeysByNodeRun.set(nodeRunId, new Set())
+      attemptKeysByNodeRun.get(nodeRunId).add(key)
+    }
     const result = isObject(attempt.result) ? attempt.result : {}
-    const usage = normalizeUsage(result.usage ?? attempt.usage)
-    const cost = normalizeCost(result.cost ?? attempt.cost ?? result.usage?.cost ?? attempt.usage?.cost)
+    const failureUsage = isObject(attempt.failure) ? attempt.failure.usage : null
+    const failureCost = isObject(attempt.failure) ? attempt.failure.cost : null
+    const usage = normalizeUsage(result.usage ?? attempt.usage ?? failureUsage)
+    const rawCost = result.cost ?? attempt.cost ?? result.usage?.cost ?? attempt.usage?.cost ?? failureCost
+    const cost = normalizeCost(rawCost)
+    if (rawCost !== undefined && rawCost !== null && !cost) missingCurrencyCostCount++
     if (usage) attemptIdsWithUsage.add(attempt.attemptId ?? key)
     if (cost) attemptIdsWithCost.add(attempt.attemptId ?? key)
     upsert(key, {
-      attemptId: safeId(attempt.attemptId),
-      nodeId: safeId(attempt.nodeId),
+      attemptId, nodeId,
       model: safeModel(result.model ?? attempt.model),
       provider: safeId(result.provider ?? attempt.provider, 128),
       usage,
       cost,
-    })
-    if (safeId(attempt.nodeId)) nodeIdsWithRecords.add(attempt.nodeId)
+    }, 'attempt.result', safeToken(attempt.status, 'UNKNOWN'))
+    if (nodeId && (usage || cost)) nodeIdsWithRecords.add(nodeId)
   })
+
+  const resolveEventKey = (event, data, attemptId, nodeId) => {
+    if (attemptId) return attemptKeyById.get(attemptId) ?? `attempt:${attemptId}`
+    const attemptNumber = nonNegInt(data.attempt)
+    if (nodeId && attemptNumber !== null && attemptKeyByNodeNumber.get(nodeId)?.has(attemptNumber)) {
+      return attemptKeyByNodeNumber.get(nodeId).get(attemptNumber)
+    }
+    const nodeRunId = safeId(event.nodeRunId ?? data.nodeRunId)
+    if (nodeRunId && attemptKeysByNodeRun.get(nodeRunId)?.size === 1) {
+      return [...attemptKeysByNodeRun.get(nodeRunId)][0]
+    }
+    return `event:${safeId(event.eventId) ?? eventFingerprint(event)}`
+  }
 
   const routeByAttempt = new Map()
   for (const decision of routingDecisions) {
@@ -390,14 +435,16 @@ function buildMeasurements(task, attempts, events, routingDecisions) {
     const nodeId = eventNodeId(event)
     if (MODEL_USAGE_EVENT_TYPES.has(type)) {
       const usage = normalizeUsage(data.usage ?? (USAGE_FIELDS.some(field => data[field] !== undefined) || data.inputTokens !== undefined ? data : null))
-      const cost = normalizeCost(data.cost ?? data.usage?.cost)
+      const rawCost = data.cost ?? data.usage?.cost
+      const cost = normalizeCost(rawCost)
+      if (rawCost !== undefined && rawCost !== null && !cost) missingCurrencyCostCount++
       if (usage || cost) {
-        const key = attemptId ? `attempt:${attemptId}` : `event:${safeId(event.eventId) ?? eventFingerprint(event)}`
+        const key = resolveEventKey(event, data, attemptId, nodeId)
         upsert(key, {
           attemptId, nodeId,
           model: safeModel(data.model), provider: safeId(data.provider, 128),
           usage, cost,
-        })
+        }, `event:${type}`)
         if (usage && attemptId) attemptIdsWithUsage.add(attemptId)
         if (cost && attemptId) attemptIdsWithCost.add(attemptId)
         if (nodeId) nodeIdsWithRecords.add(nodeId)
@@ -405,7 +452,7 @@ function buildMeasurements(task, attempts, events, routingDecisions) {
     } else if (type === 'graph.planner.completed') {
       const usage = normalizeUsage(data.usage)
       const cost = normalizeCost(data.cost)
-      if (usage || cost) upsert(`planner:${safeId(event.eventId) ?? eventFingerprint(event)}`, { usage, cost })
+      if (usage || cost) upsert(`planner:${safeId(event.eventId) ?? eventFingerprint(event)}`, { usage, cost }, 'event:graph.planner.completed')
     }
   }
 
@@ -418,7 +465,7 @@ function buildMeasurements(task, attempts, events, routingDecisions) {
     if (usage || cost) {
       upsert(`node:${node.nodeId}`, {
         nodeId: node.nodeId, model: safeModel(result.model), provider: safeId(result.provider, 128), usage, cost,
-      })
+      }, 'node.result')
       nodeIdsWithRecords.add(node.nodeId)
     }
   }
@@ -427,7 +474,19 @@ function buildMeasurements(task, attempts, events, routingDecisions) {
   const usageRecords = allRecords.filter(record => record.usage)
   const costRecords = allRecords.filter(record => record.cost)
 
-  return { allRecords, usageRecords, costRecords, attemptIdsWithUsage, attemptIdsWithCost }
+  return { allRecords, usageRecords, costRecords, attemptIdsWithUsage, attemptIdsWithCost, missingCurrencyCostCount }
+}
+
+function buildProvenance(records) {
+  const sources = [...new Set(records.flatMap(record => record.sources))].sort()
+  return {
+    sources,
+    attemptResultRecords: records.filter(record => record.sources.includes('attempt.result')).length,
+    nodeResultRecords: records.filter(record => record.sources.includes('node.result')).length,
+    eventOnlyRecords: records.filter(record => record.sources.length && record.sources.every(source => source.startsWith('event:'))).length,
+    plannerRecords: records.filter(record => record.key.startsWith('planner:')).length,
+    overlappingEvidenceMerged: records.filter(record => record.sources.length > 1).length,
+  }
 }
 
 function buildModelUsage(measurements, attempts, definitionNodes) {
@@ -463,12 +522,24 @@ function buildModelUsage(measurements, attempts, definitionNodes) {
     coverage: coverageOf(group.records.length, expected),
   }))
 
+  const byStatus = {}
+  for (const status of [...new Set(attempts.map(attempt => safeToken(attempt.status, 'UNKNOWN')))].sort()) {
+    const matchedRecords = measurements.usageRecords.filter(record => record.status === status && (record.key.startsWith('attempt:') || record.key.startsWith('anon:')))
+    byStatus[status] = {
+      attempts: attempts.filter(attempt => safeToken(attempt.status, 'UNKNOWN') === status).length,
+      usageRecords: matchedRecords.length,
+      totals: sumUsage(matchedRecords),
+    }
+  }
+
   return {
     totals,
     samples: measurements.usageRecords.length,
     coveredAttempts: expected ? Math.min(covered, expected) : 0,
     totalAttempts: attempts.length,
     byModel,
+    byStatus,
+    provenance: buildProvenance(measurements.allRecords),
     coverage,
   }
 }
@@ -513,6 +584,16 @@ function buildCost(measurements, attempts, definitionNodes) {
   const expected = attempts.filter(attempt => agentNodeIds.has(attempt.nodeId)).length || attempts.length || measurements.costRecords.length
   const summary = buildCostSummaryFromRecords(measurements.costRecords, expected)
   summary.coveredAttempts = expected ? Math.min(summary.samples, expected) : 0
+  summary.byStatus = {}
+  for (const status of [...new Set(attempts.map(attempt => safeToken(attempt.status, 'UNKNOWN')))].sort()) {
+    const statusRecords = measurements.costRecords.filter(record => record.status === status && (record.key.startsWith('attempt:') || record.key.startsWith('anon:')))
+    summary.byStatus[status] = {
+      attempts: attempts.filter(attempt => safeToken(attempt.status, 'UNKNOWN') === status).length,
+      costRecords: statusRecords.length,
+      byCurrency: buildCostSummaryFromRecords(statusRecords, statusRecords.length).byCurrency,
+    }
+  }
+  summary.provenance = buildProvenance(measurements.costRecords)
   return summary
 }
 
@@ -550,6 +631,483 @@ function criticalPathDuration(definitionNodes, attempts) {
   }
   const values = definitionNodes.map(node => visit(node.id))
   return values.every(value => value !== null) ? Math.max(0, ...values) : null
+}
+
+function safeTokenList(values, limit = 50) {
+  return [...new Set((Array.isArray(values) ? values : []).map(value => safeToken(value, null)).filter(Boolean))].slice(0, limit)
+}
+
+function safeIdList(values, limit = 50) {
+  return [...new Set((Array.isArray(values) ? values : []).map(value => safeId(value)).filter(Boolean))].slice(0, limit)
+}
+
+function approvalReasonCode(approval) {
+  if (!isObject(approval)) return null
+  const raw = typeof approval.reason === 'string' ? approval.reason : ''
+  if (raw.startsWith('upstream-result-unavailable')) return 'upstream-result-unavailable'
+  if (raw === 'reconcile-unknown-outcome') return 'reconcile-unknown-outcome'
+  if (approval.required === true && approval.approved !== true) return 'approval-required'
+  return null
+}
+
+function safeProgress(progress) {
+  if (!isObject(progress)) return null
+  const counts = {}
+  if (isObject(progress.counts)) {
+    for (const [key, value] of Object.entries(progress.counts)) {
+      if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(key)) continue
+      const count = nonNegInt(value)
+      if (count !== null) counts[key] = count
+    }
+  }
+  return {
+    total: nonNegInt(progress.total),
+    finished: nonNegInt(progress.finished),
+    ratio: finiteNumber(progress.ratio),
+    counts,
+  }
+}
+
+function buildResourceBudget(task) {
+  const rawBudget = isObject(task.budget) ? task.budget : null
+  const rawResources = isObject(task.resources) ? task.resources : null
+  const maxCost = isObject(rawBudget?.maxCost) && finiteNonNeg(rawBudget.maxCost.amount) !== null && safeToken(rawBudget.maxCost.currency, null) !== null
+    ? { amount: finiteNonNeg(rawBudget.maxCost.amount), currency: safeToken(rawBudget.maxCost.currency, null) } : null
+  const tokenCoverageComplete = typeof rawResources?.coverage?.tokens?.complete === 'boolean' ? rawResources.coverage.tokens.complete : null
+  const costCoverageComplete = typeof rawResources?.coverage?.cost?.complete === 'boolean' ? rawResources.coverage.cost.complete : null
+  return {
+    maxTokens: nonNegInt(rawBudget?.maxTokens),
+    maxCost,
+    maxRepairs: nonNegInt(rawBudget?.maxRepairs),
+    maxAttempts: nonNegInt(rawBudget?.maxAttempts),
+    warningThreshold: finiteNumber(rawBudget?.warningThreshold),
+    status: safeToken(rawResources?.status, null),
+    warnings: safeTokenList(rawResources?.warnings),
+    exceeded: safeTokenList(rawResources?.exceeded),
+    costAmount: finiteNonNeg(rawResources?.cost?.amount),
+    costCurrency: safeToken(rawResources?.cost?.currency, null),
+    tokenCoverageComplete,
+    costCoverageComplete,
+    coverage: rawResources ? (rawResources.status === 'unknown' ? 'partial' : 'full') : rawBudget ? 'partial' : 'unknown',
+  }
+}
+
+function buildResourceHotspots(attempts, definitionNodes, measurements, contextPressure, cost, modelUsage, resourceBudget, events) {
+  const nodeIds = new Set([
+    ...attempts.map(attempt => safeId(attempt.nodeId)),
+    ...definitionNodes.map(node => safeId(node.id)),
+  ].filter(Boolean))
+  const totalDurationKnown = attempts.reduce((sum, attempt) => {
+    const duration = durationBetween(epochMs(attempt.startedAt), epochMs(attempt.endedAt))
+    return duration !== null ? sum + duration : sum
+  }, 0)
+  const knownDurationAttempts = attempts.filter(attempt => durationBetween(epochMs(attempt.startedAt), epochMs(attempt.endedAt)) !== null).length
+
+  const perNode = []
+  const contextBytesByNode = new Map()
+  for (const event of events) {
+    if (event.type !== 'context.prepared') continue
+    const nodeId = eventNodeId(event)
+    const bytes = nonNegInt(eventData(event).bytes)
+    if (nodeId && bytes !== null) contextBytesByNode.set(nodeId, (contextBytesByNode.get(nodeId) ?? 0) + bytes)
+  }
+
+  for (const nodeId of nodeIds) {
+    const nodeAttempts = attempts.filter(attempt => safeId(attempt.nodeId) === nodeId)
+    const durations = nodeAttempts.map(attempt => durationBetween(epochMs(attempt.startedAt), epochMs(attempt.endedAt))).filter(value => value !== null)
+    const attemptDurationMs = durations.length ? durations.reduce((a, b) => a + b, 0) : null
+    const nodeRecords = measurements.usageRecords.filter(record => record.nodeId === nodeId)
+    const usageTotals = sumUsage(nodeRecords)
+    const tokenTotal = usageTotals.total ?? (usageTotals.input !== null && usageTotals.output !== null ? usageTotals.input + usageTotals.output : null)
+    perNode.push({ nodeId, attemptDurationMs, attempts: nodeAttempts.length, tokenTotal, contextBytes: contextBytesByNode.get(nodeId) ?? null })
+  }
+
+  const slowestNodes = perNode.filter(entry => entry.attemptDurationMs !== null && entry.attemptDurationMs > 0)
+    .sort((a, b) => b.attemptDurationMs - a.attemptDurationMs).slice(0, 5).map(entry => ({
+      nodeId: entry.nodeId,
+      attemptDurationMs: entry.attemptDurationMs,
+      attempts: entry.attempts,
+      share: totalDurationKnown > 0 ? Math.round((entry.attemptDurationMs / totalDurationKnown) * 10_000) / 10_000 : null,
+    }))
+  const tokenHotspots = perNode.filter(entry => entry.tokenTotal !== null && entry.tokenTotal > 0)
+    .sort((a, b) => b.tokenTotal - a.tokenTotal).slice(0, 5).map(entry => ({ nodeId: entry.nodeId, totalTokens: entry.tokenTotal }))
+
+  const costGroups = new Map()
+  for (const record of measurements.costRecords) {
+    if (!record.nodeId) continue
+    const key = JSON.stringify([record.nodeId, record.cost.currency])
+    costGroups.set(key, { nodeId: record.nodeId, currency: record.cost.currency, amount: (costGroups.get(key)?.amount ?? 0) + record.cost.amount, samples: (costGroups.get(key)?.samples ?? 0) + 1 })
+  }
+  const costHotspots = [...costGroups.values()]
+    .sort((a, b) => a.currency === b.currency ? b.amount - a.amount : a.currency.localeCompare(b.currency))
+    .slice(0, 5).map(entry => ({ ...entry, amount: Math.round(entry.amount * 1e12) / 1e12 }))
+
+  const retryGaps = []
+  let expectedGaps = 0
+  const byNode = new Map()
+  for (const attempt of attempts) {
+    const nodeId = safeId(attempt.nodeId)
+    if (!nodeId) continue
+    if (!byNode.has(nodeId)) byNode.set(nodeId, [])
+    byNode.get(nodeId).push(attempt)
+  }
+  for (const list of byNode.values()) {
+    const sorted = [...list].sort((a, b) => (epochMs(a.startedAt) ?? 0) - (epochMs(b.startedAt) ?? 0))
+    for (let i = 1; i < sorted.length; i++) {
+      expectedGaps++
+      const previousEnd = epochMs(sorted[i - 1].endedAt)
+      const nextStart = epochMs(sorted[i].startedAt)
+      if (previousEnd !== null && nextStart !== null && nextStart >= previousEnd) retryGaps.push(nextStart - previousEnd)
+    }
+  }
+
+  const resourceConflictNodeIds = []
+  for (const event of events) {
+    if (event.type !== 'node.blocked') continue
+    if (eventData(event).reason === 'resource-unresolved') resourceConflictNodeIds.push(eventNodeId(event))
+  }
+
+  return {
+    slowestNodes,
+    tokenHotspots,
+    costHotspots,
+    retryWaitMs: {
+      total: sumKnown(retryGaps).sum,
+      knownGaps: retryGaps.length,
+      expectedGaps,
+      coverage: coverageOf(retryGaps.length, expectedGaps),
+    },
+    resourceConflicts: { count: resourceConflictNodeIds.filter(Boolean).length, nodeIds: safeIdList(resourceConflictNodeIds) },
+    declaredResources: safeTokenList(definitionNodes.flatMap(node => Array.isArray(node.resources) ? node.resources : []), 50),
+    warnings: resourceBudget.warnings,
+    exceeded: resourceBudget.exceeded,
+    contextPressure: { score: contextPressure.score, band: contextPressure.band, high: contextPressure.high },
+    domainCoverage: {
+      duration: coverageOf(knownDurationAttempts, attempts.length),
+      tokens: modelUsage.coverage,
+      cost: cost.coverage,
+    },
+    coverage: overallCoverage([coverageOf(knownDurationAttempts, attempts.length), modelUsage.coverage]),
+  }
+}
+
+function buildInsights({
+  task, status, executionStatus, definitionNodes, nodeRecords, attempts, attemptViews, events, rawEventsAvailable,
+  routingDecisions, modelUsage, cost, failures, retryCount, repairCount, replanCount,
+  contextPressure, artifactReuse, completionEvidence, recovery, resourceBudget, measurements,
+}) {
+  const resourceHotspots = buildResourceHotspots(attempts, definitionNodes, measurements, contextPressure, cost, modelUsage, resourceBudget, events)
+
+  const failedNodeIds = safeIdList(failures.map(failure => failure.nodeId))
+  const recoveredFailureNodeIds = failedNodeIds.filter(nodeId => nodeRecords.get(nodeId)?.status === 'SUCCEEDED')
+  const retryableCount = failures.filter(failure => failure.retryable === true).length
+  const nonRetryableCount = failures.filter(failure => failure.retryable === false).length
+  const categoryCounts = new Map()
+  for (const failure of failures) {
+    const category = safeToken(failure.category, 'unknown')
+    categoryCounts.set(category, (categoryCounts.get(category) ?? 0) + 1)
+  }
+  const failureExplanation = {
+    failureCount: failures.length,
+    nodeIds: failedNodeIds,
+    attemptIds: safeIdList(failures.map(failure => failure.attemptId)),
+    categories: [...categoryCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([category, count]) => ({ category, count })),
+    retryableCount,
+    nonRetryableCount,
+    recoveredNodeIds: recoveredFailureNodeIds,
+    unresolvedNodeIds: failedNodeIds.filter(nodeId => !recoveredFailureNodeIds.includes(nodeId)),
+    codes: failures.length
+      ? safeTokenList(['failures-observed', retryableCount ? 'retryable-failures-present' : null, nonRetryableCount ? 'non-retryable-failures-present' : null, recoveredFailureNodeIds.length ? 'some-failed-nodes-later-succeeded' : null])
+      : ['no-failures-observed'],
+    coverage: failures.length || rawEventsAvailable || attempts.length ? 'partial' : 'unknown',
+  }
+
+  const modelMap = new Map()
+  for (const decision of routingDecisions) {
+    if (decision.denied) continue
+    const model = decision.route?.model ?? decision.agentRoute?.model ?? null
+    const provider = decision.route?.provider ?? decision.agentRoute?.provider ?? null
+    const agentId = decision.agentRoute?.agentId ?? null
+    if (!model && !provider) continue
+    const key = JSON.stringify([model, provider, agentId])
+    modelMap.set(key, { model, provider, agentId, count: (modelMap.get(key)?.count ?? 0) + 1 })
+  }
+  const modelsByNode = new Map()
+  for (const view of attemptViews) {
+    if (!view.nodeId || !view.model) continue
+    if (!modelsByNode.has(view.nodeId)) modelsByNode.set(view.nodeId, { models: new Set(), attempts: 0 })
+    const entry = modelsByNode.get(view.nodeId)
+    entry.models.add(view.model)
+    entry.attempts++
+  }
+  const changedAcrossAttempts = [...modelsByNode.entries()]
+    .filter(([, entry]) => entry.models.size > 1)
+    .slice(0, 50)
+    .map(([nodeId, entry]) => ({ nodeId, models: [...entry.models].sort().slice(0, 20), attempts: entry.attempts }))
+  const deniedNodeIds = safeIdList(routingDecisions.filter(decision => decision.denied).map(decision => decision.nodeId))
+  const agentNodeIds = definitionNodes.filter(node => node.type === 'agent').map(node => safeId(node.id)).filter(Boolean)
+  const routedNodeIds = new Set(routingDecisions.filter(decision => !decision.denied && (decision.route || decision.agentRoute)).map(decision => decision.nodeId).filter(Boolean))
+  const unroutedAttemptNodeIds = [...new Set(attempts.map(attempt => safeId(attempt.nodeId)).filter(Boolean))]
+    .filter(nodeId => agentNodeIds.includes(nodeId) && !routedNodeIds.has(nodeId)).slice(0, 50)
+  const modelSelection = {
+    decisionCount: routingDecisions.length,
+    deniedCount: routingDecisions.filter(decision => decision.denied).length,
+    deniedNodeIds,
+    models: [...modelMap.values()].slice(0, 50),
+    modelSources: safeTokenList(routingDecisions.map(decision => decision.agentRoute?.modelSource)),
+    changedAcrossAttempts,
+    unroutedAttemptNodeIds,
+    codes: safeTokenList([
+      routingDecisions.length ? 'routing-decisions-recorded' : 'no-routing-decisions-observed',
+      deniedNodeIds.length ? 'routing-denied-observed' : null,
+      changedAcrossAttempts.length ? 'model-changed-across-attempts' : null,
+      unroutedAttemptNodeIds.length ? 'agent-attempts-without-allowed-route' : null,
+    ]),
+    coverage: routingDecisions.length ? coverageOf(routingDecisions.length, attempts.length || routingDecisions.length) : 'unknown',
+  }
+
+  const attemptsByNode = new Map()
+  for (const attempt of attempts) {
+    const nodeId = safeId(attempt.nodeId)
+    if (!nodeId) continue
+    if (!attemptsByNode.has(nodeId)) attemptsByNode.set(nodeId, [])
+    attemptsByNode.get(nodeId).push(attempt)
+  }
+  const retriedNodes = [...attemptsByNode.entries()].filter(([, list]) => list.length > 1).slice(0, 50).map(([nodeId, list]) => ({
+    nodeId,
+    attempts: list.length,
+    lastStatus: safeToken(list.at(-1).status, 'UNKNOWN'),
+    recovered: nodeRecords.get(nodeId)?.status === 'SUCCEEDED',
+  }))
+  const maxRetries = nonNegInt(task.policy?.maxRetries ?? definitionOf(task)?.policy?.maxRetries)
+  const retryExplanation = {
+    retryCount,
+    retriedNodeCount: retriedNodes.length,
+    retriedNodes,
+    recoveredNodeCount: retriedNodes.filter(node => node.recovered).length,
+    maxRetries,
+    budgetExhausted: maxRetries !== null ? retriedNodes.some(node => node.attempts - 1 >= maxRetries && node.lastStatus === 'FAILED') : null,
+    codes: safeTokenList([
+      (retryCount ?? 0) > 0 ? 'retries-observed' : 'no-retries-observed',
+      retriedNodes.some(node => node.recovered) ? 'retry-recovered-nodes' : null,
+      retriedNodes.some(node => !node.recovered) ? 'retried-nodes-not-recovered' : null,
+    ]),
+    coverage: attempts.length || retryCount !== null ? 'partial' : 'unknown',
+  }
+
+  const failedCriterionIds = safeIdList((completionEvidence.results ?? []).filter(result => result.status === 'FAIL' || result.status === 'FAILED').map(result => result.criterionId))
+  const unknownCriterionIds = safeIdList((completionEvidence.results ?? []).filter(result => result.status === 'UNKNOWN').map(result => result.criterionId))
+  const repairBudgetExhausted = resourceBudget.maxRepairs !== null && repairCount !== null ? repairCount >= resourceBudget.maxRepairs : null
+  const repairExplanation = {
+    repairCount,
+    replanCount,
+    maxRepairs: resourceBudget.maxRepairs,
+    budgetExhausted: repairBudgetExhausted,
+    verificationOverall: completionEvidence.overall,
+    failedCriterionIds,
+    unknownCriterionIds,
+    codes: safeTokenList([
+      (repairCount ?? 0) > 0 ? 'repairs-recorded' : repairCount === 0 ? 'no-repairs-recorded' : 'repair-count-unknown',
+      failedCriterionIds.length ? 'failed-verification-criteria-present' : null,
+      unknownCriterionIds.length ? 'unknown-verification-criteria-present' : null,
+      repairBudgetExhausted ? 'repair-budget-exhausted' : null,
+    ]),
+    coverage: repairCount !== null ? 'partial' : 'unknown',
+  }
+
+  const blockedEventByNode = new Map()
+  for (const event of events) {
+    if (event.type !== 'node.blocked' && event.type !== 'node.approval-required') continue
+    const nodeId = eventNodeId(event)
+    if (nodeId && !blockedEventByNode.has(nodeId)) {
+      blockedEventByNode.set(nodeId, { ...eventData(event), fallbackReasonCode: event.type === 'node.approval-required' ? 'approval-required' : 'node-blocked' })
+    }
+  }
+  const blockedNodeMap = new Map()
+  for (const [nodeId, node] of nodeRecords) {
+    const eventDataForNode = blockedEventByNode.get(nodeId) ?? {}
+    const eventReason = typeof eventDataForNode.reason === 'string' ? eventDataForNode.reason : null
+    const failureCategory = isObject(node.failure) ? safeToken(node.failure.category, null) : null
+    const approvalCode = approvalReasonCode(node.approval)
+    const reasonCode = [eventReason, failureCategory, approvalCode].find(value => value && BLOCK_REASON_CODES.has(value)) ??
+      (node.status === 'BLOCKED' ? failureCategory ?? approvalCode ?? 'node-blocked' : approvalCode)
+    if (!reasonCode && !blockedEventByNode.has(nodeId)) continue
+    if (node.status !== 'BLOCKED' && !approvalCode && !blockedEventByNode.has(nodeId)) continue
+    const def = definitionNodes.find(entry => entry.id === nodeId)
+    const upstreamNodeIds = (Array.isArray(def?.dependsOn) ? def.dependsOn : [])
+      .filter(dep => ['FAILED', 'UNKNOWN', 'CANCELLED'].includes(nodeRecords.get(dep)?.status))
+    blockedNodeMap.set(nodeId, {
+      nodeId,
+      reasonCode: reasonCode ?? 'node-blocked',
+      resourceNodeIds: safeIdList([node.failure?.resourceNodeId, eventDataForNode.resourceNodeId]),
+      upstreamNodeIds: safeIdList(upstreamNodeIds),
+    })
+  }
+  for (const [nodeId, data] of blockedEventByNode) {
+    if (blockedNodeMap.has(nodeId)) continue
+    const eventReason = typeof data.reason === 'string' && BLOCK_REASON_CODES.has(data.reason) ? data.reason : data.fallbackReasonCode
+    blockedNodeMap.set(nodeId, { nodeId, reasonCode: eventReason, resourceNodeIds: safeIdList([data.resourceNodeId]), upstreamNodeIds: [] })
+  }
+  const blockedNodes = [...blockedNodeMap.values()].slice(0, 100)
+  const unknownNodeIds = safeIdList([
+    ...attempts.filter(attempt => attempt.status === 'UNKNOWN').map(attempt => attempt.nodeId),
+    ...[...nodeRecords.values()].filter(node => node.status === 'UNKNOWN').map(node => node.nodeId),
+  ])
+  const blockedReasonCodes = safeTokenList([
+    ...blockedNodes.map(node => node.reasonCode),
+    ...(resourceBudget.exceeded.length ? ['resource-budget-exceeded'] : []),
+    ...(status === 'BLOCKED' && completionEvidence.overall === 'UNKNOWN' ? ['verification-unknown'] : []),
+  ])
+  const blockedExplanation = {
+    blocked: status === 'BLOCKED' || executionStatus === 'WAITING_APPROVAL' || status === 'WAITING' || blockedNodes.length > 0,
+    status,
+    blockedNodes,
+    unknownNodeIds,
+    reasonCodes: blockedReasonCodes.length ? blockedReasonCodes : safeTokenList([status === 'BLOCKED' ? 'task-blocked-reason-unrecorded' : null]),
+    coverage: nodeRecords.size || rawEventsAvailable ? 'partial' : 'unknown',
+  }
+
+  const reusedNodeIds = []
+  for (const event of events) {
+    if (event.type === 'artifact.reused' || (event.type === 'node.completed' && eventData(event).reused === true)) {
+      reusedNodeIds.push(eventNodeId(event))
+    }
+  }
+  const reuseEnabledNodeIds = definitionNodes.filter(node => node.output?.reuse === true).map(node => safeId(node.id)).filter(Boolean).slice(0, 50)
+  const reuseExplanation = {
+    reusedCount: artifactReuse.reusedCount,
+    reusedArtifactIds: artifactReuse.reusedArtifactIds,
+    reusedNodeIds: safeIdList(reusedNodeIds),
+    reuseEnabledCount: reuseEnabledNodeIds.length,
+    reuseEnabledNodeIds,
+    codes: safeTokenList([
+      (artifactReuse.reusedCount ?? 0) > 0 ? 'artifact-reuse-observed' : reuseEnabledNodeIds.length ? 'reuse-enabled-no-hit-observed' : 'no-artifact-reuse-observed',
+      artifactReuse.reusedCount === null ? 'reuse-count-unknown' : null,
+    ]),
+    coverage: artifactReuse.coverage,
+  }
+
+  const costReasonCodes = []
+  if (cost.samples === 0) costReasonCodes.push('no-cost-reported')
+  if (cost.coverage === 'partial') costReasonCodes.push('partial-attempt-cost-coverage')
+  if (measurements.usageRecords.length > cost.samples) costReasonCodes.push('usage-reported-without-cost')
+  if (measurements.missingCurrencyCostCount > 0) costReasonCodes.push('cost-currency-missing-or-invalid')
+  if (Object.keys(cost.byCurrency).length > 1) costReasonCodes.push('multiple-currencies-not-merged')
+  if (resourceBudget.maxCost && resourceBudget.costCoverageComplete === false) costReasonCodes.push('budget-cost-coverage-incomplete')
+  if (!costReasonCodes.length) costReasonCodes.push(cost.amount !== null && cost.coverage === 'full' ? 'cost-fully-reported' : 'cost-coverage-unknown')
+  const costUnavailable = {
+    amount: cost.amount,
+    currency: cost.currency,
+    available: cost.amount !== null,
+    coverage: cost.coverage,
+    unknownAttempts: cost.unknownSamples,
+    reasonCodes: safeTokenList(costReasonCodes),
+  }
+
+  const explanations = {
+    failures: failureExplanation,
+    modelSelection,
+    retries: retryExplanation,
+    repairs: repairExplanation,
+    blocked: blockedExplanation,
+    reuse: reuseExplanation,
+    costUnavailable,
+    resourceHotspots,
+  }
+
+  const items = []
+  const pushItem = (kind, priority, action, reasonCode, nodeIds = []) => {
+    if (items.length >= 20 || items.some(item => item.kind === kind && item.reasonCode === reasonCode)) return
+    items.push({ kind, priority, action, reasonCode, nodeIds: safeIdList(nodeIds, 20) })
+  }
+
+  if (recovery.status === 'unknown-attempts' || unknownNodeIds.length) {
+    pushItem('reconcile-unknown-outcome', 'high', 'reconcile', 'unknown-attempt-outcome', unknownNodeIds)
+  }
+  if (modelSelection.deniedCount > 0) {
+    pushItem('review-model-routing', 'high', 'inspect', 'routing-denied', deniedNodeIds)
+  }
+  if (resourceBudget.exceeded.length > 0) {
+    pushItem('review-resource-budget', 'high', 'inspect', 'resource-budget-exceeded', resourceHotspots.slowestNodes.map(entry => entry.nodeId))
+  }
+  if (blockedExplanation.blocked && !unknownNodeIds.length) {
+    pushItem('resolve-blocked-task', 'high', 'inspect', blockedReasonCodes[0] ?? 'node-blocked', blockedNodes.map(node => node.nodeId))
+  }
+  if (status === 'PAUSED' || executionStatus === 'PAUSED') {
+    pushItem('resume-paused-task', 'medium', 'resume', 'task-paused', [])
+  }
+  const kernelResumeSupported = ['PENDING', 'PAUSED', 'FAILED', 'CANCELLED'].includes(executionStatus)
+  if (status === 'FAILED' || executionStatus === 'FAILED') {
+    const recoverable = resourceBudget.exceeded.length === 0 && kernelResumeSupported
+    pushItem(
+      'recover-failed-task',
+      'high',
+      recoverable ? 'resume' : 'inspect',
+      !kernelResumeSupported ? 'verification-failed-after-graph-completion' : resourceBudget.exceeded.length ? 'resource-budget-exceeded' : (nonRetryableCount > retryableCount && retryableCount === 0 ? 'failed-task-with-non-retryable-failures' : 'failed-task-recoverable'),
+      failedNodeIds,
+    )
+  }
+  if (completionEvidence.overall === 'FAIL' || completionEvidence.overall === 'UNKNOWN') {
+    if (status !== 'FAILED' && status !== 'CANCELLED') {
+      pushItem('review-verification', completionEvidence.overall === 'FAIL' ? 'medium' : 'low', 'inspect', `verification-${String(completionEvidence.overall).toLowerCase()}`, completionEvidence.results.filter(r => r.status === 'FAIL' || r.status === 'UNKNOWN').map(r => r.nodeId))
+    }
+  }
+  if (repairBudgetExhausted && (completionEvidence.overall === 'FAIL' || completionEvidence.overall === 'UNKNOWN')) {
+    pushItem('repair-budget-exhausted-review', 'medium', 'checkpoint', 'repair-budget-exhausted', failedNodeIds)
+  }
+  if (retryExplanation.budgetExhausted) {
+    pushItem('review-retry-budget', 'medium', 'inspect', 'retry-budget-may-be-exhausted', retriedNodes.filter(node => !node.recovered).map(node => node.nodeId))
+  }
+  if (resourceBudget.warnings.length > 0) {
+    pushItem('review-resource-warning', 'low', 'inspect', 'resource-budget-warning', resourceHotspots.slowestNodes.slice(0, 3).map(entry => entry.nodeId))
+  }
+  if (cost.coverage !== 'full') {
+    pushItem('review-cost-coverage', 'low', 'inspect', costUnavailable.reasonCodes[0], [])
+  }
+
+  const guidanceStatus = items.some(item => item.priority === 'high') ? 'required'
+    : items.length ? 'recommended'
+      : status === 'COMPLETED' || recovery.status === 'not-required' ? 'not-needed' : 'unknown'
+  const recoveryGuidance = {
+    advisoryOnly: true,
+    status: guidanceStatus,
+    items,
+    reasonCodes: safeTokenList(items.map(item => item.reasonCode)),
+    coverage: attempts.length || rawEventsAvailable || nodeRecords.size ? 'partial' : 'unknown',
+  }
+
+  const isRunning = status === 'RUNNING' || executionStatus === 'RUNNING'
+  const graphTerminal = ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(executionStatus) || (executionStatus === null && ['COMPLETED', 'FAILED', 'CANCELLED'].includes(status))
+  const resumeSupported = kernelResumeSupported || (!executionStatus && ['PAUSED', 'READY'].includes(status))
+  const actionHints = []
+  actionHints.push({ action: 'inspect', availability: 'available', reasonCode: 'owner-scoped-read-only-inspection', nodeIds: [], requiresConfirmation: false })
+  actionHints.push({ action: 'checkpoint', availability: 'available', reasonCode: 'owner-scoped-checkpoint', nodeIds: [], requiresConfirmation: false })
+  if (isRunning) {
+    actionHints.push({ action: 'pause', availability: 'available', reasonCode: 'task-running', nodeIds: [], requiresConfirmation: false })
+  }
+  if (resumeSupported) {
+    actionHints.push({
+      action: 'resume',
+      availability: resourceBudget.exceeded.length ? 'conditional' : 'available',
+      reasonCode: resourceBudget.exceeded.length ? 'resource-budget-exceeded-blocks-resume' : executionStatus === 'FAILED' ? 'resume-recovers-failed-task' : 'resume-supported-for-state',
+      nodeIds: [],
+      requiresConfirmation: true,
+    })
+  }
+  if (!graphTerminal) {
+    actionHints.push({ action: 'cancel', availability: 'available', reasonCode: 'task-not-terminal', nodeIds: [], requiresConfirmation: true })
+  }
+  if (unknownNodeIds.length) {
+    actionHints.push({
+      action: 'reconcile',
+      availability: 'conditional',
+      reasonCode: 'requires-explicit-outcome-per-unknown-node',
+      nodeIds: unknownNodeIds.slice(0, 20),
+      requiresConfirmation: true,
+    })
+  }
+
+  return { explanations, recoveryGuidance, actionHints, progress: safeProgress(task.progress) }
 }
 
 function buildTaskDiagnostics(task, options) {
@@ -633,8 +1191,8 @@ function buildTaskDiagnostics(task, options) {
       spanId: safeId(result.spanId ?? attempt.spanId),
       failureCategory: failure ? safeFailureCategory(failure) : null,
       retryable: failureRetryable(failure),
-      usage: cleanUsageView(normalizeUsage(result.usage ?? attempt.usage)),
-      cost: normalizeCost(result.cost ?? attempt.cost),
+      usage: cleanUsageView(normalizeUsage(result.usage ?? attempt.usage ?? failure?.usage)),
+      cost: normalizeCost(result.cost ?? attempt.cost ?? result.usage?.cost ?? attempt.usage?.cost ?? failure?.cost),
     }
   })
 
@@ -999,6 +1557,14 @@ function buildTaskDiagnostics(task, options) {
     coverage: attempts.length || rawEvents.available || recoveryStatus === 'unknown-attempts' ? 'full' : 'unknown',
   }
 
+  const resourceBudget = buildResourceBudget(task)
+  const insights = buildInsights({
+    task, status, executionStatus, definitionNodes, nodeRecords, attempts, attemptViews, events,
+    rawEventsAvailable: rawEvents.available, routingDecisions, modelUsage, cost, failures,
+    retryCount, repairCount, replanCount, contextPressure, artifactReuse, completionEvidence,
+    recovery, resourceBudget, measurements,
+  })
+
   return {
     task: {
       taskId,
@@ -1010,6 +1576,9 @@ function buildTaskDiagnostics(task, options) {
       status,
       executionStatus,
       verificationStatus,
+      advisoryOnly: true,
+      progress: insights.progress,
+      resourceBudget,
       createdAt,
       updatedAt,
       durationMs,
@@ -1046,6 +1615,9 @@ function buildTaskDiagnostics(task, options) {
       artifactReuse,
       completionEvidence,
       recovery,
+      explanations: insights.explanations,
+      recoveryGuidance: insights.recoveryGuidance,
+      actionHints: insights.actionHints,
     },
     eventStats: {
       available: rawEvents.available,
@@ -1239,11 +1811,14 @@ export function createTaskDiagnostics(tasks, { ownerKey, projectKey, limit, now,
   })()
 
   // Owner (and optional project) scope is applied before reading nested task data, deduplicating, or sorting.
-  const source = Array.isArray(tasks) ? tasks : isObject(tasks) && Array.isArray(tasks.tasks) ? tasks.tasks : isObject(tasks) ? [tasks] : []
+  const source = Array.isArray(tasks) ? tasks
+    : isObject(tasks) && Array.isArray(tasks.tasks) ? tasks.tasks
+      : isObject(tasks) && isObject(tasks.task) ? [tasks.task]
+        : isObject(tasks) ? [tasks] : []
   const owned = []
   for (const task of source) {
     if (!isObject(task) || task.ownerKey !== owner) continue
-    if (projectKey !== undefined && task.projectKey !== projectKey) continue
+    if (projectKey !== undefined && projectKey !== null && task.projectKey !== projectKey) continue
     owned.push(task)
   }
 

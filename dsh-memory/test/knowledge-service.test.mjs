@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { apply, validateConfig } from '../index.js'
+import { embeddingProfiles, getEmbeddingLocality } from '../embedding-profiles.js'
 import { createKnowledgeService } from '../knowledge-service.mjs'
 import { openStore } from '../storage-sqlite.js'
 
@@ -295,8 +296,100 @@ test('plugin composition provides explicit knowledge without changing autoSave o
 
   hostInstance = host({ knowledgeAuthorize: request => request.scope.owner === 'owner' })
   const service = hostInstance.provided.memoryKnowledge
+  assert.deepEqual({ ...service.locality }, {
+    storage: 'local', retrieval: 'local', embedding: 'unknown', modelInference: 'unknown',
+  })
   const saved = await service.save({ ...scope, content: 'temporary composed working record' })
   assert.deepEqual((await service.recall({ ...scope, id: saved.id })).map(record => record.id), [saved.id])
   hostInstance.close()
   await assert.rejects(service.recall({ ...scope, id: saved.id }), error => error.code === 'ERR_MEMORY_KNOWLEDGE_DISPOSED')
+})
+
+
+test('embedding locality is independent and unproven configurations remain unknown', () => {
+  const base = { model: 'fixture', dimensions: 2 }
+  assert.equal(getEmbeddingLocality({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1' }), 'local')
+  assert.equal(getEmbeddingLocality({ provider: 'ollama', baseUrl: 'http://localhost:11434/v1' }), 'local')
+  assert.equal(getEmbeddingLocality({ provider: 'ollama', baseUrl: 'http://[::1]:11434/v1' }), 'local')
+  assert.equal(getEmbeddingLocality({ provider: 'ollama', baseUrl: 'http://ollama.example/v1' }), 'remote')
+  assert.equal(getEmbeddingLocality({ provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:8080/v1' }), 'unknown')
+  assert.equal(getEmbeddingLocality({}), 'unknown')
+  assert.equal(embeddingProfiles.qwen3.inferenceLocality, 'local')
+  assert.equal(validateConfig({ ...base, databasePath: '/tmp/memory-locality.sqlite3', embedding: {
+    ...base, provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1',
+  } }).embedding.inferenceLocality, 'local')
+  assert.equal(validateConfig({ ...base, databasePath: '/tmp/memory-locality.sqlite3', embedding: {
+    ...base, provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:8080/v1', revision: '1',
+  } }).embedding.inferenceLocality, 'unknown')
+})
+
+test('private and local-only knowledge search falls back to FTS for unknown or remote embeddings', async t => {
+  const directory = temporaryDirectory(t, 'knowledge-locality-')
+  const store = openStore(join(directory, 'memory.sqlite3'))
+  t.after(() => store.db.close())
+  const project = { key: 'P', path: '/P' }
+  const saved = store.save('private locality decision', [], embedding, project, null, null)
+  const scope = { layer: 'project', owner: 'owner', projectKey: 'P' }
+
+  for (const locality of [undefined, { storage: 'local', retrieval: 'local', embedding: 'remote', modelInference: 'remote' }]) {
+    let embeddingCalls = 0
+    const service = createKnowledgeService({
+      store, authorize: allow, locality,
+      embedQuery: async () => { embeddingCalls++; throw new Error('remote embedding must not run') },
+    })
+    const result = await service.search({ ...scope, query: 'private locality', mode: 'hybrid', localOnly: true })
+    assert.equal(embeddingCalls, 0)
+    assert.equal(result.mode, 'keyword')
+    assert.equal(result.fallback, true)
+    assert.equal(result.fallbackReason, 'embedding-locality-unproven')
+    assert.deepEqual(result.map(record => record.id), [saved.id])
+    assert.equal(result[0].retrievalEvidence.mode, 'keyword')
+    assert.equal(result[0].retrievalEvidence.fallbackReason, 'embedding-locality-unproven')
+    assert.equal(service.locality.storage, locality?.storage ?? 'unknown')
+    assert.equal(service.locality.embedding, locality?.embedding ?? 'unknown')
+    assert.equal(service.disclosureAuthorization, 'begin-disclose')
+    const privateResult = await service.search({ ...scope, query: 'private locality', mode: 'semantic', accessScope: 'private' })
+    assert.equal(privateResult.mode, 'keyword')
+    assert.equal(privateResult.fallback, true)
+    assert.equal(embeddingCalls, 0)
+    service.dispose()
+  }
+
+  let localCalls = 0
+  const localService = createKnowledgeService({
+    store, authorize: allow,
+    locality: { storage: 'local', retrieval: 'local', embedding: 'local', modelInference: 'local' },
+    embedQuery: async () => { localCalls++; return [1, 1] },
+  })
+  const localResult = await localService.search({ ...scope, query: 'private locality', mode: 'hybrid', localOnly: true })
+  assert.equal(localCalls, 1)
+  assert.equal(localResult.mode, 'hybrid')
+  assert.equal(localResult.fallback, false)
+  localService.dispose()
+})
+
+test('knowledge disclosure revalidates the resolved project after asynchronous embedding', async t => {
+  const directory = temporaryDirectory(t, 'knowledge-refresh-')
+  const store = openStore(join(directory, 'memory.sqlite3'))
+  t.after(() => store.db.close())
+  store.save('project scoped decision', [], embedding, { key: 'A', path: '/A' }, null, null)
+  const scope = { layer: 'project', owner: 'owner', projectKey: 'A' }
+  const phases = []
+  let currentProject = 'A'
+  const service = createKnowledgeService({
+    store,
+    authorize: request => { phases.push(`${request.operation}:${request.phase}`); return true },
+    locality: { storage: 'local', retrieval: 'local', embedding: 'local', modelInference: 'local' },
+    embedQuery: async () => { currentProject = 'B'; return [1, 1] },
+  })
+  await assert.rejects(service.search({
+    ...scope, query: 'project scoped', mode: 'hybrid', localOnly: true,
+    refreshScope: async () => ({ ...scope, projectKey: currentProject }),
+  }), error => {
+    assert.equal(error.code, 'ERR_MEMORY_KNOWLEDGE_STALE')
+    assert.doesNotMatch(error.message, /project scoped decision/)
+    return true
+  })
+  assert.deepEqual(phases, ['search:begin'])
+  service.dispose()
 })

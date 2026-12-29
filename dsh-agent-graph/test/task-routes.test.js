@@ -163,7 +163,7 @@ test('owner API runs task controls and exposes bounded artifact, memory, setting
   })
   t.after(dispose)
 
-  assert.equal(host.routes.length, 12)
+  assert.equal(host.routes.length, 24)
   assert.ok(host.routes.every(route => route.kind === 'exact' && route.auth === 'required'))
 
   const createdResponse = cached(await host.request('/intelligence/tasks', {
@@ -319,7 +319,7 @@ test('real TaskKernel create-start-inspect-pause-resume-checkpoint-cancel flows 
     method: 'POST', body: { taskId },
   }))
   assert.equal(checkpoint.status, 200)
-  assert.equal((await checkpoint.json()).checkpoint.revision, 2)
+  assert.equal((await checkpoint.json()).checkpoint.revision, 6)
   const cancellableResponse = cached(await host.request('/intelligence/tasks', {
     method: 'POST', body: { objective: 'cancel before execution' },
   }))
@@ -634,14 +634,14 @@ test('disposal waits for every route off, is idempotent and registration failure
   const second = dispose()
   assert.equal(first, second)
   await Promise.resolve()
-  assert.equal(offs.length, 12)
-  assert.equal(new Set(offs).size, 12)
+  assert.equal(offs.length, 24)
+  assert.equal(new Set(offs).size, 24)
   while (releases.length) releases.shift()()
   await first
   await second
   assert.equal(host.routes.length, 0)
   await dispose()
-  assert.equal(offs.length, 12)
+  assert.equal(offs.length, 24)
 
   const rollback = []
   let count = 0
@@ -656,7 +656,7 @@ test('disposal waits for every route off, is idempotent and registration failure
     tasks, resolveOwnerKey: () => 'trusted-owner',
   }), /registration failed/)
   assert.deepEqual(rollback, [
-    '/intelligence/tasks/pause',
+    '/intelligence/tasks/start',
     '/intelligence/tasks/inspect',
     '/intelligence/tasks',
   ])
@@ -677,7 +677,28 @@ test('disposal awaits all offs even when one off fails', async () => {
   }
   const dispose = register(host, taskFixture())
   await assert.rejects(dispose(), /Could not dispose task routes/)
-  assert.equal(finished, 12)
+  assert.equal(finished, 24)
   await assert.rejects(dispose(), /Could not dispose task routes/)
-  assert.equal(finished, 12)
+  assert.equal(finished, 24)
+})
+
+
+test('Memory authorization capability absence degrades to explicit unavailable responses', async t => {
+  const host = hostFixture()
+  const unavailable = Object.assign(new Error('authorization unavailable'), { code: 'ERR_MEMORY_KNOWLEDGE_AUTH_UNAVAILABLE' })
+  const dispose = register(host, taskFixture(), {
+    memory: {
+      search: () => { throw unavailable },
+      update: () => { throw unavailable },
+    },
+  })
+  t.after(dispose)
+  const searched = await host.request('/intelligence/memory?query=decision')
+  assert.equal(searched.status, 200)
+  assert.deepEqual(await searched.json(), { available: false, status: 'unavailable', records: [] })
+  const updated = await host.request('/intelligence/memory/update', {
+    method: 'POST', body: { id: 'record-1', layer: 'personal' },
+  })
+  assert.equal(updated.status, 503)
+  assert.deepEqual(await updated.json(), { available: false, status: 'unavailable', error: 'Memory knowledge unavailable' })
 })

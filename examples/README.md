@@ -28,7 +28,7 @@ The `components/` directory captures the actual prompt text each plugin register
 
 The `conversations/` directory shows how the lead agent, Model Routing, Memory, Agent Provider, and Context coordinate in typical workflows:
 
-- `conversations/intelligence-task.md` — an owner creates and verifies a managed task, controls recovery, retrieves Memory/Artifacts, and uses diagnostics plus local backup/restore commands.
+- `conversations/intelligence-task.md` — an owner runs simple (`DIRECT`) and research/multi-Agent DAG tasks through static or programmatic composition, uses strict start/resume/retry/repair/reverify/reconcile/restart controls, explicit cross-session Memory with locality keyword fallback, verified artifact reuse, result paging, active token/cost budgets, and owner routes plus local health/recovery/backup/restore commands.
 - `conversations/plan-and-implement.md` — DeepSeek Pro plans, DeepSeek Flash implements; Routing selects each model and Context checks pressure between phases.
 - `conversations/memory-assisted-workflow.md` — a project convention is saved in one session and recalled in a fresh session before a scoped edit.
 - `conversations/external-agent-delegation.md` — after explicit default-disabled opt-in, the lead runs `list_available_agents` → strict `select_subagent_model` → `subagent_codex` or `subagent_kimi` → same-parent/workspace final completion, with no-route/denial stops, unknown actual model/usage/cost, and clean opt-out.

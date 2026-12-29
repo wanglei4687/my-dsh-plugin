@@ -135,7 +135,7 @@ function normalizeNode(node, policy) {
     if (!ID.test(name)) throw graphError('invalid-inputs', node.id)
     return [name, reference(value)]
   })))
-  if (node.access !== undefined && !['read_only', 'write'].includes(node.access)) throw graphError('invalid-access', node.id)
+  if (node.access !== undefined && !['none', 'read_only', 'write'].includes(node.access)) throw graphError('invalid-access', node.id)
   const resources = node.resources ?? []
   if (!list(resources, 16) || resources.some(value => typeof value !== 'string' || !RESOURCE.test(value)) ||
       new Set(resources).size !== resources.length) throw graphError('invalid-resources', node.id)
@@ -236,7 +236,7 @@ export function validateGraph(definition, { operations = new Map(), resources, a
 }
 
 export function resourcesConflict(left, right) {
-  if (left.access === 'read_only' && right.access === 'read_only') return false
+  if (['none', 'read_only'].includes(left.access) && ['none', 'read_only'].includes(right.access)) return false
   if (left.access === 'write' && left.resources.length === 0) return true
   if (right.access === 'write' && right.resources.length === 0) return true
   for (const a of left.resources) for (const b of right.resources) {

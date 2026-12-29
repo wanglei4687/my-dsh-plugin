@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRetrieval, RETRIEVAL_SCHEMA } from '../retrieval.js'
+import { createRetrieval, createTaskRetrievalSource, createArtifactRetrievalSource, RETRIEVAL_SCHEMA } from '../retrieval.js'
 
 function deferred() {
   let resolve, reject
@@ -13,6 +13,7 @@ function source(id, results, options = {}) {
     id,
     type: options.type ?? 'memory',
     locality: options.locality ?? 'local',
+    ...(options.localities ? { localities: options.localities } : {}),
     search: options.search ?? (async () => results),
     ...(options.authorize ? { authorize: options.authorize } : {}),
     ...(options.available != null ? { available: options.available } : {}),
@@ -131,6 +132,7 @@ test('private semantic retrieval is local-only while the default remains lexical
   let unknownCalls = 0
   let localRequest
   const local = source('local', [hit('private', 'private alpha')], {
+    localities: { storage: 'local', retrieval: 'local', embedding: 'local', modelInference: 'local' },
     search: async request => {
       localRequest = request
       return [hit('private', 'private alpha')]
@@ -315,4 +317,100 @@ test('relationship expansion uses returned hits and remains bounded', async () =
   assert.ok(related.matchedBy.includes('relationship'))
   assert.equal(result.results.some(item => item.recoveryReference === 'related-2'), false)
   assert.equal(result.truncated, true)
+})
+
+
+test('local-only semantic retrieval uses FTS when embedding inference is not local and skips an unknown reranker', async () => {
+  let searchRequest
+  let rerankerCalls = 0
+  const localStoreRemoteEmbedding = source('memory', null, {
+    localities: { storage: 'local', retrieval: 'local', embedding: 'remote', modelInference: 'remote' },
+    search: async request => {
+      searchRequest = request
+      return [hit('fts-hit', 'private alpha', { matchedBy: ['fts'], metadata: { channel: 'fts' } })]
+    },
+  })
+  const result = await createRetrieval({
+    sources: [localStoreRemoteEmbedding],
+    reranker: async () => { rerankerCalls++; throw new Error('must not receive private hits') },
+  }).retrieve({ query: 'private alpha', semantic: true }, { localOnly: true })
+
+  assert.equal(searchRequest.semantic, false)
+  assert.equal(rerankerCalls, 0)
+  assert.equal(result.results[0].metadata.channel, 'fts')
+  assert.deepEqual(result.results[0].matchedBy, ['fts'])
+  assert.equal(status(result, 'memory').status, 'ok')
+  assert.equal(status(result, 'memory').retrievalMode, 'keyword')
+  assert.equal(status(result, 'memory').fallback, true)
+  assert.equal(status(result, 'memory').fallbackReason, 'embedding-locality-unproven')
+  assert.equal(status(result, 'memory').localities.embedding, 'remote')
+  assert.deepEqual(result.reranker, {
+    status: 'skipped', reason: 'local-only-inference-unproven', inferenceLocality: 'unknown',
+  })
+})
+
+test('task source retrieves structured output with session and execution evidence metadata', async () => {
+  const scope = { ownerKey: 'owner', projectKey: 'project', sessionId: 'session-1', taskId: 'task-1' }
+  const task = {
+    taskId: 'task-1', projectKey: 'project', sessionId: 'session-1', objective: { text: 'Implement retrieval' },
+    status: 'COMPLETED', executionStatus: 'SUCCEEDED', verificationStatus: 'PASSED', updatedAt: '2026-12-29T00:00:00Z',
+    nodes: [{ nodeId: 'implement' }], attempts: [{ executionId: 'execution-1' }],
+    outputs: { implement: { decision: 'usable-output-marker', passed: true } },
+  }
+  const sourceAdapter = createTaskRetrievalSource({
+    resolveScope: async () => scope,
+    service: { list: async () => [task], inspect: async () => task },
+  })
+  const result = await createRetrieval({ sources: [sourceAdapter] }).retrieve({ query: 'usable-output-marker' })
+
+  assert.equal(result.results.length, 1)
+  assert.match(result.results[0].excerpt, /usable-output-marker/)
+  assert.deepEqual(result.results[0].recoveryReference, { source: 'task', id: 'task-1', nodeId: 'implement' })
+  assert.equal(result.results[0].metadata.sessionId, 'session-1')
+  assert.deepEqual(result.results[0].metadata.executionIds, ['execution-1'])
+  assert.equal(result.results[0].metadata.evidenceKind, 'task-output')
+  assert.equal(result.results[0].provenance.verificationStatus, 'PASSED')
+})
+
+test('task source fails closed when the project scope changes during asynchronous retrieval', async () => {
+  const scope = { ownerKey: 'owner', projectKey: 'project-a' }
+  const task = {
+    taskId: 'task-1', projectKey: 'project-a', objective: { text: 'private alpha' }, status: 'RUNNING',
+    executionStatus: 'RUNNING', verificationStatus: 'NOT_APPLICABLE', nodes: [], attempts: [], outputs: {},
+  }
+  const sourceAdapter = createTaskRetrievalSource({
+    resolveScope: async () => ({ ...scope }),
+    service: {
+      list: async () => { scope.projectKey = 'project-b'; return [task] },
+      inspect: async () => task,
+    },
+  })
+  const result = await createRetrieval({ sources: [sourceAdapter] }).retrieve({ query: 'alpha' })
+  assert.deepEqual(result.results, [])
+  assert.equal(status(result, 'tasks').status, 'stale')
+  assert.equal(status(result, 'tasks').reason, 'source-scope-stale')
+})
+
+test('artifact source searches existing values and returns bounded provenance and fallback metadata', async () => {
+  const scope = { ownerKey: 'owner', projectKey: 'project', sessionId: 'session-1' }
+  const task = {
+    taskId: 'task-1', projectKey: 'project', sessionId: 'session-1', executionStatus: 'SUCCEEDED',
+    verificationStatus: 'PASSED', objective: { text: 'Produce artifact' }, status: 'COMPLETED', nodes: [], attempts: [], outputs: {},
+  }
+  const sourceAdapter = createArtifactRetrievalSource({
+    resolveScope: async () => scope,
+    service: {
+      list: async () => [task], inspect: async () => task,
+      artifacts: async () => [{ artifactId: 'artifact-1', nodeId: 'implement', identityKey: 'identity', createdAt: '2026-12-29T00:00:00Z' }],
+      artifact: async () => ({ value: { evidence: 'artifact-content-marker' } }),
+    },
+  })
+  const result = await createRetrieval({ sources: [sourceAdapter] }).retrieve({ query: 'artifact-content-marker' })
+  assert.equal(result.results.length, 1)
+  assert.match(result.results[0].excerpt, /artifact-content-marker/)
+  assert.equal(result.results[0].metadata.valueRead, true)
+  assert.equal(result.results[0].metadata.fallback, false)
+  assert.equal(result.results[0].metadata.sessionId, 'session-1')
+  assert.equal(result.results[0].metadata.executionStatus, 'SUCCEEDED')
+  assert.equal(result.results[0].accessScope, 'project')
 })

@@ -33,38 +33,84 @@ function criticalPath(inspection) {
   return values.some(value => value === null) ? null : Math.max(0, ...values)
 }
 
+function accountedRecords(inspection) {
+  return Array.isArray(inspection.attempts) && inspection.attempts.length ? inspection.attempts : inspection.nodes
+}
+
 function usage(inspection) {
   const totals = Object.fromEntries(USAGE_KEYS.map(key => [key, null]))
+  const records = accountedRecords(inspection)
   let covered = 0
-  for (const node of inspection.nodes) {
-    const value = node.result?.usage
+  let tokenCovered = 0
+  const coveredNodeIds = new Set()
+  for (const record of records) {
+    const value = record.result?.usage
     if (!value || typeof value !== 'object') continue
     let known = false
-    for (const key of USAGE_KEYS) {
+    for (const key of USAGE_KEYS.filter(key => key !== 'total')) {
       if (!Number.isSafeInteger(value[key]) || value[key] < 0) continue
       totals[key] = (totals[key] ?? 0) + value[key]
       known = true
     }
-    if (known) covered++
+    const inputOutputKnown = Number.isSafeInteger(value.input) && value.input >= 0 &&
+      Number.isSafeInteger(value.output) && value.output >= 0
+    const total = Number.isSafeInteger(value.total) && value.total >= 0 ? value.total :
+      inputOutputKnown ? value.input + value.output : null
+    if (total !== null) {
+      totals.total = (totals.total ?? 0) + total
+      tokenCovered++
+      known = true
+    }
+    if (known) {
+      covered++
+      coveredNodeIds.add(record.nodeId)
+    }
   }
-  return { totals, coveredNodes: covered, totalNodes: inspection.nodes.length }
+  return {
+    totals,
+    coveredNodes: coveredNodeIds.size,
+    totalNodes: inspection.nodes.length,
+    coveredAttempts: covered,
+    tokenCoveredAttempts: tokenCovered,
+    totalAttempts: records.length,
+    accountingScope: 'all-attempts',
+  }
 }
 
 function costs(inspection) {
   const byCurrency = {}
+  const records = accountedRecords(inspection)
   let unknown = 0
-  for (const node of inspection.nodes) {
-    const cost = node.result?.cost
-    if (!cost || typeof cost.amount !== 'number' || !Number.isFinite(cost.amount) || typeof cost.currency !== 'string') {
-      unknown++
+  let unknownAttempts = 0
+  for (const record of records) {
+    const cost = record.result?.cost
+    if (!cost || typeof cost.amount !== 'number' || !Number.isFinite(cost.amount) || cost.amount < 0 || typeof cost.currency !== 'string') {
+      unknownAttempts++
+      if (inspection.nodes.some(node => node.nodeId === record.nodeId)) unknown++
       continue
     }
-    byCurrency[cost.currency] ??= { amount: 0, estimatedAmount: 0, reportedAmount: 0 }
-    byCurrency[cost.currency].amount += cost.amount
-    if (cost.estimated === true) byCurrency[cost.currency].estimatedAmount += cost.amount
-    else byCurrency[cost.currency].reportedAmount += cost.amount
+    byCurrency[cost.currency] ??= { amount: 0, estimatedAmount: 0, reportedAmount: 0, micros: 0, estimatedMicros: 0, reportedMicros: 0 }
+    const entry = byCurrency[cost.currency]
+    const micros = Math.round(cost.amount * 1_000_000)
+    entry.micros += micros
+    if (cost.estimated === true) entry.estimatedMicros += micros
+    else entry.reportedMicros += micros
+    entry.amount = entry.micros / 1_000_000
+    entry.estimatedAmount = entry.estimatedMicros / 1_000_000
+    entry.reportedAmount = entry.reportedMicros / 1_000_000
   }
-  return { byCurrency, unknownNodes: unknown }
+  for (const entry of Object.values(byCurrency)) {
+    delete entry.micros
+    delete entry.estimatedMicros
+    delete entry.reportedMicros
+  }
+  return {
+    byCurrency,
+    unknownNodes: Math.min(unknown, inspection.nodes.length),
+    unknownAttempts,
+    totalAttempts: records.length,
+    accountingScope: 'all-attempts',
+  }
 }
 
 export function createGraphReport(input) {

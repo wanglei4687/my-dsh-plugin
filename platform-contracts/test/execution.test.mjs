@@ -158,6 +158,25 @@ function validSamples() {
       payload: { taskId: "task-1" },
     },
     AuthorizationScope: authorization,
+    ExecutionResult: {
+      ...envelope("result-1"),
+      taskId: "task-1",
+      nodeId: "node-1",
+      availability: "available",
+      type: "markdown",
+      content: "# Report",
+      text: "# Report",
+      structured: null,
+      blocks: null,
+      resultRef: null,
+      contentSize: 8,
+      truncated: false,
+      partial: false,
+      sensitivity: "owner",
+      source: { taskId: "task-1", nodeId: "node-1" },
+      verificationStatus: "PASS",
+      recovery: null,
+    },
   };
 }
 
@@ -177,9 +196,9 @@ function expectError(kind, value, code, field) {
   return result;
 }
 
-test("all 21 contract kinds accept a minimal valid value without normalization", () => {
+test("all 22 contract kinds accept a minimal valid value without normalization", () => {
   const samples = validSamples();
-  assert.equal(Object.keys(samples).length, 21);
+  assert.equal(Object.keys(samples).length, 22);
   for (const [kind, value] of Object.entries(samples)) {
     const result = validateContract(kind, value);
     assert.deepEqual(result, { ok: true, value }, kind);
@@ -411,6 +430,77 @@ test("null-prototype JSON records are accepted", () => {
   const result = validateContract("TaskObjective", value);
   assert.equal(result.ok, true);
   assert.strictEqual(result.value, value);
+});
+
+test("ExecutionResult distinguishes empty output from unavailable or missing required output", () => {
+  const sample = validSamples().ExecutionResult;
+  for (const content of [null, ""]) {
+    const empty = {
+      ...sample,
+      availability: "empty",
+      type: "none",
+      content,
+      text: content,
+      contentSize: content === "" ? 0 : null,
+      verificationStatus: "NOT_APPLICABLE",
+    };
+    assert.equal(validateContract("ExecutionResult", empty).ok, true);
+  }
+  for (const availability of ["unavailable", "missing"]) {
+    const absent = {
+      ...sample,
+      availability,
+      type: "none",
+      content: null,
+      text: null,
+      contentSize: null,
+      verificationStatus: "PENDING",
+    };
+    assert.equal(validateContract("ExecutionResult", absent).ok, true);
+  }
+
+  expectError("ExecutionResult", { ...sample, availability: "unavailable", content: "# Report" }, "INVALID_FIELD", "content");
+  expectError("ExecutionResult", { ...sample, availability: "missing", content: "partial" }, "INVALID_FIELD", "content");
+  expectError("ExecutionResult", { ...sample, availability: "empty", content: "non-empty" }, "INVALID_FIELD", "content");
+  expectError("ExecutionResult", { ...sample, availability: "empty", content: null, resultRef: "artifact-1" }, "INVALID_FIELD", "resultRef");
+
+  for (const field of ["taskId", "nodeId", "source", "availability", "type", "content", "verificationStatus", "sensitivity"]) {
+    const incomplete = { ...sample };
+    delete incomplete[field];
+    expectError("ExecutionResult", incomplete, "REQUIRED_FIELD", field);
+  }
+});
+
+test("ExecutionResult enforces identity, enums, field types, envelope and sensitive-key boundaries", () => {
+  const sample = validSamples().ExecutionResult;
+  for (const availability of ["available", "empty", "unavailable", "missing"]) {
+    const content = availability === "available" ? sample.content : availability === "empty" ? "" : null;
+    const value = { ...sample, availability, content, text: availability === "available" || availability === "empty" ? content : null };
+    assert.equal(validateContract("ExecutionResult", value).ok, true, availability);
+  }
+  for (const type of ["text", "markdown", "structured", "json", "blocks", "reference", "mixed", "none"]) {
+    assert.equal(validateContract("ExecutionResult", { ...sample, type }).ok, true, type);
+  }
+
+  expectError("ExecutionResult", { ...sample, availability: "partial" }, "INVALID_STATE", "availability");
+  expectError("ExecutionResult", { ...sample, type: "transcript" }, "INVALID_STATE", "type");
+  expectError("ExecutionResult", { ...sample, verificationStatus: "passed" }, "INVALID_STATE", "verificationStatus");
+  expectError("ExecutionResult", { ...sample, sensitivity: "secret" }, "INVALID_SENSITIVITY", "sensitivity");
+  assert.equal(validateContract("ExecutionResult", { ...sample, sensitivity: "confidential" }).ok, true);
+
+  expectError("ExecutionResult", { ...sample, taskId: "" }, "INVALID_FIELD", "taskId");
+  expectError("ExecutionResult", { ...sample, nodeId: 1 }, "INVALID_FIELD", "nodeId");
+  expectError("ExecutionResult", { ...sample, source: { taskId: 1, nodeId: "node-1" } }, "INVALID_FIELD", "source.taskId");
+  expectError("ExecutionResult", { ...sample, text: 42 }, "INVALID_FIELD", "text");
+  expectError("ExecutionResult", { ...sample, blocks: {} }, "INVALID_FIELD", "blocks");
+  expectError("ExecutionResult", { ...sample, resultRef: "" }, "INVALID_FIELD", "resultRef");
+  expectError("ExecutionResult", { ...sample, contentSize: -1 }, "INVALID_FIELD", "contentSize");
+  expectError("ExecutionResult", { ...sample, contentSize: 1.5 }, "INVALID_FIELD", "contentSize");
+  expectError("ExecutionResult", { ...sample, truncated: "false" }, "INVALID_FIELD", "truncated");
+  expectError("ExecutionResult", { ...sample, partial: 0 }, "INVALID_FIELD", "partial");
+  expectError("ExecutionResult", { ...sample, schemaVersion: 0 }, "INVALID_SCHEMA_VERSION", "schemaVersion");
+  expectError("ExecutionResult", { ...sample, structured: { apiKey: "secret-value" } }, "SENSITIVE_FIELD", "structured.apiKey");
+  expectError("ExecutionResult", { ...sample, recovery: { password: "secret-value" } }, "SENSITIVE_FIELD", "recovery.password");
 });
 
 test("execution module has no static or dynamic imports", () => {

@@ -2,6 +2,7 @@ import { checkpointTool, registerCheckpointStatus } from './checkpoints.js'
 import { openStore } from './storage-sqlite.js'
 import { createSearchService } from './search-service.mjs'
 import { createKnowledgeService } from './knowledge-service.mjs'
+import { getEmbeddingLocality } from './embedding-profiles.js'
 import chineseLocale from './locale/zh.json' with { type: 'json' }
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
@@ -120,7 +121,8 @@ export function validateConfig(raw) {
     controls[name] = value
   }
   if (controls.suggestSave && controls.autoSave) throw Error("memory: suggestSave and autoSave are mutually exclusive")
-  return { ...controls, databasePath, embedding: { provider, baseUrl, model, dimensions, outputDimensions, queryPrefix, documentPrefix, normalize, apiKey, revision } }
+  const inferenceLocality = getEmbeddingLocality({ ...e, provider })
+  return { ...controls, databasePath, embedding: { provider, baseUrl, model, dimensions, outputDimensions, queryPrefix, documentPrefix, normalize, apiKey, revision, inferenceLocality } }
 }
 
 // ---------- small helpers ----------
@@ -1206,6 +1208,12 @@ export function apply(ctx, rawConfig) {
     embedQuery: query => embed(query, 'query'),
     embedDocument: document => embed(document, 'document'),
     authorize: knowledgeAuthorize,
+    locality: {
+      storage: 'local',
+      retrieval: 'local',
+      embedding: cfg.embedding.inferenceLocality,
+      modelInference: cfg.embedding.inferenceLocality,
+    },
   })
   ctx.effect(() => {
     const unregister = typeof ctx.provide === 'function' ? ctx.provide('memoryKnowledge', knowledgeService) : null
@@ -1546,6 +1554,7 @@ export function apply(ctx, rawConfig) {
           key: { type: 'string', description: 'Exact key required for fact, optional for rules.' },
           id: { type: 'string', description: 'For intent "evidence": the memory ID to expand.' },
           mode: { type: 'string', enum: ['hybrid', 'semantic', 'keyword'], description: 'Defaults to hybrid, or semantic when minScore is supplied.' },
+          localOnly: { type: 'boolean', description: 'Keep the query and embedding inference local. Falls back to local FTS unless local embedding inference is established.' },
           archived: { type: 'boolean', description: 'Search only archived or expired memories. Not allowed with asOf.' },
           query: {
             type: 'string',
@@ -1730,6 +1739,8 @@ export function apply(ctx, rawConfig) {
         if (!['recall', 'search', 'rules', 'evidence', 'fact'].includes(intent)) throw new Error('intent must be "recall", "search", "rules", "evidence" or "fact"')
         if (args.strictHybrid !== undefined && typeof args.strictHybrid !== 'boolean')
           throw new Error('strictHybrid must be boolean')
+        if (args.localOnly !== undefined && typeof args.localOnly !== 'boolean')
+          throw new Error('localOnly must be boolean')
         if (args.strictHybrid && (args.mode !== 'hybrid' || args.minScore === undefined ||
             intent === 'rules' || intent === 'evidence'))
           throw new Error('strictHybrid requires a hybrid search with explicit mode and minScore')
@@ -1819,6 +1830,10 @@ export function apply(ctx, rawConfig) {
         if (!limits.budget) return { ...buildSearchResult([], undefined, false, scopeResolution), truncated:true, mode, fallback:false, scopeResolution }
         let vector = null
         let fallback = false
+        if (args.localOnly === true && mode !== 'keyword' && cfg.embedding.inferenceLocality !== 'local') {
+          mode = 'keyword'
+          fallback = true
+        }
         if (mode !== 'keyword') {
           try { vector = await queryVector(session, projectKey, query) } catch (error) {
             if (!(error instanceof EmbeddingRequestError) || args.trigger !== 'automatic' ||
@@ -1842,7 +1857,7 @@ export function apply(ctx, rawConfig) {
           if (!limits.budget) return { ...buildSearchResult([], undefined, false, scopeResolution), truncated:true, mode, fallback, scopeResolution }
         }
         const searchOptions = {
-          query, scope, key: projectKey, mode, limit, minScore, strictHybrid:args.strictHybrid, vector, archived: args.archived ?? false,
+          query, scope, key: projectKey, mode, limit, minScore, strictHybrid:mode === 'hybrid' && args.strictHybrid, vector, archived: args.archived ?? false,
           asOf, kind, entity,
         }
         // Explicit project scope crosses the search-service boundary: the

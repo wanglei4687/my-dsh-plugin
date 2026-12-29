@@ -39,6 +39,9 @@ test('direct plans without steps create one executable agent node and freeze JSO
   assert.equal(plan.definition.nodes[0].id, 'execute')
   assert.equal(plan.definition.nodes[0].type, 'agent')
   assert.equal(plan.definition.nodes[0].objective, 'Summarize the repository architecture')
+  assert.equal(plan.definition.nodes[0].access, 'none')
+  assert.equal(plan.definition.nodes[0].requirements.tools, false)
+  assert.equal(Object.hasOwn(plan.definition.nodes[0], 'resources'), false)
 
   assertDeepFrozen(plan)
   assert.deepEqual(JSON.parse(JSON.stringify(plan)), plan)
@@ -64,6 +67,122 @@ test('direct plans accept id, version and policy overrides and reject non-plain 
   }
   assert.throws(() => createExecutionPlan(new Options()))
   assert.throws(() => createExecutionPlan({ objective: 'x', unknown: true }))
+})
+
+test('simple calculations and questions remain direct without requesting filesystem access', () => {
+  for (const objective of [
+    'What is 40 + 2?',
+    '请计算 128 / 4 等于多少',
+    'What is data analysis?',
+    'Explain this function',
+  ]) {
+    const plan = createExecutionPlan({ objective })
+    assert.equal(plan.strategy, 'DIRECT')
+    assert.equal(plan.definition.nodes.length, 1)
+    assert.equal(plan.definition.nodes[0].objective, objective)
+    assert.equal(plan.definition.nodes[0].access, 'none')
+    assert.equal(plan.definition.nodes[0].requirements.tools, false)
+    assert.equal(Object.hasOwn(plan.definition.nodes[0], 'resources'), false)
+    assert.deepEqual(plan.deliverables, [objective])
+    assert.deepEqual(validateExecutionPlan(plan), plan)
+  }
+})
+
+test('research objectives create independent parallel investigations and a dependent synthesis', () => {
+  const objective = 'Research renewable energy adoption, compare independent evidence, and synthesize conclusions'
+  const plan = createExecutionPlan({
+    objective,
+    constraints: ['Use public sources', 'State unresolved uncertainty'],
+    acceptanceCriteria: ['Support conclusions with cited evidence'],
+  })
+  assert.equal(plan.strategy, 'DAG')
+  assert.deepEqual(plan.definition.nodes.map(node => node.id), [
+    'research-primary', 'research-alternative', 'synthesize',
+  ])
+  assert.deepEqual(plan.definition.nodes.map(node => node.dependsOn), [
+    [], [], ['research-primary', 'research-alternative'],
+  ])
+  assert.deepEqual(plan.definition.nodes.map(node => node.role), ['research', 'research', 'planning'])
+  assert.ok(plan.definition.nodes.every(node => node.access === 'none'))
+  assert.ok(plan.definition.nodes.every(node => node.resources.includes('research:read')))
+  assert.ok(plan.definition.nodes.every(node => node.requirements.capabilities.length > 0))
+  assert.deepEqual(plan.definition.nodes[2].inputs, {
+    primary: { from: 'research-primary' },
+    alternative: { from: 'research-alternative' },
+  })
+  assert.deepEqual(plan.requiredInformation, ['Use public sources', 'State unresolved uncertainty'])
+  assert.equal(plan.verificationMethods[0], 'Support conclusions with cited evidence')
+  assert.equal(plan.verificationMethods.length, 2)
+  assert.deepEqual(plan.deliverables, [objective, ...plan.definition.nodes.map(node => node.objective)])
+  assert.doesNotThrow(() => validateGraph(plan.definition))
+  assert.deepEqual(validateExecutionPlan(plan), plan)
+})
+
+test('software development objectives derive analysis, implementation and verification expectations', () => {
+  const plan = createExecutionPlan({
+    objective: 'Implement a caching feature across multiple files and verify its behavior',
+    constraints: ['Preserve the public API'],
+    acceptanceCriteria: ['Relevant tests pass'],
+  })
+  assert.equal(plan.strategy, 'SEQUENTIAL')
+  assert.deepEqual(plan.definition.nodes.map(node => node.id), ['analyze', 'implement', 'verify'])
+  assert.deepEqual(plan.definition.nodes.map(node => node.role), ['exploration', 'coding', 'verification'])
+  assert.deepEqual(plan.definition.nodes.map(node => node.dependsOn), [[], ['analyze'], ['implement']])
+  assert.deepEqual(plan.definition.nodes.map(node => node.access), ['none', 'write', 'write'])
+  assert.deepEqual(plan.definition.nodes.map(node => node.resources), [
+    ['repository:read'], ['repository:write'], ['repository:test'],
+  ])
+  assert.deepEqual(plan.definition.nodes.map(node => node.requirements.capabilities), [
+    ['code_analysis', 'requirement_analysis'],
+    ['code_editing', 'implementation'],
+    ['test_execution', 'result_verification'],
+  ])
+  assert.deepEqual(plan.requiredInformation, ['Preserve the public API'])
+  assert.equal(plan.verificationMethods[0], 'Relevant tests pass')
+  assert.equal(plan.verificationMethods.length, 2)
+  assert.deepEqual(validateExecutionPlan(plan), plan)
+})
+
+test('debugging, data analysis, documentation, multi-file and review objectives use bounded task flows', () => {
+  const cases = [
+    ['Debug the worker crash and fix the regression', ['diagnose', 'fix', 'verify']],
+    ['Analyze the sales dataset and validate the findings', [
+      'inspect-data', 'analyze-data', 'validate-results', 'report-findings',
+    ]],
+    ['Write and update the API documentation for the service', [
+      'inspect-sources', 'draft-documentation', 'review-documentation',
+    ]],
+    ['Refactor the parser across multiple files', ['analyze', 'implement', 'verify']],
+    ['Review the changes and fix confirmed issues', ['review', 'correct', 'verify']],
+    ['审查代码并修正发现的问题', ['review', 'correct', 'verify']],
+    ['Review the authorization changes', ['review', 'report-review']],
+    ['实现一个新功能并运行测试', ['analyze', 'implement', 'verify']],
+    ['调试并修复报错', ['diagnose', 'fix', 'verify']],
+    ['对销售数据进行分析并验证结论', ['inspect-data', 'analyze-data', 'validate-results', 'report-findings']],
+    ['更新项目文档', ['inspect-sources', 'draft-documentation', 'review-documentation']],
+  ]
+  for (const [objective, ids] of cases) {
+    const plan = createExecutionPlan({ objective })
+    assert.ok(plan.definition.nodes.length > 1, objective)
+    assert.ok(plan.definition.nodes.length <= 4, objective)
+    assert.deepEqual(plan.definition.nodes.map(node => node.id), ids, objective)
+    assert.ok(plan.definition.nodes.every(node => node.requirements.capabilities.length > 0), objective)
+    assert.ok(plan.definition.nodes.every(node => node.resources.length === 1), objective)
+    assert.equal(plan.verificationMethods.length, 1, objective)
+    assert.doesNotThrow(() => validateGraph(plan.definition), objective)
+    assert.deepEqual(validateExecutionPlan(plan), plan, objective)
+  }
+})
+
+test('generated verification never displaces bounded caller acceptance criteria', () => {
+  const acceptanceCriteria = Array.from({ length: 32 }, (_, index) => `Acceptance ${index + 1}`)
+  const plan = createExecutionPlan({
+    objective: 'Implement and verify the requested module',
+    acceptanceCriteria,
+  })
+  assert.deepEqual(plan.verificationMethods, acceptanceCriteria)
+  assert.equal(plan.definition.nodes.length, 3)
+  assert.deepEqual(validateExecutionPlan(plan), plan)
 })
 
 test('steps without explicit dependencies run sequentially in declaration order', () => {
