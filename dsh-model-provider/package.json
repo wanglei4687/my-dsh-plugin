@@ -16,6 +16,7 @@
   },
   "exports": {
     ".": "./index.js",
+    "./capabilities": "./capabilities.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -23,6 +24,7 @@
   },
   "files": [
     "index.js",
+    "capabilities.js",
     "tools.js",
     "direct-tools.js",
     "provider-host.js",

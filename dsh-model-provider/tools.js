@@ -15,11 +15,6 @@ const MODEL_ID_PARAM = {
   },
 }
 
-function toNumber(value, fallback = 0) {
-  const number = Number(value)
-  return Number.isFinite(number) ? number : fallback
-}
-
 function truncate(text, max) {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`
 }
@@ -182,7 +177,7 @@ function listModelsTool(get, config) {
     name: 'openrouter_list_models',
     description:
       `List models from the live OpenRouter catalog with id, name, context length, price per million tokens, `
-      + `and top provider. Returns at most ${cap} models; use the filters to narrow the list.`,
+      + `supported parameters, and top provider. Returns at most ${cap} models; use the filters to narrow the list.`,
     parameters: {
       query: { type: 'string', description: 'Case-insensitive substring matched against the model id or name.' },
       endpoint: { type: 'string', description: 'Provider slug to filter by, e.g. "openai" or "anthropic".' },
@@ -206,10 +201,11 @@ function listModelsTool(get, config) {
               properties: {
                 id: { type: 'string' },
                 name: { type: 'string' },
-                contextLength: { type: 'number' },
+                contextLength: nullableNumber,
                 promptCost: nullableNumber,
                 completionCost: nullableNumber,
                 topProvider: { type: 'string' },
+                supportedParameters: { type: 'array', items: { type: 'string' } },
               },
             },
           },
@@ -218,7 +214,7 @@ function listModelsTool(get, config) {
       render: (_args, value) => {
         if (value.models.length === 0) return [{ type: 'text', text: 'No OpenRouter models matched.' }]
         const lines = value.models.map(model =>
-          `- ${model.id} — ${model.name} (context ${model.contextLength}, `
+          `- ${model.id} — ${model.name} (context ${model.contextLength ?? 'unknown'}, `
           + `${formatPrice(model.promptCost,'M')} prompt, ${formatPrice(model.completionCost,'M')} completion, `
           + `top provider ${model.topProvider === '' ? 'n/a' : model.topProvider})`,
         )
@@ -251,10 +247,13 @@ function listModelsTool(get, config) {
         .map(model => ({
           id: textOf(model.id),
           name: textOf(model.name),
-          contextLength: toNumber(model.context_length),
+          contextLength: amount(model.context_length),
           promptCost: tokenPrice(model.pricing?.prompt),
           completionCost: tokenPrice(model.pricing?.completion),
           topProvider: textOf(model.top_provider),
+          supportedParameters: Array.isArray(model.supported_parameters)
+            ? model.supported_parameters.filter(parameter => typeof parameter === 'string')
+            : [],
         }))
       const truncated = matched.length > cap
       const models = matched.slice(0, cap)
@@ -267,7 +266,7 @@ function mapEndpoint(endpoint) {
   return {
     provider: textOf(endpoint.provider_name),
     status: Number.isFinite(endpoint.status) ? String(endpoint.status) : textOf(endpoint.status) || 'unknown',
-    contextLength: toNumber(endpoint.context_length),
+    contextLength: amount(endpoint.context_length),
     promptCost: tokenPrice(endpoint.pricing?.prompt),
     completionCost: tokenPrice(endpoint.pricing?.completion),
     quantization: textOf(endpoint.quantization),
@@ -290,7 +289,7 @@ function getModelTool(get) {
           id: { type: 'string' },
           name: { type: 'string' },
           description: { type: 'string' },
-          contextLength: { type: 'number' },
+          contextLength: nullableNumber,
           architecture: { type: 'string' },
           promptCost: nullableNumber,
           completionCost: nullableNumber,
@@ -306,7 +305,7 @@ function getModelTool(get) {
               properties: {
                 provider: { type: 'string' },
                 status: { type: 'string' },
-                contextLength: { type: 'number' },
+                contextLength: nullableNumber,
                 promptCost: nullableNumber,
                 completionCost: nullableNumber,
                 quantization: { type: 'string' },
@@ -319,13 +318,13 @@ function getModelTool(get) {
         const lines = [
           `# ${value.id} — ${value.name}`,
           value.description === '' ? '' : `> ${value.description}`,
-          `- Context: ${value.contextLength} tokens; architecture: ${value.architecture === '' ? 'n/a' : value.architecture}`,
+          `- Context: ${value.contextLength ?? 'unknown'} tokens; architecture: ${value.architecture === '' ? 'n/a' : value.architecture}`,
           `- Pricing: ${formatPrice(value.promptCost,'M')} prompt, ${formatPrice(value.completionCost,'M')} completion`
             + `${value.imageCost > 0 ? `, $${value.imageCost}/image` : ''}`,
           `- Top provider: ${value.topProvider === '' ? 'n/a' : value.topProvider}; `
             + `${value.endpointCount} endpoint(s)${value.endpointsTruncated ? ' (first 20 listed)' : ''}`,
           ...value.endpoints.map(endpoint =>
-            `  - ${endpoint.provider} — ${endpoint.status} (context ${endpoint.contextLength}, `
+            `  - ${endpoint.provider} — ${endpoint.status} (context ${endpoint.contextLength ?? 'unknown'}, `
             + `${formatPrice(endpoint.promptCost,'M')} prompt, ${formatPrice(endpoint.completionCost,'M')} completion`
             + `${endpoint.quantization === '' ? '' : `, ${endpoint.quantization}`})`,
           ),
@@ -349,7 +348,7 @@ function getModelTool(get) {
         id: textOf(data.id),
         name: textOf(data.name),
         description: truncate(textOf(data.description), DESCRIPTION_CAP),
-        contextLength: toNumber(data.context_length),
+        contextLength: amount(data.context_length),
         architecture: textOf(data.architecture && data.architecture.modality),
         promptCost: tokenPrice(data.pricing?.prompt),
         completionCost: tokenPrice(data.pricing?.completion),
@@ -387,7 +386,7 @@ function getModelEndpointsTool(get) {
               properties: {
                 provider: { type: 'string' },
                 status: { type: 'string' },
-                contextLength: { type: 'number' },
+                contextLength: nullableNumber,
                 promptCost: nullableNumber,
                 completionCost: nullableNumber,
                 quantization: { type: 'string' },
@@ -404,7 +403,7 @@ function getModelEndpointsTool(get) {
         const lines = [`Endpoints for ${value.model}:`]
         for (const endpoint of value.endpoints) {
           lines.push(
-            `- ${endpoint.provider} — ${endpoint.status} (context ${endpoint.contextLength}, `
+            `- ${endpoint.provider} — ${endpoint.status} (context ${endpoint.contextLength ?? 'unknown'}, `
             + `${formatPrice(endpoint.promptCost,'M')} prompt, ${formatPrice(endpoint.completionCost,'M')} completion`
             + `${endpoint.quantization === '' ? '' : `, ${endpoint.quantization}`}`
             + `${endpoint.supportedParameters.length === 0 ? '' : `, supports: ${endpoint.supportedParameters.join(', ')}`})`,

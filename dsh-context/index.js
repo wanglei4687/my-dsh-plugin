@@ -6,6 +6,9 @@ import { appendHistory, HISTORY_LIMIT, sanitizeHistoryRecord } from './engine/hi
 import { createHostAccess } from './engine/host.js'
 import { ownedRecoverableIds, readExactEvent } from './engine/access.js'
 import { randomUUID } from 'node:crypto'
+import { buildContextBundle } from './bundle.js'
+import { createRetrieval, createMemoryRetrievalSource, createTaskRetrievalSource, createArtifactRetrievalSource } from './retrieval.js'
+import { createProjectFileSource } from './file-source.js'
 
 export const name = 'context'
 export const inject = ['tools', 'tokenMeter', 'llm', 'sessionProjections']
@@ -178,6 +181,14 @@ export function apply(ctx, { mode = 'observe', pressureRatio = 0.75, reserveToke
     }
   }
   ctx.effect(() => ctx.provide('context', { inspect, recallBudget, recallWindow }), 'context: session pressure')
+  ctx.effect(() => ctx.provide('contextIntelligence', {
+    buildBundle: buildContextBundle,
+    createRetrieval,
+    createMemorySource: createMemoryRetrievalSource,
+    createTaskSource: createTaskRetrievalSource,
+    createArtifactSource: createArtifactRetrievalSource,
+    createProjectFileSource,
+  }), 'context: bounded task bundles and unified retrieval')
 
   function measure(session, pending, includeComposition = false) {
     const access = host(session)

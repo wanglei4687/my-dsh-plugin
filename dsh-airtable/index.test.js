@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { apply, inject, projectAirtableStructuredResult as project } from './index.js'
+import './test/capabilities.test.js'
 
 const name = 'mcp__airtable__list_workspaces'
 const placeholder = '(list_workspaces returned no model-visible content)'

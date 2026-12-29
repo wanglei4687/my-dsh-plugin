@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createExecutionPlan, validateExecutionPlan } from './planning.js'
 import { repairScope, summarizeVerification, verifyAcceptance } from './verification.js'
 import { graphError } from './validation.js'
+import { createGraphReport } from './report.js'
 
 export const TASK_STATES = Object.freeze([
   'CREATED', 'PLANNING', 'READY', 'RUNNING', 'WAITING', 'PAUSED', 'VERIFYING',
@@ -44,11 +45,17 @@ function boundedBudget(budget = {}, policy = {}) {
   if (!Number.isSafeInteger(maxRepairs) || maxRepairs < 0 || maxRepairs > maxReplans || maxRepairs > 4) {
     throw graphError('invalid-budget', 'maxRepairs')
   }
-  for (const key of ['maxTokens', 'maxCost']) {
+  for (const key of ['maxTokens']) {
     const value = budget[key]
-    if (value !== undefined && value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)) {
+    if (value !== undefined && value !== null && (!Number.isSafeInteger(value) || value <= 0)) {
       throw graphError('invalid-budget', key)
     }
+  }
+  const maxCost = budget.maxCost
+  if (maxCost !== undefined && maxCost !== null && (maxCost === null || typeof maxCost !== 'object' || Array.isArray(maxCost) ||
+      typeof maxCost.amount !== 'number' || !Number.isFinite(maxCost.amount) || maxCost.amount <= 0 ||
+      typeof maxCost.currency !== 'string' || !/^[A-Z]{3,8}$/.test(maxCost.currency))) {
+    throw graphError('invalid-budget', 'maxCost')
   }
   const warningThreshold = budget.warningThreshold ?? 0.8
   if (typeof warningThreshold !== 'number' || warningThreshold <= 0 || warningThreshold > 1) {
@@ -57,7 +64,7 @@ function boundedBudget(budget = {}, policy = {}) {
   return Object.freeze({
     maxRepairs,
     maxTokens: budget.maxTokens ?? null,
-    maxCost: budget.maxCost ?? null,
+    maxCost: maxCost ? { amount: maxCost.amount, currency: maxCost.currency } : null,
     warningThreshold,
     timeMs: policy.timeoutMs ?? 600_000,
     maxConcurrency: policy.maxConcurrency ?? 2,
@@ -98,6 +105,49 @@ function verificationSummary(results) {
   return { ...summary, results }
 }
 
+function resourceSummary(inspection, budget) {
+  const report = createGraphReport(inspection)
+  const usage = report.usage.totals
+  const tokens = Number.isSafeInteger(usage.total) ? usage.total :
+    Number.isSafeInteger(usage.input) && Number.isSafeInteger(usage.output) ? usage.input + usage.output : null
+  const costs = report.cost.byCurrency
+  const selectedCost = budget.maxCost ? costs[budget.maxCost.currency]?.amount ?? null : null
+  const warnings = []
+  const exceeded = []
+  if (budget.maxTokens !== null && tokens !== null) {
+    if (tokens > budget.maxTokens) exceeded.push('token-budget-exceeded')
+    else if (tokens >= budget.maxTokens * budget.warningThreshold) warnings.push('token-budget-warning')
+  }
+  if (budget.maxCost && selectedCost !== null) {
+    if (selectedCost > budget.maxCost.amount) exceeded.push('cost-budget-exceeded')
+    else if (selectedCost >= budget.maxCost.amount * budget.warningThreshold) warnings.push('cost-budget-warning')
+  }
+  const tokenCoverage = budget.maxTokens === null ? null : {
+    coveredNodes: report.usage.coveredNodes,
+    totalNodes: report.usage.totalNodes,
+    complete: report.usage.coveredNodes === report.usage.totalNodes && tokens !== null,
+  }
+  const costCoverage = budget.maxCost ? {
+    currency: budget.maxCost.currency,
+    known: Object.hasOwn(costs, budget.maxCost.currency),
+    unknownNodes: report.cost.unknownNodes,
+    complete: Object.hasOwn(costs, budget.maxCost.currency) && report.cost.unknownNodes === 0,
+  } : null
+  return {
+    tokens,
+    usage: report.usage,
+    costs,
+    cost: budget.maxCost ? { amount: selectedCost, currency: budget.maxCost.currency } : null,
+    durationMs: report.schedulerDurationMs,
+    warnings,
+    exceeded,
+    status: exceeded.length ? 'exceeded' : warnings.length ? 'warning' :
+      (tokenCoverage?.complete === false || costCoverage?.complete === false) ? 'unknown' :
+        budget.maxTokens !== null || budget.maxCost ? 'within' : 'not_configured',
+    coverage: { tokens: tokenCoverage, cost: costCoverage },
+  }
+}
+
 export function createTaskKernel({
   runtime,
   store,
@@ -125,13 +175,20 @@ export function createTaskKernel({
     return record
   }
 
+  function assertBudget(record) {
+    const resources = resourceSummary(runtime.inspect(record.taskId), record.budget)
+    if (!resources.exceeded.length) return resources
+    store.updateTask(record.taskId, { phase: 'FAILED', updatedAt: clock() })
+    throw graphError(resources.exceeded[0], record.taskId)
+  }
+
   function project(record, inspection = runtime.inspect(record.taskId)) {
     const graphStatus = GRAPH_STATUS[inspection.status] ?? 'UNKNOWN'
     let status = graphStatus
     if (['VERIFYING', 'REPAIRING'].includes(record.phase) && ['RUNNING', 'COMPLETED', 'FAILED'].includes(graphStatus)) {
       status = record.phase
     } else if (graphStatus === 'COMPLETED' && record.phase !== 'COMPLETED') {
-      status = record.verification?.overall === 'UNKNOWN' ? 'BLOCKED' : record.phase === 'FAILED' ? 'FAILED' : 'VERIFYING'
+      status = record.verification?.overall === 'UNKNOWN' ? 'BLOCKED' : ['FAILED', 'BLOCKED'].includes(record.phase) ? record.phase : 'VERIFYING'
     } else if (graphStatus === 'RUNNING' && record.phase === 'PAUSED') {
       status = 'PAUSED'
     }
@@ -155,6 +212,7 @@ export function createTaskKernel({
       verificationStatus: record.verification?.overall ?? 'NOT_APPLICABLE',
       progress: publicProgress(inspection),
       budget: record.budget,
+      resources: resourceSummary(inspection, record.budget),
       authorization: record.authorization,
       repairCount: record.repairCount,
       revision: record.revision,
@@ -177,7 +235,8 @@ export function createTaskKernel({
   async function check(record, inspection, context = {}) {
     if (!record.acceptanceCriteria.length) {
       const verification = verificationSummary([])
-      store.updateTask(record.taskId, { verification, phase: inspection.status === 'SUCCEEDED' ? 'COMPLETED' : 'FAILED', updatedAt: clock() })
+      const exceeded = resourceSummary(inspection, record.budget).exceeded.length > 0
+      store.updateTask(record.taskId, { verification, phase: exceeded || inspection.status !== 'SUCCEEDED' ? 'FAILED' : 'COMPLETED', updatedAt: clock() })
       return project(store.getTask(record.taskId), inspection)
     }
     store.updateTask(record.taskId, { phase: 'VERIFYING', updatedAt: clock() })
@@ -199,12 +258,15 @@ export function createTaskKernel({
       }))
     }
     const verification = verificationSummary(results)
+    const requiredIncomplete = results.some(result => result.required !== false &&
+      ['UNKNOWN', 'PARTIAL', 'SKIPPED'].includes(result.status))
     let phase
     if (inspection.status === 'UNKNOWN') phase = 'UNKNOWN'
     else if (inspection.status === 'CANCELLED') phase = 'CANCELLED'
-    else if (verification.overall === 'UNKNOWN') phase = 'BLOCKED'
+    else if (verification.overall === 'UNKNOWN' || requiredIncomplete) phase = 'BLOCKED'
     else if (verification.overall === 'FAIL' || inspection.status !== 'SUCCEEDED') phase = 'FAILED'
     else phase = 'COMPLETED'
+    if (resourceSummary(inspection, record.budget).exceeded.length) phase = 'FAILED'
     store.updateTask(record.taskId, { verification, phase, updatedAt: clock() })
     return project(store.getTask(record.taskId), inspection)
   }
@@ -219,6 +281,7 @@ export function createTaskKernel({
     let completed = await check(record, inspection, options.verification)
     while (!TERMINAL.has(completed.status) || (completed.status === 'FAILED' || completed.status === 'BLOCKED')) {
       record = store.getTask(taskId)
+      if (resourceSummary(runtime.inspect(taskId), record.budget).exceeded.length) break
       const overall = record.verification?.overall
       if (!['FAIL', 'UNKNOWN'].includes(overall) || record.repairCount >= record.budget.maxRepairs) break
       const definition = record.plan.definition ?? record.plan
@@ -318,6 +381,7 @@ export function createTaskKernel({
 
     async start(taskId, { ownerKey: owner, input, signal, verification } = {}) {
       const record = owned(taskId, owner, 'start')
+      assertBudget(record)
       if (runtime.inspect(taskId).status !== 'PENDING') throw graphError('invalid-task-transition', record.phase)
       store.updateTask(taskId, { phase: 'RUNNING', updatedAt: clock() })
       const inspection = await runtime.resume(taskId, {
@@ -353,6 +417,7 @@ export function createTaskKernel({
 
     async resume(taskId, { ownerKey: owner, input, signal, verification, repositoryState } = {}) {
       const record = owned(taskId, owner, 'resume')
+      assertBudget(record)
       const current = runtime.inspect(taskId)
       store.updateTask(taskId, { phase: 'RUNNING', updatedAt: clock() })
       let inspection
@@ -392,6 +457,21 @@ export function createTaskKernel({
         input: options.input ?? record.inputs,
       })
       return settle(taskId, inspection, { input: options.input ?? record.inputs, signal: options.signal, verification })
+    },
+
+    artifacts(taskId, { ownerKey: owner } = {}) {
+      owned(taskId, owner, 'artifact-list')
+      return store.listArtifacts(taskId).map(item => ({
+        artifactId: item.artifactId, identityKey: item.identityKey, taskId,
+        nodeId: item.nodeId, createdAt: item.createdAt,
+      }))
+    },
+
+    artifact(taskId, artifactId, { ownerKey: owner } = {}) {
+      owned(taskId, owner, 'artifact-read')
+      const item = store.getArtifact(artifactId)
+      if (!item || item.graphRunId !== taskId) throw graphError('artifact-not-found', artifactId)
+      return item
     },
 
     checkpoint(taskId, { ownerKey: owner } = {}) {

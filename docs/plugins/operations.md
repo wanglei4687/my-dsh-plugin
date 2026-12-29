@@ -13,6 +13,50 @@ The operational and tool behavior reference for Memory, Model Routing and Observ
 | Investigate retrieval quality or endpoint comparisons | [Memory comparison](#compare-retrieval-channels) or [Routing replay](#compare-endpoint-health-offline); distinguish procedures from dated samples |
 | Run offline evaluation or development-tool readiness checks | [Memory verification](#memory-verification), [offline readiness and tooling checks](#offline-readiness-and-tooling-checks) |
 
+## Intelligence Platform
+
+The managed platform entry points reuse Agent Graph's scheduler and database. Trusted Host composition returns `{ runtime, tasks, dispose }`; `tasks` is the owner-scoped Task Kernel. Enable the owner HTTP API only with `ownerRoutes: true`, a Host `webServer`, `authorizeTask`, and a trusted `resolveOwnerKey(peer)`. The checked-in static bundle remains disabled and does not create a database.
+
+### Start and control a task
+
+Use `tasks.create({ ownerKey, objective, steps, acceptanceCriteria, policy, budget })`, then `tasks.start(taskId, { ownerKey })`. `tasks.run(request, options)` combines the two. Steps compile into DIRECT, SEQUENTIAL, PARALLEL, or DAG execution; tool actions must exist in the trusted operation registry. Agent dispatch still uses the existing Routing recommendation and Host activation. A null route stops the affected node.
+
+Control and inspection methods are `inspect`, `list`, `pause`, `resume`, `cancel`, `reconcile`, `checkpoint`, and `checkpoints`. Every method requires the matching trusted owner key. Pause stops new dispatch while accepted in-flight work settles. Resume supplies the persisted full plan after reopen. UNKNOWN requires exact node-run/attempt reconciliation and never blind replay. `verifyAcceptance` supports output, file, schema, consistency, calculation, source-coverage, test, and custom checks; bounded repair invalidates only responsible nodes and downstream work.
+
+The owner routes are `GET|POST /intelligence/tasks`, `GET /intelligence/tasks/inspect`, `POST /intelligence/tasks/pause|resume|cancel|checkpoint`, and `GET /intelligence/tasks/artifacts`, `/intelligence/memory`, `/intelligence/settings`, `/intelligence/diagnostics`. Explicit Memory correction uses `POST /intelligence/memory/update` and `/intelligence/memory/delete`; both require the same owner/project scope and service confirmation, and do not enable automatic writes.
+
+The native Client registers an **Intelligence** Sidebar tab with Tasks, Artifacts, Memory, and Settings views. It consumes only these routes. Live rendering requires a composition that enables the backend routes; source-level Client registration tests do not establish live Desktop acceptance.
+
+### Knowledge, context, and retrieval
+
+`memoryKnowledge` exposes explicit `save/search/recall/update/remove/pin/unpin/history` over working, task, project, personal, and experience layers. Working memory is session-local and temporary. Durable updates supersede old rows and retain history. Confidence, importance, and sensitivity use additive Memory schema v6; automatic writes remain opt-in. The service requires an explicit `knowledgeAuthorize` callback or the Host `memoryKnowledgeAuthorization` boundary.
+
+`contextIntelligence.buildBundle()` creates bounded `dsh-context-bundle/v1` bundles with source/recovery references, pressure-aware token budgets, deduplication, progressive summaries, and compact handoffs. `contextIntelligence.createRetrieval()` composes authorized hybrid retrieval without cross-database reads. `createMemorySource`, `createTaskSource`, `createArtifactSource`, and `createProjectFileSource` connect real Memory records, managed Tasks/Artifacts, and bounded local project documents. Private semantic queries are local-only; unavailable or revoked sources disclose no hits.
+
+### Routing, artifacts, costs, and diagnostics
+
+`@local/dsh-model-routing/capability-recommend` provides two-stage eligibility and explainable V2 ranking for trusted composition/replay. The live `select_subagent_model` path remains authoritative. `@local/dsh-model-routing/offline-eval` compares versioned candidates and returns only `hold`, `keepShadow`, or `manualReview`; it never promotes a policy.
+
+Exact deterministic tool artifacts carry Graph, operation, inputs, upstream, repository, environment, and authorization identity. Valid managed tasks can reuse an exact artifact through `output.reuse: true`; side-effecting operations cannot. The general cross-session Artifact registry and semantic reuse remain gated.
+
+Task inspection includes reported token usage, costs by currency, warnings, coverage, and exceeded limits. Missing usage or price stays unknown. `taskDiagnostics` and `@local/dsh-observability/task-diagnostics` provide owner-scoped timelines, attempts, routes, retries, repairs, context/retrieval/reuse evidence, session/project summaries, and redacted export without making telemetry mandatory.
+
+### Local operational commands
+
+```sh
+node scripts/intelligence.mjs capabilities
+node scripts/intelligence.mjs health --db /absolute/disposable/graph.db --owner OWNER_KEY
+node scripts/intelligence.mjs tasks --db /absolute/disposable/graph.db --owner OWNER_KEY
+node scripts/intelligence.mjs inspect TASK_ID --db /absolute/disposable/graph.db --owner OWNER_KEY
+node scripts/intelligence.mjs recovery TASK_ID --db /absolute/disposable/graph.db --owner OWNER_KEY
+node scripts/intelligence.mjs backup --db /absolute/disposable/graph.db --output /absolute/new-backup.db
+node scripts/intelligence.mjs restore --backup /absolute/new-backup.db --output /absolute/new-restored.db
+```
+
+Recovery prints exact identities and the required API action without replaying work. Backup includes committed WAL data. Restore refuses to overwrite and verifies integrity and task/run counts. All paths must be explicit absolute paths.
+
+The representative source workflows cover simple/direct execution, software-change verification and repair, research knowledge retrieval, long-running pause/resume, multi-Agent DAG aggregation, cross-session Memory/Artifact continuity, and UNKNOWN/failure recovery. See `dsh-agent-graph/test/task-kernel.test.js`, `platform-contracts/test/intelligence-knowledge.test.mjs`, and `dsh-observability/test/task-diagnostics.test.js`.
+
 ## Memory
 
 Related architecture guide · [Request and continuity flow](architecture.md#request-and-continuity-flow)

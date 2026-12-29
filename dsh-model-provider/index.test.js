@@ -4,6 +4,7 @@ import { apply, Config, inject } from './index.js'
 import { providerGet, buildTargetUrl } from './provider-service.js'
 import { createTransport } from './provider-transport.js'
 import { createCredentialResolver } from './provider-host.js'
+import './test/capabilities.test.js'
 
 const TOOL_NAMES = [
   'openrouter_check_credits',
@@ -403,13 +404,46 @@ test('OpenRouter sends the documented provider query and preserves missing price
     assert.equal(url.searchParams.get('providers'),'anthropic')
     assert.equal(url.searchParams.has('endpoint'),false)
     assert.equal(url.searchParams.get('supported_parameters'),'tools')
-    return Response.json({data:[{id:'test/model',pricing:{prompt:'0'}}]})
+    return Response.json({data:[{id:'test/model',pricing:{prompt:'0'},supported_parameters:['tools','reasoning',7]}]})
   },async()=>{
     const ctx=makeContext('connected')
     apply(ctx,{})
     const result=await findTool(ctx,'openrouter_list_models').execute({endpoint:'anthropic',supportedParameters:'tools'}, {})
     assert.equal(result.models[0].promptCost,0)
     assert.equal(result.models[0].completionCost,null)
+    assert.equal(result.models[0].contextLength,null)
+    assert.deepEqual(result.models[0].supportedParameters,['tools','reasoning'])
+  })
+})
+
+test('missing context_length maps to null across model tools and supportedParameters defaults to []', async () => {
+  await withApiKeyAndFetch({OPENROUTER_API_KEY:undefined,OPENROUTER_MANAGEMENT_KEY:undefined},async url=>{
+    const path = url.pathname
+    if (path === '/api/v1/models') return Response.json({data:[{id:'test/no-ctx',name:'No Ctx'},{id:'test/ctx',context_length:64000,supported_parameters:['tools']}]})
+    if (path === '/api/v1/model/test/no-ctx') return Response.json({data:{id:'test/no-ctx',name:'No Ctx'}})
+    if (path === '/api/v1/models/test/no-ctx/endpoints') return Response.json({data:{endpoints:[{provider_name:'p1'}]}})
+    throw Error('unexpected path '+path)
+  },async()=>{
+    const ctx=makeContext('connected')
+    apply(ctx,{})
+    const list = findTool(ctx,'openrouter_list_models')
+    const listed = await list.execute({}, {})
+    assert.deepEqual(listed.models[0], {
+      id:'test/no-ctx',name:'No Ctx',contextLength:null,promptCost:null,completionCost:null,topProvider:'',supportedParameters:[],
+    })
+    assert.equal(listed.models[1].contextLength, 64000)
+    assert.deepEqual(listed.models[1].supportedParameters, ['tools'])
+    assert.match(list.output.render({}, listed)[0].text, /context unknown/)
+    const detail = findTool(ctx,'openrouter_get_model')
+    assert.equal(detail.output.schema.properties.contextLength.oneOf.some(s=>s.type==='null'), true)
+    const model = await detail.execute({id:'test/no-ctx'}, {})
+    assert.equal(model.contextLength, null)
+    assert.equal(model.endpoints[0].contextLength, null)
+    assert.match(detail.output.render({}, model)[0].text, /Context: unknown tokens/)
+    const endpoints = findTool(ctx,'openrouter_get_model_endpoints')
+    const eps = await endpoints.execute({id:'test/no-ctx'}, {})
+    assert.equal(eps.endpoints[0].contextLength, null)
+    assert.match(endpoints.output.render({}, eps)[0].text, /context unknown/)
   })
 })
 

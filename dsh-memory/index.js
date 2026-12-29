@@ -1,6 +1,7 @@
 import { checkpointTool, registerCheckpointStatus } from './checkpoints.js'
 import { openStore } from './storage-sqlite.js'
 import { createSearchService } from './search-service.mjs'
+import { createKnowledgeService } from './knowledge-service.mjs'
 import chineseLocale from './locale/zh.json' with { type: 'json' }
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
@@ -912,6 +913,7 @@ export function apply(ctx, rawConfig) {
   }
   const recordFields = `CAST(id AS TEXT) AS id, project_key AS projectKey, content, tags,
     kind, record_key AS recordKey, pinned, session_id AS sessionId, source_message_id AS sourceMessageId,
+    confidence, importance, sensitivity,
     created_at AS createdAt, updated_at AS updatedAt, expires_at AS expiresAt, archived_at AS archivedAt`
   function ownerRecord(row, now) {
     const cached = usage.get(row.id)
@@ -1183,6 +1185,35 @@ export function apply(ctx, rawConfig) {
     observe.embedding({ ok: true, source: 'tool' })
     return Buffer.from(Float32Array.from(values).buffer)
   }
+
+  let knowledgeAuthorize = typeof rawConfig.knowledgeAuthorize === 'function' ? rawConfig.knowledgeAuthorize : undefined
+  if (!knowledgeAuthorize) {
+    try {
+      const boundary = ctx.get?.('memoryKnowledgeAuthorization')
+      if (typeof boundary?.authorize === 'function') knowledgeAuthorize = boundary.authorize.bind(boundary)
+    } catch { /* optional Host authorization boundary */ }
+  }
+  const knowledgeStore = {
+    save: (...args) => ensureReady().save(...args),
+    search: (...args) => ensureReady().search(...args),
+    get: (...args) => ensureReady().get(...args),
+    listHistory: (...args) => ensureReady().listHistory(...args),
+    remove: (...args) => ensureReady().remove(...args),
+    updatePin: (...args) => ensureReady().updatePin(...args),
+  }
+  const knowledgeService = createKnowledgeService({
+    store: knowledgeStore,
+    embedQuery: query => embed(query, 'query'),
+    embedDocument: document => embed(document, 'document'),
+    authorize: knowledgeAuthorize,
+  })
+  ctx.effect(() => {
+    const unregister = typeof ctx.provide === 'function' ? ctx.provide('memoryKnowledge', knowledgeService) : null
+    return () => {
+      knowledgeService.dispose()
+      if (typeof unregister === 'function') unregister()
+    }
+  }, 'memory: knowledge service')
 
   // Share only concurrent query vectors. Each caller still checks its own
   // budget, fallback policy and current database contents after awaiting.
@@ -1561,6 +1592,9 @@ export function apply(ctx, rawConfig) {
                       recordKey: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                       recordValue: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                       pinned: { type: 'boolean' },
+                      confidence: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+                      importance: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+                      sensitivity: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                     },
                     required: ['id', 'scope', 'content', 'tags', 'score', 'createdAt'],
                     additionalProperties: false,
@@ -1601,6 +1635,9 @@ export function apply(ctx, rawConfig) {
                       recordKey: { type: 'string' },
                       recordValue: { type: 'string' },
                       pinned: { type: 'boolean' },
+                      confidence: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+                      importance: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+                      sensitivity: { oneOf: [{ type: 'string' }, { type: 'null' }] },
                     },
                     required: ['id', 'scope', 'recordKey', 'recordValue', 'pinned'],
                     additionalProperties: false,
@@ -2156,7 +2193,7 @@ export function apply(ctx, rawConfig) {
 
   function computeSummary(findings, modelCheck) {
     if (!findings.tables.memories && !findings.tables.model) return 'awaiting_init'
-    if (findings.schemaVersion < 3 || findings.schemaVersion > 5 || !findings.tables.memories || !findings.tables.model || !findings.tables.fts) return 'schema_mismatch'
+    if (findings.schemaVersion < 3 || findings.schemaVersion > 6 || !findings.tables.memories || !findings.tables.model || !findings.tables.fts) return 'schema_mismatch'
     if (modelCheck.status === 'fail') return 'schema_mismatch'
     if (observation.embedding.at != null && observation.embedding.ok === false) return 'embedding_failed'
     if (modelCheck.status === 'unverified') return 'unverified'

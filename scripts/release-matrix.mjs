@@ -19,7 +19,7 @@ const definitions = [
     hostPackages: ['dsh-tools','dsh-credentials','schemastery'] },
   { id: 'routing', source: 'dsh-model-routing', siblingFile: 'agent-execution.test.js',
     siblingTest: '^shipped external Agent defaults match the shared native provider and tool composition$' },
-  { id: 'observability', source: 'dsh-observability' },
+  { id: 'observability', source: 'dsh-observability', siblingFile: 'task-diagnostics-integration.test.js' },
   { id: 'agent-provider', source: 'dsh-agent-provider', required: ['adapters/host.js'], install: 'pnpm' },
   { id: 'agent-graph', source: 'dsh-agent-graph', required: ['host.js', 'core/runtime.js', 'core/store.js', 'core/report.js'],
     siblingFile: 'integration.test.js',
@@ -103,7 +103,8 @@ try {
     for (const required of requiredFiles) {
       assert.ok(files.includes(required), `${definition.id} package is missing ${required}`)
     }
-    assert.equal(files.includes('client.js'), false, `${definition.id} package contains a UI client`)
+    assert.equal(files.includes('client.js'), definition.id === 'agent-graph',
+      `${definition.id} package client boundary does not match its declaration`)
     assert.equal(files.some(file => file === 'index.test.js' || /^(test|eval|experiments|artifacts)\//.test(file)), false,
       `${definition.id} package contains development-only files`)
     assert.equal(existsSync(join(caseRoot, 'dsh-memory')), false)

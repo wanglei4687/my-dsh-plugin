@@ -35,6 +35,12 @@ Earlier plugin builds registered an OpenRouter OAuth account. This bundle now re
 
 **Kimi.** Use a separately issued Admin key from a verified organization. The implemented subset covers organization metadata, account balance, daily billing totals and aggregated completion usage. Account and billing amounts stay in USD milli-cents, where 100,000 milli-cents equals 1 USD. Billing and usage accept inclusive `start` and exclusive `end` in epoch milliseconds, with `limit` from 1 to 100 and an optional `cursor`. Keep the filters unchanged across pages. Usage accepts `1m`, `1h` or `1d` buckets with maximum windows of 1, 31 and 93 days. Daily bills follow Asia/Shanghai calendar days and may be pending until the morning after the billed day. No organization mutations are exposed. [Admin API guide](https://platform.kimi.ai/docs/guide/org-admin-api)
 
+## Capability discovery
+
+The optional `modelProviderCapabilities` service and `@local/dsh-model-provider/capabilities` export describe all 12 native tools, fixed GET origins, credential reference names, timeouts, result limits and model capability fields. `list()`/`inspect()` return sanitized descriptions. `availability()` reads configuration and credential-service mount state without resolving secret values or making network requests; enabled runtime availability remains `unknown`, and explicit probe requests report the current no-network limitation.
+
+Model listings preserve missing context lengths as `null` and include `supportedParameters` where available. Unknown values are never converted to zero.
+
 ## Configuration
 
 | Field | Default | Effect |

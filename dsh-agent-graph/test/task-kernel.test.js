@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createGraphStore } from '../core/store.js'
 import { createTaskKernel } from '../core/task-kernel.js'
-import { fixture } from './helpers.js'
+import { createExecutionPlan } from '../core/planning.js'
+import { adapter, fixture } from './helpers.js'
 
-function kernel({ operations, store, authorize } = {}) {
-  const graph = fixture({ operations, store })
+function kernel({ operations, store, authorize, artifactContext } = {}) {
+  const graph = fixture({ operations, store, artifactContext })
   const tasks = createTaskKernel({ runtime: graph.runtime, store: graph.store, authorize: authorize ?? (() => true) })
   return { ...graph, tasks }
 }
@@ -162,4 +163,129 @@ test('unknown execution requires exact reconciliation and never replays the oper
   assert.equal(reconciled.verificationStatus, 'PASS')
   assert.equal(calls, 1)
   assert.equal(reconciled.attempts.length, 1)
+})
+
+test('reported token and cost budgets stop completion and further work', async t => {
+  let calls = 0
+  const operations = new Map([['task.answer', {
+    readOnly: true, sideEffect: false,
+    execute: () => {
+      calls++
+      return {
+        status: 'SUCCEEDED', structured: { answer: 42 },
+        usage: { input: 10, output: 10, total: 20 },
+        cost: { amount: 2, currency: 'USD', estimated: false },
+      }
+    },
+  }]])
+  const { tasks } = kernel({ operations })
+  t.after(() => tasks.close())
+  const result = await tasks.run(request({
+    budget: { maxTokens: 10, maxCost: { amount: 1, currency: 'USD' } },
+  }))
+  assert.equal(result.status, 'FAILED')
+  assert.equal(result.resources.tokens, 20)
+  assert.deepEqual(result.resources.cost, { amount: 2, currency: 'USD' })
+  assert.deepEqual(result.resources.exceeded.sort(), ['cost-budget-exceeded', 'token-budget-exceeded'])
+  await assert.rejects(tasks.resume(result.taskId, { ownerKey: 'owner-a' }), error => error.code === 'token-budget-exceeded')
+  assert.equal(calls, 1)
+})
+
+test('missing usage and price remain unknown instead of zero', async t => {
+  const operations = new Map([['task.answer', {
+    readOnly: true, sideEffect: false,
+    execute: () => ({ status: 'SUCCEEDED', structured: { answer: 42 } }),
+  }]])
+  const { tasks } = kernel({ operations })
+  t.after(() => tasks.close())
+  const result = await tasks.run(request({
+    budget: { maxTokens: 100, maxCost: { amount: 1, currency: 'USD' } },
+  }))
+  assert.equal(result.status, 'COMPLETED')
+  assert.equal(result.resources.tokens, null)
+  assert.equal(result.resources.cost.amount, null)
+  assert.equal(result.resources.status, 'unknown')
+  assert.equal(result.resources.coverage.tokens.complete, false)
+  assert.equal(result.resources.coverage.cost.complete, false)
+})
+
+test('managed DAG runs authorized agents concurrently and aggregates their results', async t => {
+  const calls = []
+  let active = 0
+  let peak = 0
+  const agentAdapter = adapter(async request => {
+    calls.push(request.node.id)
+    active++
+    peak = Math.max(peak, active)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    active--
+    return { status: 'SUCCEEDED', structured: { finding: request.node.id } }
+  })
+  const graph = fixture({
+    adapter: agentAdapter,
+    operations: new Map([['task.aggregate', {
+      readOnly: true, sideEffect: false,
+      execute: ({ upstream }) => ({ status: 'SUCCEEDED', structured: { complete: true, findings: upstream } }),
+    }]]),
+  })
+  const tasks = createTaskKernel({ runtime: graph.runtime, store: graph.store, authorize: () => true })
+  t.after(() => tasks.close())
+  const result = await tasks.run(request({
+    objective: 'Research two independent topics and combine the findings',
+    steps: [
+      { id: 'research-a', objective: 'Research topic A', role: 'research', dependsOn: [] },
+      { id: 'research-b', objective: 'Research topic B', role: 'research', dependsOn: [] },
+      { id: 'aggregate', objective: 'Aggregate findings', type: 'tool', action: 'task.aggregate', dependsOn: ['research-a', 'research-b'] },
+    ],
+    policy: { maxConcurrency: 2 },
+  }))
+  assert.equal(result.status, 'COMPLETED')
+  assert.equal(peak, 2)
+  assert.deepEqual(calls.sort(), ['research-a', 'research-b'])
+  assert.equal(result.outputs.aggregate.complete, true)
+  assert.ok(result.outputs.aggregate.findings['research-a'])
+  assert.ok(result.outputs.aggregate.findings['research-b'])
+})
+
+test('managed tasks discover and reuse an exact verified artifact without repeating work', async t => {
+  let calls = 0
+  const operations = new Map([['task.answer', {
+    readOnly: true, sideEffect: false, version: '1', build: 'test',
+    execute: () => { calls++; return { status: 'SUCCEEDED', structured: { answer: 42 } } },
+  }]])
+  const artifactContext = { repositoryState: 'commit-a', environment: 'tool-v1', authorizationScope: 'owner-a' }
+  const { tasks } = kernel({ operations, artifactContext })
+  t.after(() => tasks.close())
+  const plan = structuredClone(createExecutionPlan({
+    objective: 'Produce a verified answer',
+    steps: [{ id: 'execute', objective: 'Produce the answer', type: 'tool', action: 'task.answer' }],
+  }))
+  plan.definition.nodes[0].output = { reuse: true }
+  const first = await tasks.run(request({ plan }))
+  const second = await tasks.run(request({ plan }))
+  assert.equal(first.status, 'COMPLETED')
+  assert.equal(second.status, 'COMPLETED')
+  assert.equal(calls, 1)
+  assert.equal(first.artifacts[0].artifactId, second.artifacts[0].artifactId)
+  assert.ok(second.evidence.events.some(event => event.type === 'artifact.reused'))
+  assert.deepEqual(second.outputs.execute, { answer: 42 })
+})
+
+test('required skipped or partial acceptance cannot claim completion', async t => {
+  const operations = new Map([['task.answer', {
+    readOnly: true, sideEffect: false,
+    execute: () => ({ status: 'SUCCEEDED', structured: { answer: 42 } }),
+  }]])
+  const { tasks } = kernel({ operations })
+  t.after(() => tasks.close())
+  const skipped = await tasks.run(request({
+    acceptanceCriteria: [{ id: 'skipped', description: 'Required check was skipped', type: 'test', nodeId: 'execute', skip: true }],
+  }))
+  assert.equal(skipped.status, 'BLOCKED')
+  assert.equal(skipped.verificationStatus, 'PASS')
+  const partial = await tasks.run(request({
+    acceptanceCriteria: [{ id: 'partial', description: 'Required coverage is partial', type: 'custom', nodeId: 'execute', check: 'partial' }],
+  }), { verification: { customChecks: { partial: () => ({ status: 'PARTIAL' }) } } })
+  assert.equal(partial.status, 'BLOCKED')
+  assert.equal(partial.verificationStatus, 'PARTIAL')
 })

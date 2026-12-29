@@ -36,7 +36,7 @@ export async function migrateEmbeddings({source,destination,profile}) {
   let src, db
   try {
     src = new DatabaseSync(source,{readOnly:true})
-    if (src.prepare('PRAGMA user_version').get().user_version!==5) throw Error('Only Memory schema v5 is supported')
+    if (![5, 6].includes(src.prepare('PRAGMA user_version').get().user_version)) throw Error('Only Memory schema v5 or v6 is supported')
     // SQLite online backup includes committed WAL frames and copies the entire
     // database, including opaque checkpoint/evidence tables and row IDs.
     await backup(src,staged)

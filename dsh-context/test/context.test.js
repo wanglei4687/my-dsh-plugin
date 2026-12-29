@@ -41,6 +41,22 @@ function fixture(mode = 'observe', options = {}) {
   return { run, status, session, ctx, agent, state, events, services, tools, decision, hooks }
 }
 
+test('context intelligence service exposes bounded bundles and retrieval without siblings', async () => {
+  const f = fixture()
+  const service = f.services.contextIntelligence
+  assert.equal(typeof service.buildBundle, 'function')
+  assert.equal(typeof service.createRetrieval, 'function')
+  const bundle = service.buildBundle({
+    id: 'registered-bundle', objective: 'Use the registered service', candidates: [],
+    budget: { contextWindow: 1000, reservedOutput: 100 },
+  })
+  assert.equal(bundle.schema, 'dsh-context-bundle/v1')
+  const retrieval = service.createRetrieval({ sources: [] })
+  const result = await retrieval.retrieve({ query: 'anything' }, {})
+  assert.equal(result.schema, 'dsh-retrieval/v1')
+  assert.deepEqual(result.results, [])
+})
+
 test('observe includes pending input, respects output reserve and sends metadata only', async () => {
   const f = fixture()
   f.services.memoryPinStats = { inspect: () => ({ included: 2, omitted: 1, text: 'private' }) }

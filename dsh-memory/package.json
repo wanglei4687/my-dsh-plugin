@@ -11,6 +11,7 @@
   "exports": {
     ".": "./index.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./knowledge-service": "./knowledge-service.mjs",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -21,6 +22,7 @@
     "migrate-embeddings.mjs",
     "storage-sqlite.js",
     "search-service.mjs",
+    "knowledge-service.mjs",
     "checkpoints.js",
     "cordis.patch.yml",
     "locale/*.json",

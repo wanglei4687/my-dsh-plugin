@@ -18,7 +18,8 @@ const active = 'archived_at IS NULL AND (expires_at IS NULL OR expires_at > ?)'
 const fields = `CAST(m.id AS TEXT) AS id, CASE WHEN project_key IS NULL THEN 'global' ELSE 'project' END AS scope,
   content, tags, created_at AS createdAt, updated_at AS updatedAt, source_type AS sourceType,
   source_message_id AS sourceMessageId, CAST(supersedes_id AS TEXT) AS supersedesId,
-  kind, record_key AS recordKey, record_value AS recordValue, pinned`
+  kind, record_key AS recordKey, record_value AS recordValue, pinned,
+  confidence, importance, sensitivity`
 const timestamp = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 // Current effective applicability, reused from the exact-fact predicate: undated
 // rows (no intervals) remain applicable; dated rows need some half-open interval
@@ -172,8 +173,8 @@ export function openStore(path) {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL')
     transaction(() => {
       const version = db.prepare('PRAGMA user_version').get().user_version
-      if (version === 5) return
-      if (version < 0 || version > 5) throw new Error('Unsupported memory schema version ' + version)
+      if (version === 6) return
+      if (version < 0 || version > 6) throw new Error('Unsupported memory schema version ' + version)
       if (version === 0) db.exec(`
         CREATE TABLE dsh_memory_model(singleton INTEGER PRIMARY KEY CHECK(singleton=1), model TEXT NOT NULL, revision TEXT NOT NULL, dimensions INTEGER NOT NULL);
         CREATE TABLE dsh_memory_projects(project_key TEXT PRIMARY KEY, path TEXT NOT NULL);
@@ -240,6 +241,15 @@ export function openStore(path) {
           SELECT id, 'legacy_message', source_message_id, NULL, NULL
           FROM dsh_memories WHERE source_message_id IS NOT NULL;
         PRAGMA user_version=5;`)
+      // v6: optional knowledge metadata. Existing IDs, lineage, indexes and
+      // evidence tables are deliberately left untouched.
+      if (version <= 5) {
+        const columns = new Set(db.prepare('PRAGMA table_info(dsh_memories)').all().map(column => column.name))
+        if (!columns.has('confidence')) db.exec('ALTER TABLE dsh_memories ADD COLUMN confidence REAL')
+        if (!columns.has('importance')) db.exec('ALTER TABLE dsh_memories ADD COLUMN importance REAL')
+        if (!columns.has('sensitivity')) db.exec('ALTER TABLE dsh_memories ADD COLUMN sensitivity TEXT DEFAULT NULL')
+        db.exec('PRAGMA user_version=6')
+      }
     })
   } catch (error) {
     db.close()
@@ -351,6 +361,28 @@ export function openStore(path) {
     if (checkPin && db.prepare(`SELECT pinned FROM dsh_memories WHERE id=? AND ${visible}`).get(id,key)?.pinned)
       checkPin()
   }
+  const detailFields = `${fields}, m.project_key AS projectKey, m.session_id AS sessionId,
+    m.expires_at AS expiresAt, m.archived_at AS archivedAt, CAST(m.lineage_id AS TEXT) AS lineageId`
+  function readDetails(row) {
+    if (!row) return null
+    const occurrences = db.prepare(`SELECT source_kind AS sourceKind, source_id AS sourceId,
+      session_id AS sessionId, occurred_at AS occurredAt FROM dsh_memory_occurrences
+      WHERE memory_id=CAST(? AS INTEGER) ORDER BY id`).all(row.id)
+    const intervals = db.prepare(`SELECT from_ts AS \"from\", to_ts AS \"to\" FROM dsh_memory_intervals
+      WHERE memory_id=CAST(? AS INTEGER) ORDER BY from_ts,id`).all(row.id)
+    const entities = db.prepare(`SELECT entity_key AS entityKey FROM dsh_memory_entities
+      WHERE memory_id=CAST(? AS INTEGER) ORDER BY entity_key`).all(row.id).map(row => row.entityKey)
+    const sources = db.prepare(`SELECT CAST(source_id AS TEXT) AS id, relation FROM dsh_memory_evidence
+      WHERE derived_id=CAST(? AS INTEGER) ORDER BY source_id`).all(row.id)
+    const derived = db.prepare(`SELECT CAST(derived_id AS TEXT) AS id, relation FROM dsh_memory_evidence
+      WHERE source_id=CAST(? AS INTEGER) ORDER BY derived_id`).all(row.id)
+    return { ...row, tags: JSON.parse(row.tags), pinned: row.pinned === 1,
+      occurrences, intervals, entities, relationships: { sources, derived } }
+  }
+  function exact(id, key) {
+    return db.prepare(`SELECT ${detailFields} FROM dsh_memories m
+      WHERE m.id=? AND m.project_key IS ?`).get(id, key)
+  }
   return {
     db,
     checkPinned,
@@ -366,7 +398,8 @@ export function openStore(path) {
           throw new Error('Stored embedding model, revision or dimensions differ from configuration')
       })
     },
-    save(content, tags, embedding, project, sessionId, expiresAt, { sourceType = null, messageId = null, supersedesId = null, record = null, checkPin } = {}) {
+    save(content, tags, embedding, project, sessionId, expiresAt, { sourceType = null, messageId = null, supersedesId = null, record = null, checkPin,
+      confidence = null, importance = null, sensitivity = null } = {}) {
       const key = project?.key ?? null
       return transaction(() => {
         const now = new Date().toISOString()
@@ -423,10 +456,10 @@ export function openStore(path) {
           }
         }
         if (project) db.prepare('INSERT INTO dsh_memory_projects VALUES (?,?) ON CONFLICT(project_key) DO UPDATE SET path=excluded.path').run(key, project.path)
-        const row = db.prepare(`INSERT INTO dsh_memories(content,tags,words,tag_words,embedding,project_key,session_id,expires_at,source_type,source_message_id,supersedes_id,kind,record_key,record_value,pinned)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id AS numId, CAST(id AS TEXT) AS id`)
+        const row = db.prepare(`INSERT INTO dsh_memories(content,tags,words,tag_words,embedding,project_key,session_id,expires_at,source_type,source_message_id,supersedes_id,kind,record_key,record_value,pinned,confidence,importance,sensitivity)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id AS numId, CAST(id AS TEXT) AS id`)
           .get(content, JSON.stringify(tags), tokens(content).join(' '), tokens(tags.join(' ')).join(' '), embedding, key, sessionId, expiresAt, sourceType, messageId, supersedesId,
-            typed ? record.kind : null, typed ? record.key : null, typed ? record.value : null, pinned)
+            typed ? record.kind : null, typed ? record.key : null, typed ? record.value : null, pinned, confidence, importance, sensitivity)
         db.prepare(`UPDATE dsh_memories SET lineage_id=? WHERE id=?`).run(supersedesId ? d.lineageId : row.numId, row.numId)
         if (typed) {
           if (record.occurrence) {
@@ -566,6 +599,17 @@ export function openStore(path) {
       })
     },
     search: createSearch(db),
+    get(id, key) {
+      return readDetails(exact(id, key))
+    },
+    listHistory(id, key) {
+      const rows = db.prepare(`SELECT ${detailFields} FROM dsh_memories m
+        WHERE m.project_key IS ? AND coalesce(m.lineage_id,m.id)=(
+          SELECT coalesce(root.lineage_id,root.id) FROM dsh_memories root
+          WHERE root.id=? AND root.project_key IS ?)
+        ORDER BY m.id`).all(key, id, key)
+      return rows.map(readDetails)
+    },
     // v4 pin/unpin for a directive. Pin state is metadata, not a new row, so no
     // embedding or content rewrite is involved; only directives are pinnable.
     updatePin(id, key, pinned) {

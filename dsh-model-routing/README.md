@@ -39,6 +39,12 @@ V2 semantic classification is optional for ambiguous active requests. It require
 
 For all controls, scoring weights, execution evidence, adaptive feedback and replay, see the [architecture and operations guide](../docs/plugins/operations.md#model-routing).
 
+## Capability-aware recommendation API
+
+`@local/dsh-model-routing/capability-recommend` exports `recommendCandidate({requirements, agentPool, modelPool, facts, policy, signal})`. This pure API applies the existing Agent/model eligibility functions first and the existing V2 scorer only to eligible candidates. It returns separate `modelRoute` and `agentRoute`, structured rejection reasons, scores, ranking policy and evidence coverage. Unknown capabilities fail closed; unknown cost, quality, reliability and samples remain explicit. Strict/preferred/override and Host denial remain exact-or-null.
+
+The default 40/25/20/10/5 quality/capability/reliability/cost/latency weights are provisional inputs to this API and do not modify the shipped production policy. `select_subagent_model` remains the authoritative live selection path, and a null route still stops dispatch. The pure API is suitable for trusted composition, deterministic replay and shadow evaluation with explicitly supplied authorized pools.
+
 ## Recommendation inspection and execution review bridge
 
 Routing provides an optional, Host-local `routingRecommendations` service for

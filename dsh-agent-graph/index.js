@@ -4,6 +4,7 @@ import { createGraphStore } from './core/store.js'
 import { createNodeContextPreparer, createMemorySearch } from './core/context.js'
 import { createDshExecutionAdapter, createHostRouting, createWorkflowTraceEmitter } from './host.js'
 import { createTaskKernel } from './core/task-kernel.js'
+import { registerTaskRoutes } from './task-routes.js'
 import { graphError } from './core/validation.js'
 
 export const name = 'agent-graph'
@@ -64,6 +65,26 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
     store,
     authorize: trusted.authorizeTask ?? (() => false),
   })
+  let disposeRoutes
+  if (config.ownerRoutes === true) {
+    if (typeof trusted.resolveOwnerKey !== 'function' || !ctx.webServer) throw graphError('owner-routes-unavailable')
+    try {
+      disposeRoutes = registerTaskRoutes(ctx, {
+        tasks,
+        resolveOwnerKey: trusted.resolveOwnerKey,
+        resolveProjectKey: trusted.resolveProjectKey,
+        memory: trusted.memoryKnowledge ?? ctx.get?.('memoryKnowledge'),
+        diagnostics: ({ task, ownerKey, projectKey }) => {
+          const service = ctx.get?.('taskDiagnostics')
+          return service ? service.export(task, { ownerKey, projectKey }) : undefined
+        },
+        settings: trusted.settings,
+      })
+    } catch (error) {
+      runtime.close().catch(() => {})
+      throw error
+    }
+  }
   let registrationDisposer
   if (typeof ctx.provide === 'function') {
     const provided = ctx.provide('agentGraphRuntime', runtime)
@@ -79,6 +100,12 @@ export function createAgentGraphHostComposition({ ctx, config = {}, trusted = {}
     disposal ??= (async () => {
       let failure
       let failed = false
+      try {
+        await disposeRoutes?.()
+      } catch (error) {
+        failed = true
+        failure = error
+      }
       try {
         await runtime.close()
       } catch (error) {
@@ -108,3 +135,5 @@ export { createGraphReport } from './core/report.js'
 export { createExecutionPlan, validateExecutionPlan } from './core/planning.js'
 export { VERIFICATION_STATUSES, verifyAcceptance, summarizeVerification, repairScope } from './core/verification.js'
 export { TASK_STATES, createTaskKernel } from './core/task-kernel.js'
+export { CAPABILITY_CATALOG_SCHEMA, createCapabilityCatalog } from './core/capabilities.js'
+export { registerTaskRoutes } from './task-routes.js'

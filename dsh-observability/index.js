@@ -9,6 +9,7 @@ import { agentExecutionSettings, createAgentExecutionEvidence } from './agent-ex
 import { attachNativeAgentExecution } from './native-agent-execution.js'
 import { agentTraceSettings, createAgentTrace, isTraceIdentifier } from './agent-trace.js'
 import { attachNativeAgentTrace } from './native-agent-trace.js'
+import { createTaskDiagnostics, exportTaskDiagnostics } from './task-diagnostics.js'
 
 export const name = 'local-observability'
 export const inject = ['sessions']
@@ -189,6 +190,10 @@ export function apply(ctx, raw = {}) {
   const agentExecutionConfig = agentExecutionSettings(raw.agentExecution)
   const agentTraceConfig = agentTraceSettings(raw.agentTrace)
   const config = settings(raw, ctx.baseUrl), writer = createWriter({ ...config, execution, trace:traceConfig })
+  if (typeof ctx.provide === 'function') ctx.effect(() => ctx.provide('taskDiagnostics', {
+    create: createTaskDiagnostics,
+    export: exportTaskDiagnostics,
+  }), 'observability: owner-scoped managed task diagnostics')
   if (typeof ctx.provide === 'function') ctx.effect(() => ctx.provide('observabilityHealth', {
     async snapshot({provider,model,windowMinutes=60}={}) {
       if (!identifier(provider) || !identifier(model,true) || !Number.isInteger(windowMinutes) ||

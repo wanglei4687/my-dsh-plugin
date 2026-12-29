@@ -13,6 +13,8 @@ Once connected, the agent can read and operate on your Airtable data through the
 - **Create and edit interfaces, interface pages, record detail pages, custom elements, and forms**, and submit forms on your behalf.
 - **Work with automations**: inspect automations, create/update draft automations, and delete inactive automations.
 
+The `airtableCapabilities` service and `@local/dsh-airtable/capabilities` export provide sanitized capability discovery. `describe()` is local and side-effect free. `status()` reads the configured MCP entry without probing by default and distinguishes plugin-owned, Host-owned and missing namespaces. `status({probe:true, signal, timeoutMs, maxToolNames})` is the only path that calls the existing MCP probe; it enforces bounded tool names/timeouts and returns structured redacted errors. No token value or Authorization template is exposed.
+
 ## Authentication
 
 ### 1. OAuth with Dynamic Client Registration (Default)

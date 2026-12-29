@@ -12,13 +12,16 @@
     ".": "./index.js",
     "./core": "./core/index.js",
     "./host": "./host.js",
+    "./client": "./client.js",
     "./templates": "./core/templates.js",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
   "files": [
     "index.js",
+    "client.js",
     "host.js",
+    "task-routes.js",
     "core",
     "cordis.patch.yml",
     "README.md"
@@ -29,6 +32,15 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
     }
   }
 }

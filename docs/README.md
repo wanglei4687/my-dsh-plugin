@@ -47,6 +47,7 @@ Only the roadmap schedules work. Architecture records decisions, operations guid
 
 | I want to… | Guide |
 | --- | --- |
+| Start, pause, resume, inspect or recover a managed task; use the Intelligence Desktop page | [Intelligence Platform](plugins/operations.md#intelligence-platform) |
 | Save a decision, pin a rule, search memory, or inspect checkpoints | [Memory](plugins/operations.md#memory) |
 | Pick a child model or inspect selection versus execution | [Model Routing](plugins/operations.md#model-routing) |
 | Delegate to Codex or Kimi Code, configure Agent selection, or inspect external run evidence | [External agent routing and execution](plugins/operations.md#external-agent-routing-and-execution), [Agent Provider](../dsh-agent-provider/README.md), and the [agent model catalog](agent-models.md) |

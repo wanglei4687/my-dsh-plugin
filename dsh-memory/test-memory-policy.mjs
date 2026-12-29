@@ -626,9 +626,9 @@ test('v2→v3 migration groups lineage records and hides conflict groups (V03)',
     baseUrl: 'http://embedding.invalid/v1' }
   t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ embedding: [1, 1] }] }))
 
-  // Empty DB migrates straight to v5.
+  // Empty DB migrates straight to v6.
   let store = openStore(databasePath)
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 5)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 6)
   assert.ok(store.db.prepare('PRAGMA table_info(dsh_memories)').all().some(c => c.name === 'lineage_id'))
   assert.ok(store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='memories_lineage'").get())
   store.db.close()
@@ -668,7 +668,7 @@ test('v2→v3 migration groups lineage records and hides conflict groups (V03)',
   legacy.close()
 
   store = openStore(databasePath)
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 5)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 6)
   const lineage = id => store.db.prepare('SELECT lineage_id FROM dsh_memories WHERE id=?').get(id).lineage_id
   for (const id of [1, 2, 3, 4]) assert.equal(lineage(id), 1)
   for (const id of [5, 6]) assert.equal(lineage(id), 5)
@@ -678,7 +678,7 @@ test('v2→v3 migration groups lineage records and hides conflict groups (V03)',
 
   // Reopen is idempotent (no error, grouping unchanged).
   store = openStore(databasePath)
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 5)
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 6)
   assert.equal(store.db.prepare('SELECT lineage_id FROM dsh_memories WHERE id=3').get().lineage_id, 1)
   store.db.close()
 
@@ -873,12 +873,12 @@ test('status routes are owner-only and answer generic no-store 500 on failure', 
   assert.ok(src.includes("'Could not load session activity'"))
 })
 
-// P1 regression: the health check must treat the current schema (v5) as
-// readable. It previously compared `schemaVersion !== 3`, so any v4/v5
-// database reported `schema_mismatch` forever. ensureReady migrates any v3/v4
-// file to v5 at boot, so the snapshot collector always observes v5 here; the
-// `< 3 || > 5` range (not `!== 3`) is what makes v3/v4/v5 all readable.
-test('snapshot summary is readable for the current v5 schema', async t => {
+// P1 regression: the health check must treat the current schema (v6) as
+// readable. It previously compared `schemaVersion !== 3`, so any v4/v5/v6
+// database reported `schema_mismatch` forever. ensureReady migrates any v3/v4/v5
+// file to v6 at boot, so the snapshot collector always observes v6 here; the
+// `< 3 || > 6` range (not `!== 3`) is what makes v3/v4/v5/v6 all readable.
+test('snapshot summary is readable for the current v6 schema', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'memory-snapver-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const databasePath = join(dir, 'test.sqlite3')
@@ -1386,7 +1386,7 @@ test('M3: pin provenance accepts only user messages and is not erased by later n
   assert.equal((await replace('explicit')).action,'superseded')
 })
 
-test('M3: v3→v5 migration preserves legacy rows, IDs and adds typed+evidence schema', async t => {
+test('M3: v3→v6 migration preserves legacy rows, IDs and adds typed+evidence schema', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'memory-m3-migrate-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const databasePath = join(dir, 'test.sqlite3')
@@ -1408,7 +1408,7 @@ test('M3: v3→v5 migration preserves legacy rows, IDs and adds typed+evidence s
 
   const reopened = openStore(databasePath)
   t.after(() => reopened.db.close())
-  assert.equal(reopened.db.prepare('PRAGMA user_version').get().user_version, 5)
+  assert.equal(reopened.db.prepare('PRAGMA user_version').get().user_version, 6)
   const cols = reopened.db.prepare('PRAGMA table_info(dsh_memories)').all().map(c => c.name)
   for (const c of ['kind', 'record_key', 'record_value', 'pinned']) assert.ok(cols.includes(c), 'missing column ' + c)
   const tables = reopened.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name)

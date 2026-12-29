@@ -124,6 +124,7 @@ export function createGraphStore({ path = ':memory:' } = {}) {
       ON CONFLICT(identity_key) DO NOTHING`),
     artifactId: db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?'),
     artifactKey: db.prepare('SELECT * FROM artifacts WHERE identity_key = ?'),
+    artifactsForRun: db.prepare('SELECT * FROM artifacts WHERE graph_run_id = ? ORDER BY created_at, artifact_id'),
     taskInsert: db.prepare(`INSERT INTO task_records (
       task_id, parent_task_id, root_task_id, owner_key, project_key, objective_json,
       constraints_json, acceptance_json, inputs_json, plan_json, budget_json,
@@ -281,6 +282,7 @@ export function createGraphStore({ path = ':memory:' } = {}) {
     },
     getArtifact(id) { open(); return artifact(statements.artifactId.get(id)) },
     findArtifact(key) { open(); return artifact(statements.artifactKey.get(key)) ?? null },
+    listArtifacts(runId) { open(); return statements.artifactsForRun.all(runId).map(artifact) },
     createTask(record) {
       open()
       statements.taskInsert.run(record.taskId, record.parentTaskId ?? null, record.rootTaskId ?? record.taskId,
